@@ -5077,7 +5077,7 @@ async def generate_sdxl_studio_image(
     custom_loras_payload = sliders.get("custom_loras") if isinstance(sliders.get("custom_loras"), list) else []
     user_civ_token = _resolve_civitai_token(ctx)
     dyn_idx = 0
-    for cand_id, cand_w in unresolved_civitai_candidates[:5]:
+    for cand_id, cand_w in unresolved_civitai_candidates[:6]:
         await emit_generation_progress("generating", phase="loading_models", step=0)
         resolved_civ = await horde_image_mapper.ensure_local_civitai_lora(
             cand_id,
@@ -5270,12 +5270,12 @@ async def generate_sdxl_studio_image(
         # If caller passed legacy DMD2 cfg (<=2.2), upgrade to native SDXL/Pony default
         eff_cfg = default_cfg if raw_cfg_val <= 2.2 else round(max(2.5, min(9.0, raw_cfg_val)), 2)
         eff_sampler = "euler_ancestral" if (is_pony_ckpt or is_illus_ckpt) else "dpmpp_2m"
-        eff_scheduler = "normal" if eff_sampler == "euler_ancestral" else "karras"
+        eff_scheduler = "karras"
 
         req_sampler = str(sliders.get("sampler") or "").strip().lower()
         sampler_aliases = {
-            "euler a": ("euler_ancestral", "normal"),
-            "euler_ancestral": ("euler_ancestral", "normal"),
+            "euler a": ("euler_ancestral", "karras"),
+            "euler_ancestral": ("euler_ancestral", "karras"),
             "euler": ("euler", "normal"),
             "dpm++ 2m": ("dpmpp_2m", "karras"),
             "dpm++ 2m karras": ("dpmpp_2m", "karras"),
@@ -10697,7 +10697,7 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
     matched_archetype_labels = [f"{arch_by_id[aid]['name']} ({archetype_weights.get(aid, arch_by_id[aid]['default_strength'])})" for aid in matched_archetypes]
 
     # Auto-import unmatched CivitAI LoRAs (with exact weights, real names, descriptions & thumbnails) for the node owner
-    utility_keywords = ("highres", "hires", "upscale", "detail", "lightning", "hyper", "lcm", "turbo", "slider", "dmd2")
+    utility_keywords = ("highres", "hires", "upscale", "lightning", "hyper", "lcm", "turbo", "slider", "dmd2")
     is_owner_import = bool(ctx and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)))
     # Build rich metadata lookup by versionId from tRPC resources & discovered_loras (since civitaiResources lacks names)
     res_meta_by_vid: dict[str, dict] = {}
@@ -10733,7 +10733,7 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         disp = rmeta.get("name") or os.path.splitext(dl["name"])[0].strip()
         if any(uk in disp.lower() for uk in utility_keywords):
             continue
-        if is_owner_import and vid_s.isdigit() and vid_s not in seen_custom_vids and len(imported_custom_loras) < 5:
+        if is_owner_import and vid_s.isdigit() and vid_s not in seen_custom_vids and len(imported_custom_loras) < 6:
             base_str = rmeta.get("base_model") or str(dl.get("base") or "").strip()
             base_low = base_str.lower()
             eco_ok = True
