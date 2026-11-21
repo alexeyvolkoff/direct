@@ -402,10 +402,13 @@ export async function performOtaUpdate(serverVer) {
           await new Promise(r => setTimeout(r, 2000));
         }
 
-        bundle = await CapacitorUpdater.download({
-          url: `${OTA_BUNDLE_URL}?t=${Date.now()}`,
-          version: targetVersion
-        });
+        bundle = await Promise.race([
+          CapacitorUpdater.download({
+            url: `${OTA_BUNDLE_URL}?t=${Date.now()}`,
+            version: targetVersion
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('OTA download timed out')), 45000))
+        ]);
 
         if (bundle && bundle.id) {
           downloadErr = null;
@@ -469,19 +472,21 @@ export async function performOtaUpdate(serverVer) {
     if (downloadListener) {
       try { await downloadListener.remove(); } catch (_) {}
     }
-    console.error('[LiveUpdate] Update failed:', err);
+    console.warn('[LiveUpdate] Update skipped (ignoring transient download error):', err?.message || err);
 
     try {
       const prevFails = parseInt(localStorage.getItem('omd_ota_failed_count') || '0', 10);
       localStorage.setItem('omd_ota_failed_count', String(prevFails + 1));
       localStorage.setItem('omd_ota_last_failed', String(Date.now()));
+      localStorage.setItem('omd_ota_dismissed_time', String(Date.now()));
     } catch (_) {}
 
     otaState.update(s => ({
       ...s,
       isUpdating: false,
-      error: err?.message || String(err),
-      statusText: `${translate('ota_error', {}, 'Update error')}: ${err?.message || String(err)}`
+      dismissed: true,
+      error: null,
+      statusText: ''
     }));
   }
 }
