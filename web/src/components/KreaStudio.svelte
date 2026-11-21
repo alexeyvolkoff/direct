@@ -1404,7 +1404,9 @@
     id: s.id,
     label: (!s.image_url && s.icon ? s.icon + " " : "") + (s.id === "none" ? $_("krea_style_none", {}, s.name) : s.name),
     name: s.id === "none" ? $_("krea_style_none", {}, s.name) : s.name,
-    desc: s.id === "none" ? $_("krea_style_none_desc", {}, s.description) : $_(`krea_preset_desc_${s.id}`, {}, s.description),
+    desc: s.id === "none"
+      ? $_("krea_style_none_desc", {}, s.description || "")
+      : (s.is_custom ? (s.description || `${s.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${s.id}`, {}, s.description || "")),
     image_url: s.image_url || "",
     base_model: s.base_model || "",
     is_custom: Boolean(s.is_custom),
@@ -1422,7 +1424,7 @@
     id: a.id,
     label: (!a.image_url && a.icon ? a.icon + " " : "") + a.name,
     name: a.name,
-    desc: $_(`krea_preset_desc_${a.id}`, {}, a.description),
+    desc: a.is_custom ? (a.description || `${a.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${a.id}`, {}, a.description || ""),
     image_url: a.image_url || "",
     base_model: a.base_model || "",
     is_custom: Boolean(a.is_custom),
@@ -1687,7 +1689,7 @@
       return models.includes(studioCat) || models.includes("all");
     })
     .map((a) => {
-      const locDesc = $_(`krea_preset_desc_${a.id}`, {}, a.description);
+      const locDesc = a.is_custom ? (a.description || `${a.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${a.id}`, {}, a.description || "");
       return {
         id: a.id,
         name: (!a.image_url && a.icon ? a.icon + " " : "") + a.name,
@@ -1716,7 +1718,7 @@
       id: s.id,
       name: (!s.image_url && s.icon ? s.icon + " " : "") + s.name,
       rawName: s.name,
-      hint: $_(`krea_preset_desc_${s.id}`, {}, s.description),
+      hint: s.is_custom ? (s.description || `${s.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${s.id}`, {}, s.description || ""),
       image_url: s.image_url || "",
       base_model: s.base_model || "",
       is_custom: Boolean(s.is_custom)
@@ -4160,9 +4162,22 @@
         if (idx === -1) {
           mergedCustom = [{ ...cl, is_custom: true }, ...mergedCustom];
           changedCustom = true;
-        } else if (cl.strength !== undefined && mergedCustom[idx].strength !== cl.strength) {
-          mergedCustom[idx] = { ...mergedCustom[idx], strength: cl.strength };
-          changedCustom = true;
+        } else {
+          const prev = mergedCustom[idx];
+          const updated = {
+            ...prev,
+            name: (cl.name && !String(cl.name).startsWith("LoRA ")) ? cl.name : (prev.name || cl.name),
+            civitai_name: (cl.civitai_name && !String(cl.civitai_name).startsWith("LoRA ")) ? cl.civitai_name : (prev.civitai_name || cl.civitai_name),
+            civitai_model_id: cl.civitai_model_id || prev.civitai_model_id || "",
+            description: cl.description || prev.description || `${cl.base_model || prev.base_model || "SDXL"} LoRA`,
+            image_url: cl.image_url || prev.image_url || "",
+            base_model: cl.base_model || prev.base_model || "",
+            strength: cl.strength !== undefined ? cl.strength : prev.strength,
+          };
+          if (JSON.stringify(updated) !== JSON.stringify(prev)) {
+            mergedCustom[idx] = updated;
+            changedCustom = true;
+          }
         }
       }
       if (changedCustom) {

@@ -3233,6 +3233,37 @@ async def is_vision_available() -> bool:
     return available
 
 
+async def unload_ollama_models() -> list[str]:
+    """Immediately evicts any loaded Ollama models from VRAM (keep_alive=0) before heavy GPU tasks (FreeVideo/ZIT)."""
+    unloaded: list[str] = []
+    if not OLLAMA_URL:
+        return unloaded
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8.0)) as session:
+            async with session.get(f"{OLLAMA_URL}/api/ps") as resp:
+                if resp.status != 200:
+                    return unloaded
+                ps_data = await resp.json()
+            for m in (ps_data.get("models") or []):
+                m_name = str(m.get("name") or "").strip()
+                if not m_name:
+                    continue
+                try:
+                    async with session.post(
+                        f"{OLLAMA_URL}/api/generate",
+                        json={"model": m_name, "keep_alive": 0},
+                    ) as u_resp:
+                        await u_resp.read()
+                    unloaded.append(m_name)
+                except Exception as exc:
+                    logging.warning(f"[VRAM] Failed to unload Ollama model {m_name}: {exc}")
+    except Exception as exc:
+        logging.debug(f"[VRAM] unload_ollama_models skipped: {exc}")
+    if unloaded:
+        logging.info(f"[VRAM] Unloaded Ollama models from VRAM: {unloaded}")
+    return unloaded
+
+
 async def is_comfy_available() -> bool:
     global _comfy_last_check, _comfy_available_cache
     if not COMFY_API_URL:
@@ -4786,21 +4817,20 @@ async def generate_sdxl_studio_image(
                 comfy_ref_names.append(c_name)
                 comfy_ref_bytes.append(ref_bytes)
 
-    no_signs_neg = (
-        "(english_text, print_shirt, graphic_tee, shirt_print, clothing_text, text_on_clothes, text, "
-        "logo, brand_logo, emblem, number_print, sign, signage, street_sign, shop_sign, neon_sign, "
-        "poster, placard, billboard, banner, graffiti, advertisement, lettering, typography, "
-        "written_words, inscription, gibberish, caption, subtitles, speech_bubble, label, watermark, signature, artist_name:2.0)"
-    )
-    negative_prompt = NEGATIVE_PROMPTS["base"]
+    no_signs_neg = "text, watermark, signature, logo, username, artist_name, speech_bubble"
     user_neg_sdxl = str(sliders.get("negative_prompt") or "").replace("###", ", ").strip(" ,")
     if user_neg_sdxl:
-        negative_prompt = user_neg_sdxl[:500] + ", " + negative_prompt
+        # Honor explicit user / Director-imported negative prompt without appending heavy :2.0 boilerplate
+        # that causes CFG burn (black backgrounds & oversaturated highlights) at native SDXL/Pony CFG 4..7.
+        negative_prompt = user_neg_sdxl[:900]
+    else:
+        # Soften legacy DMD2 :2.0 weights in default base negative so native CFG 4.5..5.5 never burns colors
+        negative_prompt = re.sub(r":\s*(?:1\.[5-9]|2(?:\.0)?)\)", ":1.2)", NEGATIVE_PROMPTS["base"])
+        if "watermark" not in negative_prompt.lower():
+            negative_prompt = no_signs_neg + ", " + negative_prompt
     if not is_uncensored:
         sfw_guard_neg = NEGATIVE_PROMPTS.get("sfw_guard") or NEGATIVE_PROMPTS["fun"]
         negative_prompt = sfw_guard_neg + ", " + negative_prompt
-    if "print_shirt" not in negative_prompt[:180]:
-        negative_prompt = no_signs_neg + ", " + negative_prompt
 
     with open(WORKFLOW_PATH, "r", encoding="utf-8") as f:
         workflow_json = json.load(f)
@@ -4988,10 +5018,13 @@ async def generate_sdxl_studio_image(
             workflow_json["103"]["inputs"][dyn_key] = dyn_entry
             lora_nodes[dyn_key] = dyn_entry
             active_lora_strengths[dyn_key] = eff_w
-            for tw in (resolved_civ.get("trained_words") or [])[:2]:
-                if tw and tw.lower() not in combined_raw_text.lower():
-                    full_parts.insert(0, tw)
-                    combined_raw_text = ", ".join(full_parts)
+            # Only auto-inject trained_words for character LoRAs; style LoRAs (e.g. Gothic Neon) are often
+            # intentionally used at partial strength without their trigger words to blend palette/shading only.
+            if str(resolved_civ.get("category") or "").lower() == "character":
+                for tw in (resolved_civ.get("trained_words") or [])[:2]:
+                    if tw and tw.lower() not in combined_raw_text.lower():
+                        full_parts.insert(0, tw)
+                        combined_raw_text = ", ".join(full_parts)
 
     # Inject trained trigger tokens and signature traits for active character/style LoRAs
     user_has_hair_cue = horde_image_mapper.has_explicit_hair_cue(f"{prompt or ''} {persona_prompt or ''}")
@@ -5070,8 +5103,8 @@ async def generate_sdxl_studio_image(
             flags=re.IGNORECASE,
         )
     )
-    if clean_positive and not wants_explicit_text:
-        clean_positive = f"{clean_positive}, plain unprinted clothing, solid unadorned fabric, clean background surfaces"
+    if clean_positive and not wants_explicit_text and not (is_pony_ckpt or is_illus_ckpt):
+        clean_positive = f"{clean_positive}, plain unprinted clothing, solid unadorned fabric"
     if not is_uncensored:
         is_pure_scenery_sdxl = bool(
             re.search(r"\b(landscape|mountain|ocean|forest|architecture|building|interior|empty room|no humans)\b", clean_positive, re.I)
@@ -5085,14 +5118,30 @@ async def generate_sdxl_studio_image(
             clean_positive = f"{clean_positive}, sfw"
 
     if is_pony_ckpt:
-        pony_head = "score_9, score_8_up, score_7_up" + (", rating_safe" if not is_uncensored else "")
-        final_positive = f"{pony_head}, {clean_positive}, detailed face, sharp focus" if clean_positive else f"{pony_head}, {IMPROVEMENT_PROMPT}"
+        has_pony_score = "score_9" in clean_positive.lower()
+        pony_head = ("" if has_pony_score else "score_9, score_8_up, score_7_up") + (
+            (", rating_safe" if not has_pony_score else "rating_safe") if not is_uncensored else ""
+        )
+        if clean_positive:
+            final_positive = f"{pony_head}, {clean_positive}" if pony_head else clean_positive
+        else:
+            final_positive = f"score_9, score_8_up, score_7_up, {IMPROVEMENT_PROMPT}"
     elif is_illus_ckpt:
-        illus_head = "masterpiece, best quality" + (", safe, general" if not is_uncensored else "")
-        final_positive = f"{illus_head}, {clean_positive}, detailed face, sharp focus" if clean_positive else f"{illus_head}, detailed face, sharp focus"
+        has_illus_head = "masterpiece" in clean_positive.lower()
+        illus_head = ("" if has_illus_head else "masterpiece, best quality") + (
+            (", safe, general" if not has_illus_head else "safe, general") if not is_uncensored else ""
+        )
+        if clean_positive:
+            final_positive = f"{illus_head}, {clean_positive}" if illus_head else clean_positive
+        else:
+            final_positive = "masterpiece, best quality, detailed face, sharp focus"
     else:
         sdxl_tail = "photorealistic, detailed face, natural skin texture, sharp focus, highres"
         final_positive = f"{clean_positive}, {sdxl_tail}" if clean_positive else sdxl_tail
+
+    # Soften ImageCASharpening+ for Pony/Illustrious illustrations to avoid harsh cartoon outlines
+    if "123" in workflow_json and "inputs" in workflow_json["123"]:
+        workflow_json["123"]["inputs"]["amount"] = 0.0 if (is_pony_ckpt or is_illus_ckpt) else 0.25
 
     if is_pony_ckpt:
         wants_bw = bool(re.search(r"\b(monochrome|greyscale|grayscale|black and white|b&w|чёрно-бел|черно-бел)\b", clean_positive, re.I))
@@ -10560,21 +10609,46 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
     archetype_weights = {aid: archetype_weights[aid] for aid in matched_archetypes if aid in archetype_weights}
     matched_archetype_labels = [f"{arch_by_id[aid]['name']} ({archetype_weights.get(aid, arch_by_id[aid]['default_strength'])})" for aid in matched_archetypes]
 
-    # Auto-import unmatched CivitAI LoRAs (with exact weights) for the node owner; report remainder for guests
+    # Auto-import unmatched CivitAI LoRAs (with exact weights, real names, descriptions & thumbnails) for the node owner
     utility_keywords = ("highres", "hires", "upscale", "detail", "lightning", "hyper", "lcm", "turbo", "slider", "dmd2")
     is_owner_import = bool(ctx and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)))
+    # Build rich metadata lookup by versionId from tRPC resources & discovered_loras (since civitaiResources lacks names)
+    res_meta_by_vid: dict[str, dict] = {}
+    for tr_res in (gen_json.get("resources") or []):
+        if not isinstance(tr_res, dict):
+            continue
+        r_vid = str(tr_res.get("modelVersionId") or tr_res.get("versionId") or "").strip()
+        if r_vid.isdigit():
+            res_meta_by_vid[r_vid] = {
+                "name": str(tr_res.get("modelName") or "").strip(),
+                "version_name": str(tr_res.get("versionName") or "").strip(),
+                "model_id": str(tr_res.get("modelId") or "").strip(),
+                "base_model": str(tr_res.get("baseModel") or "").strip(),
+            }
+    for dl_scan in discovered_loras:
+        s_vid = str(dl_scan.get("vid") or "").strip()
+        s_name = os.path.splitext(str(dl_scan.get("name") or ""))[0].strip()
+        if s_vid.isdigit() and s_name:
+            cur_m = res_meta_by_vid.setdefault(s_vid, {})
+            if not cur_m.get("name"):
+                cur_m["name"] = s_name
+            if not cur_m.get("base_model") and dl_scan.get("base"):
+                cur_m["base_model"] = str(dl_scan["base"]).strip()
+
     imported_custom_loras: list[dict] = []
     seen_custom_vids: set[str] = set()
     seen_unmatched = set()
     for dl in discovered_loras:
         if (dl["vid"] and f"v:{dl['vid']}" in matched_norms_or_vids) or (dl["norm"] and f"n:{dl['norm']}" in matched_norms_or_vids):
             continue
-        disp = os.path.splitext(dl["name"])[0].strip()
         vid_s = str(dl.get("vid") or "").strip()
+        rmeta = res_meta_by_vid.get(vid_s, {}) if vid_s else {}
+        disp = rmeta.get("name") or os.path.splitext(dl["name"])[0].strip()
         if any(uk in disp.lower() for uk in utility_keywords):
             continue
         if is_owner_import and vid_s.isdigit() and vid_s not in seen_custom_vids and len(imported_custom_loras) < 5:
-            base_low = str(dl.get("base") or "").lower()
+            base_str = rmeta.get("base_model") or str(dl.get("base") or "").strip()
+            base_low = base_str.lower()
             eco_ok = True
             if target_cat == "sdxl" and base_low and not any(b in base_low for b in ("sdxl", "pony", "illustrious", "noob")):
                 eco_ok = False
@@ -10590,18 +10664,23 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
                 except Exception:
                     w_val = 0.8
                 label_name = disp or f"LoRA {vid_s}"
+                ver_name = rmeta.get("version_name") or ""
+                eff_base = base_str or ("Pony" if "pony" in joined_hints else "SDXL 1.0")
+                desc_str = f"{eff_base} LoRA · {ver_name}" if ver_name else f"{eff_base} LoRA"
                 seen_custom_vids.add(vid_s)
                 if cid not in matched_styles:
                     matched_styles.append(cid)
                 style_weights[cid] = w_val
-                matched_style_labels.append(f"{label_name} ({w_val})")
                 imported_custom_loras.append({
                     "id": cid,
                     "name": label_name,
                     "civitai_name": label_name,
+                    "civitai_model_id": rmeta.get("model_id") or "",
                     "civitai_version_id": vid_s,
-                    "base_model": dl.get("base") or ("Pony" if "pony" in joined_hints else "SDXL 1.0"),
+                    "base_model": eff_base,
                     "category": "style",
+                    "description": desc_str,
+                    "image_url": "",
                     "strength": w_val,
                     "filename": f"civitai_{vid_s}.safetensors",
                     "trigger": f"<{cid}>",
@@ -10613,6 +10692,43 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
             continue
         seen_unmatched.add(disp.lower())
         unmatched_lora_names.append(disp)
+
+    # Enrich auto-imported LoRAs with CivitAI thumbnails & missing names in parallel (fast 4s timeout)
+    if imported_custom_loras:
+        async def _enrich_imported_lora(cl_item: dict):
+            v_id = cl_item["civitai_version_id"]
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as s_enr:
+                    async with s_enr.get(f"https://civitai.com/api/v1/model-versions/{v_id}", headers=headers) as r_enr:
+                        if r_enr.status != 200:
+                            return
+                        vd = await r_enr.json(content_type=None)
+                        if not isinstance(vd, dict):
+                            return
+                        m_obj = vd.get("model") if isinstance(vd.get("model"), dict) else {}
+                        m_name = str(m_obj.get("name") or "").strip()
+                        v_name = str(vd.get("name") or "").strip()
+                        b_mod = str(vd.get("baseModel") or "").strip()
+                        if m_name and (cl_item["name"].startswith("LoRA ") or not cl_item["name"]):
+                            cl_item["name"] = m_name
+                            cl_item["civitai_name"] = m_name
+                        if vd.get("modelId") and not cl_item.get("civitai_model_id"):
+                            cl_item["civitai_model_id"] = str(vd["modelId"])
+                        if b_mod:
+                            cl_item["base_model"] = b_mod
+                        if v_name:
+                            cl_item["description"] = f"{cl_item['base_model']} LoRA · {v_name}"
+                        imgs = vd.get("images") or []
+                        for im in imgs:
+                            if isinstance(im, dict) and im.get("url") and str(im.get("type") or "image").lower() == "image":
+                                cl_item["image_url"] = str(im["url"])
+                                break
+            except Exception:
+                pass
+
+        await asyncio.gather(*(_enrich_imported_lora(item) for item in imported_custom_loras), return_exceptions=True)
+        for item in imported_custom_loras:
+            matched_style_labels.append(f"{item['name']} ({item['strength']})")
 
     # Steps, CFG, Sampler, Negative Prompt, and Aspect Ratio
     raw_steps = gen_meta.get("steps") or v1_meta.get("steps") or comfy_parsed.get("steps")
