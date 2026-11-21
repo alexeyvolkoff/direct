@@ -4747,6 +4747,92 @@ async def generate_horde_mapped_image(
     return filename, img_title, neutral_description, img_data
 
 
+_COMFY_CORE_NODES_CACHE: dict = {"ts": 0.0, "url": "", "has_rgthree": True, "has_cas": True}
+
+
+async def _adapt_sdxl_workflow_to_vanilla_comfy(workflow_json: dict) -> dict:
+    """
+    Makes SDXL/Pony workflows work on any vanilla ComfyUI (including FreeVideo's
+    --disable-all-custom-nodes --whitelist-custom-nodes FreeVideo instance) by:
+    - Replacing Power Lora Loader (rgthree) ("103") with built-in LoraLoader chain when missing
+    - Bypassing ImageCASharpening+ ("123") when comfyui_essentials is missing
+    - Dropping disabled DMD2 LoraLoader ("126") when strength_model == 0
+    """
+    now = time.time()
+    if _COMFY_CORE_NODES_CACHE["url"] != COMFY_API_URL or (now - _COMFY_CORE_NODES_CACHE["ts"]) > 60.0:
+        has_rgthree = True
+        has_cas = True
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3.0)) as sess:
+                async with sess.get(f"{COMFY_API_URL}/object_info/Power%20Lora%20Loader%20(rgthree)") as r1:
+                    d1 = await r1.json(content_type=None) if r1.status == 200 else {}
+                    has_rgthree = isinstance(d1, dict) and "Power Lora Loader (rgthree)" in d1
+                async with sess.get(f"{COMFY_API_URL}/object_info/ImageCASharpening%2B") as r2:
+                    d2 = await r2.json(content_type=None) if r2.status == 200 else {}
+                    has_cas = isinstance(d2, dict) and "ImageCASharpening+" in d2
+        except Exception:
+            pass
+        _COMFY_CORE_NODES_CACHE.update({"ts": now, "url": COMFY_API_URL, "has_rgthree": has_rgthree, "has_cas": has_cas})
+
+    def _rewire_refs(old_id: str, new_model_ref: list, new_clip_ref: list | None = None):
+        for node in workflow_json.values():
+            if not isinstance(node, dict):
+                continue
+            inp = node.get("inputs")
+            if not isinstance(inp, dict):
+                continue
+            for k, v in list(inp.items()):
+                if isinstance(v, list) and len(v) == 2 and str(v[0]) == old_id:
+                    if v[1] == 0:
+                        inp[k] = list(new_model_ref)
+                    elif v[1] == 1 and new_clip_ref is not None:
+                        inp[k] = list(new_clip_ref)
+
+    if not _COMFY_CORE_NODES_CACHE["has_rgthree"] and "103" in workflow_json:
+        node_103_inp = (workflow_json.get("103") or {}).get("inputs") or {}
+        cur_model = ["127", 0]
+        cur_clip = ["104", 0] if "104" in workflow_json else ["127", 1]
+        dmd_inp = (workflow_json.get("126") or {}).get("inputs") or {}
+        if float(dmd_inp.get("strength_model", 0.0) or 0.0) == 0.0 and float(dmd_inp.get("strength_clip", 0.0) or 0.0) == 0.0:
+            workflow_json.pop("126", None)
+        else:
+            cur_model = ["126", 0]
+            cur_clip = ["126", 1]
+
+        chain_idx = 0
+        for key, val in node_103_inp.items():
+            if not isinstance(val, dict) or not val.get("on") or not val.get("lora"):
+                continue
+            strength = float(val.get("strength", 1.0))
+            if abs(strength) < 1e-4:
+                continue
+            chain_idx += 1
+            nid = f"1030{chain_idx}"
+            workflow_json[nid] = {
+                "class_type": "LoraLoader",
+                "inputs": {
+                    "lora_name": str(val["lora"]),
+                    "strength_model": strength,
+                    "strength_clip": strength,
+                    "model": list(cur_model),
+                    "clip": list(cur_clip),
+                },
+                "_meta": {"title": f"LoRA {val.get('name', chain_idx)}"},
+            }
+            cur_model = [nid, 0]
+            cur_clip = [nid, 1]
+
+        _rewire_refs("103", cur_model, cur_clip)
+        workflow_json.pop("103", None)
+
+    if not _COMFY_CORE_NODES_CACHE["has_cas"] and "123" in workflow_json:
+        cas_src = ((workflow_json.get("123") or {}).get("inputs") or {}).get("image") or ["41", 0]
+        _rewire_refs("123", cas_src)
+        workflow_json.pop("123", None)
+
+    return workflow_json
+
+
 async def generate_sdxl_studio_image(
     ctx: UserContext,
     prompt: str,
@@ -5770,6 +5856,7 @@ async def generate_sdxl_studio_image(
         f"(steps={eff_steps}, cfg={eff_cfg}, size={w_clamped}x{h_clamped}, "
         f"loras={list(active_lora_strengths.keys())}, inpaint={inpaint_applied}, faceswap={faceswap_applied})"
     )
+    workflow_json = await _adapt_sdxl_workflow_to_vanilla_comfy(workflow_json)
     img_data, orig_filename = await generate_image_workflow(workflow_json)
     if not img_data:
         raise Exception("SDXL image generation failed")
