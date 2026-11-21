@@ -3233,6 +3233,21 @@ async def is_vision_available() -> bool:
     return available
 
 
+async def is_ollama_model_loaded() -> bool:
+    """Fast non-blocking check whether Ollama currently has any model warm in VRAM (avoids cold-loading LLM during GPU image gen)."""
+    if not OLLAMA_URL:
+        return False
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0.8)) as session:
+            async with session.get(f"{OLLAMA_URL}/api/ps") as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    return bool(data.get("models"))
+    except Exception:
+        pass
+    return False
+
+
 async def unload_ollama_models() -> list[str]:
     """Immediately evicts any loaded Ollama models from VRAM (keep_alive=0) before heavy GPU tasks (FreeVideo/ZIT)."""
     unloaded: list[str] = []
@@ -5857,8 +5872,18 @@ async def generate_sdxl_studio_image(
         f"loras={list(active_lora_strengths.keys())}, inpaint={inpaint_applied}, faceswap={faceswap_applied})"
     )
     workflow_json = await _adapt_sdxl_workflow_to_vanilla_comfy(workflow_json)
-    img_data, orig_filename = await generate_image_workflow(workflow_json)
+    desc_task = None
+    if not (custom_title or custom_description) and clean_user_prompt:
+        desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
+    try:
+        img_data, orig_filename = await generate_image_workflow(workflow_json)
+    except Exception:
+        if desc_task and not desc_task.done():
+            desc_task.cancel()
+        raise
     if not img_data:
+        if desc_task and not desc_task.done():
+            desc_task.cancel()
         raise Exception("SDXL image generation failed")
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -5875,12 +5900,9 @@ async def generate_sdxl_studio_image(
     if custom_title or custom_description:
         neutral_title = custom_title
         neutral_description = custom_description
-    elif clean_user_prompt:
+    elif desc_task is not None:
         try:
-            neutral_title, neutral_description = await asyncio.wait_for(
-                generate_neutral_description_and_title(ctx, clean_user_prompt),
-                timeout=6.0,
-            )
+            neutral_title, neutral_description = await asyncio.wait_for(desc_task, timeout=8.0)
         except Exception as e:
             logging.warning(f"[SDXL Studio] generate_neutral_description_and_title timed out or failed: {e}")
 
