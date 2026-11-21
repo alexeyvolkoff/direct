@@ -6863,6 +6863,337 @@ async def resolve_reference_video_bytes(ctx: UserContext, video_ref: str | None)
     return None
 
 
+def _get_local_freevideo_config() -> tuple[bool, str, str, str]:
+    """Returns (enabled, base_url, token, fv_dir) for local FreeVideo MiniMax-H3 engine."""
+    enabled = str(SETTINGS.get("LOCAL_FREEVIDEO_ENABLED", "false")).strip().lower() in ("1", "true", "yes", "on")
+    if not enabled:
+        return False, "", "", ""
+    fv_dir = str(SETTINGS.get("FREEVIDEO_DIR", "/home/alexey/projects/FreeVideo")).strip()
+    base_url = str(SETTINGS.get("FREEVIDEO_URL", "http://127.0.0.1:8190")).strip().rstrip("/")
+    token = ""
+    token_path = os.path.join(fv_dir, "agent", "token")
+    try:
+        if os.path.isfile(token_path):
+            with open(token_path, "r", encoding="utf-8") as tf:
+                token = tf.read().strip()
+    except Exception:
+        token = ""
+    if not token:
+        return False, base_url, "", fv_dir
+    return True, base_url, token, fv_dir
+
+
+def _extract_frame_from_mp4(mp4_bytes: bytes, *, last: bool = False) -> bytes | None:
+    """Extracts first or last frame of an MP4 clip as JPEG bytes via ffmpeg."""
+    import tempfile, subprocess
+    tmp_in = None
+    tmp_out = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f_in:
+            f_in.write(mp4_bytes)
+            tmp_in = f_in.name
+        tmp_out = tmp_in + ".jpg"
+        cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+        if last:
+            cmd += ["-sseof", "-0.15", "-i", tmp_in, "-update", "1", "-q:v", "2", tmp_out]
+        else:
+            cmd += ["-i", tmp_in, "-frames:v", "1", "-q:v", "2", tmp_out]
+        res = subprocess.run(cmd, timeout=15, capture_output=True)
+        if res.returncode == 0 and os.path.isfile(tmp_out) and os.path.getsize(tmp_out) > 100:
+            with open(tmp_out, "rb") as f_out:
+                return f_out.read()
+    except Exception as e:
+        logging.warning(f"[FreeVideo] Frame extract failed (last={last}): {e}")
+    finally:
+        for p in (tmp_in, tmp_out):
+            if p and os.path.exists(p):
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
+    return None
+
+
+def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes) -> bytes | None:
+    """Seamlessly concatenates two MP4 clips (video + audio) via ffmpeg concat filter."""
+    import tempfile, subprocess
+    p1 = p2 = pout = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f1:
+            f1.write(part1_bytes)
+            p1 = f1.name
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f2:
+            f2.write(part2_bytes)
+            p2 = f2.name
+        pout = p1 + ".merged.mp4"
+
+        def _has_audio(path: str) -> bool:
+            pr = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", path],
+                timeout=10, capture_output=True, text=True,
+            )
+            return bool((pr.stdout or "").strip())
+
+        a1, a2 = _has_audio(p1), _has_audio(p2)
+        if a1 and a2:
+            fc = (
+                "[0:v]fps=24,setsar=1[v0];"
+                "[1:v]fps=24,setsar=1,scale=w=iw:h=ih[v1];"
+                "[v0][0:a][v1][1:a]concat=n=2:v=1:a=1[v][a]"
+            )
+            # Match part2 resolution to part1 safely via scale2ref
+            fc = (
+                "[0:v]fps=24,setsar=1[v0];"
+                "[1:v][v0]scale2ref[v1s][v0r];"
+                "[v1s]fps=24,setsar=1[v1];"
+                "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
+                "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
+                "[v0r][a0][v1][a1]concat=n=2:v=1:a=1[v][a]"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", p1, "-i", p2,
+                "-filter_complex", fc,
+                "-map", "[v]", "-map", "[a]",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                pout,
+            ]
+        else:
+            fc = (
+                "[0:v]fps=24,setsar=1[v0];"
+                "[1:v][v0]scale2ref[v1s][v0r];"
+                "[v1s]fps=24,setsar=1[v1];"
+                "[v0r][v1]concat=n=2:v=1:a=0[v]"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", p1, "-i", p2,
+                "-filter_complex", fc,
+                "-map", "[v]",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart",
+                pout,
+            ]
+        res = subprocess.run(cmd, timeout=90, capture_output=True)
+        if res.returncode == 0 and os.path.isfile(pout) and os.path.getsize(pout) > 1024:
+            with open(pout, "rb") as fo:
+                return fo.read()
+        logging.warning(f"[FreeVideo] ffmpeg concat failed: {res.stderr.decode(errors='ignore')[:300]}")
+    except Exception as e:
+        logging.warning(f"[FreeVideo] Concat exception: {e}")
+    finally:
+        for p in (p1, p2, pout):
+            if p and os.path.exists(p):
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
+    return None
+
+
+def _lookup_freevideo_library_id(ctx: UserContext | None, raw_extend_ref: str) -> str | None:
+    """Finds a FreeVideo library_id (YYYY-MM-DD/<32hex>) from either a FreeVideo path or companion .Readme.md."""
+    if not raw_extend_ref:
+        return None
+    m_direct = re.search(r"(\d{4}-\d{2}-\d{2}/[0-9a-f]{32})", raw_extend_ref)
+    if m_direct:
+        return m_direct.group(1)
+    fname = os.path.basename(raw_extend_ref.split("?")[0].strip())
+    if not fname:
+        return None
+    stem = os.path.splitext(fname)[0]
+    cand_dirs = [os.path.join(os.path.expanduser("~"), "OnMyChat", "generated")]
+    try:
+        td = resolve_local_target_dir(ctx, "generated")
+        if td and td not in cand_dirs:
+            cand_dirs.insert(0, td)
+    except Exception:
+        pass
+    for d in cand_dirs:
+        if not os.path.isdir(d):
+            continue
+        for root_d, _dirs, files in os.walk(d):
+            rm = f"{stem}.Readme.md"
+            if rm in files:
+                try:
+                    txt = open(os.path.join(root_d, rm), "r", encoding="utf-8", errors="ignore").read()
+                    m = re.search(r"<!--\s*freevideo_library:\s*(\d{4}-\d{2}-\d{2}/[0-9a-f]{32})\s*-->", txt)
+                    if m:
+                        return m.group(1)
+                except Exception:
+                    pass
+    return None
+
+
+async def _generate_video_via_local_freevideo(
+    *,
+    prompt: str,
+    width: int,
+    height: int,
+    duration: float,
+    quality: str,
+    seed: int | None,
+    comfy_ref_names: list[str],
+    use_ref2va: bool,
+    ext_source_bytes: bytes | None,
+    ext_library_id: str | None,
+) -> tuple[bytes, str, bytes | None, str | None]:
+    """
+    Runs MiniMax-H3 video generation locally on the FreeVideo Agent API (port 8190).
+    Supports T2V, I2V (first / first+last), Subject References, and Video Continuation
+    (native continue_from when library_id is known, or last-frame I2V + ffmpeg concat for any MP4).
+    Returns (mp4_bytes, filename, cover_jpeg_bytes, library_id).
+    """
+    enabled, base_url, token, fv_dir = _get_local_freevideo_config()
+    if not enabled or not token:
+        raise RuntimeError("Local FreeVideo is not enabled or missing agent token")
+
+    # 1. Free VRAM before FreeVideo starts: evict Ollama & unload ComfyUI SDXL checkpoints
+    await emit_generation_progress("generating", phase="loading_models", step=0)
+    await unload_ollama_models()
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as s_free:
+            await s_free.post(f"{base_url}/free", json={"unload_models": True, "free_memory": True})
+    except Exception:
+        pass
+
+    # Round canvas to multiples of 32 (FreeVideo schema requirement, 256..4096)
+    fv_w = max(256, min(1920, int(round(width / 32.0)) * 32))
+    fv_h = max(256, min(1920, int(round(height / 32.0)) * 32))
+    fv_sec = max(2.0, min(60.0, float(duration or 5.0)))
+    q_low = str(quality or "light").strip().lower()
+    fv_quality = "medium" if q_low in ("medium", "high", "max", "ultra") else "light"
+
+    input_dir = os.path.join(fv_dir, "ComfyUI", "input")
+    os.makedirs(input_dir, exist_ok=True)
+
+    payload: dict = {
+        "kind": "generate",
+        "label": "Direct Studio Video",
+        "prompt": prompt or "Smooth cinematic motion, natural lighting, ambient sound.",
+        "width": fv_w,
+        "height": fv_h,
+        "seconds": fv_sec,
+        "quality": fv_quality,
+        "release_gpu_after": True,
+    }
+    if seed is not None and int(seed) > 0:
+        payload["seed"] = int(seed)
+
+    need_ffmpeg_concat = False
+    media_obj: dict = {}
+
+    if ext_library_id:
+        payload["continue_from"] = {"library": ext_library_id}
+        payload["first_frame_reference"] = False
+        if comfy_ref_names:
+            media_obj["references"] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:3]]
+    elif ext_source_bytes is not None:
+        # Extract last frame of any MP4 -> I2V continuation + ffmpeg concat afterwards
+        last_jpg = await asyncio.to_thread(_extract_frame_from_mp4, ext_source_bytes, last=True)
+        if not last_jpg:
+            raise RuntimeError("Не удалось извлечь последний кадр исходного видео для продолжения.")
+        ext_fn = f"fv_ext_last_{int(time.time() * 1000)}.jpg"
+        with open(os.path.join(input_dir, ext_fn), "wb") as ef:
+            ef.write(last_jpg)
+        media_obj["first"] = ext_fn
+        if comfy_ref_names:
+            media_obj["references"] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:2]]
+        need_ffmpeg_concat = True
+    elif comfy_ref_names:
+        if use_ref2va:
+            media_obj["references"] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:3]]
+        else:
+            media_obj["first"] = comfy_ref_names[0]
+            if len(comfy_ref_names) >= 2:
+                media_obj["last"] = comfy_ref_names[1]
+
+    if media_obj:
+        payload["media"] = media_obj
+
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    logging.info(
+        f"[FreeVideo] Submitting local job: {fv_w}x{fv_h}, {fv_sec}s, quality={fv_quality}, "
+        f"continue_from={ext_library_id or ('last_frame_concat' if need_ffmpeg_concat else 'none')}, media={list(media_obj.keys())}"
+    )
+
+    timeout = aiohttp.ClientTimeout(total=30.0)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.post(f"{base_url}/freevideo/agent/v1/jobs", headers=headers, json=payload) as resp:
+            if resp.status not in (200, 201, 202):
+                err_txt = await resp.text()
+                raise RuntimeError(f"FreeVideo API HTTP {resp.status}: {err_txt[:300]}")
+            jdata = await resp.json()
+
+        job_obj = jdata.get("job") if isinstance(jdata, dict) else None
+        job_id = str((job_obj or {}).get("id") or "").strip()
+        if not job_id:
+            raise RuntimeError(f"FreeVideo API did not return job id: {jdata}")
+
+        logging.info(f"[FreeVideo] Job queued: {job_id}")
+        poll_deadline = time.time() + 1800.0  # up to 30 min for long clips
+        last_pct = -1
+        final_job = None
+        while time.time() < poll_deadline:
+            await asyncio.sleep(2.0)
+            async with session.get(f"{base_url}/freevideo/agent/v1/jobs/{job_id}", headers=headers) as pr:
+                if pr.status != 200:
+                    continue
+                pdata = await pr.json()
+            cur_job = pdata.get("job") if isinstance(pdata, dict) else pdata
+            st = str((cur_job or {}).get("status") or "").lower()
+            prog = (cur_job or {}).get("progress") if isinstance((cur_job or {}).get("progress"), dict) else {}
+            pct = prog.get("percent")
+            if isinstance(pct, (int, float)) and int(pct) != last_pct:
+                last_pct = int(pct)
+                await emit_generation_progress("generating", step=max(1, last_pct), total_steps=100)
+            if st == "succeeded":
+                final_job = cur_job
+                break
+            if st in ("failed", "canceled", "cancelled", "error"):
+                err_msg = (cur_job or {}).get("error") or (cur_job or {}).get("message") or st
+                raise RuntimeError(f"FreeVideo job {job_id} {st}: {err_msg}")
+
+        if not final_job:
+            raise RuntimeError(f"FreeVideo job {job_id} timed out")
+
+        res_obj = final_job.get("result") or {}
+        lib_id = str(res_obj.get("library_id") or "").strip() or None
+        vid_info = res_obj.get("video") or {}
+        vid_url = str(vid_info.get("url") or "").strip()
+        vid_rel = str(vid_info.get("file") or "").strip()
+
+        mp4_bytes: bytes | None = None
+        if vid_rel:
+            local_mp4 = os.path.join(fv_dir, "ComfyUI", "output", vid_rel)
+            if os.path.isfile(local_mp4):
+                with open(local_mp4, "rb") as mf:
+                    mp4_bytes = mf.read()
+        if not mp4_bytes and vid_url:
+            dl_timeout = aiohttp.ClientTimeout(total=120.0)
+            async with session.get(f"{base_url}{vid_url}", headers=headers, timeout=dl_timeout) as vr:
+                if vr.status == 200:
+                    mp4_bytes = await vr.read()
+        if not mp4_bytes:
+            raise RuntimeError(f"FreeVideo job {job_id} succeeded but video bytes could not be read")
+
+    if need_ffmpeg_concat and ext_source_bytes:
+        await emit_generation_progress("saving")
+        merged = await asyncio.to_thread(_concat_mp4_segments, ext_source_bytes, mp4_bytes)
+        if merged:
+            mp4_bytes = merged
+        else:
+            logging.warning("[FreeVideo] Concat fallback: returning newly generated continuation clip alone")
+
+    cover_jpg = await asyncio.to_thread(_extract_frame_from_mp4, mp4_bytes, last=False)
+    logging.info(
+        f"[FreeVideo] Completed {job_id}: {len(mp4_bytes)} bytes, library_id={lib_id}, "
+        f"sample_s={res_obj.get('sample_seconds')}, total_s={res_obj.get('request_seconds')}"
+    )
+    return mp4_bytes, f"freevideo_{job_id}.mp4", cover_jpg, lib_id
+
+
 async def generate_video_workflow(
     workflow: dict,
     extend_video: dict | None = None,
@@ -7467,29 +7798,50 @@ async def generate_krea_video(
     }
     video_workflow.update(extra_nodes)
 
-    clean_user_prompt = (clean_prompt or persona_prompt or ("Extended scene" if extend_payload else "Animated scene")).strip()
+    clean_user_prompt = (clean_prompt or persona_prompt or ("Extended scene" if (extend_payload or ext_source_bytes) else "Animated scene")).strip()
     custom_title = str(kwargs.get("custom_title") or "").strip()
     custom_description = str(kwargs.get("custom_description") or "").strip()
 
+    fv_enabled, _fv_url, _fv_tok, _fv_dir = _get_local_freevideo_config()
+    freevideo_lib_id: str | None = None
     desc_task = None
-    if not (custom_title or custom_description) and clean_user_prompt:
-        desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
 
-    mode_tag = "Ref2VA" if use_ref2va else "FL2VA"
-    if extend_payload:
-        mode_tag += "+Extend"
-    elif num_segments > 1:
-        mode_tag += f"x{num_segments}Seg"
-    logging.info(
-        f"[MiniMax-H3] Generating {mode_tag} ({out_w}x{out_h}, frames={total_planned_frames} (~{round(total_planned_frames/24.0, 1)}s), "
-        f"steps={eff_steps}x{num_segments}, vsa={use_vsa}, refs={len(comfy_ref_names)})"
-    )
-    try:
-        video_data, raw_fn, cover_bytes = await generate_video_workflow(video_workflow, extend_video=extend_payload)
-    except Exception:
-        if desc_task and not desc_task.done():
-            desc_task.cancel()
-        raise
+    if fv_enabled and _fv_tok:
+        ext_lib_id = _lookup_freevideo_library_id(ctx, raw_extend_ref) if raw_extend_ref else None
+        video_data, raw_fn, cover_bytes, freevideo_lib_id = await _generate_video_via_local_freevideo(
+            prompt=final_video_prompt or clean_user_prompt,
+            width=out_w,
+            height=out_h,
+            duration=duration,
+            quality=quality,
+            seed=seed,
+            comfy_ref_names=comfy_ref_names,
+            use_ref2va=use_ref2va,
+            ext_source_bytes=ext_source_bytes,
+            ext_library_id=ext_lib_id,
+        )
+        # Generate title/description AFTER FreeVideo released GPU so Ollama never competes for VRAM during video render
+        if not (custom_title or custom_description) and clean_user_prompt:
+            desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
+    else:
+        if not (custom_title or custom_description) and clean_user_prompt:
+            desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
+
+        mode_tag = "Ref2VA" if use_ref2va else "FL2VA"
+        if extend_payload:
+            mode_tag += "+Extend"
+        elif num_segments > 1:
+            mode_tag += f"x{num_segments}Seg"
+        logging.info(
+            f"[MiniMax-H3] Generating {mode_tag} ({out_w}x{out_h}, frames={total_planned_frames} (~{round(total_planned_frames/24.0, 1)}s), "
+            f"steps={eff_steps}x{num_segments}, vsa={use_vsa}, refs={len(comfy_ref_names)})"
+        )
+        try:
+            video_data, raw_fn, cover_bytes = await generate_video_workflow(video_workflow, extend_video=extend_payload)
+        except Exception:
+            if desc_task and not desc_task.done():
+                desc_task.cancel()
+            raise
 
     if not video_data:
         if desc_task and not desc_task.done():
@@ -7539,6 +7891,8 @@ async def generate_krea_video(
     readme_content = f"# {vid_title}\n\n{neutral_description}\n"
     if final_video_prompt:
         readme_content += f"\n<!-- prompt: {final_video_prompt} -->\n"
+    if freevideo_lib_id:
+        readme_content += f"<!-- freevideo_library: {freevideo_lib_id} -->\n"
 
     is_vid_owner = bool(ctx and (getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False)))
     if save_local and is_vid_owner:

@@ -3499,6 +3499,27 @@
     }, 220);
   }
 
+  function formatGalleryCardLabel(item) {
+    if (!item) return "";
+    const rawTitle = String(item.title || "").trim();
+    const fallbackName = String(item.name || "").replace(/\.[^/.]+$/, "").trim();
+    const stripBooruPrefix = (txt) =>
+      String(txt || "")
+        .replace(/^(?:\s*\(?\s*(?:score_\d+(?:_up)?(?::[\d.]+)?|masterpiece|best quality|highres|absurdres|newest|very aesthetic|aesthetic|rating_\w+|safe|general)\s*\)?\s*,?\s*)+/i, "")
+        .trim();
+
+    if (rawTitle && !isJustFileName(rawTitle, item.name, item.path)) {
+      const cleanedTitle = stripBooruPrefix(rawTitle);
+      if (cleanedTitle) return cleanedTitle;
+    }
+    const rawDesc = String(item.description || "").trim();
+    if (rawDesc) {
+      const cleanedDesc = stripBooruPrefix(rawDesc);
+      if (cleanedDesc) return cleanedDesc;
+    }
+    return fallbackName || rawTitle || "";
+  }
+
   function applyParsedSidecarToItem(item, txt) {
     if (!item || !txt) return false;
     const titleMatch = txt.match(/^#\s*([^\n]+)/);
@@ -8353,7 +8374,7 @@
                       class="card-title"
                       title={item.description && item.title && item.description !== item.title ? `${item.title} — ${item.description}` : (item.description || item.title || item.prompt)}
                     >
-                      {item.title && !isJustFileName(item.title, item.name, item.path) ? item.title : (item.description || item.prompt || item.title)}
+                      {formatGalleryCardLabel(item)}
                     </span>
                   </div>
 
