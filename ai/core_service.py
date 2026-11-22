@@ -6034,7 +6034,7 @@ async def _generate_h3_image_via_local_freevideo(
             raw_p,
         )
         raw_p = re.sub(r"(?<!\w)#([1-4])\b", r"image \1", raw_p)
-        has_explicit_ref = bool(re.search(r"(?i)\bimage\s+[1-4]\b", raw_p))
+        has_explicit_ref = bool(re.search(r"(?i)(?:<\s*picture\s+[1-4]\s*>|\b(?:image|picture)\s+[1-4]\b)", raw_p))
         if not raw_p:
             raw_p = (
                 "High quality natural photograph of the person from image 1"
@@ -6191,7 +6191,8 @@ async def generate_turbo_studio_image(
     if is_h3_image:
         h3_parts = _compose_scene_and_persona_parts(prompt, persona_prompt)
         h3_prompt = ", ".join([p.strip(" ,") for p in h3_parts if p and p.strip(" ,")])
-        h3_prompt = re.sub(r"<[^>]+>", "", h3_prompt).strip(" ,")
+        # Strip only <lora:...> tags; preserve native H3 tags like <Picture 1> / <Subject 1>
+        h3_prompt = re.sub(r"<lora:[^>]+>", "", h3_prompt, flags=re.IGNORECASE).strip(" ,")
         clean_user_prompt = (prompt or persona_prompt or h3_prompt or "").strip()
         custom_title = str(kwargs.get("custom_title") or "").strip()
         custom_description = str(kwargs.get("custom_description") or "").strip()
