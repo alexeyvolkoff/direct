@@ -731,7 +731,7 @@
   }
 
   const SDXL_BASE_MODELS = ["sdxl_realistic", "sdxl_perfect", "sdxl_fantasy", "sdxl_tooned"];
-  const TURBO_BASE_MODELS = ["turbo_zit", "turbo_zit_real", "turbo_anima", "zit", "z_image"];
+  const TURBO_BASE_MODELS = ["turbo_zit", "turbo_zit_real", "turbo_anima", "turbo_h3", "h3_image", "zit", "z_image"];
   const VIDEO_BASE_MODELS = ["minimax_h3", "video", "h3"];
   const videoExtRegex = /\.(mp4|webm|mov)$/i;
 
@@ -747,10 +747,14 @@
 
   function normalizeTurboModel(m) {
     const v = String(m || "").trim().toLowerCase();
+    if (v === "turbo_h3" || v === "h3_image") return "turbo_h3";
     if (v === "turbo_anima") return "turbo_anima";
     if (v === "turbo_zit_real") return "turbo_zit_real";
     return "turbo_zit";
   }
+
+  $: isTurboH3 = studioEngineMode === "turbo" && sliders.base_model === "turbo_h3";
+  $: maxAttachedRefs = isTurboH3 ? 4 : (studioEngineMode === "turbo" ? 1 : 2);
 
   function isVideoModel(m) {
     const v = String(m || "").trim().toLowerCase();
@@ -1000,7 +1004,7 @@
       generationError = "";
     } else if (isTurboModel(model)) {
       sliders.cfg = 1.0;
-      sliders.steps = 8;
+      sliders.steps = model === "turbo_h3" ? 6 : 8;
       generationError = "";
     } else if (isVideoModel(model)) {
       sliders.cfg = 1.0;
@@ -2111,8 +2115,8 @@
   async function handleRefFileSelected(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (attachedReferences.length >= 2) {
-      alert($_("krea_err_max_refs", {}, "Максимум 2 референса (Картинка 1 и Картинка 2)."));
+    if (attachedReferences.length >= maxAttachedRefs) {
+      generationError = $_("krea_err_max_refs_dyn", { max: maxAttachedRefs }, `Максимум ${maxAttachedRefs} референса для выбранной модели.`);
       return;
     }
     isUploadingRef = true;
@@ -2161,6 +2165,7 @@
   }
 
   function toggleRefPopover(idx) {
+    if (isTurboH3) return;
     if (studioEngineMode !== "sdxl" && studioEngineMode !== "turbo") return;
     if (studioEngineMode === "turbo" && idx !== 0) return;
     if (studioEngineMode === "sdxl" && sdxlRefMode === "inpaint" && idx === 1 && sdxlInpaintTarget !== "person") return;
@@ -2244,8 +2249,8 @@
     if (studioEngineMode === "video") {
       setVideoRefMode("subject");
     }
-    if (attachedReferences.length >= 2) {
-      attachedReferences = [attachedReferences[0], newRef];
+    if (attachedReferences.length >= maxAttachedRefs) {
+      attachedReferences = [...attachedReferences.slice(0, maxAttachedRefs - 1), newRef];
     } else {
       attachedReferences = [...attachedReferences, newRef];
     }
@@ -4532,7 +4537,7 @@
               video_aspect: chosenAspect
             }
           : {}),
-        ...(isTurboModel(effectiveBaseModel) && resolvedRefImages.length > 0
+        ...(isTurboModel(effectiveBaseModel) && effectiveBaseModel !== "turbo_h3" && resolvedRefImages.length > 0
           ? {
               turbo_denoise: typeof sliders.turbo_denoise === "number" ? sliders.turbo_denoise : 0.65
             }
@@ -8744,22 +8749,24 @@
           style="display: none;"
         />
 
-        <!-- Add Reference Photo Pill (max 2) -->
+        <!-- Add Reference Photo Pill -->
         <button
           type="button"
           class="add-photo-pill"
           class:active={attachedReferences.length > 0}
-          disabled={attachedReferences.length >= 2 || isUploadingRef}
-          title={attachedReferences.length >= 2 ? $_("krea_attach_ref_max", {}, "Прикреплено 2 референса (максимум)") : $_("krea_attach_ref_title", {}, "Добавить картинку-референс (до 2 штук)")}
+          disabled={attachedReferences.length >= maxAttachedRefs || isUploadingRef}
+          title={attachedReferences.length >= maxAttachedRefs
+            ? $_("krea_attach_ref_max_dyn", { max: maxAttachedRefs }, `Прикреплено ${maxAttachedRefs} из ${maxAttachedRefs} (максимум)`)
+            : $_("krea_attach_ref_title_dyn", { max: maxAttachedRefs }, `Добавить картинку-референс (до ${maxAttachedRefs} шт.)`)}
           on:click={() => refFileInputEl?.click()}
         >
           <span class="pill-label-desktop">
             {#if isUploadingRef}
               {$_("krea_uploading_ref", {}, "⏳ Загрузка...")}
-            {:else if attachedReferences.length >= 2}
-              {$_("krea_add_photo_max", {}, "📷 Фото (2/2)")}
-            {:else if attachedReferences.length === 1}
-              {$_("krea_add_photo_1", {}, "+ Добавить фото (1/2)")}
+            {:else if attachedReferences.length >= maxAttachedRefs}
+              {$_("krea_add_photo_max_dyn", { count: attachedReferences.length, max: maxAttachedRefs }, `📷 Фото (${attachedReferences.length}/${maxAttachedRefs})`)}
+            {:else if attachedReferences.length > 0}
+              {$_("krea_add_photo_n_dyn", { count: attachedReferences.length, max: maxAttachedRefs }, `+ Добавить фото (${attachedReferences.length}/${maxAttachedRefs})`)}
             {:else}
               {$_("krea_add_photo_pill", {}, "+ Добавить фото")}
             {/if}
@@ -9219,11 +9226,13 @@
               <span>{$_("krea_base_model", {}, "Базовая модель")}</span>
               <span class="model-pill-hint">
                 {#if studioEngineMode === "turbo"}
-                  {sliders.base_model === "turbo_anima"
-                    ? "Anima Turbo v1.1 (Local)"
-                    : (sliders.base_model === "turbo_zit_real"
-                        ? "CyberRealistic ZIT v9 (Local)"
-                        : "Z-Image Turbo BF16 (Local)")}
+                  {sliders.base_model === "turbo_h3"
+                    ? "MiniMax H3 Image (Local)"
+                    : (sliders.base_model === "turbo_anima"
+                        ? "Anima Turbo v1.1 (Local)"
+                        : (sliders.base_model === "turbo_zit_real"
+                            ? "CyberRealistic ZIT v9 (Local)"
+                            : "Z-Image Turbo BF16 (Local)"))}
                 {:else if studioEngineMode === "sdxl" || !canShowStudioTab}
                   {#if sliders.base_model === "sdxl_perfect"}
                     {sdxlLabel("perfect", effectiveContentMode, sdxlModelLabels)}
@@ -9274,6 +9283,16 @@
                 >
                   <span class="pill-icon">🌸</span>
                   <span>Anima Turbo</span>
+                </button>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  class:active={sliders.base_model === "turbo_h3"}
+                  on:click={() => setBaseModel("turbo_h3")}
+                  title={$_("krea_turbo_h3_title", {}, "MiniMax H3 Image (Local) — 6-step native multi-reference editing & character transfer (up to 4 images: image 1, image 2…)")}
+                >
+                  <span class="pill-icon">🎭</span>
+                  <span>H3 Edit</span>
                 </button>
               {:else if studioEngineMode === "sdxl"}
                 <button
@@ -9917,12 +9936,12 @@
             ? (videoRefMode === "subject"
                 ? $_("krea_video_subjects_count", { count: attachedReferences.length }, `Персонажи Ref2VA (${attachedReferences.length}/2):`)
                 : $_("krea_video_keyframes_count", { count: attachedReferences.length }, `Опорные кадры (${attachedReferences.length}/2):`))
-            : $_("krea_refs_count", { count: attachedReferences.length }, `Референсы (${attachedReferences.length}/2):`)}
+            : $_("krea_refs_count_dyn", { count: attachedReferences.length, max: maxAttachedRefs }, `Референсы (${attachedReferences.length}/${maxAttachedRefs}):`)}
         </span>
         <div class="refs-list">
           {#each attachedReferences as ref, idx}
             {@const isInpaintSceneChip = studioEngineMode === "sdxl" && sdxlRefMode === "inpaint" && idx === 0}
-            {@const isTurboImg2ImgChip = studioEngineMode === "turbo" && idx === 0}
+            {@const isTurboImg2ImgChip = studioEngineMode === "turbo" && !isTurboH3 && idx === 0}
             {@const isInactiveInpaintSecond = studioEngineMode === "sdxl" && sdxlRefMode === "inpaint" && idx === 1 && sdxlInpaintTarget !== "person"}
             {@const canTuneRef = (studioEngineMode === "sdxl" && !isInactiveInpaintSecond) || isTurboImg2ImgChip}
             <div class="ref-chip-wrap">
@@ -9934,7 +9953,9 @@
                 class:open={activeRefPopoverIdx === idx && canTuneRef}
                 title={canTuneRef
                   ? $_("krea_ref_tune_hint", {}, "Нажмите, чтобы настроить силу сходства или перерисовки")
-                  : (ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`))}
+                  : (isTurboH3
+                      ? `image ${idx + 1}: ${ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)}`
+                      : (ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)))}
                 on:click|stopPropagation={() => { if (canTuneRef) toggleRefPopover(idx); }}
               >
                 <span class="ref-chip-idx">
@@ -9944,7 +9965,9 @@
                         : (idx === 0
                             ? $_("krea_keyframe_idx_start", {}, "#1 Старт")
                             : $_("krea_keyframe_idx_end", {}, "#2 Финал")))
-                    : (isTurboImg2ImgChip ? "img2img" : `#${idx + 1}`)}
+                    : (isTurboH3
+                        ? `image ${idx + 1}`
+                        : (isTurboImg2ImgChip ? "img2img" : `#${idx + 1}`))}
                 </span>
                 <img src={ref.preview} alt={$_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)} class="ref-chip-img" />
                 <span class="ref-chip-title">{ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)}</span>
@@ -10111,7 +10134,7 @@
               >⇄</button>
             {/if}
           {/each}
-          {#if attachedReferences.length < (studioEngineMode === "turbo" ? 1 : 2)}
+          {#if attachedReferences.length < maxAttachedRefs}
             <button
               type="button"
               class="add-ref-mini-btn"
@@ -10122,6 +10145,13 @@
             </button>
           {/if}
         </div>
+        {#if isTurboH3}
+          <div class="sdxl-ref-controls">
+            <span class="sdxl-duo-hint">
+              {$_("krea_turbo_h3_ref_hint", {}, "Ссылайтесь в промпте на image 1, image 2… — MiniMax H3 нативно переносит лицо, одежду и сцену (до 4 фото)")}
+            </span>
+          </div>
+        {/if}
         {#if studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "turbo" && studioEngineMode !== "anima"}
           <div class="sdxl-ref-controls">
             <div class="sdxl-ref-mode-group" role="tablist" aria-label="Reference strength">

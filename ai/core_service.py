@@ -4156,6 +4156,8 @@ TURBO_BASE_MODELS = (
     "turbo_zit",
     "turbo_zit_real",
     "turbo_anima",
+    "turbo_h3",
+    "h3_image",
     "zit",
     "z_image",
 )
@@ -5976,6 +5978,151 @@ async def generate_sdxl_studio_image(
     return filename, img_title, neutral_description, img_data
 
 
+async def _generate_h3_image_via_local_freevideo(
+    *,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int | None,
+    ref_bytes_list: list[bytes],
+) -> tuple[bytes, str]:
+    """
+    Runs MiniMax-H3-Image locally via FreeVideo Agent API (port 8190, kind='image').
+    Supports T2I and native multi-reference image editing / character transfer (up to 4 images,
+    referenced in prompt as 'image 1', 'image 2', etc.).
+    Returns (png_bytes, filename).
+    """
+    enabled, base_url, token, fv_dir = _get_local_freevideo_config()
+    if not enabled or not token:
+        raise RuntimeError("Локальный FreeVideo не настроен или отсутствует токен Agent API.")
+
+    # 1. Free VRAM before H3-Image loads its 20B int8 model
+    await emit_generation_progress("generating", phase="loading_models", step=0)
+    await unload_ollama_models()
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as s_free:
+            await s_free.post(f"{base_url}/free", json={"unload_models": True, "free_memory": True})
+    except Exception:
+        pass
+
+    input_dir = os.path.join(fv_dir, "ComfyUI", "input")
+    os.makedirs(input_dir, exist_ok=True)
+    comfy_ref_names: list[str] = []
+    ts_ms = int(time.time() * 1000)
+    for idx, rb in enumerate(ref_bytes_list[:4]):
+        if not rb:
+            continue
+        ext = ".png"
+        if rb[:3] == b"\xff\xd8\xff":
+            ext = ".jpg"
+        elif rb[:4] == b"RIFF" and rb[8:12] == b"WEBP":
+            ext = ".webp"
+        fn = f"fv_h3img_ref_{ts_ms}_{idx + 1}{ext}"
+        with open(os.path.join(input_dir, fn), "wb") as rf:
+            rf.write(rb)
+        comfy_ref_names.append(fn)
+
+    # FreeVideo schema accepts integer width/height in 256..4096 and auto-scales H3 Image to >= 4 MP
+    fv_w = max(256, min(4096, int(round(int(width or 896) / 16.0) * 16)))
+    fv_h = max(256, min(4096, int(round(int(height or 1152) / 16.0) * 16)))
+    clean_prompt = (prompt or "High quality photorealistic photograph, natural lighting").strip()[:1950]
+
+    payload: dict = {
+        "kind": "image",
+        "model": "minimax-h3-image",
+        "label": "Direct Studio H3 Image",
+        "prompt": clean_prompt,
+        "width": fv_w,
+        "height": fv_h,
+        "release_gpu_after": True,
+    }
+    if seed is not None and int(seed) > 0:
+        payload["seed"] = int(seed)
+    if comfy_ref_names:
+        payload["images"] = comfy_ref_names
+
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    logging.info(
+        f"[FreeVideo H3-Image] Submitting job: {fv_w}x{fv_h}, refs={len(comfy_ref_names)}, "
+        f"seed={payload.get('seed')}"
+    )
+
+    timeout = aiohttp.ClientTimeout(total=30.0)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.post(f"{base_url}/freevideo/agent/v1/jobs", headers=headers, json=payload) as resp:
+            if resp.status not in (200, 201, 202):
+                err_txt = await resp.text()
+                if any(k in err_txt.lower() for k in ("not_installed", "not_ready", "unavailable", "model")):
+                    raise RuntimeError(
+                        "Модель MiniMax-H3-Image ещё скачивается или не готова в локальном FreeVideo. "
+                        "Попробуйте через несколько минут."
+                    )
+                raise RuntimeError(f"FreeVideo H3-Image API HTTP {resp.status}: {err_txt[:300]}")
+            jdata = await resp.json()
+
+        job_obj = jdata.get("job") if isinstance(jdata, dict) else None
+        job_id = str((job_obj or {}).get("id") or "").strip()
+        if not job_id:
+            raise RuntimeError(f"FreeVideo H3-Image API did not return job id: {jdata}")
+
+        logging.info(f"[FreeVideo H3-Image] Job queued: {job_id}")
+        poll_deadline = time.time() + 600.0
+        last_phase = ""
+        final_job = None
+        while time.time() < poll_deadline:
+            await asyncio.sleep(1.5)
+            async with session.get(f"{base_url}/freevideo/agent/v1/jobs/{job_id}", headers=headers) as pr:
+                if pr.status != 200:
+                    continue
+                pdata = await pr.json()
+            cur_job = pdata.get("job") if isinstance(pdata, dict) else pdata
+            st = str((cur_job or {}).get("status") or "").lower()
+            phase = str((cur_job or {}).get("phase") or (cur_job or {}).get("waiting_for") or st)
+            if phase != last_phase:
+                last_phase = phase
+                await emit_generation_progress("generating", phase=phase or "generating")
+            if st == "succeeded":
+                final_job = cur_job
+                break
+            if st in ("failed", "canceled", "cancelled", "error"):
+                err_obj = (cur_job or {}).get("error")
+                err_code = err_obj.get("code") if isinstance(err_obj, dict) else str(err_obj or st)
+                if any(k in str(err_code).lower() for k in ("not_installed", "not_ready", "missing")):
+                    raise RuntimeError(
+                        "Модель MiniMax-H3-Image ещё скачивается или не готова в локальном FreeVideo."
+                    )
+                raise RuntimeError(f"FreeVideo H3-Image job {job_id} {st}: {err_obj or st}")
+
+        if not final_job:
+            raise RuntimeError(f"FreeVideo H3-Image job {job_id} timed out")
+
+        res_obj = final_job.get("result") or {}
+        res_file = str(res_obj.get("file") or "").strip()
+        res_url = str(res_obj.get("url") or "").strip()
+
+        img_bytes: bytes | None = None
+        if res_file:
+            for base_sub in ("input", "output"):
+                local_img = os.path.join(fv_dir, "ComfyUI", base_sub, res_file)
+                if os.path.isfile(local_img):
+                    with open(local_img, "rb") as f_img:
+                        img_bytes = f_img.read()
+                    break
+        if not img_bytes and res_url:
+            dl_timeout = aiohttp.ClientTimeout(total=60.0)
+            async with session.get(f"{base_url}{res_url}", headers=headers, timeout=dl_timeout) as ir:
+                if ir.status == 200:
+                    img_bytes = await ir.read()
+        if not img_bytes:
+            raise RuntimeError(f"FreeVideo H3-Image job {job_id} succeeded but image bytes could not be read")
+
+    logging.info(
+        f"[FreeVideo H3-Image] Completed {job_id}: {len(img_bytes)} bytes, "
+        f"size={res_obj.get('width')}x{res_obj.get('height')}"
+    )
+    return img_bytes, f"h3img_{job_id}.png"
+
+
 async def generate_turbo_studio_image(
     ctx: UserContext,
     prompt: str,
@@ -6015,10 +6162,117 @@ async def generate_turbo_studio_image(
 
     is_uncensored = await resolve_effective_fun_mode(ctx, sliders)
     raw_base_m = str(sliders.get("base_model") or "turbo_zit").strip().lower()
+    is_h3_image = raw_base_m in ("turbo_h3", "h3_image")
     is_anima_turbo = raw_base_m == "turbo_anima"
     is_zit_real = raw_base_m == "turbo_zit_real"
     eco = "anima" if is_anima_turbo else "zit"
-    tag_prefix = "ANIMA" if is_anima_turbo else ("ZITR" if is_zit_real else "ZIT")
+    tag_prefix = "H3IMG" if is_h3_image else ("ANIMA" if is_anima_turbo else ("ZITR" if is_zit_real else "ZIT"))
+
+    if is_h3_image:
+        h3_parts = _compose_scene_and_persona_parts(prompt, persona_prompt)
+        h3_prompt = ", ".join([p.strip(" ,") for p in h3_parts if p and p.strip(" ,")])
+        h3_prompt = re.sub(r"<[^>]+>", "", h3_prompt).strip(" ,")
+        clean_user_prompt = (prompt or persona_prompt or h3_prompt or "").strip()
+        custom_title = str(kwargs.get("custom_title") or "").strip()
+        custom_description = str(kwargs.get("custom_description") or "").strip()
+
+        ref_bytes_list: list[bytes] = []
+        for raw_r in raw_refs[:4]:
+            try:
+                rb = await resolve_reference_image_bytes(ctx, raw_r)
+                if rb:
+                    ref_bytes_list.append(rb)
+            except Exception as e:
+                logging.warning(f"[Turbo H3-Image] Failed to resolve reference image: {e}")
+
+        eff_seed = int(seed) if seed is not None else random.randint(1, 2147483647)
+        desc_task = None
+        if not (custom_title or custom_description) and clean_user_prompt:
+            desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
+        try:
+            img_data, orig_filename = await _generate_h3_image_via_local_freevideo(
+                prompt=h3_prompt or clean_user_prompt,
+                width=int(width or 896),
+                height=int(height or 1152),
+                seed=eff_seed,
+                ref_bytes_list=ref_bytes_list,
+            )
+        except Exception:
+            if desc_task and not desc_task.done():
+                desc_task.cancel()
+            raise
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        raw_prefix = str(kwargs.get("filename_prefix") or "").strip()
+        safe_prefix = re.sub(r"[^a-zA-Z0-9_-]", "", raw_prefix)[:32]
+        base_fn = f"{tag_prefix}_{timestamp}.png"
+        filename = f"{safe_prefix}_{base_fn}" if safe_prefix else base_fn
+
+        raw_subfolder = str(kwargs.get("subfolder") or "").strip()
+        safe_subfolder = sanitize_story_slug(raw_subfolder) if raw_subfolder else ""
+
+        neutral_title, neutral_description = "", ""
+        if custom_title or custom_description:
+            neutral_title = custom_title
+            neutral_description = custom_description
+        elif desc_task is not None:
+            try:
+                neutral_title, neutral_description = await asyncio.wait_for(desc_task, timeout=8.0)
+            except Exception as e:
+                logging.warning(f"[Turbo H3-Image] generate_neutral_description_and_title failed: {e}")
+
+        if not neutral_description:
+            sentences = [s.strip() for s in clean_user_prompt.split(".") if s.strip()]
+            neutral_description = sentences[0] if sentences else (clean_user_prompt[:120] or "Generated image")
+        if neutral_title:
+            img_title = neutral_title
+        else:
+            words = [w for w in neutral_description.replace("<", "").replace(">", "").split() if not w.startswith("<")]
+            img_title = _clean_fallback_title(words, max_words=4) or "H3 Image Creation"
+
+        is_sens = detect_generation_sensitive(
+            clean_user_prompt,
+            persona_prompt,
+            [],
+            bool(getattr(ctx, "_last_desc_sensitive", False)),
+        )
+        if ctx is not None:
+            ctx._last_image_sensitive = is_sens
+
+        readme_content = build_companion_readme(
+            img_title,
+            neutral_description,
+            clean_user_prompt,
+            sensitive=is_sens,
+        )
+
+        is_owner = bool(ctx and (getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False)))
+        should_save_local = bool(is_owner and (save_local or bool(kwargs.get("upload_storage", False))))
+        if should_save_local:
+            try:
+                rel_gen = f"generated/{safe_subfolder}" if safe_subfolder else "generated"
+                target_dir = resolve_local_target_dir(ctx, rel_gen)
+                os.makedirs(target_dir, exist_ok=True)
+                target_img_path = os.path.join(target_dir, filename)
+                with open(target_img_path, "wb") as f:
+                    f.write(img_data)
+                base_name = os.path.splitext(filename)[0]
+                with open(os.path.join(target_dir, f"{base_name}.Readme.md"), "w", encoding="utf-8") as f:
+                    f.write(readme_content)
+                logging.info(f"[Turbo H3-Image] Saved generated image locally on AI node: {target_img_path}")
+
+                home_dir = os.path.expanduser("~")
+                omc_dir = os.path.join(home_dir, "OnMyChat", *rel_gen.split("/"))
+                if os.path.isdir(os.path.join(home_dir, "OnMyChat")) and os.path.abspath(target_dir) != os.path.abspath(omc_dir):
+                    os.makedirs(omc_dir, exist_ok=True)
+                    with open(os.path.join(omc_dir, filename), "wb") as f:
+                        f.write(img_data)
+                    with open(os.path.join(omc_dir, f"{base_name}.Readme.md"), "w", encoding="utf-8") as f:
+                        f.write(readme_content)
+            except Exception as e:
+                logging.warning(f"[Turbo H3-Image] Local file save failed: {e}")
+
+        return filename, img_title, neutral_description, img_data
 
     full_parts = _compose_scene_and_persona_parts(prompt, persona_prompt)
 
