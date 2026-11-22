@@ -6221,7 +6221,17 @@ async def generate_turbo_studio_image(
                 if os.path.isfile(orig_bf16_path)
                 else "CyberRealistic_zit_v9.0_fp8_e4m3.safetensors"
             )
+        te_dir = "/home/alexey/projects/FreeVideo/ComfyUI/models/text_encoders"
         clip_name = "qwen_3_4b.safetensors"
+        if is_uncensored:
+            for cand_te in (
+                "qwen3-4b-heretic_fp8_e4m3fn.safetensors",
+                "qwen_3_4b-cyberrealistic-zimage_v1.safetensors",
+                "qwen3-4b-heretic.safetensors",
+            ):
+                if os.path.isfile(os.path.join(te_dir, cand_te)):
+                    clip_name = cand_te
+                    break
         clip_type = "lumina2"
         vae_name = "ae.safetensors"
         latent_class = "EmptySD3LatentImage"
@@ -7629,6 +7639,11 @@ async def _generate_video_via_local_freevideo(
 
     if media_obj:
         payload["media"] = media_obj
+
+    if is_uncensored:
+        h3_unlocked_path = "/home/alexey/models/comfyui_models/loras/Minimax_H3_Unlocked_V3.safetensors"
+        if os.path.isfile(h3_unlocked_path):
+            payload["loras"] = [{"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.85}]
 
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     logging.info(
