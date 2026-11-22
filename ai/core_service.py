@@ -5996,7 +5996,13 @@ async def generate_turbo_studio_image(
 ) -> tuple[str, str, str, bytes]:
     """Локальный Turbo-пайплайн Creative Studio (Z-Image Turbo / Anima Turbo v1.1) на локальном ComfyUI (:8190)."""
     sliders = sliders or {}
-    if not prompt and not persona_prompt:
+    raw_refs: list[str] = []
+    if reference_images and isinstance(reference_images, list):
+        raw_refs.extend([r for r in reference_images if r])
+    elif reference_image:
+        raw_refs.append(reference_image)
+
+    if not prompt and not persona_prompt and not raw_refs:
         raise Exception("Укажите промпт или выберите персону для генерации.")
 
     if ctx is not None:
@@ -6288,10 +6294,48 @@ async def generate_turbo_studio_image(
         "class_type": "CLIPTextEncode",
         "inputs": {"text": negative_prompt, "clip": clip_src},
     }
-    workflow_json["5"] = {
-        "class_type": latent_class,
-        "inputs": {"width": w_clamped, "height": h_clamped, "batch_size": 1},
-    }
+    comfy_ref_name: str | None = None
+    if raw_refs:
+        try:
+            ref_bytes = await resolve_reference_image_bytes(ctx, raw_refs[0])
+            if ref_bytes:
+                comfy_ref_name = await upload_reference_image_to_comfy(ref_bytes)
+        except Exception as e:
+            logging.warning(f"[Turbo Studio] Reference image upload failed (falling back to txt2img): {e}")
+
+    eff_denoise = 1.0
+    if comfy_ref_name:
+        try:
+            raw_dn = sliders.get("turbo_denoise", sliders.get("denoise", 0.65))
+            eff_denoise = round(max(0.20, min(0.95, float(raw_dn))), 2)
+        except Exception:
+            eff_denoise = 0.65
+        workflow_json["20"] = {
+            "class_type": "LoadImage",
+            "inputs": {"image": comfy_ref_name},
+        }
+        workflow_json["21"] = {
+            "class_type": "ImageScale",
+            "inputs": {
+                "image": ["20", 0],
+                "upscale_method": "lanczos",
+                "width": w_clamped,
+                "height": h_clamped,
+                "crop": "center",
+            },
+        }
+        workflow_json["22"] = {
+            "class_type": "VAEEncode",
+            "inputs": {"pixels": ["21", 0], "vae": ["12", 0]},
+        }
+        latent_src = ["22", 0]
+    else:
+        workflow_json["5"] = {
+            "class_type": latent_class,
+            "inputs": {"width": w_clamped, "height": h_clamped, "batch_size": 1},
+        }
+        latent_src = ["5", 0]
+
     workflow_json["3"] = {
         "class_type": "KSampler",
         "inputs": {
@@ -6300,11 +6344,11 @@ async def generate_turbo_studio_image(
             "cfg": eff_cfg,
             "sampler_name": sampler_name,
             "scheduler": scheduler_name,
-            "denoise": 1.0,
+            "denoise": eff_denoise,
             "model": model_src,
             "positive": ["6", 0],
             "negative": ["7", 0],
-            "latent_image": ["5", 0],
+            "latent_image": latent_src,
         },
     }
     workflow_json["8"] = {
@@ -6322,8 +6366,8 @@ async def generate_turbo_studio_image(
 
     logging.info(
         f"[Turbo Studio] Generating on local ComfyUI with {unet_name} "
-        f"(steps={eff_steps}, cfg={eff_cfg}, size={w_clamped}x{h_clamped}, "
-        f"loras={[l['lora'] for l in active_loras]})"
+        f"(steps={eff_steps}, cfg={eff_cfg}, denoise={eff_denoise}, img2img={bool(comfy_ref_name)}, "
+        f"size={w_clamped}x{h_clamped}, loras={[l['lora'] for l in active_loras]})"
     )
 
     desc_task = None

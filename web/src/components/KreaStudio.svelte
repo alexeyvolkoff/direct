@@ -836,6 +836,7 @@
     ipadapter_weight: (initialSavedSliders && typeof initialSavedSliders.ipadapter_weight === "number") ? initialSavedSliders.ipadapter_weight : 0.65,
     face_restore_visibility: (initialSavedSliders && typeof initialSavedSliders.face_restore_visibility === "number") ? initialSavedSliders.face_restore_visibility : 0.30,
     inpaint_denoise: (initialSavedSliders && typeof initialSavedSliders.inpaint_denoise === "number") ? initialSavedSliders.inpaint_denoise : 0.94,
+    turbo_denoise: (initialSavedSliders && typeof initialSavedSliders.turbo_denoise === "number") ? initialSavedSliders.turbo_denoise : 0.65,
     video_quality: videoQuality,
     video_duration: videoDuration,
     video_aspect: videoAspect,
@@ -9915,8 +9916,9 @@
         <div class="refs-list">
           {#each attachedReferences as ref, idx}
             {@const isInpaintSceneChip = studioEngineMode === "sdxl" && sdxlRefMode === "inpaint" && idx === 0}
+            {@const isTurboImg2ImgChip = studioEngineMode === "turbo" && idx === 0}
             {@const isInactiveInpaintSecond = studioEngineMode === "sdxl" && sdxlRefMode === "inpaint" && idx === 1 && sdxlInpaintTarget !== "person"}
-            {@const canTuneRef = studioEngineMode === "sdxl" && !isInactiveInpaintSecond}
+            {@const canTuneRef = (studioEngineMode === "sdxl" && !isInactiveInpaintSecond) || isTurboImg2ImgChip}
             <div class="ref-chip-wrap">
               <!-- svelte-ignore a11y-click-events-have-key-events -->
               <!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -9936,13 +9938,15 @@
                         : (idx === 0
                             ? $_("krea_keyframe_idx_start", {}, "#1 Старт")
                             : $_("krea_keyframe_idx_end", {}, "#2 Финал")))
-                    : `#${idx + 1}`}
+                    : (isTurboImg2ImgChip ? "img2img" : `#${idx + 1}`)}
                 </span>
                 <img src={ref.preview} alt={$_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)} class="ref-chip-img" />
                 <span class="ref-chip-title">{ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)}</span>
                 {#if canTuneRef}
                   <span class="ref-chip-weight">
-                    {#if isInpaintSceneChip}
+                    {#if isTurboImg2ImgChip}
+                      {(sliders.turbo_denoise ?? 0.65).toFixed(2)}
+                    {:else if isInpaintSceneChip}
                       {(sliders.inpaint_denoise ?? 0.94).toFixed(2)}
                     {:else if attachedReferences.length >= 2 && sdxlRefMode === "faceswap"}
                       {(sliders.face_restore_visibility ?? 0.30) <= 0.02
@@ -9969,12 +9973,22 @@
                 <div class="ref-weight-popover" on:click|stopPropagation>
                   <div class="ref-popover-header">
                     <span class="ref-popover-title">
-                      {isInpaintSceneChip
-                        ? $_("krea_ref_popover_inpaint_title", {}, "Сила ретуши")
-                        : $_("krea_ref_popover_face_title", {}, "Перенос образа")}
+                      {isTurboImg2ImgChip
+                        ? $_("krea_ref_popover_turbo_title", {}, "Turbo img2img")
+                        : (isInpaintSceneChip
+                            ? $_("krea_ref_popover_inpaint_title", {}, "Сила ретуши")
+                            : $_("krea_ref_popover_face_title", {}, "Перенос образа"))}
                     </span>
                     <div class="ref-popover-actions">
-                      {#if isInpaintSceneChip ? Math.abs((sliders.inpaint_denoise ?? 0.94) - 0.94) > 0.005 : (Math.abs((sliders.ipadapter_weight ?? 0.65) - 0.65) > 0.005 || Math.abs((sliders.face_restore_visibility ?? 0.30) - 0.30) > 0.005)}
+                      {#if isTurboImg2ImgChip}
+                        {#if Math.abs((sliders.turbo_denoise ?? 0.65) - 0.65) > 0.005}
+                          <button
+                            type="button"
+                            class="ref-popover-reset"
+                            on:click={() => { sliders = { ...sliders, turbo_denoise: 0.65 }; saveLocalSliders(sliders); }}
+                          >{$_("krea_ref_reset_btn", {}, "Сброс")}</button>
+                        {/if}
+                      {:else if isInpaintSceneChip ? Math.abs((sliders.inpaint_denoise ?? 0.94) - 0.94) > 0.005 : (Math.abs((sliders.ipadapter_weight ?? 0.65) - 0.65) > 0.005 || Math.abs((sliders.face_restore_visibility ?? 0.30) - 0.30) > 0.005)}
                         <button
                           type="button"
                           class="ref-popover-reset"
@@ -9990,7 +10004,26 @@
                     </div>
                   </div>
 
-                  {#if isInpaintSceneChip}
+                  {#if isTurboImg2ImgChip}
+                    <div class="ref-popover-row">
+                      <div class="ref-popover-label-row">
+                        <span class="setting-name">{$_("krea_ref_turbo_denoise_label", {}, "Сила перерисовки (Denoise)")}</span>
+                        <span class="setting-val-badge">{(sliders.turbo_denoise ?? 0.65).toFixed(2)}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.25"
+                        max="0.95"
+                        step="0.05"
+                        class="advanced-slider"
+                        value={sliders.turbo_denoise ?? 0.65}
+                        on:input={(e) => { sliders = { ...sliders, turbo_denoise: parseFloat(e.currentTarget.value) }; saveLocalSliders(sliders); }}
+                      />
+                      <div class="setting-subtext">
+                        {$_("krea_ref_turbo_denoise_hint", {}, "0.35 — лёгкая стилизация · 0.65 — баланс композиции и промпта · 0.85 — сильная перерисовка")}
+                      </div>
+                    </div>
+                  {:else if isInpaintSceneChip}
                     <div class="ref-popover-row">
                       <div class="ref-popover-label-row">
                         <span class="setting-name">{$_("krea_ref_inpaint_denoise_label", {}, "Сила перерисовки")}</span>
