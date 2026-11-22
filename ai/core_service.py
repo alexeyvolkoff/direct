@@ -3446,6 +3446,7 @@ async def generate_image_workflow(workflow) -> bytes:
     if isinstance(workflow, dict):
         workflow = dict(workflow)
         workflow.pop("_civitai_token", None)
+        workflow.pop("_force_local", None)
     client_id = str(uuid.uuid4())
     ws_url = f"{COMFY_API_URL.replace('http', 'ws')}/ws?clientId={client_id}"
     
@@ -6203,7 +6204,26 @@ async def generate_turbo_studio_image(
         sampler_name = "res_multistep"
         scheduler_name = "simple"
 
+    # Wire Detail slider (`0.0..1.0`, neutral `0.5`) to local `[ZIT] Detail Slider` LoRA when using Z-Image Turbo
+    if not is_anima_turbo and abs(detail_val - 0.5) >= 0.1:
+        zit_detail_file = ""
+        for cand_det in ("zit_detail_slider.safetensors", "civitai_2515203.safetensors"):
+            if os.path.isfile(os.path.join(loras_dir, cand_det)):
+                zit_detail_file = cand_det
+                break
+        if zit_detail_file and zit_detail_file not in seen_lora_files and "civitai_2515203.safetensors" not in seen_lora_files:
+            det_strength = round((detail_val - 0.5) * 1.6, 2)
+            if abs(det_strength) >= 0.05:
+                seen_lora_files.add(zit_detail_file)
+                active_loras.append({
+                    "name": "[ZIT] Detail Slider",
+                    "lora": zit_detail_file,
+                    "strength": det_strength,
+                    "type": "style",
+                })
+
     workflow_json: dict[str, dict] = {
+        "_force_local": True,
         "10": {
             "class_type": "UNETLoader",
             "inputs": {"unet_name": unet_name, "weight_dtype": "default"},
@@ -11290,15 +11310,15 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         })
 
     for ar in (gen_meta.get("additionalResources") or v1_meta.get("additionalResources") or []):
-        if isinstance(ar, dict) and str(ar.get("type") or "lora").lower() in ("lora", "locon", "dora"):
+        if isinstance(ar, dict) and str(ar.get("type") or "lora").lower() in ("lora", "locon", "dora", "lycoris"):
             _record_lora(name=ar.get("name") or "", vid=ar.get("modelVersionId") or "", weight=ar.get("strength", ar.get("weight")))
 
     for cr in (gen_meta.get("civitaiResources") or v1_meta.get("civitaiResources") or []):
-        if isinstance(cr, dict) and str(cr.get("type") or "").lower() in ("lora", "locon", "dora"):
+        if isinstance(cr, dict) and str(cr.get("type") or "").lower() in ("lora", "locon", "dora", "lycoris"):
             _record_lora(name=cr.get("modelVersionName") or cr.get("modelName") or "", vid=cr.get("modelVersionId") or "", weight=cr.get("weight", cr.get("strength")))
 
     for mr in (gen_meta.get("resources") or v1_meta.get("resources") or []):
-        if isinstance(mr, dict) and str(mr.get("type") or "").lower() in ("lora", "locon", "dora"):
+        if isinstance(mr, dict) and str(mr.get("type") or "").lower() in ("lora", "locon", "dora", "lycoris"):
             _record_lora(name=mr.get("name") or "", vid=mr.get("modelVersionId") or "", weight=mr.get("weight", mr.get("strength")))
 
     for cl in (comfy_parsed.get("loras") or []):
@@ -11372,11 +11392,17 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
     except Exception:
         pass
 
-    # Determine base_model ("sdxl" | "anima" | "semi_realism" | "realism")
+    # Determine base_model ("sdxl" | "turbo_zit" | "anima" | "semi_realism" | "realism")
     joined_hints = " ".join(checkpoint_hints).lower()
     lora_base_hints = " ".join(d["base"] for d in discovered_loras).lower()
+    is_owner_import = bool(ctx and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)))
     detected_base = None
-    if not caller_krea_allowed:
+    if is_owner_import and (
+        any(k in joined_hints for k in ("zimageturbo", "z image turbo", "z-image", "zimage"))
+        or any(k in lora_base_hints for k in ("zimageturbo", "z-image", "zimage"))
+    ):
+        detected_base = "turbo_zit"
+    elif not caller_krea_allowed:
         detected_base = "sdxl"
     elif ("3126581" in checkpoint_vids or "3287420" in checkpoint_vids
             or any(k in joined_hints for k in ("anima", "niji", "wai"))
@@ -11475,7 +11501,10 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         else:
             detected_base = "anima" if ("1girl" in clean_prompt.lower() or "1woman" in clean_prompt.lower() and "masterpiece" in clean_prompt.lower()) else "realism"
 
-    target_cat = "sdxl" if is_sdxl_base_model(detected_base) else ("anima" if detected_base == "anima" else "krea2")
+    target_cat = (
+        "sdxl" if is_sdxl_base_model(detected_base)
+        else ("zit" if detected_base == "turbo_zit" else ("anima" if detected_base in ("anima", "turbo_anima") else "krea2"))
+    )
     style_by_id = {p["id"]: p for p in style_index}
     arch_by_id = {p["id"]: p for p in arch_index}
 
@@ -11509,8 +11538,7 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
     matched_archetype_labels = [f"{arch_by_id[aid]['name']} ({archetype_weights.get(aid, arch_by_id[aid]['default_strength'])})" for aid in matched_archetypes]
 
     # Auto-import unmatched CivitAI LoRAs (with exact weights, real names, descriptions & thumbnails) for the node owner
-    utility_keywords = ("highres", "hires", "upscale", "lightning", "hyper", "lcm", "turbo", "slider", "dmd2")
-    is_owner_import = bool(ctx and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)))
+    utility_keywords = ("highres", "hires", "upscale", "lightning", "hyper", "lcm", "dmd2")
     # Build rich metadata lookup by versionId from tRPC resources & discovered_loras (since civitaiResources lacks names)
     res_meta_by_vid: dict[str, dict] = {}
     for tr_res in (gen_json.get("resources") or []):
@@ -11550,6 +11578,8 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
             base_low = base_str.lower()
             eco_ok = True
             if target_cat == "sdxl" and base_low and not any(b in base_low for b in ("sdxl", "pony", "illustrious", "noob")):
+                eco_ok = False
+            elif target_cat == "zit" and base_low and not any(b in base_low for b in ("zit", "zimage", "z-image")):
                 eco_ok = False
             elif target_cat == "anima" and base_low and "anima" not in base_low:
                 eco_ok = False
@@ -11643,7 +11673,18 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         # Strip SD 1.5 embeddings like easynegative that do not apply to SDXL/Pony/DiT
         raw_negative = re.sub(r"\b(easynegative|badhandv4|ng_deepnegative_v1_75t)\b\s*,?\s*", "", raw_negative, flags=re.IGNORECASE).strip(" ,")
 
-    if is_sdxl_base_model(detected_base):
+    if is_turbo_base_model(detected_base):
+        default_steps = 8
+        default_cfg = 1.0
+        try:
+            final_steps = max(4, min(20, int(raw_steps))) if raw_steps is not None else default_steps
+        except Exception:
+            final_steps = default_steps
+        try:
+            final_cfg = round(max(1.0, min(4.0, float(raw_cfg))), 1) if raw_cfg is not None else default_cfg
+        except Exception:
+            final_cfg = default_cfg
+    elif is_sdxl_base_model(detected_base):
         default_steps = 24
         default_cfg = 4.5 if ("pony" in joined_hints or detected_base in ("sdxl_tooned", "sdxl_perfect")) else 5.0
         try:
