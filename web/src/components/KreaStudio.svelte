@@ -2161,8 +2161,9 @@
   }
 
   function toggleRefPopover(idx) {
-    if (studioEngineMode !== "sdxl") return;
-    if (sdxlRefMode === "inpaint" && idx === 1 && sdxlInpaintTarget !== "person") return;
+    if (studioEngineMode !== "sdxl" && studioEngineMode !== "turbo") return;
+    if (studioEngineMode === "turbo" && idx !== 0) return;
+    if (studioEngineMode === "sdxl" && sdxlRefMode === "inpaint" && idx === 1 && sdxlInpaintTarget !== "person") return;
     activeRefPopoverIdx = activeRefPopoverIdx === idx ? null : idx;
   }
 
@@ -4529,6 +4530,11 @@
               video_duration: effectiveVideoDuration,
               video_ref_mode: effectiveVideoRefMode,
               video_aspect: chosenAspect
+            }
+          : {}),
+        ...(isTurboModel(effectiveBaseModel) && resolvedRefImages.length > 0
+          ? {
+              turbo_denoise: typeof sliders.turbo_denoise === "number" ? sliders.turbo_denoise : 0.65
             }
           : {}),
         ...(isLocalSdxlGen && resolvedRefImages.length > 0
@@ -10105,7 +10111,7 @@
               >⇄</button>
             {/if}
           {/each}
-          {#if attachedReferences.length < 2}
+          {#if attachedReferences.length < (studioEngineMode === "turbo" ? 1 : 2)}
             <button
               type="button"
               class="add-ref-mini-btn"
@@ -10116,7 +10122,7 @@
             </button>
           {/if}
         </div>
-        {#if studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "anima"}
+        {#if studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "turbo" && studioEngineMode !== "anima"}
           <div class="sdxl-ref-controls">
             <div class="sdxl-ref-mode-group" role="tablist" aria-label="Reference strength">
               <button
