@@ -6055,7 +6055,6 @@ async def _generate_h3_image_via_local_freevideo(
         "prompt": clean_prompt,
         "width": fv_w,
         "height": fv_h,
-        "release_gpu_after": True,
     }
     if seed is not None and int(seed) > 0:
         payload["seed"] = int(seed)
