@@ -597,6 +597,21 @@
       "civitai_name": "Asuka Langley Soryu - Neon Genesis Evangelion [Commission] - Anima Update",
       "base_model": "Anima",
       "image_url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/b91c9a31-10a7-4a7f-a4a1-5f7d94d0fba9/width=256/133598786.jpeg"
+    },
+    {
+      "id": "shinylark_zit",
+      "name": "Lark (ZIT)",
+      "description": "Shiny Lark custom Z-Image Turbo character LoRA (local)",
+      "icon": "🦋",
+      "filename": "shinylark_zit_v1.safetensors",
+      "url": "",
+      "trigger": "shinylark, soft platinum blonde hair, bright blue eyes",
+      "strength": 0.9,
+      "models": [
+        "zit"
+      ],
+      "base_model": "ZImageTurbo",
+      "image_url": ""
     }
   ]
 }
