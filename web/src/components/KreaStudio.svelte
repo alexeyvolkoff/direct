@@ -138,6 +138,7 @@
   $: hasDidStudio = Boolean($profileStore && $profileStore.studio) || Boolean(isPrivateMode);
   $: canShowStudioTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed);
   $: canShowVideoTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed && videoAllowed);
+  $: canShowTurboTab = Boolean(isPrivateMode || targetDevice?.isOwner === true || studioTier === "owner");
   $: canShowDirectorStoryboard = Boolean(hasDidStudio && directorAllowed);
   $: canShowDirector = true;
 
@@ -730,12 +731,24 @@
   }
 
   const SDXL_BASE_MODELS = ["sdxl_realistic", "sdxl_perfect", "sdxl_fantasy", "sdxl_tooned"];
+  const TURBO_BASE_MODELS = ["turbo_zit", "turbo_anima", "zit", "z_image"];
   const VIDEO_BASE_MODELS = ["minimax_h3", "video", "h3"];
   const videoExtRegex = /\.(mp4|webm|mov)$/i;
 
   function isSdxlModel(m) {
     const v = String(m || "").trim().toLowerCase();
     return v === "sdxl" || SDXL_BASE_MODELS.includes(v);
+  }
+
+  function isTurboModel(m) {
+    const v = String(m || "").trim().toLowerCase();
+    return TURBO_BASE_MODELS.includes(v);
+  }
+
+  function normalizeTurboModel(m) {
+    const v = String(m || "").trim().toLowerCase();
+    if (v === "turbo_anima") return "turbo_anima";
+    return "turbo_zit";
   }
 
   function isVideoModel(m) {
@@ -776,16 +789,19 @@
   const initialHasStudioFlag = Boolean(
     isPrivateMode || (typeof window !== "undefined" && window.__omdProfile && window.__omdProfile.studio)
   );
-  const initBaseModel = (!kreaSupported || !initialHasStudioFlag)
-    ? normalizeSdxlModel(legacyCkptFromStyles || rawSavedBaseModel)
-    : (isSdxlModel(rawSavedBaseModel)
+  const initBaseModel = isTurboModel(rawSavedBaseModel)
+    ? normalizeTurboModel(rawSavedBaseModel)
+    : ((!kreaSupported || !initialHasStudioFlag)
         ? normalizeSdxlModel(legacyCkptFromStyles || rawSavedBaseModel)
-        : (rawSavedBaseModel || "realism"));
+        : (isSdxlModel(rawSavedBaseModel)
+            ? normalizeSdxlModel(legacyCkptFromStyles || rawSavedBaseModel)
+            : (rawSavedBaseModel || "realism")));
 
   let lastSdxlModel = isSdxlModel(initBaseModel)
     ? normalizeSdxlModel(initBaseModel)
     : (legacyCkptFromStyles || "sdxl_realistic");
-  let lastDitModel = (!isSdxlModel(initBaseModel) && !isVideoModel(initBaseModel)) ? initBaseModel : "realism";
+  let lastTurboModel = isTurboModel(initBaseModel) ? normalizeTurboModel(initBaseModel) : "turbo_zit";
+  let lastDitModel = (!isSdxlModel(initBaseModel) && !isTurboModel(initBaseModel) && !isVideoModel(initBaseModel)) ? initBaseModel : "realism";
 
   let videoQuality = (initialSavedSliders && initialSavedSliders.video_quality === "fast") ? "fast" : "hd";
   const VALID_VIDEO_DURATIONS = [5, 8, 10, 15];
@@ -824,21 +840,31 @@
     video_aspect: videoAspect,
     steps: isVideoModel(initBaseModel)
       ? (videoQuality === "fast" ? 4 : 8)
-      : (isSdxlModel(initBaseModel)
-          ? ((initRawSteps !== null && initRawSteps >= 4 && initRawSteps <= 12) ? initRawSteps : 7)
-          : (initRawSteps !== null ? initRawSteps : (initBaseModel === "anima" ? 25 : 12))),
+      : (isTurboModel(initBaseModel)
+          ? ((initRawSteps !== null && initRawSteps >= 4 && initRawSteps <= 20) ? initRawSteps : 8)
+          : (isSdxlModel(initBaseModel)
+              ? ((initRawSteps !== null && initRawSteps >= 4 && initRawSteps <= 45) ? initRawSteps : 24)
+              : (initRawSteps !== null ? initRawSteps : (initBaseModel === "anima" ? 25 : 12)))),
     cfg: isVideoModel(initBaseModel)
       ? 1.0
-      : (isSdxlModel(initBaseModel)
-          ? ((initRawCfg !== null && initRawCfg >= 1.0 && initRawCfg <= 2.2) ? initRawCfg : 1.45)
-          : (initRawCfg !== null ? initRawCfg : (initBaseModel === "realism" ? 1.5 : (initBaseModel === "semi_realism" ? 2.0 : 3.0))))
+      : (isTurboModel(initBaseModel)
+          ? ((initRawCfg !== null && initRawCfg >= 1.0 && initRawCfg <= 4.0) ? initRawCfg : 1.0)
+          : (isSdxlModel(initBaseModel)
+              ? ((initRawCfg !== null && initRawCfg >= 1.0 && initRawCfg <= 9.0) ? initRawCfg : 4.5)
+              : (initRawCfg !== null ? initRawCfg : (initBaseModel === "realism" ? 1.5 : (initBaseModel === "semi_realism" ? 2.0 : 3.0)))))
   };
 
-  $: studioEngineMode = isVideoModel(sliders.base_model) ? "video" : (isSdxlModel(sliders.base_model) ? "sdxl" : "dit");
+  $: studioEngineMode = isVideoModel(sliders.base_model)
+    ? "video"
+    : (isTurboModel(sliders.base_model)
+        ? "turbo"
+        : (isSdxlModel(sliders.base_model) ? "sdxl" : "dit"));
 
   function switchEngineMode(mode) {
     if (mode === "sdxl") {
       setBaseModel(lastSdxlModel || "sdxl_realistic");
+    } else if (mode === "turbo") {
+      setBaseModel(lastTurboModel || "turbo_zit");
     } else if (mode === "video") {
       setBaseModel("minimax_h3");
     } else {
@@ -849,6 +875,7 @@
   function cycleEngineMode() {
     const modes = [];
     if (sdxlSupported !== false) modes.push("sdxl");
+    if (canShowTurboTab) modes.push("turbo");
     if (canShowStudioTab) modes.push("dit");
     if (canShowVideoTab) modes.push("video");
     if (modes.length <= 1) return;
@@ -906,9 +933,20 @@
   }
 
   function setBaseModel(rawModel, force = false) {
-    const model = rawModel === "sdxl" ? (lastSdxlModel || "sdxl_realistic") : rawModel;
-    const requiresCloud = !isSdxlModel(model);
+    const model = rawModel === "sdxl"
+      ? (lastSdxlModel || "sdxl_realistic")
+      : (isTurboModel(rawModel) ? normalizeTurboModel(rawModel) : rawModel);
+    const requiresCloud = !isSdxlModel(model) && !isTurboModel(model);
     const cloudPermitted = isVideoModel(model) ? canShowVideoTab : canShowStudioTab;
+    if (isTurboModel(model) && !force && statusLoadedOnce && !canShowTurboTab) {
+      generationError = "";
+      sliders.base_model = lastSdxlModel || "sdxl_realistic";
+      sliders.cfg = 4.5;
+      sliders.steps = 24;
+      sliders = { ...sliders };
+      saveLocalSliders(sliders);
+      return;
+    }
     if (requiresCloud && !force && (!kreaSupported || (statusLoadedOnce && !cloudPermitted))) {
       generationError = "";
       if (!isSdxlModel(sliders.base_model)) {
@@ -922,6 +960,8 @@
     }
     if (isSdxlModel(model)) {
       lastSdxlModel = normalizeSdxlModel(model);
+    } else if (isTurboModel(model)) {
+      lastTurboModel = normalizeTurboModel(model);
     } else if (!isVideoModel(model)) {
       lastDitModel = model;
     }
@@ -931,6 +971,14 @@
         if (sliders.steps < 4 || sliders.steps > 45 || sliders.cfg < 1.0 || sliders.cfg > 9.0) {
           sliders.steps = 24;
           sliders.cfg = 4.5;
+          sliders = { ...sliders };
+          saveLocalSliders(sliders);
+        }
+      } else if (isTurboModel(model)) {
+        generationError = "";
+        if (sliders.steps < 4 || sliders.steps > 20 || sliders.cfg < 1.0 || sliders.cfg > 4.0) {
+          sliders.steps = 8;
+          sliders.cfg = 1.0;
           sliders = { ...sliders };
           saveLocalSliders(sliders);
         }
@@ -947,6 +995,10 @@
     if (isSdxlModel(model)) {
       sliders.cfg = 4.5;
       sliders.steps = 24;
+      generationError = "";
+    } else if (isTurboModel(model)) {
+      sliders.cfg = 1.0;
+      sliders.steps = 8;
       generationError = "";
     } else if (isVideoModel(model)) {
       sliders.cfg = 1.0;
@@ -1044,7 +1096,9 @@
 
   $: civitaiModalEcoLabel = civitaiModalEcosystem === "anima"
     ? "Anima"
-    : (civitaiModalEcosystem === "krea2" ? "Krea 2" : "SDXL");
+    : (civitaiModalEcosystem === "zit"
+        ? "Z-Image Turbo"
+        : (civitaiModalEcosystem === "krea2" ? "Krea 2" : "SDXL"));
 
   async function searchCivitaiCatalog() {
     const seq = ++civitaiSearchSeq;
@@ -1086,26 +1140,32 @@
 
   function prefetchCivitaiLoras(cards) {
     if (!canImportCivitaiLoras || !Array.isArray(cards) || cards.length === 0) return;
-    const sdxlCards = cards.filter((c) => {
-      if (!c || !c.civitai_version_id) return false;
+    const byEco = {};
+    for (const c of cards) {
+      if (!c || !c.civitai_version_id) continue;
       const eco = (Array.isArray(c.models) && c.models[0]) ? String(c.models[0]).toLowerCase() : "sdxl";
-      return eco === "sdxl";
-    });
-    if (sdxlCards.length === 0) return;
+      if (eco !== "sdxl" && eco !== "zit" && eco !== "anima") continue;
+      if (!byEco[eco]) byEco[eco] = [];
+      byEco[eco].push(c);
+    }
+    const ecos = Object.keys(byEco);
+    if (ecos.length === 0) return;
     try {
       const fetchFn = getKreaFetch();
       const mcpPayload = getMcpPayload();
-      fetchFn("/horde/civitai/loras/prefetch", {
-        method: "POST",
-        headers: { ...buildAuthHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({
-          loras: sdxlCards,
-          ecosystem: "sdxl",
-          omd_key: omdKey || "",
-          mcp_keys: mcpPayload,
-          settings: { mcp_keys: mcpPayload }
-        })
-      }).catch(() => {});
+      for (const eco of ecos) {
+        fetchFn("/horde/civitai/loras/prefetch", {
+          method: "POST",
+          headers: { ...buildAuthHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            loras: byEco[eco],
+            ecosystem: eco,
+            omd_key: omdKey || "",
+            mcp_keys: mcpPayload,
+            settings: { mcp_keys: mcpPayload }
+          })
+        }).catch(() => {});
+      }
     } catch {}
   }
 
@@ -1218,9 +1278,11 @@
     } else {
       if (targetEco === "sdxl" && !isSdxlModel(sliders.base_model)) {
         setBaseModel(lastSdxlModel || "sdxl_realistic");
-      } else if (targetEco === "anima" && sliders.base_model !== "anima") {
-        setBaseModel("anima");
-      } else if (targetEco === "krea2" && (isSdxlModel(sliders.base_model) || sliders.base_model === "anima")) {
+      } else if (targetEco === "zit" && sliders.base_model !== "turbo_zit") {
+        setBaseModel("turbo_zit");
+      } else if (targetEco === "anima" && sliders.base_model !== "anima" && sliders.base_model !== "turbo_anima") {
+        setBaseModel(studioEngineMode === "turbo" ? "turbo_anima" : "anima");
+      } else if (targetEco === "krea2" && (isSdxlModel(sliders.base_model) || isTurboModel(sliders.base_model) || sliders.base_model === "anima")) {
         setBaseModel("realism");
       }
       if (norm.category === "character") {
@@ -1396,7 +1458,9 @@
     };
   })();
 
-  $: currentBaseCategory = (!canShowStudioTab || isSdxlModel(sliders.base_model)) ? "sdxl" : (sliders.base_model === "anima" ? "anima" : "krea2");
+  $: currentBaseCategory = isTurboModel(sliders.base_model)
+    ? (sliders.base_model === "turbo_anima" ? "anima" : "zit")
+    : ((!canShowStudioTab || isSdxlModel(sliders.base_model)) ? "sdxl" : (sliders.base_model === "anima" ? "anima" : "krea2"));
 
   $: filteredArtStyles = (effectivePresets.art_styles || []).filter((s) => isStyleCompatibleWithCat(s, currentBaseCategory));
 
@@ -7361,8 +7425,9 @@
 
         const effectiveStudio = Boolean((serverStudioEnabled || isPrivateMode) && kreaSupported && kreaAllowed);
         const effectiveVideo = Boolean(effectiveStudio && videoAllowed);
+        const effectiveTurbo = Boolean(isPrivateMode || targetDevice?.isOwner === true || studioTier === "owner");
         if (!effectiveStudio) {
-          if (!isSdxlModel(sliders.base_model) && sdxlSupported !== false) {
+          if (!isSdxlModel(sliders.base_model) && !(effectiveTurbo && isTurboModel(sliders.base_model)) && sdxlSupported !== false) {
             setBaseModel(lastSdxlModel || "sdxl_realistic", true);
           }
         } else {
@@ -7370,7 +7435,7 @@
           if (!effectiveVideo && isVideoModel(sliders.base_model)) {
             setBaseModel(lastDitModel || "realism", true);
           } else if (rawSavedBaseModel && !isSdxlModel(rawSavedBaseModel) && sliders.base_model !== rawSavedBaseModel) {
-            if (!isVideoModel(rawSavedBaseModel) || effectiveVideo) {
+            if ((!isVideoModel(rawSavedBaseModel) || effectiveVideo) && (!isTurboModel(rawSavedBaseModel) || effectiveTurbo)) {
               setBaseModel(rawSavedBaseModel, true);
             }
           }
@@ -7442,19 +7507,21 @@
       {/if}
 
       <div class="header-mode-toggle-group">
-        {#if sdxlSupported !== false && (canShowStudioTab || canShowVideoTab)}
+        {#if sdxlSupported !== false && (canShowTurboTab || canShowStudioTab || canShowVideoTab)}
           {#if isMobile}
             <button
               type="button"
               class="mode-toggle-btn active mobile-single-toggle"
               title={studioEngineMode === "sdxl"
-                ? $_("studio_mode_express_hint", {}, "Express (SDXL Turbo) — tap to switch mode")
-                : studioEngineMode === "dit"
-                  ? $_("studio_mode_studio_hint", {}, "Studio (DiT) — tap to switch mode")
-                  : $_("studio_mode_video_hint", {}, "Video — tap to switch mode")}
+                ? $_("studio_mode_express_hint", {}, "Express (SDXL) — tap to switch mode")
+                : studioEngineMode === "turbo"
+                  ? $_("studio_mode_turbo_hint", {}, "Turbo (Z-Image Turbo / Anima Turbo) — tap to switch mode")
+                  : studioEngineMode === "dit"
+                    ? $_("studio_mode_studio_hint", {}, "Studio (DiT) — tap to switch mode")
+                    : $_("studio_mode_video_hint", {}, "Video — tap to switch mode")}
               on:click={cycleEngineMode}
             >
-              <span class="mode-icon">{studioEngineMode === "sdxl" ? "⚡" : studioEngineMode === "dit" ? "✨" : "🎬"}</span>
+              <span class="mode-icon">{studioEngineMode === "sdxl" ? "⚡" : studioEngineMode === "turbo" ? "🔥" : studioEngineMode === "dit" ? "✨" : "🎬"}</span>
             </button>
           {:else}
           <div class="header-mode-toggle" role="tablist" aria-label={$_("studio_mode_aria", {}, "Generation mode")}>
@@ -7464,12 +7531,26 @@
               aria-selected={studioEngineMode === "sdxl"}
               class="mode-toggle-btn"
               class:active={studioEngineMode === "sdxl"}
-              title={$_("studio_mode_express_hint", {}, "Express (SDXL Turbo) — instant 6-step local generation (~3s)")}
+              title={$_("studio_mode_express_hint", {}, "Express (SDXL / Pony / Illustrious) — local generation")}
               on:click={() => switchEngineMode("sdxl")}
             >
               <span class="mode-icon">⚡</span>
               <span class="mode-toggle-label">{$_("studio_mode_express", {}, "Express")}</span>
             </button>
+            {#if canShowTurboTab}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={studioEngineMode === "turbo"}
+                class="mode-toggle-btn"
+                class:active={studioEngineMode === "turbo"}
+                title={$_("studio_mode_turbo_hint", {}, "Turbo (Z-Image Turbo / Anima Turbo v1.1) — local 8-step DiT generation on RTX GPU")}
+                on:click={() => switchEngineMode("turbo")}
+              >
+                <span class="mode-icon">🔥</span>
+                <span class="mode-toggle-label">{$_("studio_mode_turbo", {}, "Turbo")}</span>
+              </button>
+            {/if}
             {#if canShowStudioTab}
               <button
                 type="button"
@@ -8828,6 +8909,22 @@
                       <span>24 (SDXL/Pony)</span>
                       <span>45 (Max)</span>
                     </div>
+                  {:else if studioEngineMode === "turbo"}
+                    <input
+                      type="range"
+                      min="4"
+                      max="20"
+                      step="1"
+                      bind:value={sliders.steps}
+                      on:input={() => { sliders = { ...sliders }; saveLocalSliders(sliders); }}
+                      class="slider-input advanced-slider"
+                    />
+                    <div class="setting-subtext">
+                      <span>4 (Draft)</span>
+                      <span>8 (Turbo)</span>
+                      <span>12 (HQ)</span>
+                      <span>20 (Max)</span>
+                    </div>
                   {:else}
                     <input
                       type="range"
@@ -8867,6 +8964,21 @@
                       <span>2.0 (Fast)</span>
                       <span>4.5 (Pony)</span>
                       <span>7.0 (Strong)</span>
+                    </div>
+                  {:else if studioEngineMode === "turbo"}
+                    <input
+                      type="range"
+                      min="1.0"
+                      max="4.0"
+                      step="0.1"
+                      bind:value={sliders.cfg}
+                      on:input={() => { sliders = { ...sliders }; saveLocalSliders(sliders); }}
+                      class="slider-input advanced-slider"
+                    />
+                    <div class="setting-subtext">
+                      <span>1.0 (Turbo)</span>
+                      <span>2.0 (Guided)</span>
+                      <span>4.0 (Max)</span>
                     </div>
                   {:else}
                     <input
@@ -9098,7 +9210,9 @@
             <div class="model-pill-header">
               <span>{$_("krea_base_model", {}, "Базовая модель")}</span>
               <span class="model-pill-hint">
-                {#if studioEngineMode === "sdxl" || !canShowStudioTab}
+                {#if studioEngineMode === "turbo"}
+                  {sliders.base_model === "turbo_anima" ? "Anima Turbo v1.1 (Local)" : "CyberRealistic ZIT v9 (Local)"}
+                {:else if studioEngineMode === "sdxl" || !canShowStudioTab}
                   {#if sliders.base_model === "sdxl_perfect"}
                     {sdxlLabel("perfect", effectiveContentMode, sdxlModelLabels)}
                   {:else if sliders.base_model === "sdxl_fantasy"}
@@ -9118,7 +9232,28 @@
               </span>
             </div>
             <div class="pill-toggle-wrapper">
-              {#if studioEngineMode === "sdxl"}
+              {#if studioEngineMode === "turbo"}
+                <button
+                  type="button"
+                  class="pill-btn"
+                  class:active={sliders.base_model === "turbo_zit" || sliders.base_model === "zit" || sliders.base_model === "z_image"}
+                  on:click={() => setBaseModel("turbo_zit")}
+                  title={$_("krea_turbo_zit_title", {}, "CyberRealistic Z-Image Turbo v9.0 (FP8) — 8-step local photorealism on RTX GPU")}
+                >
+                  <span class="pill-icon">🔥</span>
+                  <span>Z-Image</span>
+                </button>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  class:active={sliders.base_model === "turbo_anima"}
+                  on:click={() => setBaseModel("turbo_anima")}
+                  title={$_("krea_turbo_anima_title", {}, "Anima Turbo v1.1 — 8-step local anime & 2D art on RTX GPU")}
+                >
+                  <span class="pill-icon">🌸</span>
+                  <span>Anima Turbo</span>
+                </button>
+              {:else if studioEngineMode === "sdxl"}
                 <button
                   type="button"
                   class="pill-btn"
@@ -11337,7 +11472,7 @@
                 >
                   <span class="add-plus-circle">+</span>
                   <span class="arch-name">{$_("krea_civitai_add_card_title", {}, "Add from CivitAI")}</span>
-                  <span class="arch-hint">{currentBaseCategory === "anima" ? "Anima LoRAs" : (currentBaseCategory === "krea2" ? "Krea 2 LoRAs" : $_("krea_civitai_add_card_hint", {}, "Browse SDXL character LoRAs"))}</span>
+                  <span class="arch-hint">{currentBaseCategory === "zit" ? "Z-Image Turbo LoRAs" : (currentBaseCategory === "anima" ? "Anima LoRAs" : (currentBaseCategory === "krea2" ? "Krea 2 LoRAs" : $_("krea_civitai_add_card_hint", {}, "Browse SDXL character LoRAs")))}</span>
                 </button>
               {/if}
             </div>
@@ -11447,16 +11582,28 @@
         <div class="modal-header">
           <div class="civitai-browser-head-left">
             <h3>{civitaiModalEcosystem === "sdxl" ? $_("krea_civitai_modal_title", {}, "Add SDXL LoRA from CivitAI") : `${civitaiModalEcoLabel} · CivitAI LoRA`}</h3>
-            {#if canShowStudioTab && studioEngineMode !== "sdxl"}
+            {#if (canShowStudioTab || canShowTurboTab) && studioEngineMode !== "sdxl"}
               <div class="civitai-mode-pills">
-                <button
-                  type="button"
-                  class="civitai-mode-pill"
-                  class:active={civitaiModalEcosystem === "krea2"}
-                  on:click={() => switchCivitaiModalEcosystem("krea2")}
-                >
-                  Krea 2
-                </button>
+                {#if canShowTurboTab}
+                  <button
+                    type="button"
+                    class="civitai-mode-pill"
+                    class:active={civitaiModalEcosystem === "zit"}
+                    on:click={() => switchCivitaiModalEcosystem("zit")}
+                  >
+                    ZIT
+                  </button>
+                {/if}
+                {#if canShowStudioTab}
+                  <button
+                    type="button"
+                    class="civitai-mode-pill"
+                    class:active={civitaiModalEcosystem === "krea2"}
+                    on:click={() => switchCivitaiModalEcosystem("krea2")}
+                  >
+                    Krea 2
+                  </button>
+                {/if}
                 <button
                   type="button"
                   class="civitai-mode-pill"

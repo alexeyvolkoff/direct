@@ -1758,18 +1758,21 @@ ECOSYSTEM_BASE_MODELS: Dict[str, set] = {
     "sdxl": set(SDXL_COMPATIBLE_BASE_MODELS),
     "krea2": {"Krea 2"},
     "anima": {"Anima"},
+    "zit": {"ZImageTurbo", "Z-Image Turbo", "Z-Image", "ZImage", "ZIT"},
 }
 
 ECOSYSTEM_QUERY_BASE_MODELS: Dict[str, List[str]] = {
     "sdxl": ["SDXL 1.0", "Pony", "Illustrious"],
     "krea2": ["Krea 2"],
     "anima": ["Anima"],
+    "zit": ["ZImageTurbo"],
 }
 
 ECOSYSTEM_MAX_LORA_MB: Dict[str, float] = {
     "sdxl": 400.0,
     "krea2": 650.0,
     "anima": 650.0,
+    "zit": 650.0,
 }
 
 
@@ -1777,8 +1780,10 @@ def _normalize_ecosystem(ecosystem: str = "sdxl") -> str:
     raw = str(ecosystem or "sdxl").strip().lower()
     if raw in ("krea", "krea2", "krea 2", "realism", "semi_realism", "muse", "dit"):
         return "krea2"
-    if raw in ("anima",):
+    if raw in ("anima", "turbo_anima"):
         return "anima"
+    if raw in ("zit", "zimage", "z-image", "zimageturbo", "z-image turbo", "turbo_zit", "turbo"):
+        return "zit"
     return "sdxl"
 
 

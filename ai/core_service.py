@@ -4151,10 +4151,22 @@ SDXL_BASE_MODELS = (
     "tooned",
 )
 
+TURBO_BASE_MODELS = (
+    "turbo_zit",
+    "turbo_anima",
+    "zit",
+    "z_image",
+)
+
 
 def is_sdxl_base_model(base_model: str | None) -> bool:
-    """Проверяет, относится ли выбранная базовая модель к семейству локальных SDXL DMD2 чекпоинтов."""
+    """Проверяет, относится ли выбранная базовая модель к семейству локальных SDXL чекпоинтов."""
     return str(base_model or "").strip().lower() in SDXL_BASE_MODELS
+
+
+def is_turbo_base_model(base_model: str | None) -> bool:
+    """Проверяет, относится ли базовая модель к локальной вкладке Turbo (Z-Image Turbo / Anima Turbo)."""
+    return str(base_model or "").strip().lower() in TURBO_BASE_MODELS
 
 
 def get_krea_presets(include_fun: bool = False, include_krea: bool = True) -> dict:
@@ -5962,6 +5974,409 @@ async def generate_sdxl_studio_image(
     return filename, img_title, neutral_description, img_data
 
 
+async def generate_turbo_studio_image(
+    ctx: UserContext,
+    prompt: str,
+    persona_prompt: str = "",
+    persona_lora: str | None = None,
+    persona_id: str | None = None,
+    persona_name: str | None = None,
+    sliders: dict | None = None,
+    reference_image: str | None = None,
+    reference_images: list[str] | None = None,
+    width: int = 896,
+    height: int = 1152,
+    steps: int = 8,
+    cfg: float = 1.0,
+    seed: int | None = None,
+    save_local: bool = False,
+    **kwargs,
+) -> tuple[str, str, str, bytes]:
+    """Локальный Turbo-пайплайн Creative Studio (Z-Image Turbo / Anima Turbo v1.1) на локальном ComfyUI (:8190)."""
+    sliders = sliders or {}
+    if not prompt and not persona_prompt:
+        raise Exception("Укажите промпт или выберите персону для генерации.")
+
+    if ctx is not None:
+        ctx._last_desc_sensitive = False
+        ctx._last_image_sensitive = False
+
+    comfy_ok = await is_comfy_available()
+    if not comfy_ok:
+        raise Exception("Локальный ComfyUI недоступен для Turbo-генерации.")
+
+    is_uncensored = await resolve_effective_fun_mode(ctx, sliders)
+    raw_base_m = str(sliders.get("base_model") or "turbo_zit").strip().lower()
+    is_anima_turbo = raw_base_m == "turbo_anima"
+    eco = "anima" if is_anima_turbo else "zit"
+    tag_prefix = "ANIMA" if is_anima_turbo else "ZIT"
+
+    full_parts = _compose_scene_and_persona_parts(prompt, persona_prompt)
+
+    detail_val = float(sliders.get("detail", 0.5))
+    if detail_val >= 0.7:
+        full_parts.append("ultra-detailed, natural skin pores, fine textures, sharp focus, 8k uhd")
+    elif detail_val <= 0.3:
+        full_parts.append("soft focus, subtle cinematic glow, smooth film look")
+
+    age_val = float(sliders.get("age", 0.0))
+    if age_val > 0.3:
+        full_parts.append("mature graceful woman")
+    elif age_val < -0.3:
+        full_parts.append("young adult vibrant look")
+
+    user_neg = str(sliders.get("negative_prompt") or "").replace("###", ", ").strip(" ,")
+    if user_neg:
+        negative_prompt = user_neg[:900]
+    elif is_anima_turbo:
+        negative_prompt = (
+            "worst quality, low quality, score_1, score_2, score_3, blurry, "
+            "jpeg artifacts, watermark, signature, text, sepia"
+        )
+    else:
+        negative_prompt = (
+            "blurry, low quality, watermark, signature, text, logo, "
+            "distorted anatomy, extra limbs, jpeg artifacts"
+        )
+    if not is_uncensored:
+        sfw_guard_neg = NEGATIVE_PROMPTS.get("sfw_guard") or NEGATIVE_PROMPTS["fun"]
+        negative_prompt = sfw_guard_neg + ", " + negative_prompt
+
+    # Собираем выбранные стили и архетипы
+    raw_styles = sliders.get("styles")
+    if isinstance(raw_styles, list):
+        selected_styles = [str(s).strip() for s in raw_styles if s and s != "none"]
+    elif sliders.get("style") and sliders.get("style") != "none":
+        selected_styles = [str(sliders.get("style")).strip()]
+    else:
+        selected_styles = []
+    style_weights = sliders.get("style_weights") if isinstance(sliders.get("style_weights"), dict) else {}
+
+    raw_archs = sliders.get("archetypes")
+    if isinstance(raw_archs, list):
+        selected_archs = [str(a).strip() for a in raw_archs if a and a != "none"]
+    elif sliders.get("archetype") and sliders.get("archetype") != "none":
+        selected_archs = [str(sliders.get("archetype")).strip()]
+    else:
+        selected_archs = []
+    arch_weights = sliders.get("archetype_weights") if isinstance(sliders.get("archetype_weights"), dict) else {}
+
+    presets_all = get_krea_presets(include_fun=True)
+    preset_by_id: dict[str, dict] = {}
+    for item in (presets_all.get("art_styles") or []):
+        if isinstance(item, dict) and item.get("id"):
+            preset_by_id[str(item["id"])] = {**item, "_cat": "style"}
+    for item in (presets_all.get("archetypes") or []):
+        if isinstance(item, dict) and item.get("id"):
+            preset_by_id[str(item["id"])] = {**item, "_cat": "character"}
+
+    custom_loras_payload = sliders.get("custom_loras") if isinstance(sliders.get("custom_loras"), list) else []
+    user_civ_token = _resolve_civitai_token(ctx)
+    loras_dir = SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras"
+
+    candidates: list[tuple[str, object, str]] = []
+    for s_id in selected_styles:
+        candidates.append((s_id, style_weights.get(s_id), "style"))
+    for a_id in selected_archs:
+        candidates.append((a_id, arch_weights.get(a_id), "character"))
+    if persona_lora:
+        candidates.append((str(persona_lora).strip(), None, "character"))
+
+    combined_raw_text = ", ".join(full_parts)
+    active_loras: list[dict] = []
+    seen_lora_files: set[str] = set()
+
+    for cand_id, cand_w, fallback_cat in candidates[:6]:
+        if not cand_id:
+            continue
+        preset = preset_by_id.get(cand_id)
+        if preset:
+            p_models = preset.get("models") or []
+            if p_models and "all" not in p_models and eco not in p_models:
+                continue
+            p_fname = str(preset.get("filename") or "").strip()
+            p_trigger = str(preset.get("trigger") or "").strip()
+            p_vid = str(preset.get("civitai_version_id") or "").strip()
+            p_cat = str(preset.get("_cat") or fallback_cat)
+            try:
+                eff_w = round(max(0.05, min(1.6, float(cand_w))), 2) if cand_w is not None else float(preset.get("strength", 0.85))
+            except Exception:
+                eff_w = float(preset.get("strength", 0.85))
+
+            if p_trigger and not p_trigger.startswith("<") and p_trigger.lower() not in combined_raw_text.lower():
+                full_parts.append(p_trigger)
+                combined_raw_text = ", ".join(full_parts)
+
+            resolved_fname = ""
+            if p_fname and os.path.isfile(os.path.join(loras_dir, p_fname)):
+                resolved_fname = p_fname
+            elif p_vid:
+                await emit_generation_progress("generating", phase="loading_models", step=0)
+                resolved_civ = await horde_image_mapper.ensure_local_civitai_lora(
+                    f"civitai_{p_vid}",
+                    custom_loras=custom_loras_payload + [{
+                        "id": f"civitai_{p_vid}",
+                        "civitai_version_id": p_vid,
+                        "name": preset.get("name") or cand_id,
+                        "category": p_cat,
+                        "strength": eff_w,
+                        "models": [eco],
+                    }],
+                    allow_nsfw=is_uncensored,
+                    ecosystem=eco,
+                    civitai_token=user_civ_token,
+                )
+                if resolved_civ and resolved_civ.get("filename"):
+                    resolved_fname = resolved_civ["filename"]
+            if resolved_fname and resolved_fname not in seen_lora_files:
+                seen_lora_files.add(resolved_fname)
+                active_loras.append({
+                    "name": preset.get("name") or cand_id,
+                    "lora": resolved_fname,
+                    "strength": eff_w,
+                    "type": p_cat,
+                })
+            continue
+
+        # Custom CivitAI LoRA
+        await emit_generation_progress("generating", phase="loading_models", step=0)
+        resolved_civ = await horde_image_mapper.ensure_local_civitai_lora(
+            cand_id,
+            custom_loras=custom_loras_payload,
+            allow_nsfw=is_uncensored,
+            ecosystem=eco,
+            civitai_token=user_civ_token,
+        )
+        if resolved_civ and resolved_civ.get("filename"):
+            rf = resolved_civ["filename"]
+            if rf not in seen_lora_files:
+                seen_lora_files.add(rf)
+                try:
+                    eff_w = round(max(0.05, min(1.6, float(cand_w))), 2) if cand_w is not None else float(resolved_civ.get("strength", 0.85))
+                except Exception:
+                    eff_w = float(resolved_civ.get("strength", 0.85))
+                rcat = str(resolved_civ.get("category") or fallback_cat)
+                active_loras.append({
+                    "name": resolved_civ.get("name") or cand_id,
+                    "lora": rf,
+                    "strength": eff_w,
+                    "type": rcat,
+                })
+                if rcat == "character":
+                    for tw in (resolved_civ.get("trained_words") or [])[:2]:
+                        if tw and tw.lower() not in combined_raw_text.lower():
+                            full_parts.insert(0, tw)
+                            combined_raw_text = ", ".join(full_parts)
+
+    positive_prompt = ", ".join([p.strip(" ,") for p in full_parts if p and p.strip(" ,")])
+    positive_prompt = re.sub(r"<[^>]+>", "", positive_prompt).strip(" ,")
+    if is_anima_turbo and positive_prompt and "masterpiece" not in positive_prompt.lower():
+        positive_prompt = f"masterpiece, best quality, {positive_prompt}"
+
+    # Размеры (кратные 16, в разумных пределах для 12 ГБ VRAM)
+    w_clamped = max(512, min(1536, int(round(int(width or 896) / 16) * 16)))
+    h_clamped = max(512, min(1536, int(round(int(height or 1152) / 16) * 16)))
+    eff_seed = int(seed) if seed is not None else random.randint(1, 2147483647)
+    try:
+        eff_steps = max(4, min(25, int(sliders.get("steps", steps if steps is not None else 8))))
+    except Exception:
+        eff_steps = 8
+    try:
+        eff_cfg = round(max(1.0, min(6.0, float(sliders.get("cfg", cfg if cfg is not None else 1.0)))), 2)
+    except Exception:
+        eff_cfg = 1.0
+
+    if is_anima_turbo:
+        unet_name = "anima-turbo-v1.1.safetensors"
+        clip_name = "qwen_3_06b_base.safetensors"
+        clip_type = "stable_diffusion"
+        vae_name = "qwen_image_vae.safetensors"
+        latent_class = "EmptyLatentImage"
+        sampler_name = "euler"
+        scheduler_name = "simple"
+    else:
+        unet_name = "CyberRealistic_zit_v9.0_fp8_e4m3.safetensors"
+        clip_name = "qwen_3_4b.safetensors"
+        clip_type = "lumina2"
+        vae_name = "ae.safetensors"
+        latent_class = "EmptySD3LatentImage"
+        sampler_name = "res_multistep"
+        scheduler_name = "simple"
+
+    workflow_json: dict[str, dict] = {
+        "10": {
+            "class_type": "UNETLoader",
+            "inputs": {"unet_name": unet_name, "weight_dtype": "default"},
+        },
+        "11": {
+            "class_type": "CLIPLoader",
+            "inputs": {"clip_name": clip_name, "type": clip_type, "device": "default"},
+        },
+        "12": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": vae_name},
+        },
+    }
+
+    model_src = ["10", 0]
+    clip_src = ["11", 0]
+    for idx_l, linfo in enumerate(active_loras):
+        nid = str(30 + idx_l)
+        workflow_json[nid] = {
+            "class_type": "LoraLoader",
+            "inputs": {
+                "model": model_src,
+                "clip": clip_src,
+                "lora_name": linfo["lora"],
+                "strength_model": float(linfo["strength"]),
+                "strength_clip": float(linfo["strength"]),
+            },
+        }
+        model_src = [nid, 0]
+        clip_src = [nid, 1]
+
+    if not is_anima_turbo:
+        workflow_json["15"] = {
+            "class_type": "ModelSamplingAuraFlow",
+            "inputs": {"model": model_src, "shift": 3.03},
+        }
+        model_src = ["15", 0]
+
+    workflow_json["6"] = {
+        "class_type": "CLIPTextEncode",
+        "inputs": {"text": positive_prompt, "clip": clip_src},
+    }
+    workflow_json["7"] = {
+        "class_type": "CLIPTextEncode",
+        "inputs": {"text": negative_prompt, "clip": clip_src},
+    }
+    workflow_json["5"] = {
+        "class_type": latent_class,
+        "inputs": {"width": w_clamped, "height": h_clamped, "batch_size": 1},
+    }
+    workflow_json["3"] = {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": eff_seed,
+            "steps": eff_steps,
+            "cfg": eff_cfg,
+            "sampler_name": sampler_name,
+            "scheduler": scheduler_name,
+            "denoise": 1.0,
+            "model": model_src,
+            "positive": ["6", 0],
+            "negative": ["7", 0],
+            "latent_image": ["5", 0],
+        },
+    }
+    workflow_json["8"] = {
+        "class_type": "VAEDecode",
+        "inputs": {"samples": ["3", 0], "vae": ["12", 0]},
+    }
+    workflow_json["9"] = {
+        "class_type": "PreviewImage",
+        "inputs": {"images": ["8", 0]},
+    }
+
+    clean_user_prompt = (prompt or persona_prompt or "").strip()
+    custom_title = str(kwargs.get("custom_title") or "").strip()
+    custom_description = str(kwargs.get("custom_description") or "").strip()
+
+    logging.info(
+        f"[Turbo Studio] Generating on local ComfyUI with {unet_name} "
+        f"(steps={eff_steps}, cfg={eff_cfg}, size={w_clamped}x{h_clamped}, "
+        f"loras={[l['lora'] for l in active_loras]})"
+    )
+
+    desc_task = None
+    if not (custom_title or custom_description) and clean_user_prompt:
+        desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
+    try:
+        img_data, orig_filename = await generate_image_workflow(workflow_json)
+    except Exception:
+        if desc_task and not desc_task.done():
+            desc_task.cancel()
+        raise
+    if not img_data:
+        if desc_task and not desc_task.done():
+            desc_task.cancel()
+        raise Exception("Turbo image generation failed")
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    raw_prefix = str(kwargs.get("filename_prefix") or "").strip()
+    safe_prefix = re.sub(r"[^a-zA-Z0-9_-]", "", raw_prefix)[:32]
+    match = re.search(r"_(\d{5})_\.png$", orig_filename or "")
+    base_fn = f"{tag_prefix}_{match.group(1)}_{timestamp}.png" if match else f"{tag_prefix}_{timestamp}.png"
+    filename = f"{safe_prefix}_{base_fn}" if safe_prefix else base_fn
+
+    raw_subfolder = str(kwargs.get("subfolder") or "").strip()
+    safe_subfolder = sanitize_story_slug(raw_subfolder) if raw_subfolder else ""
+
+    neutral_title, neutral_description = "", ""
+    if custom_title or custom_description:
+        neutral_title = custom_title
+        neutral_description = custom_description
+    elif desc_task is not None:
+        try:
+            neutral_title, neutral_description = await asyncio.wait_for(desc_task, timeout=8.0)
+        except Exception as e:
+            logging.warning(f"[Turbo Studio] generate_neutral_description_and_title timed out or failed: {e}")
+
+    if not neutral_description:
+        sentences = [s.strip() for s in clean_user_prompt.split(".") if s.strip()]
+        neutral_description = sentences[0] if sentences else (clean_user_prompt[:120] or "Generated image")
+
+    if neutral_title:
+        img_title = neutral_title
+    else:
+        words = [w for w in neutral_description.replace("<", "").replace(">", "").split() if not w.startswith("<")]
+        img_title = _clean_fallback_title(words, max_words=4) or f"{tag_prefix} Creation"
+
+    is_sens = detect_generation_sensitive(
+        clean_user_prompt,
+        persona_prompt,
+        active_loras,
+        bool(getattr(ctx, "_last_desc_sensitive", False)),
+    )
+    if ctx is not None:
+        ctx._last_image_sensitive = is_sens
+
+    readme_content = build_companion_readme(
+        img_title,
+        neutral_description,
+        clean_user_prompt,
+        sensitive=is_sens,
+    )
+
+    is_owner = bool(ctx and (getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False)))
+    should_save_local = bool(is_owner and (save_local or bool(kwargs.get("upload_storage", False))))
+    if should_save_local:
+        try:
+            rel_gen = f"generated/{safe_subfolder}" if safe_subfolder else "generated"
+            target_dir = resolve_local_target_dir(ctx, rel_gen)
+            os.makedirs(target_dir, exist_ok=True)
+            target_img_path = os.path.join(target_dir, filename)
+            with open(target_img_path, "wb") as f:
+                f.write(img_data)
+            base_name = os.path.splitext(filename)[0]
+            with open(os.path.join(target_dir, f"{base_name}.Readme.md"), "w", encoding="utf-8") as f:
+                f.write(readme_content)
+            logging.info(f"[Turbo Studio] Saved generated image locally on AI node: {target_img_path}")
+
+            home_dir = os.path.expanduser("~")
+            omc_dir = os.path.join(home_dir, "OnMyChat", *rel_gen.split("/"))
+            if os.path.isdir(os.path.join(home_dir, "OnMyChat")) and os.path.abspath(target_dir) != os.path.abspath(omc_dir):
+                os.makedirs(omc_dir, exist_ok=True)
+                with open(os.path.join(omc_dir, filename), "wb") as f:
+                    f.write(img_data)
+                with open(os.path.join(omc_dir, f"{base_name}.Readme.md"), "w", encoding="utf-8") as f:
+                    f.write(readme_content)
+        except Exception as e:
+            logging.warning(f"[Turbo Studio] Local file save failed: {e}")
+
+    return filename, img_title, neutral_description, img_data
+
+
 async def generate_krea2_image(
     ctx: UserContext,
     prompt: str,
@@ -5986,6 +6401,27 @@ async def generate_krea2_image(
     has_any_ref = bool(reference_image or (isinstance(reference_images, list) and any(reference_images)))
     if not prompt and not persona_prompt and not has_any_ref:
         raise Exception("Укажите промпт или выберите персону для генерации.")
+
+    if isinstance(sliders, dict) and is_turbo_base_model(sliders.get("base_model")):
+        return await generate_turbo_studio_image(
+            ctx=ctx,
+            prompt=prompt,
+            persona_prompt=persona_prompt,
+            persona_lora=persona_lora,
+            persona_id=persona_id,
+            persona_name=persona_name,
+            sliders=sliders,
+            reference_image=reference_image,
+            reference_images=reference_images,
+            width=width,
+            height=height,
+            steps=steps,
+            cfg=cfg,
+            seed=seed,
+            save_local=save_local,
+            upload_storage=upload_storage,
+            **kwargs,
+        )
 
     if is_horde_only_mode(ctx) or (isinstance(sliders, dict) and is_sdxl_base_model(sliders.get("base_model"))):
         return await generate_sdxl_studio_image(

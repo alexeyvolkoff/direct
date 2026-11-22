@@ -5170,7 +5170,10 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
 
         ref_imgs = data.reference_images or ([data.reference_image] if data.reference_image else None)
         is_sdxl_req = core_service.is_horde_only_mode(ctx) or (
-            isinstance(data.sliders, dict) and core_service.is_sdxl_base_model(data.sliders.get("base_model"))
+            isinstance(data.sliders, dict) and (
+                core_service.is_sdxl_base_model(data.sliders.get("base_model"))
+                or core_service.is_turbo_base_model(data.sliders.get("base_model"))
+            )
         )
 
         async def _run_krea2_core() -> dict:
@@ -5523,7 +5526,7 @@ async def _run_civitai_lora_search(
         )
     allow_nsfw = is_owner
     norm_eco = str(ecosystem or "sdxl").strip().lower()
-    if norm_eco not in ("sdxl",):
+    if norm_eco not in ("sdxl", "zit", "anima"):
         try:
             st = await core_service.check_krea_status(ctx)
             if isinstance(st, dict):
@@ -5652,7 +5655,7 @@ async def prefetch_horde_civitai_loras_endpoint(
             continue
         models_arr = item.get("models") if isinstance(item.get("models"), list) else []
         eco = str(models_arr[0] if models_arr else (data.ecosystem or "sdxl")).strip().lower()
-        if eco != "sdxl":
+        if eco not in ("sdxl", "zit", "anima"):
             continue
         lora_key = str(item.get("id") or f"civitai_{vid}").strip()
         cached_fp = os.path.join(loras_dir, f"civitai_{vid}.safetensors")
