@@ -12921,9 +12921,10 @@ async def krea_director_rewrite_prompt(
         )
     elif is_image_h3:
         model_guidance = (
-            "TARGET DIFFUSION ENGINE: H3 Pro (MiniMax-H3-Image, Qwen3-VL-32B Vision-Language Encoder, native 4 MP).\n"
-            "- H3 Pro excels at BOTH cinematic photorealism AND painterly/illustrative styles, with extraordinary lighting, water/caustics, and multi-reference identity transfer.\n"
+            "TARGET DIFFUSION ENGINE: H3 Pro (MiniMax-H3-Image, Qwen3-VL-32B Vision-Language Encoder, native 4 MP, 6-step distilled).\n"
+            "- H3 Pro excels at BOTH lifelike medium-format photography AND painterly/illustrative styles, with extraordinary lighting, reflections, and multi-reference identity transfer.\n"
             "- Write rich, natural, visually vivid English prose (NOT comma-soup tags): describe camera framing, lens/depth, exact pose, expression, clothing/fabric texture, environment, and lighting/atmosphere.\n"
+            "- CRITICAL FOR PHOTOREALISM (avoid over-sharpening/grain): NEVER use 'film grain', 'Kodak', '35mm film', 'sharp focus', 'ultra-detailed', 'skin pores', 'HDR', 'high contrast', or 'direct flash' unless the user explicitly asks for grit/grain. Instead, default to clean medium-format digital aesthetics ('clean digital photograph, smooth tonal gradations, zero grain, soft diffused natural light, gentle highlight roll-off, natural unretouched skin').\n"
             "- If the user refers to attached reference photos (#1, #2...), keep the natural reference mentions ('image 1', 'image 2') clear and explicit."
         )
     elif is_anima:
