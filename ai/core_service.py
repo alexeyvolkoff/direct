@@ -4154,6 +4154,7 @@ SDXL_BASE_MODELS = (
 
 TURBO_BASE_MODELS = (
     "turbo_zit",
+    "turbo_zit_real",
     "turbo_anima",
     "zit",
     "z_image",
@@ -6009,16 +6010,25 @@ async def generate_turbo_studio_image(
     is_uncensored = await resolve_effective_fun_mode(ctx, sliders)
     raw_base_m = str(sliders.get("base_model") or "turbo_zit").strip().lower()
     is_anima_turbo = raw_base_m == "turbo_anima"
+    is_zit_real = raw_base_m == "turbo_zit_real"
     eco = "anima" if is_anima_turbo else "zit"
-    tag_prefix = "ANIMA" if is_anima_turbo else "ZIT"
+    tag_prefix = "ANIMA" if is_anima_turbo else ("ZITR" if is_zit_real else "ZIT")
 
     full_parts = _compose_scene_and_persona_parts(prompt, persona_prompt)
 
     detail_val = float(sliders.get("detail", 0.5))
-    if detail_val >= 0.7:
-        full_parts.append("ultra-detailed, natural skin pores, fine textures, sharp focus, 8k uhd")
-    elif detail_val <= 0.3:
-        full_parts.append("soft focus, subtle cinematic glow, smooth film look")
+    has_zit_detail_lora = (
+        not is_anima_turbo
+        and any(
+            os.path.isfile(os.path.join(SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras", f))
+            for f in ("zit_detail_slider.safetensors", "civitai_2515203.safetensors")
+        )
+    )
+    if not has_zit_detail_lora:
+        if detail_val >= 0.7:
+            full_parts.append("ultra-detailed, natural skin pores, fine textures, sharp focus, 8k uhd")
+        elif detail_val <= 0.3:
+            full_parts.append("soft focus, subtle cinematic glow, smooth film look")
 
     age_val = float(sliders.get("age", 0.0))
     if age_val > 0.3:
@@ -6196,7 +6206,15 @@ async def generate_turbo_studio_image(
         sampler_name = "euler"
         scheduler_name = "simple"
     else:
-        unet_name = "CyberRealistic_zit_v9.0_fp8_e4m3.safetensors"
+        if is_zit_real:
+            unet_name = "CyberRealistic_zit_v9.0_fp8_e4m3.safetensors"
+        else:
+            orig_bf16_path = "/home/alexey/projects/FreeVideo/ComfyUI/models/diffusion_models/z_image_turbo_bf16.safetensors"
+            unet_name = (
+                "z_image_turbo_bf16.safetensors"
+                if os.path.isfile(orig_bf16_path)
+                else "CyberRealistic_zit_v9.0_fp8_e4m3.safetensors"
+            )
         clip_name = "qwen_3_4b.safetensors"
         clip_type = "lumina2"
         vae_name = "ae.safetensors"
@@ -6212,7 +6230,7 @@ async def generate_turbo_studio_image(
                 zit_detail_file = cand_det
                 break
         if zit_detail_file and zit_detail_file not in seen_lora_files and "civitai_2515203.safetensors" not in seen_lora_files:
-            det_strength = round((detail_val - 0.5) * 1.6, 2)
+            det_strength = round((detail_val - 0.5) * 0.9, 2)
             if abs(det_strength) >= 0.05:
                 seen_lora_files.add(zit_detail_file)
                 active_loras.append({
@@ -11677,7 +11695,7 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         default_steps = 8
         default_cfg = 1.0
         try:
-            final_steps = max(4, min(20, int(raw_steps))) if raw_steps is not None else default_steps
+            final_steps = max(4, min(12, int(raw_steps))) if raw_steps is not None else default_steps
         except Exception:
             final_steps = default_steps
         try:

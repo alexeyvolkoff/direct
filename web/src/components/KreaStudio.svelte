@@ -731,7 +731,7 @@
   }
 
   const SDXL_BASE_MODELS = ["sdxl_realistic", "sdxl_perfect", "sdxl_fantasy", "sdxl_tooned"];
-  const TURBO_BASE_MODELS = ["turbo_zit", "turbo_anima", "zit", "z_image"];
+  const TURBO_BASE_MODELS = ["turbo_zit", "turbo_zit_real", "turbo_anima", "zit", "z_image"];
   const VIDEO_BASE_MODELS = ["minimax_h3", "video", "h3"];
   const videoExtRegex = /\.(mp4|webm|mov)$/i;
 
@@ -748,6 +748,7 @@
   function normalizeTurboModel(m) {
     const v = String(m || "").trim().toLowerCase();
     if (v === "turbo_anima") return "turbo_anima";
+    if (v === "turbo_zit_real") return "turbo_zit_real";
     return "turbo_zit";
   }
 
@@ -9211,7 +9212,11 @@
               <span>{$_("krea_base_model", {}, "Базовая модель")}</span>
               <span class="model-pill-hint">
                 {#if studioEngineMode === "turbo"}
-                  {sliders.base_model === "turbo_anima" ? "Anima Turbo v1.1 (Local)" : "CyberRealistic ZIT v9 (Local)"}
+                  {sliders.base_model === "turbo_anima"
+                    ? "Anima Turbo v1.1 (Local)"
+                    : (sliders.base_model === "turbo_zit_real"
+                        ? "CyberRealistic ZIT v9 (Local)"
+                        : "Z-Image Turbo BF16 (Local)")}
                 {:else if studioEngineMode === "sdxl" || !canShowStudioTab}
                   {#if sliders.base_model === "sdxl_perfect"}
                     {sdxlLabel("perfect", effectiveContentMode, sdxlModelLabels)}
@@ -9238,10 +9243,20 @@
                   class="pill-btn"
                   class:active={sliders.base_model === "turbo_zit" || sliders.base_model === "zit" || sliders.base_model === "z_image"}
                   on:click={() => setBaseModel("turbo_zit")}
-                  title={$_("krea_turbo_zit_title", {}, "CyberRealistic Z-Image Turbo v9.0 (FP8) — 8-step local photorealism on RTX GPU")}
+                  title={$_("krea_turbo_zit_title", {}, "Official Z-Image Turbo (BF16) — universal 8-step local DiT & full CivitAI ZIT LoRA compatibility")}
                 >
                   <span class="pill-icon">🔥</span>
                   <span>Z-Image</span>
+                </button>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  class:active={sliders.base_model === "turbo_zit_real"}
+                  on:click={() => setBaseModel("turbo_zit_real")}
+                  title={$_("krea_turbo_zit_real_title", {}, "CyberRealistic Z-Image Turbo v9.0 (FP8) — 8-step local photorealism on RTX GPU")}
+                >
+                  <span class="pill-icon">📸</span>
+                  <span>CyberReal</span>
                 </button>
                 <button
                   type="button"
