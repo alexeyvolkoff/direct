@@ -11743,12 +11743,17 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
     except Exception:
         pass
 
-    # Determine base_model ("sdxl" | "turbo_zit" | "anima" | "semi_realism" | "realism")
+    # Determine base_model ("sdxl" | "turbo_h3" | "turbo_zit" | "anima" | "semi_realism" | "realism")
     joined_hints = " ".join(checkpoint_hints).lower()
     lora_base_hints = " ".join(d["base"] for d in discovered_loras).lower()
     is_owner_import = bool(ctx and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)))
     detected_base = None
     if is_owner_import and (
+        any(k in joined_hints for k in ("minimax h3", "minimax-h3", "h3 image", "h3-image"))
+        or any(k in lora_base_hints for k in ("minimax h3", "minimax-h3", "h3 image", "h3-image"))
+    ):
+        detected_base = "turbo_h3"
+    elif is_owner_import and (
         any(k in joined_hints for k in ("zimageturbo", "z image turbo", "z-image", "zimage"))
         or any(k in lora_base_hints for k in ("zimageturbo", "z-image", "zimage"))
     ):
@@ -11854,7 +11859,10 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
 
     target_cat = (
         "sdxl" if is_sdxl_base_model(detected_base)
-        else ("zit" if detected_base == "turbo_zit" else ("anima" if detected_base in ("anima", "turbo_anima") else "krea2"))
+        else (
+            "h3_image" if detected_base in ("turbo_h3", "h3_image")
+            else ("zit" if detected_base in ("turbo_zit", "turbo_zit_real") else ("anima" if detected_base in ("anima", "turbo_anima") else "krea2"))
+        )
     )
     style_by_id = {p["id"]: p for p in style_index}
     arch_by_id = {p["id"]: p for p in arch_index}
@@ -12025,7 +12033,7 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         raw_negative = re.sub(r"\b(easynegative|badhandv4|ng_deepnegative_v1_75t)\b\s*,?\s*", "", raw_negative, flags=re.IGNORECASE).strip(" ,")
 
     if is_turbo_base_model(detected_base):
-        default_steps = 8
+        default_steps = 6 if detected_base in ("turbo_h3", "h3_image") else 8
         default_cfg = 1.0
         try:
             final_steps = max(4, min(12, int(raw_steps))) if raw_steps is not None else default_steps
@@ -12792,6 +12800,11 @@ def _format_civitai_import_badge(meta_summary: dict, is_ru: bool = True) -> str:
         "anima": "Anima V1.1",
         "semi_realism": "Muse Semi-Real",
         "realism": "Krea 2 Realism",
+        "turbo_h3": "H3 Pro (Local)",
+        "h3_image": "H3 Pro (Local)",
+        "turbo_zit": "Z-Image Turbo (Local)",
+        "turbo_zit_real": "CyberReal ZIT (Local)",
+        "turbo_anima": "Anima Turbo (Local)",
         "sdxl": "SDXL Realistic",
         "sdxl_realistic": "SDXL Realistic",
         "sdxl_perfect": "SDXL Perfect",
@@ -12894,7 +12907,8 @@ async def krea_director_rewrite_prompt(
 
     base_lower = str(base_model or "").lower()
     is_video_h3 = base_lower in ("minimax_h3", "video", "h3")
-    is_anima = base_lower in ("anima", "anime", "cyberrealistic_anima", "animaturbo")
+    is_image_h3 = base_lower in ("turbo_h3", "h3_image")
+    is_anima = base_lower in ("anima", "anime", "cyberrealistic_anima", "animaturbo", "turbo_anima")
     is_sdxl = is_sdxl_base_model(base_lower)
     if is_video_h3:
         model_guidance = (
@@ -12904,6 +12918,13 @@ async def krea_director_rewrite_prompt(
             "- Spoken dialogue can be written cleanly inside '<d>[Language] Dialogue text.</d>' (e.g. '<d>[Russian] Привет, идём за мной!</d>' or '<d>[English] Come with me.</d>').\n"
             "- ALWAYS include a dedicated 'Audio:' paragraph at the end describing synchronized stereo foley, room/outdoor ambience, breathing, footsteps, fabric rustle, and any spoken dialogue. Default to 'No background music.' unless the user asks for music.\n"
             "- End with 'No text, subtitles, or watermarks.'"
+        )
+    elif is_image_h3:
+        model_guidance = (
+            "TARGET DIFFUSION ENGINE: H3 Pro (MiniMax-H3-Image, Qwen3-VL-32B Vision-Language Encoder, native 4 MP).\n"
+            "- H3 Pro excels at BOTH cinematic photorealism AND painterly/illustrative styles, with extraordinary lighting, water/caustics, and multi-reference identity transfer.\n"
+            "- Write rich, natural, visually vivid English prose (NOT comma-soup tags): describe camera framing, lens/depth, exact pose, expression, clothing/fabric texture, environment, and lighting/atmosphere.\n"
+            "- If the user refers to attached reference photos (#1, #2...), keep the natural reference mentions ('image 1', 'image 2') clear and explicit."
         )
     elif is_anima:
         model_guidance = (
