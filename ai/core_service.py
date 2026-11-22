@@ -6206,21 +6206,15 @@ async def generate_turbo_studio_image(
                 logging.warning(f"[Turbo H3-Image] Failed to resolve reference image: {e}")
 
         eff_seed = int(seed) if seed is not None else random.randint(1, 2147483647)
-        desc_task = None
-        if not (custom_title or custom_description) and clean_user_prompt:
-            desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
-        try:
-            img_data, orig_filename = await _generate_h3_image_via_local_freevideo(
-                prompt=h3_prompt or clean_user_prompt,
-                width=int(width or 896),
-                height=int(height or 1152),
-                seed=eff_seed,
-                ref_bytes_list=ref_bytes_list,
-            )
-        except Exception:
-            if desc_task and not desc_task.done():
-                desc_task.cancel()
-            raise
+        # IMPORTANT: Do NOT run generate_neutral_description_and_title in parallel with H3-Image!
+        # Ollama loads ~5.7 GB VRAM and would starve FreeVideo H3-Image during denoise on 12 GB GPUs.
+        img_data, orig_filename = await _generate_h3_image_via_local_freevideo(
+            prompt=h3_prompt or clean_user_prompt,
+            width=int(width or 896),
+            height=int(height or 1152),
+            seed=eff_seed,
+            ref_bytes_list=ref_bytes_list,
+        )
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         raw_prefix = str(kwargs.get("filename_prefix") or "").strip()
@@ -6235,9 +6229,12 @@ async def generate_turbo_studio_image(
         if custom_title or custom_description:
             neutral_title = custom_title
             neutral_description = custom_description
-        elif desc_task is not None:
+        elif clean_user_prompt:
             try:
-                neutral_title, neutral_description = await asyncio.wait_for(desc_task, timeout=8.0)
+                neutral_title, neutral_description = await asyncio.wait_for(
+                    generate_neutral_description_and_title(ctx, clean_user_prompt),
+                    timeout=8.0,
+                )
             except Exception as e:
                 logging.warning(f"[Turbo H3-Image] generate_neutral_description_and_title failed: {e}")
 
