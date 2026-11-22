@@ -9227,7 +9227,7 @@
               <span class="model-pill-hint">
                 {#if studioEngineMode === "turbo"}
                   {sliders.base_model === "turbo_h3"
-                    ? "MiniMax H3 Image (Local)"
+                    ? "H3 Pro (Local)"
                     : (sliders.base_model === "turbo_anima"
                         ? "Anima Turbo v1.1 (Local)"
                         : (sliders.base_model === "turbo_zit_real"
@@ -9289,10 +9289,10 @@
                   class="pill-btn"
                   class:active={sliders.base_model === "turbo_h3"}
                   on:click={() => setBaseModel("turbo_h3")}
-                  title={$_("krea_turbo_h3_title", {}, "MiniMax H3 Image (Local) — 6-step native multi-reference editing & character transfer (up to 4 images: image 1, image 2…)")}
+                  title={$_("krea_turbo_h3_title", {}, "H3 Pro — детализированная фотогенерация и перенос внешности/сцены по референсам (до 4 фото)")}
                 >
-                  <span class="pill-icon">🎭</span>
-                  <span>H3 Edit</span>
+                  <span class="pill-icon">💎</span>
+                  <span>H3 Pro</span>
                 </button>
               {:else if studioEngineMode === "sdxl"}
                 <button
@@ -9953,9 +9953,7 @@
                 class:open={activeRefPopoverIdx === idx && canTuneRef}
                 title={canTuneRef
                   ? $_("krea_ref_tune_hint", {}, "Нажмите, чтобы настроить силу сходства или перерисовки")
-                  : (isTurboH3
-                      ? `image ${idx + 1}: ${ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)}`
-                      : (ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)))}
+                  : (ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`))}
                 on:click|stopPropagation={() => { if (canTuneRef) toggleRefPopover(idx); }}
               >
                 <span class="ref-chip-idx">
@@ -9965,9 +9963,7 @@
                         : (idx === 0
                             ? $_("krea_keyframe_idx_start", {}, "#1 Старт")
                             : $_("krea_keyframe_idx_end", {}, "#2 Финал")))
-                    : (isTurboH3
-                        ? `image ${idx + 1}`
-                        : (isTurboImg2ImgChip ? "img2img" : `#${idx + 1}`))}
+                    : (isTurboImg2ImgChip ? "img2img" : `#${idx + 1}`)}
                 </span>
                 <img src={ref.preview} alt={$_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)} class="ref-chip-img" />
                 <span class="ref-chip-title">{ref.name || $_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)}</span>
@@ -10148,7 +10144,9 @@
         {#if isTurboH3}
           <div class="sdxl-ref-controls">
             <span class="sdxl-duo-hint">
-              {$_("krea_turbo_h3_ref_hint", {}, "Ссылайтесь в промпте на image 1, image 2… — MiniMax H3 нативно переносит лицо, одежду и сцену (до 4 фото)")}
+              {attachedReferences.length === 1
+                ? $_("krea_turbo_h3_ref_hint_1", {}, "Перенос внешности и образа по фото #1 — просто опишите нужную сцену")
+                : $_("krea_turbo_h3_ref_hint_multi", {}, "Можно указывать #1, #2… прямо в промпте (например: внешность с #1, одежда и фон с #2)")}
             </span>
           </div>
         {/if}

@@ -6025,7 +6025,28 @@ async def _generate_h3_image_via_local_freevideo(
     # FreeVideo schema accepts integer width/height in 256..4096 and auto-scales H3 Image to >= 4 MP
     fv_w = max(256, min(4096, int(round(int(width or 896) / 16.0) * 16)))
     fv_h = max(256, min(4096, int(round(int(height or 1152) / 16.0) * 16)))
-    clean_prompt = (prompt or "High quality photorealistic photograph, natural lighting").strip()[:1950]
+    raw_p = (prompt or "").strip()
+    if comfy_ref_names:
+        # Normalize natural Russian/shorthand ref mentions (#1, фото 1, картинка 1, референс 1) -> "image 1"
+        raw_p = re.sub(
+            r"(?i)(?:фотографи[ияейю]|фот[ок]|картинк[аеиуой]|изображени[еияю]|референс[аеуо]?|ref|pic|photo)\s*#?\s*([1-4])\b",
+            r"image \1",
+            raw_p,
+        )
+        raw_p = re.sub(r"(?<!\w)#([1-4])\b", r"image \1", raw_p)
+        has_explicit_ref = bool(re.search(r"(?i)\bimage\s+[1-4]\b", raw_p))
+        if not raw_p:
+            raw_p = (
+                "High quality natural photograph of the person from image 1"
+                if len(comfy_ref_names) == 1
+                else "High quality natural photograph combining the subject from image 1 with the scene and styling from image 2"
+            )
+        elif not has_explicit_ref:
+            if len(comfy_ref_names) == 1:
+                raw_p = f"Using the person and appearance from image 1: {raw_p}"
+            else:
+                raw_p = f"Using the subject from image 1 and elements from image 2: {raw_p}"
+    clean_prompt = (raw_p or "High quality photorealistic photograph, natural lighting").strip()[:1950]
 
     payload: dict = {
         "kind": "image",
