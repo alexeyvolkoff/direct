@@ -405,9 +405,17 @@ export function resolveFolderMediaAssetUrl(
   }
 
   // Shared-to-me / Shared-by-me or custom preview handler
-  if (!isVid && matchedFile && templates?.preview) {
+  if (matchedFile && templates?.preview) {
     const prev = templates.preview(matchedFile, 1440, 1440);
-    if (prev) return prev;
+    if (prev) {
+      if (isVid) {
+        // Strip ?cover=... / ?resize=... query params to get the direct streamable video URL
+        const cleanVidUrl = String(prev).split("?")[0];
+        if (cleanVidUrl && /\/p2p\//i.test(cleanVidUrl)) return cleanVidUrl;
+      } else {
+        return prev;
+      }
+    }
   }
 
   // Local device drive: load Blob once and cache object URL

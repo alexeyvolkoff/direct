@@ -55,6 +55,7 @@
   $: crMediaFiles = isCameraRoll ? crRealFiles.filter(f => isImageOrVideo(f)).slice().sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()) : [];
 
   let sharedFolderReadme = "";
+  let sharedComicMediaVer = 0;
   let sharedForceUnblur = false;
   $: effectiveSharedUnblur = Boolean(sharedForceUnblur || $nsfwUnblurStore);
   $: hasSharedStoryComic = isStoryOrLongReadme(sharedFolderReadme);
@@ -71,14 +72,20 @@
   }
 
   function resolveSharedComicMediaUrl(relOrName = "") {
-    const targetLow = String(relOrName || "").split("/").pop().toLowerCase();
+    const cleanRel = String(relOrName || "").replace(/^\.\//, "").replace(/^\/+/, "").trim();
+    if (!cleanRel) return "";
+    const targetLow = (cleanRel.split("/").pop() || cleanRel).toLowerCase();
     const matched = (folderItems || []).find(
       (f) => String(f?.name || "").toLowerCase() === targetLow
     );
-    if (!matched) return "";
-    const baseUrl = getItemP2pUrl(matched);
+    const isVid = Boolean((matched && isVideoFile(matched)) || /\.(mp4|webm|mov|m4v|mkv|avi)$/i.test(targetLow));
+    const itemForUrl = matched || {
+      name: cleanRel.split("/").pop() || cleanRel,
+      subPath: (currentSubPath ? (currentSubPath.replace(/\/+$/, "") + "/") : "/") + cleanRel,
+    };
+    const baseUrl = getItemP2pUrl(itemForUrl);
     if (!baseUrl) return "";
-    if (isVideoFile(matched)) return baseUrl;
+    if (isVid) return baseUrl;
     const vs = getViewerSettings();
     return vs.downscaleImages
       ? `${baseUrl}?resize=true&width=1440&height=1440`
@@ -86,11 +93,27 @@
   }
 
   function resolveSharedComicPosterUrl(relOrName = "") {
-    const targetLow = String(relOrName || "").split("/").pop().toLowerCase();
+    const cleanRel = String(relOrName || "").replace(/^\.\//, "").replace(/^\/+/, "").trim();
+    if (!cleanRel) return "";
+    const targetName = cleanRel.split("/").pop() || cleanRel;
+    const targetLow = targetName.toLowerCase();
+    const stemLow = targetLow.replace(/\.[^/.]+$/, "");
+    const coverItem = (folderItems || []).find(
+      (f) => String(f?.name || "").toLowerCase() === `${stemLow}.cover.jpg`
+    );
+    if (coverItem) {
+      const coverUrl = getItemP2pUrl(coverItem);
+      if (coverUrl) return coverUrl;
+    }
     const matched = (folderItems || []).find(
       (f) => String(f?.name || "").toLowerCase() === targetLow
     );
-    return matched ? getItemThumbnail(matched) : "";
+    if (matched) return getItemThumbnail(matched);
+    const fallbackUrl = getItemP2pUrl({
+      name: targetName,
+      subPath: (currentSubPath ? (currentSubPath.replace(/\/+$/, "") + "/") : "/") + cleanRel,
+    });
+    return fallbackUrl ? `${fallbackUrl}?cover=720` : "";
   }
 
   function handleSharedComicImageClick(e) {
@@ -425,6 +448,7 @@
       }
 
       folderItems = mappedItems;
+      sharedComicMediaVer += 1;
 
       if (toVerify.length > 0) {
         (async () => {
@@ -1045,6 +1069,7 @@
                       markdown={sharedFolderReadme}
                       folderTitle={currentSubPath ? currentSubPath.split("/").filter(Boolean).pop() : (shareData?.title || shareData?.name || "")}
                       {isDarkTheme}
+                      mediaVersion={sharedComicMediaVer}
                       isPublicShare={true}
                       forceUnblur={effectiveSharedUnblur}
                       resolveMediaUrl={resolveSharedComicMediaUrl}

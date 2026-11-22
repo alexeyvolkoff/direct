@@ -367,6 +367,12 @@
             <figure class="omd-comic-panel video-panel">
               <div class="omd-comic-stage" class:is-blurred={blurred}>
                 {#if vidUrl}
+                  {#if posterUrl}
+                    <div
+                      class="omd-comic-backdrop"
+                      style="background-image: url('{posterUrl.replace(/'/g, '%27')}');"
+                    ></div>
+                  {/if}
                   <!-- svelte-ignore a11y-media-has-caption -->
                   <video
                     class="omd-comic-video"
@@ -725,7 +731,8 @@
     display: block;
     width: 100%;
     max-height: min(74vh, 720px);
-    background: #000;
+    object-fit: contain;
+    background: transparent;
   }
 
   .omd-comic-stage.is-blurred .omd-comic-img,
