@@ -9707,11 +9707,20 @@
             <button
               type="button"
               class="aspect-chip"
+              class:active={sliders.aspect === "768x1344"}
+              on:click={() => setAspect("768x1344")}
+              title={$_("krea_aspect_9_16", {}, "9:16 Вертикальный / Reels (768x1344)")}
+            >
+              📱 9:16
+            </button>
+            <button
+              type="button"
+              class="aspect-chip"
               class:active={sliders.aspect === "896x1152"}
               on:click={() => setAspect("896x1152")}
               title={$_("krea_aspect_portrait", {}, "3:4 Портрет (896x1152)")}
             >
-              📱 3:4
+              🖼 3:4
             </button>
             <button
               type="button"
@@ -9730,6 +9739,15 @@
               title={$_("krea_aspect_landscape", {}, "4:3 Альбомный (1152x896)")}
             >
               🖥 4:3
+            </button>
+            <button
+              type="button"
+              class="aspect-chip"
+              class:active={sliders.aspect === "1344x768"}
+              on:click={() => setAspect("1344x768")}
+              title={$_("krea_aspect_16_9", {}, "16:9 Киноширокоформатный (1344x768)")}
+            >
+              🎬 16:9
             </button>
           </div>
         </div>
@@ -10730,9 +10748,11 @@
                       on:change={saveActiveDraftStoryToLocal}
                       title={$_("krea_story_frame_aspect_hint", {}, "Frame aspect ratio")}
                     >
+                      <option value="768x1344">9:16</option>
                       <option value="896x1152">3:4</option>
                       <option value="1024x1024">1:1</option>
                       <option value="1152x896">4:3</option>
+                      <option value="1344x768">16:9</option>
                     </select>
                     <button type="button" class="scene-del-btn" title={$_("krea_story_del_scene_hint", {}, "Delete scene")} on:click={() => removeStoryScene(idx)}>✕</button>
                   </div>

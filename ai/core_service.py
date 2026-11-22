@@ -12078,12 +12078,18 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
     try:
         if w and h and int(h) > 0:
             ratio = float(w) / float(h)
-            if ratio > 1.14:
+            if ratio >= 1.55:
+                aspect = "1344x768"
+                aspect_human = "16:9"
+            elif ratio > 1.14:
                 aspect = "1152x896"
                 aspect_human = "4:3"
             elif ratio >= 0.88:
                 aspect = "1024x1024"
                 aspect_human = "1:1"
+            elif ratio <= 0.65:
+                aspect = "768x1344"
+                aspect_human = "9:16"
     except Exception:
         pass
 
@@ -13266,7 +13272,7 @@ async def krea_director_storyboard(
     final_slug = sanitize_story_slug(raw_slug)
     final_setting = str(setting or parsed.get("setting_summary") or "").strip()
 
-    valid_aspects = {"896x1152", "1024x1024", "1152x896"}
+    valid_aspects = {"768x1344", "896x1152", "1024x1024", "1152x896", "1344x768"}
     norm_scenes = []
     for i, sc in enumerate(parsed["scenes"][:scene_count]):
         if not isinstance(sc, dict):
