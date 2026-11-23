@@ -3592,8 +3592,18 @@
     return fallbackName || rawTitle || "";
   }
 
+  function isHtmlFallbackResponse(txt, contentType = "") {
+    const ct = String(contentType || "").toLowerCase();
+    if (ct.includes("text/html") || ct.includes("application/xhtml")) return true;
+    const sample = String(txt || "").trimStart().slice(0, 512);
+    if (!sample) return false;
+    if (/^(?:<!doctype\s+html\b|<html\b|<head\b|<meta\b|<script\b)/i.test(sample)) return true;
+    if (/<\/head>\s*<body\b/i.test(String(txt || "").slice(0, 4096))) return true;
+    return false;
+  }
+
   function applyParsedSidecarToItem(item, txt) {
-    if (!item || !txt) return false;
+    if (!item || !txt || isHtmlFallbackResponse(txt)) return false;
     const titleMatch = txt.match(/^#\s*([^\n]+)/);
     const title = titleMatch ? titleMatch[1].trim() : item.title;
     const promptMatch = txt.match(/<!--\s*prompt:\s*([\s\S]*?)-->/i);
@@ -3642,15 +3652,24 @@
     try {
       let txt = "";
       if (drive && (drive.isConnected || drive.status === "connected")) {
-        txt = await readDriveText(drive, readmePath).catch(() => null);
+        const candidate = await readDriveText(drive, readmePath).catch(() => null);
+        if (candidate && !isHtmlFallbackResponse(candidate)) txt = candidate;
       }
       if (!txt && httpDrive && typeof httpDrive.fetch === "function") {
         const resp = await httpDrive.fetch(readmePath).catch(() => null);
-        if (resp && resp.ok) txt = await resp.text().catch(() => "");
+        if (resp && resp.ok) {
+          const ct = resp.headers?.get?.("content-type") || "";
+          const candidate = await resp.text().catch(() => "");
+          if (candidate && !isHtmlFallbackResponse(candidate, ct)) txt = candidate;
+        }
       }
       if (!txt && typeof window !== "undefined") {
         const resp = await window.fetch(`/generated/${baseName}`).catch(() => null);
-        if (resp && resp.ok) txt = await resp.text().catch(() => "");
+        if (resp && resp.ok) {
+          const ct = resp.headers?.get?.("content-type") || "";
+          const candidate = await resp.text().catch(() => "");
+          if (candidate && !isHtmlFallbackResponse(candidate, ct)) txt = candidate;
+        }
       }
       if (loadSeq !== _studioRuntime.creationsLoadSeq || _studioRuntime.isDestroyed) return;
       if (txt) {
@@ -5361,11 +5380,12 @@
 
       const payloadImages = [];
       for (const it of itemsToSend) {
+        const safePrompt = it.prompt && !isHtmlFallbackResponse(it.prompt) ? it.prompt : "";
         const entry = {
           image_name: it.name || it.image_name || "creation.png",
           image_path: it.path || it.image_path || "",
           story_slug: it.story_slug || it.subfolder || activeStorySubfolder || "",
-          prompt: it.prompt || ""
+          prompt: safePrompt
         };
 
         if (!isAiNodeTarget) {
@@ -5408,8 +5428,8 @@
         body: JSON.stringify({
           omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
           images: payloadImages,
-          title: titleText,
-          detail: detailText,
+          title: isHtmlFallbackResponse(titleText) ? "" : titleText,
+          detail: isHtmlFallbackResponse(detailText) ? "" : detailText,
           tags: tagsText,
           persona_id: personaIdText || ""
         })
@@ -5900,15 +5920,24 @@
       const drive = getTargetDrive();
       let txt = "";
       if (drive && (drive.isConnected || drive.status === "connected")) {
-        txt = await readDriveText(drive, readmePath).catch(() => null);
+        const candidate = await readDriveText(drive, readmePath).catch(() => null);
+        if (candidate && !isHtmlFallbackResponse(candidate)) txt = candidate;
       }
       if (!txt && httpDrive && typeof httpDrive.fetch === "function") {
         const resp = await httpDrive.fetch(readmePath).catch(() => null);
-        if (resp && resp.ok) txt = await resp.text().catch(() => "");
+        if (resp && resp.ok) {
+          const ct = resp.headers?.get?.("content-type") || "";
+          const candidate = await resp.text().catch(() => "");
+          if (candidate && !isHtmlFallbackResponse(candidate, ct)) txt = candidate;
+        }
       }
       if (!txt && typeof window !== "undefined") {
         const resp = await window.fetch(`/generated/${baseName}`).catch(() => null);
-        if (resp && resp.ok) txt = await resp.text().catch(() => "");
+        if (resp && resp.ok) {
+          const ct = resp.headers?.get?.("content-type") || "";
+          const candidate = await resp.text().catch(() => "");
+          if (candidate && !isHtmlFallbackResponse(candidate, ct)) txt = candidate;
+        }
       }
       if (txt) {
         applyParsedSidecarToItem(item, txt);
