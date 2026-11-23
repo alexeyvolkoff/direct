@@ -9543,7 +9543,9 @@ async def llm_request_stream(payload: dict, headers: dict = None):
     if "options" not in payload or not isinstance(payload["options"], dict):
         payload["options"] = {}
     if "num_ctx" not in payload["options"]:
-        payload["options"]["num_ctx"] = LLM_NUM_CTX
+        m_low = str(payload.get("model") or "").lower()
+        is_heavy_moe = any(k in m_low for k in ("26b", "27b", "30b", "31b", "32b", "35b"))
+        payload["options"]["num_ctx"] = min(LLM_NUM_CTX, 8192) if is_heavy_moe else LLM_NUM_CTX
     if "keep_alive" not in payload:
         payload["keep_alive"] = LLM_KEEP_ALIVE
 
@@ -9598,7 +9600,9 @@ async def llm_request(payload: dict, headers: dict = None):
     if "options" not in payload or not isinstance(payload["options"], dict):
         payload["options"] = {}
     if "num_ctx" not in payload["options"]:
-        payload["options"]["num_ctx"] = LLM_NUM_CTX
+        m_low = str(payload.get("model") or "").lower()
+        is_heavy_moe = any(k in m_low for k in ("26b", "27b", "30b", "31b", "32b", "35b"))
+        payload["options"]["num_ctx"] = min(LLM_NUM_CTX, 8192) if is_heavy_moe else LLM_NUM_CTX
     if "keep_alive" not in payload:
         payload["keep_alive"] = LLM_KEEP_ALIVE
     try:
@@ -13180,6 +13184,7 @@ async def krea_director_rewrite_prompt(
         "stream": False,
         "think": False,
         "options": {
+            "num_ctx": 8192,
             "temperature": 0.75,
             "top_p": 0.92,
             "num_predict": 1100,
@@ -13189,8 +13194,12 @@ async def krea_director_rewrite_prompt(
     data = await llm_or_horde_request(ctx, payload)
     raw = ""
     if data and isinstance(data, dict):
+        if data.get("error"):
+            raise RuntimeError(f"Режиссёр (LLM) вернул ошибку: {data.get('error')}")
         raw = (data.get("message", {}) or {}).get("content", "") or data.get("content", "")
     raw = (raw or "").strip()
+    if not raw:
+        raise RuntimeError("Режиссёр (LLM) вернул пустой ответ — попробуйте повторить запрос.")
 
     parsed = _extract_json_object(raw)
     if parsed and isinstance(parsed.get("prompt"), str) and parsed["prompt"].strip():
