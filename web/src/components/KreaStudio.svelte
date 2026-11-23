@@ -5175,26 +5175,34 @@
   }
 
   function shareImage(item) {
-    if (!item) return;
+    if (!item || typeof window === "undefined") return;
     const dev = resolveDevice();
-    dispatch("open-file", {
-      source: {
-        path: item.path,
-        fullPath: item.path,
-        name: item.name,
-        title: item.title || item.name,
-        description: item.description || item.prompt || "",
-        customAttributes: {
+    const devSeg = activeDevSegment || getDevSegment() || dev?.linkId || targetLinkId || "";
+    const rawPath = String(item.path || "").trim();
+    const cleanRel = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+    const prefixedId = devSeg && !cleanRel.startsWith(`/${devSeg}/`)
+      ? `/${devSeg}${cleanRel}`
+      : cleanRel;
+    window.dispatchEvent(
+      new CustomEvent("omd-share-item", {
+        detail: {
+          id: prefixedId,
+          path: rawPath,
+          name: item.name,
           title: item.title || item.name,
-          description: item.description || item.prompt || ""
-        },
-        isDir: false,
-        type: item.isVideo ? "video" : "image",
-        mimeType: item.isVideo ? "video/mp4" : "image/png",
-        linkId: dev?.linkId || targetLinkId || "",
-        targetDevice: dev || targetDevice || null
-      }
-    });
+          description: item.description || item.prompt || "",
+          preview: item.isVideo ? getVideoPosterUrl(item) : getThumbnailUrl(item),
+          customAttributes: {
+            title: item.title || item.name,
+            description: item.description || item.prompt || ""
+          },
+          isDir: false,
+          type: item.isVideo ? "video" : "image",
+          mimeType: item.isVideo ? "video/mp4" : "image/png",
+          linkId: dev?.linkId || targetLinkId || ""
+        }
+      })
+    );
   }
 
   function setBoundedPromptCache(fileName, promptStr) {

@@ -34,10 +34,29 @@
 
   let collapsed = defaultCollapsed;
   let revealedPanels = new Set();
+  let playingVideos = new Set();
+  let videoEls = {};
   let isEditing = false;
   let editDraft = "";
   let isSavingEdit = false;
   let editError = "";
+
+  function setVideoPlaying(idx, playing) {
+    const next = new Set(playingVideos);
+    if (playing) next.add(idx);
+    else next.delete(idx);
+    playingVideos = next;
+  }
+
+  function playPanelVideo(idx, e) {
+    if (e) e.stopPropagation();
+    const el = videoEls[idx];
+    if (!el) return;
+    try {
+      const p = el.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (_) {}
+  }
 
   $: effectiveMode = $contentModeStore || "work";
   $: unblurredByShortcut = Boolean(forceUnblur || $nsfwUnblurStore);
@@ -116,6 +135,11 @@
         const tgt = normalizeRelTarget(src);
         const resolved = lookupUrl(tgt, _ver);
         if (!resolved) return full;
+        if (VIDEO_RE.test(tgt.filename || src)) {
+          const poster = lookupPoster(tgt, _ver);
+          const posterAttr = poster ? ` poster=${q}${poster}${q}` : "";
+          return `<video src=${q}${resolved}${q}${posterAttr} class="omd-comic-video" controls playsinline preload="metadata"></video>`;
+        }
         return `<img ${pre}src=${q}${resolved}${q} class="omd-comic-inline-img"${post}>`;
       });
   }
@@ -375,13 +399,29 @@
                   {/if}
                   <!-- svelte-ignore a11y-media-has-caption -->
                   <video
+                    bind:this={videoEls[idx]}
                     class="omd-comic-video"
                     src={vidUrl}
                     poster={posterUrl || undefined}
                     controls={!blurred}
                     playsinline
                     preload="metadata"
+                    on:play={() => setVideoPlaying(idx, true)}
+                    on:pause={() => setVideoPlaying(idx, false)}
+                    on:ended={() => setVideoPlaying(idx, false)}
                   ></video>
+                  {#if !blurred && !playingVideos.has(idx)}
+                    <button
+                      type="button"
+                      class="omd-comic-video-play-btn"
+                      aria-label={translate("play", {}, "Play video")}
+                      on:click={(e) => playPanelVideo(idx, e)}
+                    >
+                      <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
+                        <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11.02-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14z" />
+                      </svg>
+                    </button>
+                  {/if}
                 {:else}
                   <div class="omd-comic-placeholder">🎬 {block.target?.filename || "Video"}</div>
                 {/if}
@@ -733,6 +773,33 @@
     max-height: min(74vh, 720px);
     object-fit: contain;
     background: transparent;
+  }
+
+  .omd-comic-video-play-btn {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 68px;
+    height: 68px;
+    border-radius: 999px;
+    border: 2px solid rgba(255, 255, 255, 0.78);
+    background: rgba(15, 15, 24, 0.72);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 4px;
+    cursor: pointer;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(6px);
+    transition: transform 0.16s ease, background 0.16s ease;
+  }
+
+  .omd-comic-video-play-btn:hover {
+    transform: translate(-50%, -50%) scale(1.08);
+    background: rgba(124, 58, 237, 0.88);
   }
 
   .omd-comic-stage.is-blurred .omd-comic-img,

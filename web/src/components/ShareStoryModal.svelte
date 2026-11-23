@@ -93,18 +93,42 @@
     return chips;
   })();
 
-  function getItemThumbUrl(it) {
+  let brokenThumbKeys = new Set();
+
+  function markThumbBroken(idx) {
+    if (brokenThumbKeys.has(idx)) return;
+    const next = new Set(brokenThumbKeys);
+    next.add(idx);
+    brokenThumbKeys = next;
+  }
+
+  function ensureThumbQuery(url, isVid) {
+    if (!url || /^(?:data:|blob:)/i.test(url)) return url;
+    if (isVid) {
+      if (/[?&]cover=/i.test(url)) return url;
+      const base = url.split("?")[0];
+      if (/\.(mp4|webm|mov|m4v|mkv|avi)$/i.test(base)) {
+        return `${base}?cover=256`;
+      }
+      return url;
+    }
+    return url;
+  }
+
+  function getItemThumbUrl(it, idx = 0) {
     if (!it) return "";
-    if (it.thumbBlobUrl) return it.thumbBlobUrl;
-    if (it.blobUrl) return it.blobUrl;
-    if (it.inlinePreview) return it.inlinePreview;
-    if (it.previewUrl) return it.previewUrl;
+    const isVid = isVideoThumbItem(it, idx);
+    if (it.thumbBlobUrl) return ensureThumbQuery(it.thumbBlobUrl, isVid);
+    if (it.blobUrl && !isVid) return it.blobUrl;
+    if (it.inlinePreview) return ensureThumbQuery(it.inlinePreview, isVid);
+    if (it.previewUrl) return ensureThumbQuery(it.previewUrl, isVid);
     const raw = it.raw || it;
-    if (raw.preview) return raw.preview;
+    if (raw.preview) return ensureThumbQuery(raw.preview, isVid);
     const fullId = String(it.docId || raw.id || it.path || "");
     const sp = splitPrefixedFolderPath(fullId);
     if (sp.prefix && sp.realPath && !sp.device?.local) {
-      return `/p2p/${sp.prefix}${encodeURI(sp.realPath)}`;
+      const base = `/p2p/${sp.prefix}${encodeURI(sp.realPath)}`;
+      return isVid ? `${base}?cover=256` : `${base}?resize=true&width=256&height=256`;
     }
     return "";
   }
@@ -248,7 +272,8 @@
             </div>
             <div class="omd-story-thumbs-strip">
               {#each items || [] as item, idx}
-                {@const thumb = getItemThumbUrl(item)}
+                {@const isVid = isVideoThumbItem(item, idx)}
+                {@const thumb = brokenThumbKeys.has(idx) ? "" : getItemThumbUrl(item, idx)}
                 {@const excluded = excludedIndices.has(idx)}
                 <button
                   type="button"
@@ -259,11 +284,19 @@
                   title={getItemLabel(item, idx)}
                 >
                   {#if thumb}
-                    <img src={thumb} alt={getItemLabel(item, idx)} loading="lazy" />
+                    <img
+                      src={thumb}
+                      alt={getItemLabel(item, idx)}
+                      loading="lazy"
+                      on:error={() => markThumbBroken(idx)}
+                    />
                   {:else}
                     <div class="omd-story-thumb-fallback">
-                      {isVideoThumbItem(item, idx) ? "🎬" : "🖼️"}
+                      {isVid ? "🎬" : "🖼️"}
                     </div>
+                  {/if}
+                  {#if isVid}
+                    <span class="omd-story-thumb-vid-badge" aria-hidden="true">▶</span>
                   {/if}
                   <span class="omd-story-thumb-check">{excluded ? "+" : "✓"}</span>
                 </button>
@@ -550,6 +583,24 @@
     align-items: center;
     justify-content: center;
     font-size: 20px;
+  }
+
+  .omd-story-thumb-vid-badge {
+    position: absolute;
+    bottom: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(15, 15, 24, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: #fff;
+    font-size: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 1px;
+    pointer-events: none;
   }
 
   .omd-story-thumb-check {

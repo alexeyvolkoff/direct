@@ -5098,6 +5098,25 @@
     });
   }
 
+  function handleGlobalShareItem(e) {
+    const d = (e && e.detail) || {};
+    const itemId = d.id || d.path || "";
+    if (!itemId) return;
+    openShareModal({
+      id: itemId,
+      path: d.path || itemId,
+      name: d.name || itemId.split("/").filter(Boolean).pop() || "Item",
+      title: d.title || d.name || "",
+      description: d.description || "",
+      preview: d.preview || "",
+      type: d.type || (d.isDir ? "folder" : "file"),
+      isDir: Boolean(d.isDir),
+      mimeType: d.mimeType || "",
+      linkId: d.linkId || "",
+      customAttributes: d.customAttributes || undefined,
+    });
+  }
+
   function handleGlobalPublishStoryCivitai() {
     openChatsApp();
     chatActiveView = "creations";
@@ -7411,6 +7430,7 @@ async function blobToBase64(blob) {
   on:keydown={handleKeydown}
   on:omd-open-share-story={handleGlobalOpenShareStory}
   on:omd-share-folder={handleGlobalShareFolder}
+  on:omd-share-item={handleGlobalShareItem}
   on:omd-publish-story-civitai={handleGlobalPublishStoryCivitai}
 />
 
