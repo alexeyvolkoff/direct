@@ -5171,9 +5171,39 @@
     }
   }
 
-  function openVideoInViewer(item) {
+  function openVideoInViewer(item, scopeItems = null) {
     if (!item) return;
     const dev = resolveDevice();
+    const devSeg = activeDevSegment || getDevSegment() || dev?.linkId || targetLinkId || "";
+    const pool = Array.isArray(scopeItems) && scopeItems.length > 0 ? scopeItems : items;
+    const videoPlaylist = pool
+      .filter(
+        (it) =>
+          it &&
+          it.isVideo &&
+          (effectiveContentMode === "fun" || !it.sensitive) &&
+          (it.path || it.name)
+      )
+      .map((it) => {
+        const rawPath = String(it.path || it.name || "").trim();
+        const cleanPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+        const url = devSeg ? `/p2p/${devSeg}${encodeURI(cleanPath)}` : getViewImageUrl(it);
+        const poster = getVideoPosterUrl(it) || (url + (url.includes("?") ? "&" : "?") + "poster");
+        const title = it.title || it.name;
+        const description = it.description || it.prompt || "";
+        return {
+          id: devSeg ? `/${devSeg}${cleanPath}` : cleanPath,
+          realPath: cleanPath,
+          url,
+          poster,
+          name: it.name,
+          title,
+          description,
+          customAttributes: { title, description },
+          size: it.size || 0
+        };
+      });
+
     dispatch("open-file", {
       source: {
         path: item.path,
@@ -5189,7 +5219,8 @@
         type: item.isVideo ? "video" : "image",
         mimeType: item.isVideo ? "video/mp4" : "image/png",
         linkId: dev?.linkId || targetLinkId || "",
-        targetDevice: dev || targetDevice || null
+        targetDevice: dev || targetDevice || null,
+        videoPlaylist
       }
     });
   }
@@ -5919,7 +5950,7 @@
     }
     if (activeItem && activeItem.isVideo) {
       await ensureItemPromptAndTitle(activeItem);
-      openVideoInViewer(activeItem);
+      openVideoInViewer(activeItem, scopeItems);
       return;
     }
 

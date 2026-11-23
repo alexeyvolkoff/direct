@@ -5973,11 +5973,14 @@ async function blobToBase64(blob) {
             const isDeviceRootShare = !parsed.path.slice(1).includes("/");
             if (isDeviceRootShare) {
               if (window._deviceItems) delete window._deviceItems[parsed.prefix];
+              invalidateVideoFolderCache(parsed.prefix, "/");
               fmApi?.exec("request-data", { id: parsed.prefix, refresh: true });
               updateRootFilesData();
             } else {
-              const parentPath = "/" + parsed.prefix + parsed.path.split("/").slice(0, -1).join("/");
+              const parentRealDir = parsed.path.split("/").slice(0, -1).join("/") || "/";
+              const parentPath = "/" + parsed.prefix + (parentRealDir === "/" ? "" : parentRealDir);
               if (window._folderItems) delete window._folderItems[parentPath];
+              invalidateVideoFolderCache(parsed.prefix, parentRealDir);
               fmApi?.exec("request-data", { id: parentPath, refresh: true });
             }
           }
@@ -6032,6 +6035,12 @@ async function blobToBase64(blob) {
         if (window._folderItems && window._folderItems[parentId]) {
           delete window._folderItems[parentId];
         }
+        const createdParsed = splitDeviceId(parentId);
+        if (createdParsed) {
+          invalidateVideoFolderCache(createdParsed.prefix, createdParsed.path || "/");
+        } else {
+          invalidateVideoFolderCache();
+        }
         if (typeof target.drive.clearCache === "function") {
           try { await target.drive.clearCache(); } catch (_) {}
         }
@@ -6066,6 +6075,38 @@ async function blobToBase64(blob) {
       deviceSettingsType = node?.deviceType || device.deviceType || "";
       showDeviceSettings = true;
     });
+  }
+
+  const _videoFolderCache = new Map();
+  const VIDEO_FOLDER_CACHE_TTL_MS = 5 * 60 * 1000;
+
+  function _normalizeVideoCacheKey(prefix, realParent) {
+    const cleanPrefix = prefix ? (prefix.startsWith("/") ? prefix : "/" + prefix) : "";
+    const cleanParent = !realParent || realParent === "/" ? "/" : (realParent.startsWith("/") ? realParent : "/" + realParent).replace(/\/+$/, "");
+    return `${cleanPrefix}::${cleanParent}`;
+  }
+
+  function invalidateVideoFolderCache(prefix = null, realParent = null) {
+    if (!prefix) {
+      _videoFolderCache.clear();
+      return;
+    }
+    if (realParent !== null && realParent !== undefined) {
+      _videoFolderCache.delete(_normalizeVideoCacheKey(prefix, realParent));
+      return;
+    }
+    const cleanPrefix = prefix.startsWith("/") ? prefix : "/" + prefix;
+    for (const key of _videoFolderCache.keys()) {
+      if (key.startsWith(`${cleanPrefix}::`)) _videoFolderCache.delete(key);
+    }
+  }
+
+  function _isVideoFileEntry(f) {
+    if (!f || f.isDir || f.type === "folder") return false;
+    const fMime = (f.mimeType || f.type || "").toLowerCase();
+    const fName = f.name || f.value || "";
+    const fExt = fName.includes('.') ? fName.split('.').pop().toLowerCase() : "";
+    return fMime.startsWith("video/") || ["mp4", "webm", "mkv", "avi", "mov"].includes(fExt);
   }
 
   function resolveSourceFileModel(src) {
@@ -6160,13 +6201,17 @@ async function blobToBase64(blob) {
       id: "/" + linkId + realPath,
       name: fileName,
       value: fileName,
+      title: src.title || src.customAttributes?.title || fileName,
+      description: src.description || src.customAttributes?.description || "",
+      customAttributes: src.customAttributes || undefined,
       mimeType,
       type: "file",
       realPath,
       linkId,
       device: dev,
       prefix: dev && dev.prefix ? dev.prefix : ("/" + linkId),
-      size: src.size || 0
+      size: src.size || 0,
+      videoPlaylist: Array.isArray(src.videoPlaylist) ? src.videoPlaylist : undefined
     };
   }
 
@@ -6568,16 +6613,97 @@ async function blobToBase64(blob) {
             return;
           }
         }
-        try {
-          _beginFolderFetch();
-          const folderData = await device.drive.getFiles(realParent);
-          let videos = folderData.filter(f => {
-            if (f.isDir || f.type === "folder") return false;
-            const fMime = (f.mimeType || f.type || "").toLowerCase();
-            const fName = f.name || f.value || "";
-            const fExt = fName.includes('.') ? fName.split('.').pop().toLowerCase() : "";
-            return fMime.startsWith("video/") || ["mp4", "webm", "mkv", "avi", "mov"].includes(fExt);
+        const prebuiltPlaylist = Array.isArray(file.videoPlaylist) && file.videoPlaylist.length > 0
+          ? file.videoPlaylist
+          : null;
+
+        if (prebuiltPlaylist) {
+          const playlist = prebuiltPlaylist.map((v) => {
+            const fName = v.name || "";
+            const vUrl = v.url || (v.realPath ? (`/p2p${devPrefix}` + encodeURI(v.realPath.startsWith("/") ? v.realPath : "/" + v.realPath)) : p2pUrl);
+            const vPoster = v.poster || (vUrl + (vUrl.includes("?") ? "&" : "?") + "poster");
+            const customAttrs = v.customAttributes || {};
+            return {
+              id: v.id || (devPrefix + (v.realPath || "")),
+              url: vUrl,
+              poster: vPoster,
+              name: fName,
+              title: v.title || customAttrs.title || fName,
+              description: v.description || customAttrs.description || "",
+              customAttributes: customAttrs,
+              size: v.size || 0
+            };
           });
+
+          let startIndex = playlist.findIndex((v) => v.url === p2pUrl || v.name === fileName || v.id === file.id);
+          if (startIndex < 0) {
+            playlist.unshift({
+              id: file.id || realId,
+              url: p2pUrl,
+              poster: p2pUrl + (p2pUrl.includes("?") ? "&" : "?") + "poster",
+              name: fileName,
+              title: file.customAttributes?.title || file.title || fileName,
+              description: file.customAttributes?.description || file.description || "",
+              customAttributes: file.customAttributes || {}
+            });
+            startIndex = 0;
+          }
+
+          openViewerFile({
+            id: playlist[startIndex].id,
+            url: playlist[startIndex].url,
+            poster: playlist[startIndex].poster,
+            type: "video",
+            name: playlist[startIndex].name,
+            title: playlist[startIndex].title,
+            description: playlist[startIndex].description,
+            playlist: playlist.length > 1 ? playlist : [],
+            currentIndex: startIndex
+          });
+          return;
+        }
+
+        const videoCacheKey = _normalizeVideoCacheKey(devPrefix, realParent);
+        const prefixedParent = realParent === "/"
+          ? devPrefix
+          : `${devPrefix}${realParent.startsWith("/") ? realParent : "/" + realParent}`;
+        let cachedVideos = null;
+
+        const fmCachedFolder = typeof window !== "undefined"
+          ? (window._folderItems?.[prefixedParent] || (realParent === "/" ? window._deviceItems?.[devPrefix] : null))
+          : null;
+        if (Array.isArray(fmCachedFolder) && fmCachedFolder.length > 0) {
+          const fmVideos = fmCachedFolder.filter(_isVideoFileEntry);
+          if (fmVideos.some((f) => (f.name || f.value || "") === fileName || f.id === file.id || f.realPath === cleanRealId)) {
+            cachedVideos = fmVideos;
+            _videoFolderCache.set(videoCacheKey, { videos: fmVideos, ts: Date.now() });
+          }
+        }
+
+        if (!cachedVideos) {
+          const entry = _videoFolderCache.get(videoCacheKey);
+          if (
+            entry &&
+            Date.now() - entry.ts < VIDEO_FOLDER_CACHE_TTL_MS &&
+            Array.isArray(entry.videos) &&
+            entry.videos.some((f) => (f.name || f.value || "") === fileName || f.id === file.id || f.realPath === cleanRealId)
+          ) {
+            cachedVideos = entry.videos;
+          }
+        }
+
+        let didBeginFetch = false;
+        try {
+          let videos;
+          if (cachedVideos) {
+            videos = cachedVideos;
+          } else {
+            _beginFolderFetch();
+            didBeginFetch = true;
+            const folderData = await device.drive.getFiles(realParent);
+            videos = folderData.filter(_isVideoFileEntry);
+            _videoFolderCache.set(videoCacheKey, { videos, ts: Date.now() });
+          }
           if (cameraRollScopeNames instanceof Set && cameraRollScopeNames.size > 0) {
             const scopedVideos = videos.filter((f) => cameraRollScopeNames.has(f.name || f.value || ""));
             if (scopedVideos.length > 0) videos = scopedVideos;
@@ -6647,7 +6773,7 @@ async function blobToBase64(blob) {
             currentIndex: 0
           });
         } finally {
-          _endFolderFetch();
+          if (didBeginFetch) _endFolderFetch();
         }
       } else if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "wma"].includes(ext)) {
         try {
