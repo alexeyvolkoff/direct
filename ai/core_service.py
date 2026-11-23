@@ -5243,16 +5243,19 @@ async def generate_sdxl_studio_image(
             flags=re.IGNORECASE,
         )
     )
-    if clean_positive and not wants_explicit_text and not (is_pony_ckpt or is_illus_ckpt):
+    has_human_subject = bool(
+        has_active_char_lora
+        or persona_prompt
+        or re.search(
+            r"\b(woman|women|girl|girls|lady|female|man|men|boy|male|person|people|human|portrait|selfie|model|couple|character|she|her|he|him|face|body|girlfriend|boyfriend|bride|dancer|actress|actor|девушк|женщин|мужчин|парен|человек|портрет|селфи|лицо|фигур)\b",
+            clean_positive,
+            flags=re.IGNORECASE,
+        )
+    )
+    if clean_positive and has_human_subject and not wants_explicit_text and not (is_pony_ckpt or is_illus_ckpt):
         clean_positive = f"{clean_positive}, plain unprinted clothing, solid unadorned fabric"
     if not is_uncensored:
-        is_pure_scenery_sdxl = bool(
-            re.search(r"\b(landscape|mountain|ocean|forest|architecture|building|interior|empty room|no humans)\b", clean_positive, re.I)
-            and not has_active_char_lora
-            and not persona_prompt
-            and not re.search(r"\b(woman|girl|lady|female|man|person|portrait|she|her)\b", clean_positive, re.I)
-        )
-        if clean_positive and not is_pure_scenery_sdxl:
+        if clean_positive and has_human_subject:
             clean_positive = f"modest opaque buttoned outfit, covered chest, wholesome attire, {clean_positive}, sfw"
         elif clean_positive:
             clean_positive = f"{clean_positive}, sfw"
@@ -5274,9 +5277,13 @@ async def generate_sdxl_studio_image(
         if clean_positive:
             final_positive = f"{illus_head}, {clean_positive}" if illus_head else clean_positive
         else:
-            final_positive = "masterpiece, best quality, detailed face, sharp focus"
+            final_positive = "masterpiece, best quality, sharp focus"
     else:
-        sdxl_tail = "photorealistic, detailed face, natural skin texture, sharp focus, highres"
+        sdxl_tail = (
+            "photorealistic, detailed face, natural skin texture, sharp focus, highres"
+            if has_human_subject
+            else "photorealistic, sharp focus, highres"
+        )
         final_positive = f"{clean_positive}, {sdxl_tail}" if clean_positive else sdxl_tail
 
     # Soften ImageCASharpening+ for Pony/Illustrious illustrations to avoid harsh cartoon outlines
