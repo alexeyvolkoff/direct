@@ -7787,8 +7787,9 @@ def _extract_audio_from_mp4(mp4_bytes: bytes, max_tail_sec: float = 10.0) -> byt
                     pass
 
 
-def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes) -> bytes | None:
-    """Seamlessly concatenates two MP4 clips (video + audio) via ffmpeg concat filter."""
+def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes, xfade_sec: float = 0.25) -> bytes | None:
+    """Seamlessly stitches two MP4 clips (video + audio) via ffmpeg with a smooth crossfade
+    (trims the duplicate boundary frame and applies synchronized xfade + acrossfade)."""
     import tempfile, subprocess
     p1 = p2 = pout = None
     try:
@@ -7807,22 +7808,43 @@ def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes) -> bytes | None
             )
             return bool((pr.stdout or "").strip())
 
+        def _probe_dur(path: str) -> float:
+            pr = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                timeout=10, capture_output=True, text=True,
+            )
+            try:
+                return float((pr.stdout or "").strip())
+            except Exception:
+                return 0.0
+
         a1, a2 = _has_audio(p1), _has_audio(p2)
+        dur1 = _probe_dur(p1)
+        dur2 = _probe_dur(p2)
+        use_xfade = bool(xfade_sec and xfade_sec > 0.05 and dur1 > xfade_sec + 0.5 and dur2 > xfade_sec + 0.5)
+        xf = round(float(xfade_sec), 3) if use_xfade else 0.0
+        xf_offset = round(max(0.1, dur1 - xf), 3) if use_xfade else 0.0
+
         if a1 and a2:
-            fc = (
-                "[0:v]fps=24,setsar=1[v0];"
-                "[1:v]fps=24,setsar=1,scale=w=iw:h=ih[v1];"
-                "[v0][0:a][v1][1:a]concat=n=2:v=1:a=1[v][a]"
-            )
-            # Match part2 resolution to part1 safely via scale2ref
-            fc = (
-                "[0:v]fps=24,setsar=1[v0];"
-                "[1:v][v0]scale2ref[v1s][v0r];"
-                "[v1s]fps=24,setsar=1[v1];"
-                "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
-                "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
-                "[v0r][a0][v1][a1]concat=n=2:v=1:a=1[v][a]"
-            )
+            if use_xfade:
+                fc = (
+                    "[0:v]fps=24,format=yuv420p,setsar=1,settb=AVTB[v0];"
+                    "[1:v][v0]scale2ref[v1s][v0r];"
+                    "[v1s]fps=24,format=yuv420p,setsar=1,trim=start_frame=1,setpts=PTS-STARTPTS,settb=AVTB[v1];"
+                    f"[v0r][v1]xfade=transition=fade:duration={xf}:offset={xf_offset}[v];"
+                    "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
+                    "[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=0.042,asetpts=PTS-STARTPTS[a1];"
+                    f"[a0][a1]acrossfade=d={xf}:c1=tri:c2=tri[a]"
+                )
+            else:
+                fc = (
+                    "[0:v]fps=24,setsar=1[v0];"
+                    "[1:v][v0]scale2ref[v1s][v0r];"
+                    "[v1s]fps=24,setsar=1[v1];"
+                    "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
+                    "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
+                    "[v0r][a0][v1][a1]concat=n=2:v=1:a=1[v][a]"
+                )
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-i", p1, "-i", p2,
@@ -7833,12 +7855,20 @@ def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes) -> bytes | None
                 pout,
             ]
         else:
-            fc = (
-                "[0:v]fps=24,setsar=1[v0];"
-                "[1:v][v0]scale2ref[v1s][v0r];"
-                "[v1s]fps=24,setsar=1[v1];"
-                "[v0r][v1]concat=n=2:v=1:a=0[v]"
-            )
+            if use_xfade:
+                fc = (
+                    "[0:v]fps=24,format=yuv420p,setsar=1,settb=AVTB[v0];"
+                    "[1:v][v0]scale2ref[v1s][v0r];"
+                    "[v1s]fps=24,format=yuv420p,setsar=1,trim=start_frame=1,setpts=PTS-STARTPTS,settb=AVTB[v1];"
+                    f"[v0r][v1]xfade=transition=fade:duration={xf}:offset={xf_offset}[v]"
+                )
+            else:
+                fc = (
+                    "[0:v]fps=24,setsar=1[v0];"
+                    "[1:v][v0]scale2ref[v1s][v0r];"
+                    "[v1s]fps=24,setsar=1[v1];"
+                    "[v0r][v1]concat=n=2:v=1:a=0[v]"
+                )
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-i", p1, "-i", p2,
@@ -8000,6 +8030,12 @@ async def _generate_video_via_local_freevideo(
             with open(os.path.join(input_dir, aud_fn), "wb") as af:
                 af.write(ext_wav)
             media_obj["references"] = [{"file": aud_fn, "use": "reference"}]
+        if "opening frame" not in str(payload.get("prompt") or "").lower():
+            payload["prompt"] = (
+                "One continuous unbroken live-action shot transitioning smoothly from the opening frame into the closing frame, "
+                "preserving exact lighting, character identity, and continuous audio/music: "
+                + str(payload.get("prompt") or "")
+            )
         need_ffmpeg_concat = True
     elif ext_library_id:
         payload["continue_from"] = {"library": ext_library_id}
