@@ -925,7 +925,7 @@
   }
 
   function setVideoRefMode(mode) {
-    videoRefMode = mode === "subject" ? "subject" : "keyframe";
+    videoRefMode = mode === "subject" ? "subject" : (mode === "swap" ? "swap" : "keyframe");
     sliders.video_ref_mode = videoRefMode;
     sliders = { ...sliders };
     saveLocalSliders(sliders);
@@ -9934,10 +9934,14 @@
 
     {#if studioEngineMode === "video" && extendingVideoItem}
       <div class="attached-refs-bar extend-video-bar">
-        <span class="refs-label">🎞 {$_("krea_extend_video_label", {}, "Продолжение (+5 сек):")}</span>
+        <span class="refs-label">
+          {videoRefMode === "swap"
+            ? $_("krea_swap_video_label", {}, "🎭 Исходное видео:")
+            : $_("krea_extend_video_label", {}, "🎞 Продолжение (+5 сек):")}
+        </span>
         <div class="refs-list">
           <div class="ref-chip extend-video-chip">
-            <span class="ref-chip-idx">+5с</span>
+            <span class="ref-chip-idx">{videoRefMode === "swap" ? "🎭" : "+5с"}</span>
             {#if extendingVideoItem.preview}
               <img src={extendingVideoItem.preview} alt="" class="ref-chip-img" />
             {/if}
@@ -9952,7 +9956,11 @@
         </div>
         <div class="sdxl-ref-controls">
           <span class="sdxl-duo-hint">
-            {$_("krea_extend_video_hint", {}, "Хвост видео и звука бесшовно стыкуется со следующим действием")}
+            {videoRefMode === "swap"
+              ? $_("krea_swap_video_hint", {}, "Прикрепите фото нового персонажа ниже — модель заменит героя в этом видео")
+              : (attachedReferences.length > 0 && videoRefMode === "keyframe"
+                  ? $_("krea_extend_to_frame_hint", {}, "Эпизод продолжится с сохранением музыки/звука и придёт к выбранной финальной сцене")
+                  : $_("krea_extend_video_hint", {}, "Хвост видео и звука бесшовно стыкуется со следующим действием"))}
           </span>
         </div>
       </div>
@@ -9988,11 +9996,15 @@
               >
                 <span class="ref-chip-idx">
                   {studioEngineMode === "video"
-                    ? (videoRefMode === "subject"
+                    ? (videoRefMode === "subject" || videoRefMode === "swap"
                         ? `#${idx + 1} ${$_("krea_subject_idx_short", {}, "Образ")}`
-                        : (idx === 0
-                            ? $_("krea_keyframe_idx_start", {}, "#1 Старт")
-                            : $_("krea_keyframe_idx_end", {}, "#2 Финал")))
+                        : (extendingVideoItem
+                            ? (attachedReferences.length >= 2 && idx === 0
+                                ? $_("krea_keyframe_idx_mid", {}, "#1 Предфинал")
+                                : $_("krea_keyframe_idx_end", {}, "#2 Финал"))
+                            : (idx === 0
+                                ? $_("krea_keyframe_idx_start", {}, "#1 Старт")
+                                : $_("krea_keyframe_idx_end", {}, "#2 Финал"))))
                     : (isTurboImg2ImgChip ? "img2img" : `#${idx + 1}`)}
                 </span>
                 <img src={ref.preview} alt={$_("krea_ref_img", { idx: idx + 1 }, `Картинка ${idx + 1}`)} class="ref-chip-img" />
@@ -10233,13 +10245,32 @@
               >
                 <span>👤 {$_("krea_video_mode_subject", {}, "Персонаж")}</span>
               </button>
+              {#if extendingVideoItem}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={videoRefMode === "swap"}
+                  class="sdxl-mode-pill"
+                  class:active={videoRefMode === "swap"}
+                  title={$_("krea_video_mode_swap_hint", {}, "Заменить персонажа в выбранном видео на образ с фото #1")}
+                  on:click={() => setVideoRefMode("swap")}
+                >
+                  <span>🎭 {$_("krea_video_mode_swap", {}, "Замена")}</span>
+                </button>
+              {/if}
             </div>
             <span class="sdxl-duo-hint">
-              {videoRefMode === "subject"
-                ? $_("krea_video_ref2va_badge", {}, "👤 Свободная сцена с сохранением лица (<Picture 1>)")
-                : (attachedReferences.length >= 2
-                    ? $_("krea_video_fl2va_badge", {}, "🎬 #1 Старт (<Picture 1>) → #2 Финал (<Picture 2>)")
-                    : $_("krea_video_i2va_badge_pick2", {}, "🎬 #1 Старт · кликните 🎬 на 2-й карточке для #2 Финал"))}
+              {videoRefMode === "swap"
+                ? $_("krea_video_swap_badge", {}, "🎭 Замена персонажа в видео на #1")
+                : (videoRefMode === "subject"
+                    ? $_("krea_video_ref2va_badge", {}, "👤 Свободная сцена с сохранением лица (<Picture 1>)")
+                    : (extendingVideoItem
+                        ? (attachedReferences.length >= 2
+                            ? $_("krea_video_ext_mid_end_badge", {}, "🎞 Продолжение → #1 Предфинал → #2 Финал (со звуком)")
+                            : $_("krea_video_ext_end_badge", {}, "🎞 Продолжение → финал на #1 (со звуком и музыкой)"))
+                        : (attachedReferences.length >= 2
+                            ? $_("krea_video_fl2va_badge", {}, "🎬 #1 Старт (<Picture 1>) → #2 Финал (<Picture 2>)")
+                            : $_("krea_video_i2va_badge_pick2", {}, "🎬 #1 Старт · кликните 🎬 на 2-й карточке для #2 Финал"))))}
             </span>
           </div>
         {:else if studioEngineMode === "sdxl"}
@@ -10397,11 +10428,13 @@
               </span>
             {/if}
           {:else}
-            <span class="btn-sparkle">{studioEngineMode === "video" ? (extendingVideoItem ? "➕" : "🎬") : "✨"}</span>
+            <span class="btn-sparkle">{studioEngineMode === "video" ? (extendingVideoItem ? (videoRefMode === "swap" ? "🎭" : "➕") : "🎬") : "✨"}</span>
             <span>
               {studioEngineMode === "video"
                 ? (extendingVideoItem
-                    ? $_("krea_extend_submit_btn", {}, "Продлить +5 сек")
+                    ? (videoRefMode === "swap"
+                        ? $_("krea_swap_submit_btn", {}, "Заменить персонажа")
+                        : $_("krea_extend_submit_btn", {}, "Продлить +5 сек"))
                     : $_("krea_generate_video_btn", {}, "Снять видео"))
                 : $_("krea_generate_btn", {}, "Сгенерировать")}
             </span>

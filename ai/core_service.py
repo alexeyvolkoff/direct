@@ -7721,6 +7721,42 @@ def _extract_frame_from_mp4(mp4_bytes: bytes, *, last: bool = False) -> bytes | 
     return None
 
 
+def _extract_audio_from_mp4(mp4_bytes: bytes, max_tail_sec: float = 10.0) -> bytes | None:
+    """Extracts the audio track (or its last max_tail_sec seconds) from MP4 bytes as stereo 48kHz WAV for FreeVideo audio continuity."""
+    if not mp4_bytes:
+        return None
+    tmp_in = tmp_out = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f_in:
+            f_in.write(mp4_bytes)
+            tmp_in = f_in.name
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f_out:
+            tmp_out = f_out.name
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+        if max_tail_sec and max_tail_sec > 0:
+            cmd.extend(["-sseof", f"-{float(max_tail_sec):.2f}"])
+        cmd.extend(["-i", tmp_in, "-vn", "-ac", "2", "-ar", "48000", "-f", "wav", tmp_out])
+        r = subprocess.run(cmd, capture_output=True, timeout=20)
+        if r.returncode != 0 or not os.path.isfile(tmp_out) or os.path.getsize(tmp_out) < 1024:
+            # Retry from start if -sseof failed on short clips
+            cmd2 = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", tmp_in, "-vn", "-ac", "2", "-ar", "48000", "-f", "wav", tmp_out]
+            r2 = subprocess.run(cmd2, capture_output=True, timeout=20)
+            if r2.returncode != 0 or not os.path.isfile(tmp_out) or os.path.getsize(tmp_out) < 1024:
+                return None
+        with open(tmp_out, "rb") as f:
+            return f.read()
+    except Exception as e:
+        logging.warning(f"[FreeVideo] _extract_audio_from_mp4 failed: {e}")
+        return None
+    finally:
+        for p in (tmp_in, tmp_out):
+            if p and os.path.exists(p):
+                try:
+                    os.unlink(p)
+                except Exception:
+                    pass
+
+
 def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes) -> bytes | None:
     """Seamlessly concatenates two MP4 clips (video + audio) via ffmpeg concat filter."""
     import tempfile, subprocess
@@ -7845,11 +7881,16 @@ async def _generate_video_via_local_freevideo(
     use_ref2va: bool,
     ext_source_bytes: bytes | None,
     ext_library_id: str | None,
+    is_uncensored: bool = False,
+    video_ref_mode: str = "keyframe",
 ) -> tuple[bytes, str, bytes | None, str | None]:
     """
     Runs MiniMax-H3 video generation locally on the FreeVideo Agent API (port 8190).
-    Supports T2V, I2V (first / first+last), Subject References, and Video Continuation
-    (native continue_from when library_id is known, or last-frame I2V + ffmpeg concat for any MP4).
+    Supports:
+    - T2V, I2V (first / first+last), Subject References (Ref2VA)
+    - Native continuation (continue_from) preserving video & audio
+    - Continuation to a target final (or pre-final + final) frame with audio continuity + ffmpeg stitch
+    - Video Character Swap (source video + character photo + alissonerdx-v1.1.safetensors)
     Returns (mp4_bytes, filename, cover_jpeg_bytes, library_id).
     """
     enabled, base_url, token, fv_dir = _get_local_freevideo_config()
@@ -7890,23 +7931,69 @@ async def _generate_video_via_local_freevideo(
 
     need_ffmpeg_concat = False
     media_obj: dict = {}
+    loras_list: list[dict] = []
+    ts_ms = int(time.time() * 1000)
+    is_swap_mode = (video_ref_mode == "swap") and (ext_source_bytes is not None) and bool(comfy_ref_names)
+    has_target_end_frame = (ext_source_bytes is not None) and (video_ref_mode == "keyframe") and bool(comfy_ref_names)
 
-    if ext_library_id:
+    if is_swap_mode:
+        # Character Swap in existing video using alissonerdx-v1.1.safetensors
+        swap_src_fn = f"fv_swap_src_{ts_ms}.mp4"
+        with open(os.path.join(input_dir, swap_src_fn), "wb") as sf:
+            sf.write(ext_source_bytes)
+        media_obj["references"] = [
+            {"kind": "video", "file": swap_src_fn},
+            *[{"kind": "image", "file": fn} for fn in comfy_ref_names[:2]],
+        ]
+        swap_lora_path = "/home/alexey/models/comfyui_models/loras/alissonerdx-v1.1.safetensors"
+        if os.path.isfile(swap_lora_path):
+            loras_list.append({"name": "alissonerdx-v1.1.safetensors", "strength": 1.0})
+        need_ffmpeg_concat = False
+    elif has_target_end_frame:
+        # Continue episode from source video's last frame -> target (pre-final +) final frame,
+        # carrying over the source clip's music/audio via an audio reference, then stitching seamlessly.
+        last_jpg = await asyncio.to_thread(_extract_frame_from_mp4, ext_source_bytes, last=True)
+        if not last_jpg:
+            raise RuntimeError("Не удалось извлечь последний кадр исходного видео для продолжения.")
+        ext_fn = f"fv_ext_last_{ts_ms}.jpg"
+        with open(os.path.join(input_dir, ext_fn), "wb") as ef:
+            ef.write(last_jpg)
+        media_obj["first"] = ext_fn
+        if len(comfy_ref_names) >= 2:
+            media_obj["middle"] = [{"file": comfy_ref_names[0], "time": round(max(1.0, fv_sec * 0.55), 2)}]
+            media_obj["last"] = comfy_ref_names[1]
+        else:
+            media_obj["last"] = comfy_ref_names[0]
+        ext_wav = await asyncio.to_thread(_extract_audio_from_mp4, ext_source_bytes, 10.0)
+        if ext_wav:
+            aud_fn = f"fv_ext_aud_{ts_ms}.wav"
+            with open(os.path.join(input_dir, aud_fn), "wb") as af:
+                af.write(ext_wav)
+            media_obj["references"] = [{"kind": "audio", "file": aud_fn}]
+        need_ffmpeg_concat = True
+    elif ext_library_id:
         payload["continue_from"] = {"library": ext_library_id}
         payload["first_frame_reference"] = False
         if comfy_ref_names:
             media_obj["references"] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:3]]
     elif ext_source_bytes is not None:
-        # Extract last frame of any MP4 -> I2V continuation + ffmpeg concat afterwards
+        # Extract last frame + audio of any MP4 -> I2V continuation + ffmpeg concat afterwards
         last_jpg = await asyncio.to_thread(_extract_frame_from_mp4, ext_source_bytes, last=True)
         if not last_jpg:
             raise RuntimeError("Не удалось извлечь последний кадр исходного видео для продолжения.")
-        ext_fn = f"fv_ext_last_{int(time.time() * 1000)}.jpg"
+        ext_fn = f"fv_ext_last_{ts_ms}.jpg"
         with open(os.path.join(input_dir, ext_fn), "wb") as ef:
             ef.write(last_jpg)
         media_obj["first"] = ext_fn
-        if comfy_ref_names:
-            media_obj["references"] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:2]]
+        refs_ext: list[dict] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:2]]
+        ext_wav = await asyncio.to_thread(_extract_audio_from_mp4, ext_source_bytes, 10.0)
+        if ext_wav:
+            aud_fn = f"fv_ext_aud_{ts_ms}.wav"
+            with open(os.path.join(input_dir, aud_fn), "wb") as af:
+                af.write(ext_wav)
+            refs_ext.append({"kind": "audio", "file": aud_fn})
+        if refs_ext:
+            media_obj["references"] = refs_ext
         need_ffmpeg_concat = True
     elif comfy_ref_names:
         if use_ref2va:
@@ -7922,7 +8009,10 @@ async def _generate_video_via_local_freevideo(
     if is_uncensored:
         h3_unlocked_path = "/home/alexey/models/comfyui_models/loras/Minimax_H3_Unlocked_V3.safetensors"
         if os.path.isfile(h3_unlocked_path):
-            payload["loras"] = [{"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.85}]
+            loras_list.append({"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.95})
+
+    if loras_list:
+        payload["loras"] = loras_list
 
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     logging.info(
@@ -8137,14 +8227,18 @@ async def generate_krea_video(
 
     out_w, out_h = adapt_minimax_h3_canvas(width, height, quality=quality)
 
-    # Normalize mode aliases ('subject'/'ref2va'/'persona' vs 'keyframe'/'fl2va')
-    if req_ref_mode in ("ref2va", "persona", "character"):
+    # Normalize mode aliases ('subject'/'ref2va'/'persona' vs 'keyframe'/'fl2va' vs 'swap'/'character_swap')
+    if req_ref_mode in ("swap", "character_swap", "replace"):
+        req_ref_mode = "swap"
+    elif req_ref_mode in ("ref2va", "persona", "character"):
         req_ref_mode = "subject"
     elif req_ref_mode in ("fl2va", "frame"):
         req_ref_mode = "keyframe"
 
     # Decide Ref2VA (subject/character identity) vs FL2VA (exact keyframe / pure T2VA)
-    if len(raw_refs) >= 2 and req_ref_mode == "keyframe":
+    if req_ref_mode == "swap":
+        use_ref2va = bool(raw_refs)
+    elif len(raw_refs) >= 2 and req_ref_mode == "keyframe":
         use_ref2va = False
     elif req_ref_mode == "subject" or auto_persona_ref:
         use_ref2va = bool(raw_refs)
@@ -8154,7 +8248,7 @@ async def generate_krea_video(
         # Backwards-compatible 2-image default = First -> Last keyframe transition unless subject mode requested
         use_ref2va = False
     elif len(raw_refs) == 1 and ext_source_bytes is not None:
-        use_ref2va = True
+        use_ref2va = False
     else:
         use_ref2va = False
 
@@ -8619,6 +8713,7 @@ async def generate_krea_video(
     desc_task = None
 
     if fv_enabled and _fv_tok:
+        is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
         ext_lib_id = _lookup_freevideo_library_id(ctx, raw_extend_ref) if raw_extend_ref else None
         video_data, raw_fn, cover_bytes, freevideo_lib_id = await _generate_video_via_local_freevideo(
             prompt=final_video_prompt or clean_user_prompt,
@@ -8631,6 +8726,8 @@ async def generate_krea_video(
             use_ref2va=use_ref2va,
             ext_source_bytes=ext_source_bytes,
             ext_library_id=ext_lib_id,
+            is_uncensored=is_fun_video,
+            video_ref_mode=req_ref_mode if req_ref_mode in ("keyframe", "subject", "swap") else "keyframe",
         )
         # Generate title/description AFTER FreeVideo released GPU so Ollama never competes for VRAM during video render
         if not (custom_title or custom_description) and clean_user_prompt:
@@ -12921,14 +13018,27 @@ async def krea_director_rewrite_prompt(
     is_image_h3 = base_lower in ("turbo_h3", "h3_image")
     is_anima = base_lower in ("anima", "anime", "cyberrealistic_anima", "animaturbo", "turbo_anima")
     is_sdxl = is_sdxl_base_model(base_lower)
+    is_fun_director = await resolve_effective_fun_mode(ctx, {})
     if is_video_h3:
+        fun_video_extra = (
+            "\n- FUN / AUTEUR EROTIC CINEMA MODE ACTIVE (Tinto Brass / Bernardo Bertolucci sensual artistry): "
+            "Write bold, uninhibited, richly tactile live-action direction with zero prudishness or hedging. "
+            "Focus on sensual body language, lingering glances, parted lips, slow fabric/silk slipping off shoulders, "
+            "warm chiaroscuro light grazing skin, intimate close-ups, slow handheld camera sweeps, and realistic physical contact. "
+            "Make the 'Audio:' block deeply immersive (soft warm breathing, quiet sighs, whispered dialogue, rustle of silk sheets/lingerie, "
+            "intimate room ambience). Preserve existing music/ambience if continuing an earlier clip."
+            if is_fun_director
+            else ""
+        )
         model_guidance = (
-            "TARGET DIFFUSION ENGINE: MiniMax-H3 Omni-Modal Video + Stereo Audio (Qwen3-VL-32B, 24fps, FL2VA + Ref2VA).\n"
-            "- MiniMax-H3 jointly generates live-action cinematic motion AND synchronized stereo sound (up to 15s multi-segment or +5s scene extensions).\n"
-            "- If animating a reference frame or character reference, reference '<Picture 1>' (and '<Picture 2>' if two refs are present), preserving exact face, hair, and identity while describing fluid physical motion, micro-expressions, hair/fabric physics, and camera choreography (push-in, slow orbit, handheld tracking, or timed shots like [0s-5s] / [5s-10s]).\n"
+            "TARGET DIFFUSION ENGINE: MiniMax-H3 Omni-Modal Video + Stereo Audio (Qwen3-VL-32B, 24fps, FL2VA + Ref2VA + Character Swap).\n"
+            "- MiniMax-H3 jointly generates live-action cinematic motion AND synchronized stereo sound (up to 15s multi-segment, +5s continuations, or bridging smoothly into a chosen target closing frame).\n"
+            "- If animating a reference frame or character reference, reference '<Picture 1>' (and '<Picture 2>' if two refs are present), preserving exact face, hair, and identity while describing fluid physical motion, micro-expressions, hair/fabric physics, and camera choreography (push-in, slow orbit, handheld tracking, or timed beats like [0s-3s] / [3s-6s]).\n"
+            "- If continuing an episode toward a target closing scene, describe the natural physical transition bridging the opening posture/momentum into the closing scene (allowing small organic continuity adjustments in background details so the line of action stays seamless) and note that the music/ambient audio from the opening clip continues seamlessly.\n"
             "- Spoken dialogue can be written cleanly inside '<d>[Language] Dialogue text.</d>' (e.g. '<d>[Russian] Привет, идём за мной!</d>' or '<d>[English] Come with me.</d>').\n"
-            "- ALWAYS include a dedicated 'Audio:' paragraph at the end describing synchronized stereo foley, room/outdoor ambience, breathing, footsteps, fabric rustle, and any spoken dialogue. Default to 'No background music.' unless the user asks for music.\n"
+            "- ALWAYS include a dedicated 'Audio:' paragraph at the end describing synchronized stereo foley, room/outdoor ambience, breathing, footsteps, fabric rustle, and any spoken dialogue. Default to 'No background music.' unless the user asks for music or is continuing a clip with music.\n"
             "- End with 'No text, subtitles, or watermarks.'"
+            + fun_video_extra
         )
     elif is_image_h3:
         model_guidance = (

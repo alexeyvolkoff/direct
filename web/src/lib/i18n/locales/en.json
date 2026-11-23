@@ -2088,5 +2088,15 @@
   "studio_mode_turbo": "Turbo",
   "studio_mode_turbo_hint": "Turbo (Z-Image Turbo / Anima Turbo / H3 Pro) — fast local generation on RTX GPU",
   "studio_mode_video": "Video",
-  "studio_mode_video_hint": "Video + Stereo Audio — 24fps omni-modal video & sound generation"
+  "studio_mode_video_hint": "Video + Stereo Audio — 24fps omni-modal video & sound generation",
+  "krea_swap_video_label": "🎭 Source video:",
+  "krea_swap_video_hint": "Attach a character photo below — the model will replace the person in this video",
+  "krea_extend_to_frame_hint": "The episode continues while preserving original music/audio and smoothly reaches your target closing scene",
+  "krea_keyframe_idx_mid": "#1 Pre-final",
+  "krea_video_mode_swap": "Swap",
+  "krea_video_mode_swap_hint": "Replace the character in the selected video with the subject from photo #1",
+  "krea_video_swap_badge": "🎭 Character swap in video using #1",
+  "krea_video_ext_mid_end_badge": "🎞 Continue → #1 Pre-final → #2 Final (keeps audio)",
+  "krea_video_ext_end_badge": "🎞 Continue → Final on #1 (keeps audio & music)",
+  "krea_swap_submit_btn": "Swap character"
 }
