@@ -601,12 +601,12 @@
     {
       "id": "shinylark_zit",
       "name": "Lark (ZIT)",
-      "description": "Shiny Lark custom Z-Image Turbo character LoRA (local)",
+      "description": "Shiny Lark V2 (rank 32, 2500 steps) Z-Image Turbo character LoRA (local)",
       "icon": "🦋",
-      "filename": "shinylark_zit_v1.safetensors",
+      "filename": "shinylark_zit_v2_000002500.safetensors",
       "url": "",
       "trigger": "shinylark, soft platinum blonde hair, bright blue eyes",
-      "strength": 0.9,
+      "strength": 0.85,
       "models": [
         "zit"
       ],
