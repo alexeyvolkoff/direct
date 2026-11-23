@@ -3279,6 +3279,29 @@ async def unload_ollama_models() -> list[str]:
     return unloaded
 
 
+async def unload_comfy_models() -> bool:
+    """Evicts idle ComfyUI checkpoints from VRAM before Ollama loads a large LLM (never interrupts an active render)."""
+    if not COMFY_API_URL:
+        return False
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as session:
+            async with session.get(f"{COMFY_API_URL}/queue") as q_resp:
+                if q_resp.status == 200:
+                    q_data = await q_resp.json()
+                    if q_data.get("queue_running"):
+                        return False
+            async with session.post(
+                f"{COMFY_API_URL}/free",
+                json={"unload_models": True, "free_memory": True},
+            ) as f_resp:
+                if f_resp.status == 200:
+                    logging.info("[VRAM] Evicted idle ComfyUI models from VRAM to make room for Ollama")
+                    return True
+    except Exception as exc:
+        logging.debug(f"[VRAM] unload_comfy_models skipped: {exc}")
+    return False
+
+
 async def is_comfy_available() -> bool:
     global _comfy_last_check, _comfy_available_cache
     if not COMFY_API_URL:
@@ -9540,6 +9563,17 @@ async def llm_request_stream(payload: dict, headers: dict = None):
                             async for retry_item in llm_request_stream(retry_payload, headers=headers):
                                 yield retry_item
                             return
+                        if data.get("error") and not payload.get("_vram_retried") and any(
+                            k in str(data.get("error")).lower()
+                            for k in ("ggml_assert", "ggml_sched_max_split_inputs", "llama-server process has terminated", "out of memory", "cuda error")
+                        ):
+                            if await unload_comfy_models():
+                                logging.warning(f"Ollama VRAM split/OOM error ({data['error']}), evicted idle ComfyUI models and retrying...")
+                                await asyncio.sleep(0.6)
+                                retry_payload = {**payload, "_vram_retried": True}
+                                async for retry_item in llm_request_stream(retry_payload, headers=headers):
+                                    yield retry_item
+                                return
                         yield data
                     except Exception as e:
                         logging.error(f"Stream parse error: {e}")
@@ -9576,6 +9610,15 @@ async def llm_request(payload: dict, headers: dict = None):
                             logging.warning(f"Ollama error ({err_msg}), retrying without 'think'...")
                             retry_payload = {k: v for k, v in payload.items() if k != "think"}
                             return await llm_request(retry_payload, headers=headers)
+                        if not payload.get("_vram_retried") and any(
+                            k in err_msg.lower()
+                            for k in ("ggml_assert", "ggml_sched_max_split_inputs", "llama-server process has terminated", "out of memory", "cuda error")
+                        ):
+                            if await unload_comfy_models():
+                                logging.warning(f"Ollama VRAM split/OOM error ({err_msg}), evicted idle ComfyUI models and retrying...")
+                                await asyncio.sleep(0.6)
+                                retry_payload = {**payload, "_vram_retried": True}
+                                return await llm_request(retry_payload, headers=headers)
                         if "not found" in err_msg.lower():
                             target_model = payload.get("model", "")
                             fallback_candidates = [DEFAULT_MODEL, "gemma4:latest", "gemma4-work:latest", "gemma4:12b", "qwen3.5-32k:latest"]
