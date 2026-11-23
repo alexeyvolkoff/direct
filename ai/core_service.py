@@ -6043,9 +6043,16 @@ async def _generate_h3_image_via_local_freevideo(
             )
         elif not has_explicit_ref:
             if len(comfy_ref_names) == 1:
-                raw_p = f"Using the person and appearance from image 1: {raw_p}"
+                raw_p = (
+                    "Same exact person as image 1 (treat image 1 as the strict identity reference: "
+                    "preserve the exact face, eyes, nose, lips, freckles, age, hairline and hairstyle from image 1). "
+                    f"Photograph this exact person from image 1 in the following scene: {raw_p}"
+                )
             else:
-                raw_p = f"Using the subject from image 1 and elements from image 2: {raw_p}"
+                raw_p = (
+                    "Same exact person as image 1 (strict facial identity, eyes, nose, lips, freckles and hair from image 1), "
+                    f"combining elements/style/scene from image 2: {raw_p}"
+                )
     clean_prompt = (raw_p or "High quality photorealistic photograph, natural lighting").strip()[:1950]
 
     payload: dict = {
