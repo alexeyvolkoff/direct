@@ -10571,7 +10571,52 @@
                       <button type="button" class="mini-act-btn" on:click={() => copyPrompt(msg.promptSnapshot, msg.id)}>
                         {copiedPromptId === msg.id ? $_("krea_copied", {}, "Copied!") : $_("krea_copy", {}, "Copy")}
                       </button>
+                      {#if !isPrivateMode && targetDevice?.isOwner !== true}
+                        <button
+                          type="button"
+                          class="mini-act-btn"
+                          title={$_("report_ai_content", {}, "Report offensive content")}
+                          aria-label={$_("report_ai_content", {}, "Report offensive content")}
+                          on:click={() => {
+                            reportStudioItem = {
+                              kind: "chat",
+                              messageId: msg.id || "",
+                              contentExcerpt: [msg.text, msg.promptSnapshot].filter(Boolean).join("\n").slice(0, 500),
+                              prompt: msg.promptSnapshot || msg.text || "",
+                              model: "director",
+                            };
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -1px;">
+                            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                            <line x1="4" y1="22" x2="4" y2="15" />
+                          </svg>
+                        </button>
+                      {/if}
                     </div>
+                  </div>
+                {:else if msg.role === "assistant" && !msg.isError && !isPrivateMode && targetDevice?.isOwner !== true}
+                  <div class="msg-prompt-actions" style="margin-top: 4px;">
+                    <button
+                      type="button"
+                      class="mini-act-btn"
+                      title={$_("report_ai_content", {}, "Report offensive content")}
+                      aria-label={$_("report_ai_content", {}, "Report offensive content")}
+                      on:click={() => {
+                        reportStudioItem = {
+                          kind: "chat",
+                          messageId: msg.id || "",
+                          contentExcerpt: String(msg.text || "").slice(0, 500),
+                          prompt: String(msg.text || ""),
+                          model: "director",
+                        };
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -1px;">
+                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                        <line x1="4" y1="22" x2="4" y2="15" />
+                      </svg>
+                    </button>
                   </div>
                 {/if}
               </div>
@@ -11549,7 +11594,9 @@
       open={true}
       {isDarkTheme}
       {httpDrive}
-      kind={reportStudioItem.isVideo ? "video" : "image"}
+      kind={reportStudioItem.kind || (reportStudioItem.isVideo ? "video" : "image")}
+      messageId={reportStudioItem.messageId || ""}
+      contentExcerpt={reportStudioItem.contentExcerpt || ""}
       prompt={reportStudioItem.prompt || reportStudioItem.title || ""}
       itemPath={reportStudioItem.path || ""}
       model={reportStudioItem.model || ""}
