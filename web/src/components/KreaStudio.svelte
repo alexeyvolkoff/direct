@@ -5174,6 +5174,29 @@
     }
   }
 
+  function openVideoInViewer(item) {
+    if (!item) return;
+    const dev = resolveDevice();
+    dispatch("open-file", {
+      source: {
+        path: item.path,
+        fullPath: item.path,
+        name: item.name,
+        title: item.title || item.name,
+        description: item.description || item.prompt || "",
+        customAttributes: {
+          title: item.title || item.name,
+          description: item.description || item.prompt || ""
+        },
+        isDir: false,
+        type: item.isVideo ? "video" : "image",
+        mimeType: item.isVideo ? "video/mp4" : "image/png",
+        linkId: dev?.linkId || targetLinkId || "",
+        targetDevice: dev || targetDevice || null
+      }
+    });
+  }
+
   function shareImage(item) {
     if (!item || typeof window === "undefined") return;
     const dev = resolveDevice();
@@ -5899,7 +5922,7 @@
     }
     if (activeItem && activeItem.isVideo) {
       await ensureItemPromptAndTitle(activeItem);
-      shareImage(activeItem);
+      openVideoInViewer(activeItem);
       return;
     }
 
