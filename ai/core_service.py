@@ -7972,8 +7972,8 @@ async def _generate_video_via_local_freevideo(
         with open(os.path.join(input_dir, swap_src_fn), "wb") as sf:
             sf.write(ext_source_bytes)
         media_obj["references"] = [
-            {"kind": "video", "file": swap_src_fn},
-            *[{"kind": "image", "file": fn} for fn in comfy_ref_names[:2]],
+            {"file": swap_src_fn},
+            *[{"file": fn} for fn in comfy_ref_names[:2]],
         ]
         swap_lora_path = "/home/alexey/models/comfyui_models/loras/alissonerdx-v1.1.safetensors"
         if os.path.isfile(swap_lora_path):
@@ -7990,7 +7990,7 @@ async def _generate_video_via_local_freevideo(
             ef.write(last_jpg)
         media_obj["first"] = ext_fn
         if len(comfy_ref_names) >= 2:
-            media_obj["middle"] = [{"file": comfy_ref_names[0], "time": round(max(1.0, fv_sec * 0.55), 2)}]
+            media_obj["middle"] = [{"file": comfy_ref_names[0], "at": round(max(1.0, fv_sec * 0.55), 2)}]
             media_obj["last"] = comfy_ref_names[1]
         else:
             media_obj["last"] = comfy_ref_names[0]
@@ -7999,13 +7999,13 @@ async def _generate_video_via_local_freevideo(
             aud_fn = f"fv_ext_aud_{ts_ms}.wav"
             with open(os.path.join(input_dir, aud_fn), "wb") as af:
                 af.write(ext_wav)
-            media_obj["references"] = [{"kind": "audio", "file": aud_fn}]
+            media_obj["references"] = [{"file": aud_fn, "use": "reference"}]
         need_ffmpeg_concat = True
     elif ext_library_id:
         payload["continue_from"] = {"library": ext_library_id}
         payload["first_frame_reference"] = False
         if comfy_ref_names:
-            media_obj["references"] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:3]]
+            media_obj["references"] = [{"file": fn} for fn in comfy_ref_names[:3]]
     elif ext_source_bytes is not None:
         # Extract last frame + audio of any MP4 -> I2V continuation + ffmpeg concat afterwards
         last_jpg = await asyncio.to_thread(_extract_frame_from_mp4, ext_source_bytes, last=True)
@@ -8015,19 +8015,19 @@ async def _generate_video_via_local_freevideo(
         with open(os.path.join(input_dir, ext_fn), "wb") as ef:
             ef.write(last_jpg)
         media_obj["first"] = ext_fn
-        refs_ext: list[dict] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:2]]
+        refs_ext: list[dict] = [{"file": fn} for fn in comfy_ref_names[:2]]
         ext_wav = await asyncio.to_thread(_extract_audio_from_mp4, ext_source_bytes, 10.0)
         if ext_wav:
             aud_fn = f"fv_ext_aud_{ts_ms}.wav"
             with open(os.path.join(input_dir, aud_fn), "wb") as af:
                 af.write(ext_wav)
-            refs_ext.append({"kind": "audio", "file": aud_fn})
+            refs_ext.append({"file": aud_fn, "use": "reference"})
         if refs_ext:
             media_obj["references"] = refs_ext
         need_ffmpeg_concat = True
     elif comfy_ref_names:
         if use_ref2va:
-            media_obj["references"] = [{"kind": "image", "file": fn} for fn in comfy_ref_names[:3]]
+            media_obj["references"] = [{"file": fn} for fn in comfy_ref_names[:3]]
         else:
             media_obj["first"] = comfy_ref_names[0]
             if len(comfy_ref_names) >= 2:
