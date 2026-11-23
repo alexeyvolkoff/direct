@@ -4824,9 +4824,6 @@
 
       // Clear placeholder state BEFORE inserting newItem so the day-group grid never wraps and jumps mid-paint
       isGenerating = false;
-      if (isExtendingVideo) {
-        extendingVideoItem = null;
-      }
       clearInterval(generationTimer);
       clearTimeout(timeoutHandle);
       activeTab = "gallery";
