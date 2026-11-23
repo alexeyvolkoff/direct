@@ -9965,11 +9965,11 @@
         <span class="refs-label">
           {videoRefMode === "swap"
             ? $_("krea_swap_video_label", {}, "🎭 Исходное видео:")
-            : $_("krea_extend_video_label", {}, "🎞 Продолжение (+5 сек):")}
+            : $_("krea_extend_video_label_dyn", { sec: videoDuration }, `🎞 Продолжение (+${videoDuration}с):`)}
         </span>
         <div class="refs-list">
           <div class="ref-chip extend-video-chip">
-            <span class="ref-chip-idx">{videoRefMode === "swap" ? "🎭" : "+5с"}</span>
+            <span class="ref-chip-idx">{videoRefMode === "swap" ? "🎭" : `+${videoDuration}${$_("krea_sec_short", {}, "с")}`}</span>
             {#if extendingVideoItem.preview}
               <img src={extendingVideoItem.preview} alt="" class="ref-chip-img" />
             {/if}
@@ -10462,7 +10462,7 @@
                 ? (extendingVideoItem
                     ? (videoRefMode === "swap"
                         ? $_("krea_swap_submit_btn", {}, "Заменить персонажа")
-                        : $_("krea_extend_submit_btn", {}, "Продлить +5 сек"))
+                        : $_("krea_extend_submit_btn_dyn", { sec: videoDuration }, `Продлить +${videoDuration}с`))
                     : $_("krea_generate_video_btn", {}, "Снять видео"))
                 : $_("krea_generate_btn", {}, "Сгенерировать")}
             </span>

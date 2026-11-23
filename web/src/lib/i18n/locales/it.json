@@ -2092,5 +2092,7 @@
   "krea_video_swap_badge": "🎭 Character swap in video using #1",
   "krea_video_ext_mid_end_badge": "🎞 Continue → #1 Pre-final → #2 Final (keeps audio)",
   "krea_video_ext_end_badge": "🎞 Continue → Final on #1 (keeps audio & music)",
-  "krea_swap_submit_btn": "Swap character"
+  "krea_swap_submit_btn": "Swap character",
+  "krea_extend_video_label_dyn": "🎞 Estensione (+{sec}s):",
+  "krea_extend_submit_btn_dyn": "Estendi +{sec}s"
 }

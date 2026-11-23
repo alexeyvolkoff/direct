@@ -2098,5 +2098,7 @@
   "krea_video_swap_badge": "🎭 Замена персонажа в видео на #1",
   "krea_video_ext_mid_end_badge": "🎞 Продолжение → #1 Предфинал → #2 Финал (со звуком)",
   "krea_video_ext_end_badge": "🎞 Продолжение → финал на #1 (со звуком и музыкой)",
-  "krea_swap_submit_btn": "Заменить персонажа"
+  "krea_swap_submit_btn": "Заменить персонажа",
+  "krea_extend_video_label_dyn": "🎞 Продолжение (+{sec}с):",
+  "krea_extend_submit_btn_dyn": "Продлить +{sec}с"
 }
