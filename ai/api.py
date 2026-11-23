@@ -6231,6 +6231,9 @@ class DirectorPromptInput(BaseModel):
     styles: Optional[str] = ""
     archetypes: Optional[str] = ""
     history: Optional[list] = None
+    reference_images: Optional[list[str]] = None
+    extend_video: Optional[str] = None
+    video_ref_mode: Optional[str] = ""
     warmup_gpu: Optional[bool] = False
     settings: Optional[dict] = None
     mcp_keys: Optional[dict] = None
@@ -6440,6 +6443,9 @@ async def krea_director_prompt_endpoint(request: Request, data: DirectorPromptIn
             styles=data.styles or "",
             archetypes=data.archetypes or "",
             history=data.history,
+            reference_images=data.reference_images,
+            extend_video=data.extend_video or "",
+            video_ref_mode=data.video_ref_mode or "",
         )
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))

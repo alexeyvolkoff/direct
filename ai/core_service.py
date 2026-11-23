@@ -13041,6 +13041,9 @@ async def krea_director_rewrite_prompt(
     styles: str = "",
     archetypes: str = "",
     history: list[dict] | None = None,
+    reference_images: list[str] | None = None,
+    extend_video: str = "",
+    video_ref_mode: str = "",
 ) -> dict:
     """
     AI Director's Chair — Prompt Co-Pilot.
@@ -13203,6 +13206,67 @@ async def krea_director_rewrite_prompt(
             if role in ("user", "assistant") and content:
                 messages.append({"role": role, "content": content[:1200]})
 
+    # Resolve attached visual references (+ last frame of extend_video if continuing a clip)
+    # so the multimodal Director LLM (Gemma4-26B-A4B Vision) sees the exact scene/outfit/colors/props
+    # and never hallucinates contradicting details!
+    vision_b64_list: list[str] = []
+    vision_labels: list[str] = []
+
+    def _shrink_to_vision_b64(img_bytes: bytes, max_side: int = 768) -> str | None:
+        if not img_bytes:
+            return None
+        try:
+            from PIL import Image
+            import io as _io
+            with Image.open(_io.BytesIO(img_bytes)) as im:
+                im = im.convert("RGB")
+                w0, h0 = im.size
+                if max(w0, h0) > max_side:
+                    scale = max_side / float(max(w0, h0))
+                    im = im.resize((max(64, int(w0 * scale)), max(64, int(h0 * scale))), Image.LANCZOS)
+                buf = _io.BytesIO()
+                im.save(buf, format="JPEG", quality=82)
+                return base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            return base64.b64encode(img_bytes).decode("ascii")
+
+    if extend_video and str(extend_video).strip():
+        try:
+            ext_vbytes = await resolve_reference_video_bytes(ctx, str(extend_video).strip())
+            if ext_vbytes:
+                last_f = await asyncio.to_thread(_extract_frame_from_mp4, ext_vbytes, last=True)
+                b64_f = _shrink_to_vision_b64(last_f) if last_f else None
+                if b64_f:
+                    vision_b64_list.append(b64_f)
+                    vision_labels.append(
+                        f"Attached Image #{len(vision_b64_list)}: LAST FRAME of the source video clip being continued"
+                        + (" (Character Swap source video)" if str(video_ref_mode or "").lower() == "swap" else " (opening frame of the continuation)")
+                    )
+        except Exception as exc_ev:
+            logging.debug(f"[Director Vision] extend_video frame extract skipped: {exc_ev}")
+
+    if reference_images and isinstance(reference_images, list):
+        for r_idx, raw_r in enumerate(reference_images[:3]):
+            if not raw_r or not isinstance(raw_r, str):
+                continue
+            try:
+                rb = await resolve_reference_image_bytes(ctx, raw_r)
+                b64_r = _shrink_to_vision_b64(rb) if rb else None
+                if b64_r:
+                    vision_b64_list.append(b64_r)
+                    vision_labels.append(f"Attached Image #{len(vision_b64_list)}: User Reference Photo #{r_idx + 1}")
+            except Exception as exc_rv:
+                logging.debug(f"[Director Vision] reference image #{r_idx + 1} skipped: {exc_rv}")
+
+    if vision_b64_list:
+        context_lines.append(
+            "ATTACHED VISUAL REFERENCES (inspect the attached image(s) carefully!):\n"
+            + "\n".join(f"- {lbl}" for lbl in vision_labels)
+            + "\nSTRICT VISUAL GROUNDING RULE: Accurately reflect what is ACTUALLY visible in the attached image(s) "
+            "(exact outfit or bare skin, hair color/style, objects and their exact colors, room/interior, lighting, pose). "
+            "NEVER invent contradictory clothing, wrong colors, or nonexistent props that clash with the attached image(s)!"
+        )
+
     user_msg_parts = []
     if context_lines:
         user_msg_parts.append("STUDIO CONTEXT:\n" + "\n".join(context_lines))
@@ -13212,7 +13276,10 @@ async def krea_director_rewrite_prompt(
         user_msg_parts.append("CURRENT PROMPT IN COMPOSER: (empty — create a new prompt)")
     user_msg_parts.append(f"DIRECTOR INSTRUCTION FROM USER:\n{instruction}")
 
-    messages.append({"role": "user", "content": "\n\n".join(user_msg_parts)})
+    user_message: dict = {"role": "user", "content": "\n\n".join(user_msg_parts)}
+    if vision_b64_list:
+        user_message["images"] = vision_b64_list
+    messages.append(user_message)
 
     payload = {
         "model": model,
@@ -13228,6 +13295,13 @@ async def krea_director_rewrite_prompt(
     }
 
     data = await llm_or_horde_request(ctx, payload)
+    # Graceful fallback if the configured model does not support multimodal image input
+    if vision_b64_list and isinstance(data, dict) and data.get("error"):
+        err_l = str(data.get("error")).lower()
+        if any(k in err_l for k in ("vision", "image", "multimodal", "mmproj", "not support")):
+            logging.warning(f"[Director Vision] Model {model} rejected images ({data.get('error')}), retrying text-only...")
+            user_message.pop("images", None)
+            data = await llm_or_horde_request(ctx, payload)
     raw = ""
     if data and isinstance(data, dict):
         if data.get("error"):

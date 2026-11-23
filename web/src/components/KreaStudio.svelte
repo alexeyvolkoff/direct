@@ -6238,6 +6238,11 @@
           content: m.role === "assistant" && m.promptSnapshot ? `${m.text}\nPrompt: ${m.promptSnapshot}` : m.text
         }));
 
+      const directorRefImgs = (attachedReferences || [])
+        .slice(0, 3)
+        .map((r) => r?.dataUrl || r?.preview || "")
+        .filter((v) => typeof v === "string" && v.length > 0);
+
       const res = await fetchFn("/krea/director/prompt", {
         method: "POST",
         headers: buildAuthHeaders(),
@@ -6252,6 +6257,9 @@
           styles: stylesStr,
           archetypes: archetypesStr,
           history: chatHist,
+          reference_images: directorRefImgs.length > 0 ? directorRefImgs : undefined,
+          extend_video: (studioEngineMode === "video" && extendingVideoItem?.videoSource) ? extendingVideoItem.videoSource : undefined,
+          video_ref_mode: studioEngineMode === "video" ? videoRefMode : undefined,
           warmup_gpu: Boolean(andGenerate),
           mcp_keys: mcpPayload,
           settings: {
