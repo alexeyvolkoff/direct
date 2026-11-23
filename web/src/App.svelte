@@ -6711,7 +6711,10 @@ async function blobToBase64(blob) {
 
           const playlist = videos.map(f => {
             const fName = f.name || f.value || "";
-            const rawPath = f.realPath || f.id || (f === file ? realId : "");
+            let rawPath = f.realPath || f.id || (f === file ? realId : "");
+            if (!f.realPath && rawPath && devPrefix && rawPath.startsWith(devPrefix + "/")) {
+              rawPath = rawPath.slice(devPrefix.length);
+            }
             const fPath = rawPath.startsWith("/") ? rawPath : "/" + rawPath;
             const originalUrl = `/p2p${devPrefix}` + encodeURI(fPath);
             const customAttrs = f.customAttributes || {};
