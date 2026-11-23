@@ -1,6 +1,7 @@
 variables:
   QMAKE_OPENWRT_ARM: /data/tools/openwrt-arm/openwrt/staging_dir/toolchain-arm_cortex-a9+vfpv3-d16_gcc-8.4.0_musl_eabi/bin/qmake
   GIT_CLEAN_FLAGS: -ffdx -e core/build/ -e core/run/ -e core/libdatachannel/
+  ONNXRUNTIME_NODE_INSTALL: "skip"
 
 
 stages:

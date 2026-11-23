@@ -4470,7 +4470,7 @@
       for (const r of overrideRefs) {
         if (r && typeof r === "string") resolvedRefImages.push(r);
       }
-    } else if (attachedReferences.length > 0) {
+    } else if (attachedReferences.length > 0 && !isLocalSdxlGen) {
       for (const r of attachedReferences) {
         const d = r.dataUrl || r.preview;
         if (d && typeof d === "string") resolvedRefImages.push(d);
@@ -8607,26 +8607,28 @@
                         </button>
                       {/if}
 
-                      <button
-                        type="button"
-                        class="toolbar-btn card-ref-btn"
-                        class:active={itemRefIdx >= 0}
-                        title={itemRefIdx >= 0
-                          ? $_("krea_remove_ref_idx", { idx: itemRefIdx + 1 }, `Убрать референс #${itemRefIdx + 1}`)
-                          : (studioEngineMode === "video"
-                              ? $_("krea_use_as_subject_ref", {}, "Референс персонажа / образа для свободной видеосцены (Ref2VA)")
-                              : (attachedReferences.length === 1
-                                  ? $_("krea_use_as_second_ref", {}, "Добавить как референс #2")
-                                  : (attachedReferences.length >= 2
-                                      ? $_("krea_replace_second_ref", {}, "Заменить референс #2")
-                                      : $_("krea_use_as_ref", {}, "Использовать как референс"))))}
-                        on:click|stopPropagation={() => addGalleryItemAsReference(item)}
-                      >
-                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                          <circle cx="12" cy="13" r="4" />
-                        </svg>
-                      </button>
+                      {#if studioEngineMode !== "sdxl"}
+                        <button
+                          type="button"
+                          class="toolbar-btn card-ref-btn"
+                          class:active={itemRefIdx >= 0}
+                          title={itemRefIdx >= 0
+                            ? $_("krea_remove_ref_idx", { idx: itemRefIdx + 1 }, `Убрать референс #${itemRefIdx + 1}`)
+                            : (studioEngineMode === "video"
+                                ? $_("krea_use_as_subject_ref", {}, "Референс персонажа / образа для свободной видеосцены (Ref2VA)")
+                                : (attachedReferences.length === 1
+                                    ? $_("krea_use_as_second_ref", {}, "Добавить как референс #2")
+                                    : (attachedReferences.length >= 2
+                                        ? $_("krea_replace_second_ref", {}, "Заменить референс #2")
+                                        : $_("krea_use_as_ref", {}, "Использовать как референс"))))}
+                          on:click|stopPropagation={() => addGalleryItemAsReference(item)}
+                        >
+                          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                            <circle cx="12" cy="13" r="4" />
+                          </svg>
+                        </button>
+                      {/if}
                     {:else if canShowVideoTab}
                       <button
                         type="button"
@@ -8757,7 +8759,8 @@
           style="display: none;"
         />
 
-        <!-- Add Reference Photo Pill -->
+        <!-- Add Reference Photo Pill (hidden in SDXL Express where local reference nodes are disabled) -->
+        {#if studioEngineMode !== "sdxl"}
         <button
           type="button"
           class="add-photo-pill"
@@ -8789,6 +8792,7 @@
             {/if}
           </span>
         </button>
+        {/if}
       </div>
 
       <div class="composer-controls-right">
@@ -9955,7 +9959,7 @@
     {/if}
 
     <!-- Attached Reference Images Bar -->
-    {#if attachedReferences.length > 0}
+    {#if attachedReferences.length > 0 && studioEngineMode !== "sdxl"}
       <div class="attached-refs-bar">
         <span class="refs-label">
           {studioEngineMode === "video"
