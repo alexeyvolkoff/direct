@@ -36,10 +36,30 @@
   let revealedPanels = new Set();
   let playingVideos = new Set();
   let videoEls = {};
+  let videoStageEls = {};
+  let videoMeta = {}; // { [idx]: { currentTime, duration, muted, volume } }
   let isEditing = false;
   let editDraft = "";
   let isSavingEdit = false;
   let editError = "";
+
+  function getVidState(idx) {
+    return videoMeta[idx] || { currentTime: 0, duration: 0, muted: false, volume: 1 };
+  }
+
+  function updateVidState(idx, patch) {
+    videoMeta = {
+      ...videoMeta,
+      [idx]: { ...getVidState(idx), ...patch },
+    };
+  }
+
+  function formatVidTime(sec) {
+    const s = Number.isFinite(sec) && sec > 0 ? Math.floor(sec) : 0;
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r < 10 ? "0" : ""}${r}`;
+  }
 
   function setVideoPlaying(idx, playing) {
     const next = new Set(playingVideos);
@@ -48,13 +68,81 @@
     playingVideos = next;
   }
 
-  function playPanelVideo(idx, e) {
+  function togglePanelVideo(idx, e) {
     if (e) e.stopPropagation();
     const el = videoEls[idx];
     if (!el) return;
     try {
-      const p = el.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
+      if (el.paused || el.ended) {
+        const p = el.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } else {
+        el.pause();
+      }
+    } catch (_) {}
+  }
+
+  function stopPanelVideo(idx, e) {
+    if (e) e.stopPropagation();
+    const el = videoEls[idx];
+    if (!el) return;
+    try {
+      el.pause();
+      el.currentTime = 0;
+      setVideoPlaying(idx, false);
+      updateVidState(idx, { currentTime: 0 });
+    } catch (_) {}
+  }
+
+  function seekPanelVideo(idx, e) {
+    e.stopPropagation();
+    const el = videoEls[idx];
+    const val = parseFloat(e.currentTarget?.value || "0");
+    if (!el || !Number.isFinite(val)) return;
+    try {
+      el.currentTime = val;
+      updateVidState(idx, { currentTime: val });
+    } catch (_) {}
+  }
+
+  function toggleMutePanelVideo(idx, e) {
+    if (e) e.stopPropagation();
+    const el = videoEls[idx];
+    if (!el) return;
+    el.muted = !el.muted;
+    if (!el.muted && el.volume === 0) el.volume = 1;
+    updateVidState(idx, { muted: el.muted, volume: el.volume });
+  }
+
+  function setVolumePanelVideo(idx, e) {
+    e.stopPropagation();
+    const el = videoEls[idx];
+    const val = parseFloat(e.currentTarget?.value || "1");
+    if (!el || !Number.isFinite(val)) return;
+    el.volume = Math.max(0, Math.min(1, val));
+    el.muted = el.volume === 0;
+    updateVidState(idx, { volume: el.volume, muted: el.muted });
+  }
+
+  function toggleFullscreenPanelVideo(idx, e) {
+    if (e) e.stopPropagation();
+    const el = videoEls[idx];
+    const stage = videoStageEls[idx];
+    if (typeof document === "undefined") return;
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+        return;
+      }
+      if (stage && typeof stage.requestFullscreen === "function") {
+        stage.requestFullscreen().catch(() => {
+          if (el && typeof el.requestFullscreen === "function") el.requestFullscreen().catch(() => {});
+        });
+      } else if (el && typeof el.requestFullscreen === "function") {
+        el.requestFullscreen().catch(() => {});
+      } else if (el && typeof el.webkitEnterFullscreen === "function") {
+        el.webkitEnterFullscreen();
+      }
     } catch (_) {}
   }
 
@@ -388,8 +476,14 @@
             {@const vidUrl = lookupUrl(block.target, mediaVersion)}
             {@const posterUrl = lookupPoster(block.target, mediaVersion)}
             {@const blurred = checkPanelSensitive(block.target, unblurredByShortcut, effectiveMode, mediaVersion) && !revealedPanels.has(idx)}
+            {@const vState = videoMeta[idx] || { currentTime: 0, duration: 0, muted: false, volume: 1 }}
+            {@const isPlaying = playingVideos.has(idx)}
             <figure class="omd-comic-panel video-panel">
-              <div class="omd-comic-stage" class:is-blurred={blurred}>
+              <div
+                bind:this={videoStageEls[idx]}
+                class="omd-comic-stage video-stage"
+                class:is-blurred={blurred}
+              >
                 {#if vidUrl}
                   {#if posterUrl}
                     <div
@@ -398,29 +492,107 @@
                     ></div>
                   {/if}
                   <!-- svelte-ignore a11y-media-has-caption -->
+                  <!-- svelte-ignore a11y-click-events-have-key-events -->
+                  <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
                   <video
                     bind:this={videoEls[idx]}
                     class="omd-comic-video"
                     src={vidUrl}
                     poster={posterUrl || undefined}
-                    controls={!blurred}
                     playsinline
                     preload="metadata"
+                    on:click={(e) => { if (!blurred) togglePanelVideo(idx, e); }}
                     on:play={() => setVideoPlaying(idx, true)}
                     on:pause={() => setVideoPlaying(idx, false)}
                     on:ended={() => setVideoPlaying(idx, false)}
+                    on:loadedmetadata={(e) => updateVidState(idx, { duration: e.currentTarget.duration || 0, volume: e.currentTarget.volume, muted: e.currentTarget.muted })}
+                    on:timeupdate={(e) => updateVidState(idx, { currentTime: e.currentTarget.currentTime || 0, duration: e.currentTarget.duration || vState.duration })}
+                    on:volumechange={(e) => updateVidState(idx, { volume: e.currentTarget.volume, muted: e.currentTarget.muted })}
                   ></video>
-                  {#if !blurred && !playingVideos.has(idx)}
+                  {#if !blurred && !isPlaying}
                     <button
                       type="button"
                       class="omd-comic-video-play-btn"
                       aria-label={translate("play", {}, "Play video")}
-                      on:click={(e) => playPanelVideo(idx, e)}
+                      on:click={(e) => togglePanelVideo(idx, e)}
                     >
                       <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
                         <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11.02-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14z" />
                       </svg>
                     </button>
+                  {/if}
+                  {#if !blurred}
+                    <!-- svelte-ignore a11y-click-events-have-key-events -->
+                    <!-- svelte-ignore a11y-no-static-element-interactions -->
+                    <div class="omd-comic-video-controls" on:click|stopPropagation>
+                      <button
+                        type="button"
+                        class="omd-vc-btn"
+                        title={isPlaying ? translate("pause", {}, "Pause") : translate("play", {}, "Play")}
+                        aria-label={isPlaying ? translate("pause", {}, "Pause") : translate("play", {}, "Play")}
+                        on:click={(e) => togglePanelVideo(idx, e)}
+                      >
+                        {#if isPlaying}
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+                        {:else}
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11.02-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14z"/></svg>
+                        {/if}
+                      </button>
+                      <button
+                        type="button"
+                        class="omd-vc-btn"
+                        title={translate("stop", {}, "Stop")}
+                        aria-label={translate("stop", {}, "Stop")}
+                        on:click={(e) => stopPanelVideo(idx, e)}
+                      >
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+                      </button>
+                      <input
+                        type="range"
+                        class="omd-vc-seek"
+                        min="0"
+                        max={vState.duration || 100}
+                        step="0.05"
+                        value={vState.currentTime || 0}
+                        aria-label="Seek"
+                        on:input={(e) => seekPanelVideo(idx, e)}
+                      />
+                      <span class="omd-vc-time">
+                        {formatVidTime(vState.currentTime)} / {formatVidTime(vState.duration)}
+                      </span>
+                      <button
+                        type="button"
+                        class="omd-vc-btn"
+                        title={vState.muted ? translate("unmute", {}, "Unmute") : translate("mute", {}, "Mute")}
+                        aria-label={vState.muted ? translate("unmute", {}, "Unmute") : translate("mute", {}, "Mute")}
+                        on:click={(e) => toggleMutePanelVideo(idx, e)}
+                      >
+                        {#if vState.muted || vState.volume === 0}
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                        {:else}
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                        {/if}
+                      </button>
+                      <input
+                        type="range"
+                        class="omd-vc-vol"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={vState.muted ? 0 : (vState.volume ?? 1)}
+                        aria-label="Volume"
+                        on:input={(e) => setVolumePanelVideo(idx, e)}
+                      />
+                      <button
+                        type="button"
+                        class="omd-vc-btn"
+                        title={translate("fullscreen", {}, "Fullscreen")}
+                        aria-label={translate("fullscreen", {}, "Fullscreen")}
+                        on:click={(e) => toggleFullscreenPanelVideo(idx, e)}
+                      >
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                      </button>
+                    </div>
                   {/if}
                 {:else}
                   <div class="omd-comic-placeholder">🎬 {block.target?.filename || "Video"}</div>
@@ -773,6 +945,84 @@
     max-height: min(74vh, 720px);
     object-fit: contain;
     background: transparent;
+    cursor: pointer;
+  }
+
+  .omd-comic-stage.video-stage:fullscreen {
+    max-height: 100vh;
+    width: 100vw;
+    height: 100vh;
+    background: #000;
+  }
+
+  .omd-comic-stage.video-stage:fullscreen .omd-comic-video {
+    max-height: 100vh;
+    height: 100%;
+  }
+
+  .omd-comic-video-controls {
+    position: absolute;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 9px;
+    background: linear-gradient(180deg, rgba(10, 10, 18, 0) 0%, rgba(10, 10, 18, 0.86) 45%, rgba(10, 10, 18, 0.94) 100%);
+    color: #f8fafc;
+  }
+
+  .omd-vc-btn {
+    appearance: none;
+    border: none;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.14s ease, transform 0.12s ease;
+  }
+
+  .omd-vc-btn:hover {
+    background: rgba(139, 92, 246, 0.85);
+    transform: translateY(-1px);
+  }
+
+  .omd-vc-seek {
+    flex: 1;
+    min-width: 60px;
+    accent-color: #8b5cf6;
+    cursor: pointer;
+    height: 4px;
+  }
+
+  .omd-vc-time {
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: rgba(241, 245, 249, 0.9);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .omd-vc-vol {
+    width: 64px;
+    accent-color: #8b5cf6;
+    cursor: pointer;
+    height: 4px;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 540px) {
+    .omd-vc-vol {
+      display: none;
+    }
   }
 
   .omd-comic-video-play-btn {
