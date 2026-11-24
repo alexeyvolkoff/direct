@@ -12138,14 +12138,18 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
 
     def _find_preset_matches(dl: dict, index_list: list[dict]) -> list[dict]:
         found = []
+        dn = dl["norm"] or ""
         for p in index_list:
             if not p["has_lora"]:
                 continue
+            pf = p["norm_file"] or ""
+            pn = p["norm_name"] or ""
+            pi = p["norm_id"] or ""
             if dl["vid"] and p["vid"] and dl["vid"] == p["vid"]:
                 found.append(p)
-            elif dl["norm"] and p["norm_file"] and dl["norm"] == p["norm_file"]:
+            elif dn and pf and (dn == pf or (len(pf) >= 7 and pf in dn) or (len(dn) >= 7 and dn in pf)):
                 found.append(p)
-            elif dl["norm"] and len(dl["norm"]) >= 4 and (dl["norm"] == p["norm_name"] or dl["norm"] == p["norm_id"]):
+            elif dn and len(dn) >= 4 and (dn == pn or dn == pi or (len(pn) >= 7 and pn in dn)):
                 found.append(p)
         return found
 
@@ -12180,6 +12184,8 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
                 matched_norms_or_vids.add(f"v:{dl['vid']}")
             if dl["norm"]:
                 matched_norms_or_vids.add(f"n:{dl['norm']}")
+            if dl["norm"]:
+                matched_norms_or_vids.add(f"n:{dl['norm']}")
             continue
 
         ar_matches = _find_preset_matches(dl, arch_index)
@@ -12199,6 +12205,8 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
                         detected_base = "sdxl"
             if dl["vid"]:
                 matched_norms_or_vids.add(f"v:{dl['vid']}")
+            if dl["norm"]:
+                matched_norms_or_vids.add(f"n:{dl['norm']}")
             if dl["norm"]:
                 matched_norms_or_vids.add(f"n:{dl['norm']}")
 
