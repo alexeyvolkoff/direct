@@ -3590,6 +3590,31 @@
       const cleanedDesc = stripBooruPrefix(rawDesc);
       if (cleanedDesc) return cleanedDesc;
     }
+    const rawPrompt = String(item.prompt || "").trim();
+    if (rawPrompt) {
+      const firstLine = stripBooruPrefix(rawPrompt.split(/\r?\n/)[0] || "");
+      if (firstLine) {
+        return firstLine.length > 64 ? firstLine.slice(0, 61).trimEnd() + "…" : firstLine;
+      }
+    }
+    // Consistently format raw machine-generated filenames (e.g. KREA_00002_20261124_135516 -> Krea · 13:55)
+    const m = fallbackName.match(/^(KREA|SDXL|ANIMA|MUSE|ZIT|H3IMG|H3VID|IMG|VID|COMFY)[_-](?:\d+[_-])?(\d{8})[_-](\d{2})(\d{2})\d{2}/i);
+    if (m) {
+      const tagMap = {
+        KREA: "Krea",
+        SDXL: "Express",
+        ANIMA: "Anima",
+        MUSE: "Muse",
+        ZIT: "Z-Image",
+        H3IMG: "Studio",
+        H3VID: "Video",
+        IMG: "Image",
+        VID: "Video",
+        COMFY: "Studio",
+      };
+      const label = tagMap[m[1].toUpperCase()] || m[1];
+      return `${label} · ${m[3]}:${m[4]}`;
+    }
     return fallbackName || rawTitle || "";
   }
 
