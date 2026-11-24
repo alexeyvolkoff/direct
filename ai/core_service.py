@@ -3470,6 +3470,7 @@ async def generate_image_workflow(workflow) -> bytes:
         workflow = dict(workflow)
         workflow.pop("_civitai_token", None)
         workflow.pop("_force_local", None)
+    await unload_ollama_models()
     client_id = str(uuid.uuid4())
     ws_url = f"{COMFY_API_URL.replace('http', 'ws')}/ws?clientId={client_id}"
     
@@ -9709,6 +9710,8 @@ async def llm_request_stream(payload: dict, headers: dict = None):
     if "keep_alive" not in payload:
         payload["keep_alive"] = LLM_KEEP_ALIVE
 
+    await _ensure_vram_for_ollama(str(payload.get("model") or ""))
+
     try:
         timeout = aiohttp.ClientTimeout(
             total=LLM_STREAM_TIMEOUT,
@@ -9765,6 +9768,7 @@ async def llm_request(payload: dict, headers: dict = None):
         payload["options"]["num_ctx"] = min(LLM_NUM_CTX, 8192) if is_heavy_moe else LLM_NUM_CTX
     if "keep_alive" not in payload:
         payload["keep_alive"] = LLM_KEEP_ALIVE
+    await _ensure_vram_for_ollama(str(payload.get("model") or ""))
     try:
         timeout = aiohttp.ClientTimeout(total=LLM_REQUEST_TIMEOUT, connect=30)
         async with aiohttp.ClientSession(timeout=timeout) as session:
