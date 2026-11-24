@@ -7191,7 +7191,7 @@ async def generate_krea2_image(
 
     if not use_remote_modal and _krea_model_cache is None:
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0)) as session:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5.0)) as session:
                 async with session.get(f"{COMFY_API_URL}/object_info") as resp:
                     if resp.status == 200:
                         obj_info = await resp.json()
@@ -7372,7 +7372,7 @@ async def generate_krea2_image(
     is_anima_base = requested_base in ["anima", "cyberrealistic_anima", "animaturbo", "anime"]
     has_krea2_edit = (
         False
-        if (is_anima_base or force_local_krea)
+        if is_anima_base
         else (_krea_model_cache.get("has_krea2_edit", False) if _krea_model_cache else use_remote_modal)
     )
 
