@@ -13610,7 +13610,9 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    min-width: 135px;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
   }
 
   .dropdown-trigger-btn {
@@ -13629,6 +13631,9 @@
     transition: all 0.15s ease;
     height: 32px;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     box-sizing: border-box;
   }
 
@@ -13670,6 +13675,9 @@
   }
 
   .trigger-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: left;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
