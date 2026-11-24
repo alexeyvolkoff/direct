@@ -7272,6 +7272,21 @@ async def generate_krea2_image(
                 if isinstance(_it, dict) and _it.get("filename") and _it.get("civitai_version_id"):
                     presets_for_lora_dl[str(_it["filename"]).strip().lower()] = _it
 
+    # Auto-attach local Krea 2 NSFW V5 LoRA in Fun mode for base Krea 2 Realism / Turbo
+    # (Muse is already uncensored by default and uses a semi-realistic aesthetic)
+    if (
+        force_local_krea
+        and is_uncensored_krea
+        and requested_base not in ("anima", "cyberrealistic_anima", "animaturbo", "anime", "semi_realism", "muse", "semirealism", "semi-realism", "yogi")
+    ):
+        _nsfw_v5_fn = "krea2_nsfw_v5.safetensors"
+        if (
+            os.path.isfile(os.path.join(loras_dir_local, _nsfw_v5_fn))
+            and not any("nsfw" in str(fn).lower() for fn, _ in target_loras)
+        ):
+            target_loras.append((_nsfw_v5_fn, 0.7))
+            logging.info(f"[Krea2] Fun mode: auto-attaching {_nsfw_v5_fn} (weight=0.7)")
+
     resolved_lora_chain = []
     seen_lora_names = set()
     for lora_file, strength in target_loras:
