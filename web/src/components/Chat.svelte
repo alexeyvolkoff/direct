@@ -6208,7 +6208,7 @@ function lastFreshTitle(messages) {
                         {/if}
                       </button>
 
-                      {#if !isPrivateMode && !isOwnerMode && targetDevice?.isOwner !== true && !(targetLinkId && ownLinkIds?.includes(targetLinkId))}
+                      {#if !isPrivateMode && !isOwnerMode}
                         <button
                           type="button"
                           class="tool-btn"

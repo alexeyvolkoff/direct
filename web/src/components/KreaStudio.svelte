@@ -92,7 +92,7 @@
   let uncensoredEntitled = false;
   $: effectiveContentMode = $contentModeStore || contentMode || "work";
   $: canToggleWorkFun = Boolean(isPrivateMode || uncensoredEntitled || canShowStudioTab);
-  $: canImportCivitaiLoras = Boolean(isPrivateMode || targetDevice?.isOwner === true || studioTier === "owner");
+  $: canImportCivitaiLoras = Boolean(isPrivateMode || studioTier === "owner");
 
   let _lastSyncedPresetsMode = "";
   $: if (statusLoadedOnce && effectiveContentMode && effectiveContentMode !== _lastSyncedPresetsMode) {
@@ -139,7 +139,7 @@
   $: hasDidStudio = Boolean($profileStore && $profileStore.studio) || Boolean(isPrivateMode);
   $: canShowStudioTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed);
   $: canShowVideoTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed && videoAllowed);
-  $: canShowTurboTab = Boolean(isPrivateMode || targetDevice?.isOwner === true || studioTier === "owner");
+  $: canShowTurboTab = Boolean(isPrivateMode || studioTier === "owner");
   $: canShowDirectorStoryboard = Boolean(hasDidStudio && directorAllowed);
   $: canShowDirector = true;
 
@@ -7538,7 +7538,7 @@
 
         const effectiveStudio = Boolean((serverStudioEnabled || isPrivateMode) && kreaSupported && kreaAllowed);
         const effectiveVideo = Boolean(effectiveStudio && videoAllowed);
-        const effectiveTurbo = Boolean(isPrivateMode || targetDevice?.isOwner === true || studioTier === "owner");
+        const effectiveTurbo = Boolean(isPrivateMode || studioTier === "owner");
         if (!effectiveStudio) {
           if (!isSdxlModel(sliders.base_model) && !(effectiveTurbo && isTurboModel(sliders.base_model)) && sdxlSupported !== false) {
             setBaseModel(lastSdxlModel || "sdxl_realistic", true);
@@ -8636,11 +8636,12 @@
                       </svg>
                     </button>
 
-                    {#if !isPrivateMode && targetDevice?.isOwner !== true}
+                    {#if !isPrivateMode && studioTier !== "owner"}
                       <button
                         type="button"
                         class="toolbar-btn"
                         title={$_("report_ai_content", {}, "Report offensive content")}
+                        aria-label={$_("report_ai_content", {}, "Report offensive content")}
                         on:click|stopPropagation={() => { reportStudioItem = item; }}
                       >
                         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
@@ -10635,7 +10636,7 @@
                       <button type="button" class="mini-act-btn" on:click={() => copyPrompt(msg.promptSnapshot, msg.id)}>
                         {copiedPromptId === msg.id ? $_("krea_copied", {}, "Copied!") : $_("krea_copy", {}, "Copy")}
                       </button>
-                      {#if !isPrivateMode && targetDevice?.isOwner !== true}
+                      {#if !isPrivateMode && studioTier !== "owner"}
                         <button
                           type="button"
                           class="mini-act-btn"
@@ -10659,7 +10660,7 @@
                       {/if}
                     </div>
                   </div>
-                {:else if msg.role === "assistant" && !msg.isError && !isPrivateMode && targetDevice?.isOwner !== true}
+                {:else if msg.role === "assistant" && !msg.isError && !isPrivateMode && studioTier !== "owner"}
                   <div class="msg-prompt-actions" style="margin-top: 4px;">
                     <button
                       type="button"
