@@ -7372,7 +7372,7 @@ async def generate_krea2_image(
     is_anima_base = requested_base in ["anima", "cyberrealistic_anima", "animaturbo", "anime"]
     has_krea2_edit = (
         False
-        if is_anima_base
+        if (is_anima_base or force_local_krea)
         else (_krea_model_cache.get("has_krea2_edit", False) if _krea_model_cache else use_remote_modal)
     )
 
