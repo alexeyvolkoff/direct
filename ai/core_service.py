@@ -6924,26 +6924,30 @@ async def generate_krea2_image(
     requested_base_early = (sliders.get("base_model") or sliders.get("model_mode") or "realism").lower() if sliders else "realism"
     krea_eco = "anima" if requested_base_early in ("anima", "cyberrealistic_anima", "animaturbo", "anime") else "krea2"
 
-    # Prefer local FreeVideo ComfyUI when Muse Krea 2 weights + Qwen3-VL-4B text encoder exist locally
-    local_muse_unet = None
+    # Single config switch: KREA_BACKEND = "local" (local FreeVideo ComfyUI) | "modal" (cloud Modal)
+    _krea_backend_cfg = str(SETTINGS.get("KREA_BACKEND") or "").strip().lower()
+    _has_modal_url = bool(str(SETTINGS.get("MODAL_COMFY_URL") or "").strip())
+    if _krea_backend_cfg in ("local", "turbo", "freevideo"):
+        force_local_krea = True
+    elif _krea_backend_cfg in ("modal", "cloud", "remote"):
+        force_local_krea = False
+    else:
+        force_local_krea = not _has_modal_url
+
     local_krea_clip = None
-    if requested_base_early in ("semi_realism", "muse", "semirealism", "semi-realism", "yogi"):
+    local_diffusion_files: list[str] = []
+    if force_local_krea:
         _comfy_models_root = os.path.dirname(SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras")
         _dm_dir = os.path.join(_comfy_models_root, "diffusion_models")
         _te_dir = os.path.join(_comfy_models_root, "text_encoders")
         if os.path.isdir(_dm_dir):
-            for _fn in sorted(os.listdir(_dm_dir)):
-                _fl = _fn.lower()
-                if _fl.endswith(".safetensors") and ("muse" in _fl or "yogi" in _fl):
-                    local_muse_unet = _fn
-                    break
+            local_diffusion_files = sorted(f for f in os.listdir(_dm_dir) if f.lower().endswith(".safetensors"))
         if os.path.isdir(_te_dir):
             for _cand_te in ("qwen3-vl-4b-heretic.safetensors", "qwen3vl_4b_bf16.safetensors"):
                 if os.path.isfile(os.path.join(_te_dir, _cand_te)):
                     local_krea_clip = _cand_te
                     break
-    force_local_krea = bool(local_muse_unet and local_krea_clip)
-    use_remote_modal_early = False if force_local_krea else bool(str(SETTINGS.get("MODAL_COMFY_URL") or "").strip())
+    use_remote_modal_early = False if force_local_krea else _has_modal_url
 
     async def _resolve_krea_civitai_item(cid_raw: str, custom_w=None) -> tuple[str, float] | None:
         cid_clean = str(cid_raw or "").strip("<> ").lower()
@@ -7184,6 +7188,8 @@ async def generate_krea2_image(
     if _krea_model_cache and not use_remote_modal:
         clip_model = _krea_model_cache.get("clip", clip_model)
         available_loras = _krea_model_cache.get("loras", [])
+    if force_local_krea and local_krea_clip:
+        clip_model = local_krea_clip
 
     requested_base = (sliders.get("base_model") or sliders.get("model_mode") or "realism").lower() if sliders else "realism"
     explicit_cfg = sliders.get("cfg") if isinstance(sliders, dict) and sliders.get("cfg") is not None else (cfg if cfg is not None and float(cfg) != 1.0 else None)
@@ -7192,19 +7198,35 @@ async def generate_krea2_image(
     sampler_name = "euler"
     scheduler = "simple"
     if requested_base in ["anima", "cyberrealistic_anima", "animaturbo", "anime"]:
-        matched_unet = next((u for u in available_unets if "aesthetic" in str(u).lower()), None)
-        if not matched_unet:
-            matched_unet = next((u for u in available_unets if "anima" in str(u).lower()), "anima_aestheticV11.safetensors")
-        unet_model = matched_unet
-        clip_model = "cyberrealisticAnima_v70Turbo_txt.safetensors"
-        clip_type = "qwen_image"
-        sampler_name = "er_sde"
-        scheduler = "simple"
-        cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 3.0
-        steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 8 else 25
-        logging.info(f"[Krea2] Base model: Official Anima Aesthetic (Model: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
+        if force_local_krea:
+            matched_unet = next(
+                (u for u in local_diffusion_files if "anima" in str(u).lower() and "turbo" in str(u).lower()),
+                next((u for u in local_diffusion_files if "anima" in str(u).lower()), "anima-turbo-v1.1.safetensors"),
+            )
+            unet_model = matched_unet
+            clip_model = "qwen_3_06b_base.safetensors"
+            clip_type = "qwen_image"
+            _is_anima_turbo = "turbo" in str(unet_model).lower()
+            sampler_name = "euler" if _is_anima_turbo else "er_sde"
+            scheduler = "simple"
+            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else (1.0 if _is_anima_turbo else 3.0)
+            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else (8 if _is_anima_turbo else 25)
+            logging.info(f"[Krea2] Base model: Local Anima ({unet_model}, turbo={_is_anima_turbo}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
+        else:
+            matched_unet = next((u for u in available_unets if "aesthetic" in str(u).lower()), None)
+            if not matched_unet:
+                matched_unet = next((u for u in available_unets if "anima" in str(u).lower()), "anima_aestheticV11.safetensors")
+            unet_model = matched_unet
+            clip_model = "cyberrealisticAnima_v70Turbo_txt.safetensors"
+            clip_type = "qwen_image"
+            sampler_name = "er_sde"
+            scheduler = "simple"
+            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 3.0
+            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 8 else 25
+            logging.info(f"[Krea2] Base model: Official Anima Aesthetic (Model: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     elif requested_base in ["semi_realism", "muse", "semirealism", "semi-realism", "yogi"]:
-        matched_unet = local_muse_unet or next((u for u in available_unets if "muse" in str(u).lower() or "yogi" in str(u).lower()), "museByStableYogi_v35Int8Extended.safetensors")
+        _muse_pool = local_diffusion_files if force_local_krea else available_unets
+        matched_unet = next((u for u in _muse_pool if "muse" in str(u).lower() or "yogi" in str(u).lower()), "museByStableYogi_v35Int8Extended.safetensors")
         unet_model = matched_unet
         sampler_name = "euler"
         scheduler = "simple"
@@ -7212,13 +7234,31 @@ async def generate_krea2_image(
         steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else 12
         logging.info(f"[Krea2] Base model: Semi-Realism (Muse by Stable Yogi: {unet_model}, local={force_local_krea}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     else:
-        matched_unet = next((u for u in available_unets if "cyber" in str(u).lower() or "realistic" in str(u).lower()), "CyberRealistic_Krea2_V4.0_BF16.safetensors")
-        unet_model = matched_unet
-        sampler_name = "euler"
-        scheduler = "simple"
-        cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 1.5
-        steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else 12
-        logging.info(f"[Krea2] Base model: Realism (CyberRealistic: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
+        if force_local_krea:
+            _pref_local = str(SETTINGS.get("KREA_LOCAL_MODEL") or "krea2_turbo_nvfp4.safetensors").strip()
+            matched_unet = (
+                _pref_local
+                if _pref_local in local_diffusion_files
+                else next(
+                    (u for u in local_diffusion_files if "krea2" in str(u).lower() and "turbo" in str(u).lower()),
+                    next((u for u in local_diffusion_files if "krea2" in str(u).lower() or "cyber" in str(u).lower()), _pref_local),
+                )
+            )
+            unet_model = matched_unet
+            sampler_name = "euler"
+            scheduler = "simple"
+            _is_turbo_unet = "turbo" in str(unet_model).lower()
+            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else (1.0 if _is_turbo_unet else 1.5)
+            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else (8 if _is_turbo_unet else 12)
+            logging.info(f"[Krea2] Base model: Local Realism ({unet_model}, turbo={_is_turbo_unet}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
+        else:
+            matched_unet = next((u for u in available_unets if "cyber" in str(u).lower() or "realistic" in str(u).lower()), "CyberRealistic_Krea2_V4.0_BF16.safetensors")
+            unet_model = matched_unet
+            sampler_name = "euler"
+            scheduler = "simple"
+            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 1.5
+            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else 12
+            logging.info(f"[Krea2] Base model: Realism (CyberRealistic: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
 
     # Match target_loras against available_loras (deduplicating identical LoRA files)
     loras_dir_local = SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras"
