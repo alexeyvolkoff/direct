@@ -405,6 +405,38 @@ UI_STYLE_MAP: Dict[str, Tuple[str, str]] = {
         "anime",
         "vibrant masterwork anime illustration, clean detailed linework, expressive eyes, cel-shaded aesthetics",
     ),
+    "anima": (
+        "anime",
+        "vibrant masterwork anime illustration, clean detailed linework, expressive eyes, cel-shaded aesthetics",
+    ),
+    "cyberrealistic_anima": (
+        "anime",
+        "vibrant masterwork anime illustration, clean detailed linework, expressive eyes, cel-shaded aesthetics",
+    ),
+    "animaturbo": (
+        "anime",
+        "vibrant masterwork anime illustration, clean detailed linework, expressive eyes, cel-shaded aesthetics",
+    ),
+    "realism": (
+        "realistic",
+        "photorealistic, natural lighting, detailed skin texture, sharp focus",
+    ),
+    "turbo_zit": (
+        "realistic",
+        "photorealistic, natural lighting, detailed skin texture, sharp focus",
+    ),
+    "turbo_h3": (
+        "realistic",
+        "photorealistic, cinematic lighting, rich textures, sharp focus",
+    ),
+    "semi_realism": (
+        "semireal",
+        "2.5d semi-realistic digital art, soft cinematic lighting, refined stylized features",
+    ),
+    "muse": (
+        "semireal",
+        "2.5d semi-realistic digital art, soft cinematic lighting, refined stylized features",
+    ),
     "comic": (
         "anime",
         "modern comic book illustration, dynamic bold ink linework, graphic novel cel shading, vibrant colors",
