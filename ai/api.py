@@ -5655,7 +5655,9 @@ async def prefetch_horde_civitai_loras_endpoint(
             continue
         models_arr = item.get("models") if isinstance(item.get("models"), list) else []
         eco = str(models_arr[0] if models_arr else (data.ecosystem or "sdxl")).strip().lower()
-        if eco not in ("sdxl", "zit", "anima"):
+        _is_local_krea = str(core_service.SETTINGS.get("KREA_BACKEND") or "").strip().lower() in ("local", "turbo", "freevideo")
+        allowed_ecos = ("sdxl", "zit", "anima", "krea2") if _is_local_krea else ("sdxl", "zit", "anima")
+        if eco not in allowed_ecos:
             continue
         lora_key = str(item.get("id") or f"civitai_{vid}").strip()
         cached_fp = os.path.join(loras_dir, f"civitai_{vid}.safetensors")

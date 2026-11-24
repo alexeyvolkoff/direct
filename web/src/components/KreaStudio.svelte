@@ -1151,7 +1151,7 @@
     for (const c of cards) {
       if (!c || !c.civitai_version_id) continue;
       const eco = (Array.isArray(c.models) && c.models[0]) ? String(c.models[0]).toLowerCase() : "sdxl";
-      if (eco !== "sdxl" && eco !== "zit" && eco !== "anima") continue;
+      if (eco !== "sdxl" && eco !== "zit" && eco !== "anima" && !(eco === "krea2" && kreaBackendMode === "local")) continue;
       if (!byEco[eco]) byEco[eco] = [];
       byEco[eco].push(c);
     }
