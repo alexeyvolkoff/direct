@@ -2311,27 +2311,80 @@ async def ensure_local_civitai_lora(
                     return None
 
                 expected_sha = str((chosen_file.get("hashes") or {}).get("SHA256") or "").strip().lower()
-                dl_url = str(chosen_file["downloadUrl"])
-                if eff_tok and "civitai.com" in dl_url and "token=" not in dl_url:
-                    sep = "&" if "?" in dl_url else "?"
-                    dl_url = f"{dl_url}{sep}token={eff_tok}"
+                raw_dl_urls: List[str] = [str(chosen_file["downloadUrl"])]
+                ver_dl_url = str(v_data.get("downloadUrl") or "").strip()
+                if ver_dl_url and ver_dl_url not in raw_dl_urls:
+                    raw_dl_urls.append(ver_dl_url)
+
+                def _with_tok(u: str) -> str:
+                    if eff_tok and "civitai.com" in u and "token=" not in u:
+                        sep = "&" if "?" in u else "?"
+                        return f"{u}{sep}token={eff_tok}"
+                    return u
+
                 tmp_fp = f"{cached_fp}.part.{os.getpid()}"
                 hasher = hashlib.sha256()
                 total_read = 0
                 max_dl_bytes = int((max_mb + 20) * 1024 * 1024)
 
                 logger.info(f"[CivitaiCache] Downloading CivitAI LoRA {vid} ({size_kb / 1024.0:.1f} MB) -> {cached_fn}")
-                async with session.get(dl_url, allow_redirects=True) as dl_resp:
-                    if dl_resp.status != 200:
-                        logger.warning(f"[CivitaiCache] Download failed HTTP {dl_resp.status} for {vid}")
-                        return None
-                    with open(tmp_fp, "wb") as out_f:
-                        async for chunk in dl_resp.content.iter_chunked(262144):
-                            total_read += len(chunk)
-                            if total_read > max_dl_bytes:
-                                raise RuntimeError(f"LoRA download exceeded {max_mb} MB limit")
-                            hasher.update(chunk)
-                            out_f.write(chunk)
+
+                async def _download_from_url(target_url: str) -> tuple[bool, int, str]:
+                    nonlocal total_read
+                    total_read = 0
+                    req_url = _with_tok(target_url)
+                    # Follow redirect from civitai.com -> R2/S3 manually so Authorization header
+                    # is never leaked onto pre-signed cloud storage URLs (which causes HTTP 403).
+                    final_url = req_url
+                    use_auth_session = True
+                    async with session.get(req_url, allow_redirects=False) as init_resp:
+                        if init_resp.status in (301, 302, 303, 307, 308):
+                            loc = init_resp.headers.get("Location") or ""
+                            if not loc:
+                                return False, init_resp.status, "empty redirect Location"
+                            final_url = loc
+                            use_auth_session = ("civitai.com" in loc.lower())
+                        elif init_resp.status != 200:
+                            err_txt = (await init_resp.text())[:300].strip()
+                            return False, init_resp.status, err_txt
+                        else:
+                            with open(tmp_fp, "wb") as out_f:
+                                async for chunk in init_resp.content.iter_chunked(262144):
+                                    total_read += len(chunk)
+                                    if total_read > max_dl_bytes:
+                                        raise RuntimeError(f"LoRA download exceeded {max_mb} MB limit")
+                                    hasher.update(chunk)
+                                    out_f.write(chunk)
+                            return True, 200, ""
+
+                    dl_headers = {"User-Agent": "Direct/1.0"}
+                    if use_auth_session and eff_tok:
+                        dl_headers["Authorization"] = f"Bearer {eff_tok}"
+                    async with aiohttp.ClientSession(timeout=timeout, headers=dl_headers) as dl_sess:
+                        async with dl_sess.get(final_url, allow_redirects=True) as dl_resp:
+                            if dl_resp.status != 200:
+                                err_txt = (await dl_resp.text())[:300].strip()
+                                return False, dl_resp.status, err_txt
+                            with open(tmp_fp, "wb") as out_f:
+                                async for chunk in dl_resp.content.iter_chunked(262144):
+                                    total_read += len(chunk)
+                                    if total_read > max_dl_bytes:
+                                        raise RuntimeError(f"LoRA download exceeded {max_mb} MB limit")
+                                    hasher.update(chunk)
+                                    out_f.write(chunk)
+                    return True, 200, ""
+
+                dl_ok = False
+                last_status = 0
+                last_err = ""
+                for cand_url in raw_dl_urls:
+                    hasher = hashlib.sha256()
+                    dl_ok, last_status, last_err = await _download_from_url(cand_url)
+                    if dl_ok:
+                        break
+                if not dl_ok:
+                    logger.warning(f"[CivitaiCache] Download failed HTTP {last_status} for {vid}: {last_err}")
+                    return None
 
                 actual_sha = hasher.hexdigest().lower()
                 if expected_sha and actual_sha != expected_sha:
