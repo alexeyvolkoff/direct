@@ -7410,56 +7410,107 @@ async def generate_krea2_image(
     active_model_link = current_model_link
 
     if comfy_ref_names and has_krea2_edit:
-        ref_boost_val = float(sliders.get("ref_boost", 4.0))
-        comfy_ref_name_a = comfy_ref_names[0]
-        comfy_ref_name_b = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
+        ref_boost_val = max(0.0, min(10.0, float(sliders.get("ref_boost", 4.0))))
+        raw_pose_mode = str(sliders.get("ref_pose_mode") or "").strip().lower()
+        if raw_pose_mode in ("beside", "new_pose", "repose", "free"):
+            is_new_pose = True
+        elif raw_pose_mode in ("aligned", "exact", "strict"):
+            is_new_pose = False
+        else:
+            is_new_pose = ref_boost_val < 2.5
 
-        logging.info(f"[Krea2] Injecting native Krea2 Identity Edit (multi-ref): ref_a='{comfy_ref_name_a}', ref_b='{comfy_ref_name_b}', ref_boost={ref_boost_val}")
-        face_ref_nodes["72"] = {
-            "class_type": "LoadImage",
-            "inputs": {
-                "image": comfy_ref_name_a
+        ref_pos_subject = "beside (right of target)" if is_new_pose else "aligned (trained)"
+        ref_pos_scene = "aligned (trained)"
+
+        comfy_ref_person = comfy_ref_names[0]
+        comfy_ref_scene = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
+
+        if comfy_ref_scene:
+            # In Krea2EditModelPatch, slot A (source_image) is the scene/layout ref (ref_boost_a),
+            # and slot B (source_image_b) is the subject/person ref (ref_boost, ref_position).
+            # Our UI labels #1 = Person/Face and #2 = Scene/Outfit, so map #2 -> slot A, #1 -> slot B,
+            # while keeping VLM grounding order image=#1 (person), image_b=#2 (scene) to match prompt numbering.
+            logging.info(
+                f"[Krea2] Injecting native Krea2 Identity Edit (2-ref): person(#1)='{comfy_ref_person}', "
+                f"scene(#2)='{comfy_ref_scene}', ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}"
+            )
+            face_ref_nodes["72"] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": comfy_ref_scene}
             }
-        }
-        face_ref_nodes["73"] = {
-            "class_type": "VAEEncode",
-            "inputs": {
-                "pixels": ["72", 0],
-                "vae": ["3", 0]
+            face_ref_nodes["73"] = {
+                "class_type": "VAEEncode",
+                "inputs": {"pixels": ["72", 0], "vae": ["3", 0]}
             }
-        }
-        patch_inputs = {
-            "model": current_model_link,
-            "source_latent": ["73", 0],
-            "vae": ["3", 0],
-            "source_image": ["72", 0],
-            "target_latent": ["6", 0],
-            "ref_boost": ref_boost_val,
-            "ref_boost_a": 1.0,
-            "fit_mode": "fit"
-        }
-        pos_inputs = {
-            "clip": current_clip_link,
-            "prompt": positive_text,
-            "image": ["72", 0],
-            "grounding_px": 768
-        }
-        neg_inputs = {
-            "clip": current_clip_link,
-            "prompt": negative_text,
-            "image": ["72", 0],
-            "grounding_px": 768
-        }
-        if comfy_ref_name_b:
             face_ref_nodes["74"] = {
                 "class_type": "LoadImage",
-                "inputs": {
-                    "image": comfy_ref_name_b
-                }
+                "inputs": {"image": comfy_ref_person}
             }
-            patch_inputs["source_image_b"] = ["74", 0]
-            pos_inputs["image_b"] = ["74", 0]
-            neg_inputs["image_b"] = ["74", 0]
+            patch_inputs = {
+                "model": current_model_link,
+                "source_latent": ["73", 0],
+                "vae": ["3", 0],
+                "source_image": ["72", 0],
+                "source_image_b": ["74", 0],
+                "target_latent": ["6", 0],
+                "ref_boost": ref_boost_val,
+                "ref_boost_a": 1.0,
+                "fit_mode": "fit"
+            }
+            if force_local_krea:
+                patch_inputs["ref_position"] = ref_pos_subject
+                patch_inputs["ref_position_a"] = ref_pos_scene
+            pos_inputs = {
+                "clip": current_clip_link,
+                "prompt": positive_text,
+                "image": ["74", 0],
+                "image_b": ["72", 0],
+                "grounding_px": 768
+            }
+            neg_inputs = {
+                "clip": current_clip_link,
+                "prompt": negative_text,
+                "image": ["74", 0],
+                "image_b": ["72", 0],
+                "grounding_px": 768
+            }
+        else:
+            logging.info(
+                f"[Krea2] Injecting native Krea2 Identity Edit (1-ref): ref='{comfy_ref_person}', "
+                f"ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}"
+            )
+            face_ref_nodes["72"] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": comfy_ref_person}
+            }
+            face_ref_nodes["73"] = {
+                "class_type": "VAEEncode",
+                "inputs": {"pixels": ["72", 0], "vae": ["3", 0]}
+            }
+            patch_inputs = {
+                "model": current_model_link,
+                "source_latent": ["73", 0],
+                "vae": ["3", 0],
+                "source_image": ["72", 0],
+                "target_latent": ["6", 0],
+                "ref_boost": ref_boost_val,
+                "ref_boost_a": 1.0,
+                "fit_mode": "fit"
+            }
+            if force_local_krea:
+                patch_inputs["ref_position"] = ref_pos_subject
+            pos_inputs = {
+                "clip": current_clip_link,
+                "prompt": positive_text,
+                "image": ["72", 0],
+                "grounding_px": 768
+            }
+            neg_inputs = {
+                "clip": current_clip_link,
+                "prompt": negative_text,
+                "image": ["72", 0],
+                "grounding_px": 768
+            }
 
         face_ref_nodes["79"] = {
             "class_type": "Krea2EditModelPatch",

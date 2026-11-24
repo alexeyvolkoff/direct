@@ -4574,6 +4574,9 @@
         ref_boost: (isOverride && typeof overrideOpts.ref_boost === "number")
           ? overrideOpts.ref_boost
           : (typeof sliders.ref_boost === "number" ? sliders.ref_boost : 4.0),
+        ref_pose_mode: (isOverride && typeof overrideOpts.ref_pose_mode === "string")
+          ? overrideOpts.ref_pose_mode
+          : (sliders.ref_pose_mode || ((sliders.ref_boost ?? 4.0) < 2.5 ? "beside" : "aligned")),
         ...(isVideoGen
           ? {
               video_quality: effectiveVideoQuality,
@@ -10311,31 +10314,53 @@
           </div>
         {/if}
         {#if studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "turbo" && studioEngineMode !== "anima"}
+          {@const _refPoseMode = sliders.ref_pose_mode || ((sliders.ref_boost ?? 4.0) < 2.5 ? "beside" : "aligned")}
+          {@const _refBoostVal = typeof sliders.ref_boost === "number" ? sliders.ref_boost : 4.0}
           <div class="sdxl-ref-controls">
-            <div class="sdxl-ref-mode-group" role="tablist" aria-label="Reference strength">
+            <div class="sdxl-ref-mode-group" role="tablist" aria-label="Reference pose mode">
               <button
                 type="button"
                 role="tab"
-                aria-selected={(sliders.ref_boost ?? 4.0) >= 2.5}
+                aria-selected={_refPoseMode === "aligned"}
                 class="sdxl-mode-pill"
-                class:active={(sliders.ref_boost ?? 4.0) >= 2.5}
-                title={$_("krea_ref_boost_strict_hint", {}, "Preserve exact pose, framing and composition while editing details (ref_boost 4.0)")}
-                on:click={() => { sliders = { ...sliders, ref_boost: 4.0 }; }}
+                class:active={_refPoseMode === "aligned"}
+                title={$_("krea_ref_boost_strict_hint", {}, "Exact pose (aligned): preserve pose, framing and composition while editing details")}
+                on:click={() => { sliders = { ...sliders, ref_pose_mode: "aligned", ref_boost: 4.0 }; }}
               >
-                🔒 {$_("krea_ref_boost_strict", {}, "Exact pose (4.0)")}
+                🔒 {$_("krea_ref_boost_strict_short", {}, "Exact pose")}
               </button>
               <button
                 type="button"
                 role="tab"
-                aria-selected={(sliders.ref_boost ?? 4.0) < 2.5}
+                aria-selected={_refPoseMode === "beside"}
                 class="sdxl-mode-pill"
-                class:active={(sliders.ref_boost ?? 4.0) < 2.5}
-                title={$_("krea_ref_boost_repose_hint", {}, "Keep person, outfit and location from reference, but allow a completely new pose and camera angle (ref_boost 1.4)")}
-                on:click={() => { sliders = { ...sliders, ref_boost: 1.4 }; }}
+                class:active={_refPoseMode === "beside"}
+                title={$_("krea_ref_boost_repose_hint", {}, "New pose (beside): unpin pose and outfit from the canvas so the person can be freely restaged while keeping likeness")}
+                on:click={() => { sliders = { ...sliders, ref_pose_mode: "beside", ref_boost: 2.0 }; }}
               >
-                🎭 {$_("krea_ref_boost_repose", {}, "New pose (1.4)")}
+                🎭 {$_("krea_ref_boost_repose_short", {}, "New pose")}
               </button>
             </div>
+            <label
+              class="krea-ref-boost-slider"
+              title={$_("krea_ref_boost_slider_hint", {}, "Reference similarity strength (ref_boost: 0.5 = loose, 2.0 = balanced, 4.0 = strong likeness)")}
+            >
+              <span class="krea-ref-boost-label">{$_("krea_ref_boost_label", {}, "Boost")}</span>
+              <input
+                type="range"
+                min="0.5"
+                max="6.0"
+                step="0.1"
+                value={_refBoostVal}
+                on:input={(e) => {
+                  const v = parseFloat(e.currentTarget.value);
+                  if (!Number.isNaN(v)) {
+                    sliders = { ...sliders, ref_boost: Math.round(v * 10) / 10, ref_pose_mode: _refPoseMode };
+                  }
+                }}
+              />
+              <span class="krea-ref-boost-val">{_refBoostVal.toFixed(1)}</span>
+            </label>
           </div>
         {/if}
         {#if studioEngineMode === "video"}
@@ -16143,6 +16168,50 @@
   .sdxl-mode-pill.active {
     background: rgba(139, 92, 246, 0.35);
     color: #ffffff;
+  }
+
+  .krea-ref-boost-slider {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 14px;
+    background: rgba(26, 18, 29, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 0.72rem;
+    color: #c8b6c4;
+    white-space: nowrap;
+  }
+
+  .krea-ref-boost-slider input[type="range"] {
+    width: 72px;
+    height: 4px;
+    accent-color: #a855f7;
+    cursor: pointer;
+    margin: 0;
+  }
+
+  .krea-ref-boost-label {
+    font-weight: 600;
+    opacity: 0.85;
+  }
+
+  .krea-ref-boost-val {
+    min-width: 24px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: #f2e5ed;
+  }
+
+  :global([data-theme="light"]) .krea-ref-boost-slider {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #475569;
+  }
+
+  :global([data-theme="light"]) .krea-ref-boost-val {
+    color: #0f172a;
   }
 
   .sdxl-face-target-group {
