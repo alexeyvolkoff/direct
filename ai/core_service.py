@@ -3487,7 +3487,8 @@ async def generate_image_workflow(workflow) -> bytes:
                     logging.info(f"Prompt ID: {prompt_id}")
                     if not prompt_id:
                         err_msg = resp_data.get("error") or resp_data.get("node_errors") or "ComfyUI prompt submission failed"
-                        logging.error(f"Failed to submit prompt to ComfyUI: {err_msg}")
+                        node_errs = resp_data.get("node_errors")
+                        logging.error(f"Failed to submit prompt to ComfyUI: {err_msg}" + (f" | node_errors={node_errs}" if node_errs else ""))
                         return None, None
 
                 # Listen for messages
@@ -7302,7 +7303,13 @@ async def generate_krea2_image(
                     )
                     if _dl_res and _dl_res.get("filename"):
                         matched = _dl_res["filename"]
-        resolved_name = matched if matched else (lora_file if (not available_loras or str(lora_file).lower().startswith("civitai_")) else None)
+        if force_local_krea:
+            # Never submit a non-existent local LoRA filename to local ComfyUI (prevents prompt_outputs_failed_validation)
+            if matched and not os.path.isfile(os.path.join(loras_dir_local, matched)):
+                matched = None
+            resolved_name = matched
+        else:
+            resolved_name = matched if matched else (lora_file if (not available_loras or str(lora_file).lower().startswith("civitai_")) else None)
         if not resolved_name:
             logging.warning(f"[Krea2] LoRA '{lora_file}' not found in ComfyUI available LoRAs — skipping LoraLoader node.")
             continue
