@@ -136,6 +136,8 @@ ai/push_subscriptions.json
 ai/push_inbox.json
 ai/horde_dreamer_data.json
 ai/horde_dreamer_data.json.*
+ai/moderation_reports.jsonl
+ai/moderation_reports.jsonl.*
 
 # Docs & IDE
 docs/html/
