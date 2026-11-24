@@ -13412,7 +13412,7 @@ async def krea_director_rewrite_prompt(
         "stream": False,
         "think": False,
         "options": {
-            "num_ctx": 8192,
+            "num_ctx": 4096,
             "temperature": 0.75,
             "top_p": 0.92,
             "num_predict": 1100,
@@ -13667,6 +13667,7 @@ async def krea_director_storyboard(
         "stream": False,
         "think": False,
         "options": {
+            "num_ctx": 6144,
             "temperature": 0.75,
             "top_p": 0.92,
             "num_predict": 2400,
