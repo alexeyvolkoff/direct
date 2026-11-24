@@ -7616,6 +7616,16 @@ async def list_node_apps(request: Request):
             "icon": "rocket-takeoff-fill",
             "description": "Autonomous Persona & Social Studio",
         }
+    has_admin = any(getattr(r, "path", "") == "/admin" for r in app.routes)
+    if has_admin:
+        discovered["admin"] = {
+            "slug": "admin",
+            "name": "Admin",
+            "port": self_port,
+            "entryPath": "/admin",
+            "icon": "shield-lock-fill",
+            "description": "Node, Gateway & Moderation Console",
+        }
 
     has_horde = any(getattr(r, "path", "") == "/horde" for r in app.routes)
     if has_horde:
