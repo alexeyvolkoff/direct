@@ -6923,7 +6923,27 @@ async def generate_krea2_image(
     user_civitai_token_krea = _resolve_civitai_token(ctx)
     requested_base_early = (sliders.get("base_model") or sliders.get("model_mode") or "realism").lower() if sliders else "realism"
     krea_eco = "anima" if requested_base_early in ("anima", "cyberrealistic_anima", "animaturbo", "anime") else "krea2"
-    use_remote_modal_early = bool(str(SETTINGS.get("MODAL_COMFY_URL") or "").strip())
+
+    # Prefer local FreeVideo ComfyUI when Muse Krea 2 weights + Qwen3-VL-4B text encoder exist locally
+    local_muse_unet = None
+    local_krea_clip = None
+    if requested_base_early in ("semi_realism", "muse", "semirealism", "semi-realism", "yogi"):
+        _comfy_models_root = os.path.dirname(SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras")
+        _dm_dir = os.path.join(_comfy_models_root, "diffusion_models")
+        _te_dir = os.path.join(_comfy_models_root, "text_encoders")
+        if os.path.isdir(_dm_dir):
+            for _fn in sorted(os.listdir(_dm_dir)):
+                _fl = _fn.lower()
+                if _fl.endswith(".safetensors") and ("muse" in _fl or "yogi" in _fl):
+                    local_muse_unet = _fn
+                    break
+        if os.path.isdir(_te_dir):
+            for _cand_te in ("qwen3-vl-4b-heretic.safetensors", "qwen3vl_4b_bf16.safetensors"):
+                if os.path.isfile(os.path.join(_te_dir, _cand_te)):
+                    local_krea_clip = _cand_te
+                    break
+    force_local_krea = bool(local_muse_unet and local_krea_clip)
+    use_remote_modal_early = False if force_local_krea else bool(str(SETTINGS.get("MODAL_COMFY_URL") or "").strip())
 
     async def _resolve_krea_civitai_item(cid_raw: str, custom_w=None) -> tuple[str, float] | None:
         cid_clean = str(cid_raw or "").strip("<> ").lower()
@@ -7124,10 +7144,13 @@ async def generate_krea2_image(
     vae_model = SETTINGS.get("KREA_VAE", "qwen_image_vae.safetensors")
 
     available_loras = []
-    use_remote_modal = bool(str(SETTINGS.get("MODAL_COMFY_URL") or "").strip())
+    use_remote_modal = False if force_local_krea else bool(str(SETTINGS.get("MODAL_COMFY_URL") or "").strip())
     global _krea_model_cache
     if "_krea_model_cache" not in globals():
         _krea_model_cache = None
+
+    if force_local_krea and local_krea_clip:
+        clip_model = local_krea_clip
 
     if not use_remote_modal and _krea_model_cache is None:
         try:
@@ -7181,13 +7204,13 @@ async def generate_krea2_image(
         steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 8 else 25
         logging.info(f"[Krea2] Base model: Official Anima Aesthetic (Model: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     elif requested_base in ["semi_realism", "muse", "semirealism", "semi-realism", "yogi"]:
-        matched_unet = next((u for u in available_unets if "muse" in str(u).lower() or "yogi" in str(u).lower()), "museByStableYogi_v35Int8Extended.safetensors")
+        matched_unet = local_muse_unet or next((u for u in available_unets if "muse" in str(u).lower() or "yogi" in str(u).lower()), "museByStableYogi_v35Int8Extended.safetensors")
         unet_model = matched_unet
         sampler_name = "euler"
         scheduler = "simple"
         cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 2.0
         steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else 12
-        logging.info(f"[Krea2] Base model: Semi-Realism (Muse by Stable Yogi: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
+        logging.info(f"[Krea2] Base model: Semi-Realism (Muse by Stable Yogi: {unet_model}, local={force_local_krea}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     else:
         matched_unet = next((u for u in available_unets if "cyber" in str(u).lower() or "realistic" in str(u).lower()), "CyberRealistic_Krea2_V4.0_BF16.safetensors")
         unet_model = matched_unet
@@ -7198,6 +7221,16 @@ async def generate_krea2_image(
         logging.info(f"[Krea2] Base model: Realism (CyberRealistic: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
 
     # Match target_loras against available_loras (deduplicating identical LoRA files)
+    loras_dir_local = SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras"
+    presets_for_lora_dl = None
+    if force_local_krea:
+        _all_p = get_krea_presets(include_fun=True)
+        presets_for_lora_dl = {}
+        for _grp in ("art_styles", "archetypes"):
+            for _it in (_all_p.get(_grp) or []):
+                if isinstance(_it, dict) and _it.get("filename") and _it.get("civitai_version_id"):
+                    presets_for_lora_dl[str(_it["filename"]).strip().lower()] = _it
+
     resolved_lora_chain = []
     seen_lora_names = set()
     for lora_file, strength in target_loras:
@@ -7206,6 +7239,29 @@ async def generate_krea2_image(
             if lora_file.lower() in str(al).lower():
                 matched = al
                 break
+        if not matched and force_local_krea:
+            if os.path.isfile(os.path.join(loras_dir_local, lora_file)):
+                matched = lora_file
+            elif presets_for_lora_dl and lora_file.lower() in presets_for_lora_dl:
+                _pmeta = presets_for_lora_dl[lora_file.lower()]
+                _pvid = str(_pmeta.get("civitai_version_id") or "").strip()
+                if _pvid:
+                    _dl_res = await horde_image_mapper.ensure_local_civitai_lora(
+                        f"civitai_{_pvid}",
+                        custom_loras=[{
+                            "id": f"civitai_{_pvid}",
+                            "civitai_version_id": _pvid,
+                            "name": _pmeta.get("name") or lora_file,
+                            "category": "style" if _pmeta.get("id") in STYLE_CONFIGS else "character",
+                            "strength": float(strength),
+                            "models": ["krea2"],
+                        }],
+                        allow_nsfw=is_uncensored_krea,
+                        ecosystem="krea2",
+                        civitai_token=user_civitai_token_krea,
+                    )
+                    if _dl_res and _dl_res.get("filename"):
+                        matched = _dl_res["filename"]
         resolved_name = matched if matched else (lora_file if (not available_loras or str(lora_file).lower().startswith("civitai_")) else None)
         if not resolved_name:
             logging.warning(f"[Krea2] LoRA '{lora_file}' not found in ComfyUI available LoRAs — skipping LoraLoader node.")
@@ -7417,6 +7473,8 @@ async def generate_krea2_image(
     }
     krea_workflow.update(lora_nodes)
     krea_workflow.update(face_ref_nodes)
+    if force_local_krea:
+        krea_workflow["_force_local"] = True
     if user_civitai_token_krea:
         krea_workflow["_civitai_token"] = user_civitai_token_krea
 
@@ -7424,11 +7482,13 @@ async def generate_krea2_image(
     custom_title = str(kwargs.get("custom_title") or "").strip()
     custom_description = str(kwargs.get("custom_description") or "").strip()
 
+    # For local Krea 2 on 12 GB VRAM, run Ollama title/description AFTER ComfyUI finishes
+    # so Ollama never competes with Krea 2 / Qwen3-VL-4B for GPU memory.
     desc_task = None
-    if not (custom_title or custom_description) and clean_user_prompt:
+    if not force_local_krea and not (custom_title or custom_description) and clean_user_prompt:
         desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
 
-    logging.info(f"[Krea2] Generating with {unet_model} + {clip_model} (steps={steps}, size={width}x{height}, ref={bool(comfy_ref_name)})")
+    logging.info(f"[Krea2] Generating with {unet_model} + {clip_model} (local={force_local_krea}, steps={steps}, size={width}x{height}, ref={bool(comfy_ref_name)})")
     try:
         img_data, filename = await generate_image_workflow(krea_workflow)
     except Exception:
@@ -7439,6 +7499,8 @@ async def generate_krea2_image(
         if desc_task and not desc_task.done():
             desc_task.cancel()
         raise Exception("Krea 2 image generation failed")
+    if force_local_krea and not (custom_title or custom_description) and clean_user_prompt:
+        desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
 
     orig_filename = filename
 
