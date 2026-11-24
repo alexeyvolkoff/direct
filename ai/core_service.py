@@ -3302,6 +3302,37 @@ async def unload_comfy_models() -> bool:
     return False
 
 
+async def _ensure_vram_for_ollama(target_model: str = "") -> None:
+    """Proactively evicts idle ComfyUI models before Ollama loads a model so Ollama
+    never silently falls back to an 88% CPU / 12% GPU split on 12 GB GPUs."""
+    if not OLLAMA_URL or not COMFY_API_URL:
+        return
+    try:
+        already_on_gpu = False
+        loaded_cpu_split = False
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.5)) as session:
+            async with session.get(f"{OLLAMA_URL}/api/ps") as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    for m in (data.get("models") or []):
+                        m_name = str(m.get("name") or "")
+                        if target_model and m_name != target_model and not m_name.startswith(target_model + ":"):
+                            continue
+                        tot = float(m.get("size") or 0)
+                        vram = float(m.get("size_vram") or 0)
+                        if tot > 0 and (vram / tot) >= 0.85:
+                            already_on_gpu = True
+                        elif tot > 0:
+                            loaded_cpu_split = True
+        if already_on_gpu:
+            return
+        freed = await unload_comfy_models()
+        if loaded_cpu_split and freed:
+            await unload_ollama_models()
+    except Exception as exc:
+        logging.debug(f"[VRAM] _ensure_vram_for_ollama skipped: {exc}")
+
+
 async def is_comfy_available() -> bool:
     global _comfy_last_check, _comfy_available_cache
     if not COMFY_API_URL:
