@@ -85,6 +85,7 @@
 
   // Studio capability state (gated silently by DID flag + /krea/status)
   let studioTier = "standard";
+  let kreaBackendMode = "modal";
   let kreaAllowed = false;
   let videoAllowed = false;
   let directorAllowed = false;
@@ -1011,14 +1012,14 @@
       sliders.steps = videoQuality === "fast" ? 4 : 8;
       generationError = "";
     } else if (model === "realism") {
-      sliders.cfg = 1.5;
-      sliders.steps = 12;
+      sliders.cfg = kreaBackendMode === "local" ? 1.0 : 1.5;
+      sliders.steps = kreaBackendMode === "local" ? 8 : 12;
     } else if (model === "semi_realism") {
       sliders.cfg = 2.0;
       sliders.steps = 12;
     } else {
-      sliders.cfg = 3.0;
-      sliders.steps = 25;
+      sliders.cfg = kreaBackendMode === "local" ? 1.0 : 3.0;
+      sliders.steps = kreaBackendMode === "local" ? 8 : 25;
     }
     sliders = { ...sliders };
     saveLocalSliders(sliders);
@@ -1051,14 +1052,14 @@
       sliders.cfg = 1.45;
       sliders.steps = 7;
     } else if (sliders.base_model === "realism") {
-      sliders.cfg = 1.5;
-      sliders.steps = 12;
+      sliders.cfg = kreaBackendMode === "local" ? 1.0 : 1.5;
+      sliders.steps = kreaBackendMode === "local" ? 8 : 12;
     } else if (sliders.base_model === "semi_realism") {
       sliders.cfg = 2.0;
       sliders.steps = 12;
     } else {
-      sliders.cfg = 3.0;
-      sliders.steps = 25;
+      sliders.cfg = kreaBackendMode === "local" ? 1.0 : 3.0;
+      sliders.steps = kreaBackendMode === "local" ? 8 : 25;
     }
     sliders.detail = 0.5;
     sliders.negative_prompt = "";
@@ -7494,6 +7495,9 @@
         statusLoadedOnce = true;
         _lastSyncedPresetsMode = effectiveContentMode;
         if (data && data.tier) studioTier = data.tier;
+        if (data && (data.krea_backend === "local" || data.krea_backend === "modal")) {
+          kreaBackendMode = data.krea_backend;
+        }
         uncensoredEntitled = Boolean((data && data.uncensored === true) || isPrivateMode);
         kreaAllowed = Boolean(data && data.krea_allowed === true);
         videoAllowed = (data && typeof data.video_allowed === "boolean") ? data.video_allowed : kreaAllowed;
@@ -9043,18 +9047,18 @@
                   {:else}
                     <input
                       type="range"
-                      min="4"
-                      max="50"
+                      min="1"
+                      max="60"
                       step="1"
                       bind:value={sliders.steps}
                       on:input={() => { sliders = { ...sliders }; saveLocalSliders(sliders); }}
                       class="slider-input advanced-slider"
                     />
                     <div class="setting-subtext">
-                      <span>4 ({$_("krea_steps_fast", {}, "Быстро")})</span>
-                      <span>14 ({$_("krea_steps_quality", {}, "Качество")})</span>
-                      <span>25 (Anima)</span>
-                      <span>40 (Max)</span>
+                      <span>8 (Turbo)</span>
+                      <span>12 (Muse)</span>
+                      <span>30 (Full)</span>
+                      <span>60 (Max)</span>
                     </div>
                   {/if}
                 </div>
@@ -9099,7 +9103,7 @@
                     <input
                       type="range"
                       min="1.0"
-                      max="7.0"
+                      max="12.0"
                       step="0.1"
                       bind:value={sliders.cfg}
                       on:input={() => { sliders = { ...sliders }; saveLocalSliders(sliders); }}

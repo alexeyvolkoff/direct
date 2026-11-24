@@ -6212,6 +6212,14 @@ async def check_krea_status_endpoint(request: Request, data: Optional[KreaStatus
             res["sdxl_models"] = core_service.get_sdxl_model_labels(include_fun=include_fun)
         except Exception as e:
             logging.debug(f"[Krea] sdxl_models label lookup skipped: {e}")
+        _kb_cfg = str(core_service.SETTINGS.get("KREA_BACKEND") or "").strip().lower()
+        _has_modal = bool(str(core_service.SETTINGS.get("MODAL_COMFY_URL") or "").strip())
+        if _kb_cfg in ("local", "turbo", "freevideo"):
+            res["krea_backend"] = "local"
+        elif _kb_cfg in ("modal", "cloud", "remote"):
+            res["krea_backend"] = "modal"
+        else:
+            res["krea_backend"] = "local" if not _has_modal else "modal"
         if res.get("allowed") and res.get("tier") != "guest":
             try:
                 res["civitai_accounts"] = await core_service.list_civitai_publish_accounts(ctx)

@@ -7192,8 +7192,8 @@ async def generate_krea2_image(
         clip_model = local_krea_clip
 
     requested_base = (sliders.get("base_model") or sliders.get("model_mode") or "realism").lower() if sliders else "realism"
-    explicit_cfg = sliders.get("cfg") if isinstance(sliders, dict) and sliders.get("cfg") is not None else (cfg if cfg is not None and float(cfg) != 1.0 else None)
-    explicit_steps = sliders.get("steps") if isinstance(sliders, dict) and sliders.get("steps") is not None else (steps if steps is not None and int(steps) != 6 else None)
+    explicit_cfg = sliders.get("cfg") if isinstance(sliders, dict) and sliders.get("cfg") is not None else cfg
+    explicit_steps = sliders.get("steps") if isinstance(sliders, dict) and sliders.get("steps") is not None else steps
     clip_type = "krea2"
     sampler_name = "euler"
     scheduler = "simple"
@@ -7209,8 +7209,8 @@ async def generate_krea2_image(
             _is_anima_turbo = "turbo" in str(unet_model).lower()
             sampler_name = "euler" if _is_anima_turbo else "er_sde"
             scheduler = "simple"
-            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else (1.0 if _is_anima_turbo else 3.0)
-            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else (8 if _is_anima_turbo else 25)
+            cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else (1.0 if _is_anima_turbo else 3.0)
+            steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else (8 if _is_anima_turbo else 25)
             logging.info(f"[Krea2] Base model: Local Anima ({unet_model}, turbo={_is_anima_turbo}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
         else:
             matched_unet = next((u for u in available_unets if "aesthetic" in str(u).lower()), None)
@@ -7221,8 +7221,8 @@ async def generate_krea2_image(
             clip_type = "qwen_image"
             sampler_name = "er_sde"
             scheduler = "simple"
-            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 3.0
-            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 8 else 25
+            cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else 3.0
+            steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else 25
             logging.info(f"[Krea2] Base model: Official Anima Aesthetic (Model: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     elif requested_base in ["semi_realism", "muse", "semirealism", "semi-realism", "yogi"]:
         _muse_pool = local_diffusion_files if force_local_krea else available_unets
@@ -7230,8 +7230,8 @@ async def generate_krea2_image(
         unet_model = matched_unet
         sampler_name = "euler"
         scheduler = "simple"
-        cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 2.0
-        steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else 12
+        cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else 2.0
+        steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else 12
         logging.info(f"[Krea2] Base model: Semi-Realism (Muse by Stable Yogi: {unet_model}, local={force_local_krea}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     else:
         if force_local_krea:
@@ -7248,16 +7248,16 @@ async def generate_krea2_image(
             sampler_name = "euler"
             scheduler = "simple"
             _is_turbo_unet = "turbo" in str(unet_model).lower()
-            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else (1.0 if _is_turbo_unet else 1.5)
-            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else (8 if _is_turbo_unet else 12)
+            cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else (1.0 if _is_turbo_unet else 1.5)
+            steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else (8 if _is_turbo_unet else 12)
             logging.info(f"[Krea2] Base model: Local Realism ({unet_model}, turbo={_is_turbo_unet}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
         else:
             matched_unet = next((u for u in available_unets if "cyber" in str(u).lower() or "realistic" in str(u).lower()), "CyberRealistic_Krea2_V4.0_BF16.safetensors")
             unet_model = matched_unet
             sampler_name = "euler"
             scheduler = "simple"
-            cfg = float(explicit_cfg) if explicit_cfg is not None and float(explicit_cfg) >= 1.0 else 1.5
-            steps = int(explicit_steps) if explicit_steps is not None and int(explicit_steps) >= 4 else 12
+            cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else 1.5
+            steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else 12
             logging.info(f"[Krea2] Base model: Realism (CyberRealistic: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
 
     # Match target_loras against available_loras (deduplicating identical LoRA files)
@@ -12349,14 +12349,15 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         except Exception:
             final_cfg = default_cfg
     else:
-        default_steps = 25 if detected_base == "anima" else 12
-        default_cfg = 3.0 if detected_base == "anima" else (2.0 if detected_base == "semi_realism" else 1.5)
+        _is_krea_turbo_hint = ("turbo" in joined_hints and "krea" in joined_hints)
+        default_steps = 25 if detected_base == "anima" else (8 if _is_krea_turbo_hint else 12)
+        default_cfg = 3.0 if detected_base == "anima" else (1.0 if _is_krea_turbo_hint else (2.0 if detected_base == "semi_realism" else 1.5))
         try:
-            final_steps = max(4, min(40, int(raw_steps))) if raw_steps is not None else default_steps
+            final_steps = max(1, min(60, int(raw_steps))) if raw_steps is not None else default_steps
         except Exception:
             final_steps = default_steps
         try:
-            final_cfg = round(max(1.0, min(7.0, float(raw_cfg))), 1) if raw_cfg is not None else default_cfg
+            final_cfg = round(max(1.0, min(15.0, float(raw_cfg))), 1) if raw_cfg is not None else default_cfg
         except Exception:
             final_cfg = default_cfg
 
