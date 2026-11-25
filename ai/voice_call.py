@@ -473,10 +473,28 @@ class DirectBrainEngine:
                 return self._chatterbox
             import torch
             from chatterbox.tts_turbo import ChatterboxTurboTTS
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            self._chatterbox = ChatterboxTurboTTS.from_pretrained(device=device)
+
+            gpu = _query_gpu_info()
+            use_cuda = torch.cuda.is_available() and gpu.get("free_mb", 0) >= 2200
+            if use_cuda:
+                # Convert to bfloat16 on CPU first so we never allocate ~3.4 GiB fp32 on GPU
+                model = ChatterboxTurboTTS.from_pretrained(device="cpu")
+                model.t3 = model.t3.to(dtype=torch.bfloat16).to("cuda")
+                model.s3gen = model.s3gen.to(dtype=torch.bfloat16).to("cuda")
+                model.ve = model.ve.to(dtype=torch.bfloat16).to("cuda")
+                if getattr(model, "conds", None) is not None:
+                    model.conds.to("cuda")
+                model.device = "cuda"
+                self._chatterbox = model
+                logger.info(
+                    f"[VoiceCall] Loaded ChatterboxTurboTTS on cuda (bf16, sr={model.sr}, "
+                    f"vram={torch.cuda.memory_allocated() // (1024 * 1024)} MiB)"
+                )
+            else:
+                model = ChatterboxTurboTTS.from_pretrained(device="cpu")
+                self._chatterbox = model
+                logger.info(f"[VoiceCall] Loaded ChatterboxTurboTTS on cpu (free_vram={gpu.get('free_mb', 0)} MiB)")
             self._chatterbox_cond_path = None
-            logger.info(f"[VoiceCall] Loaded ChatterboxTurboTTS on {device} (sr={self._chatterbox.sr})")
             return self._chatterbox
 
     def unload_chatterbox_sync(self) -> None:
@@ -557,12 +575,18 @@ class DirectBrainEngine:
             return
 
         if is_cb:
+            import torch
             model = self._get_chatterbox()
             ref_path = self._resolve_chatterbox_ref(voice_id)
             if ref_path and ref_path != self._chatterbox_cond_path:
                 model.prepare_conditionals(ref_path, exaggeration=0.55)
                 self._chatterbox_cond_path = ref_path
-            wav = model.generate(clean, audio_prompt_path=None, temperature=0.82)
+            if getattr(model, "device", "cpu") == "cuda":
+                with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+                    wav = model.generate(clean, audio_prompt_path=None, temperature=0.82)
+            else:
+                with torch.inference_mode():
+                    wav = model.generate(clean, audio_prompt_path=None, temperature=0.82)
             if cancel_ev.is_set() or stop_ev.is_set():
                 return
             if hasattr(wav, "detach"):
