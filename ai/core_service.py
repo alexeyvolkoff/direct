@@ -7280,7 +7280,7 @@ async def generate_krea2_image(
             unet_model = matched_unet
             sampler_name = "euler"
             scheduler = "simple"
-            _is_turbo_unet = "turbo" in str(unet_model).lower()
+            _is_turbo_unet = ("turbo" in str(unet_model).lower()) or ("cyberrealistic" in str(unet_model).lower())
             cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else (1.0 if _is_turbo_unet else 1.5)
             steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else (8 if _is_turbo_unet else 12)
             logging.info(f"[Krea2] Base model: Local Realism ({unet_model}, turbo={_is_turbo_unet}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
@@ -7304,11 +7304,12 @@ async def generate_krea2_image(
                 if isinstance(_it, dict) and _it.get("filename") and _it.get("civitai_version_id"):
                     presets_for_lora_dl[str(_it["filename"]).strip().lower()] = _it
 
-    # Auto-attach local Krea 2 NSFW V5 LoRA in Fun mode for base Krea 2 Realism / Turbo
-    # (Muse is already uncensored by default and uses a semi-realistic aesthetic)
+    # Auto-attach local Krea 2 NSFW V5 LoRA in Fun mode ONLY for vanilla Krea 2 Turbo/Raw
+    # (CyberRealistic Krea 2 and Muse are already uncensored out of the box)
     if (
         force_local_krea
         and is_uncensored_krea
+        and "cyberrealistic" not in str(unet_model).lower()
         and requested_base not in ("anima", "cyberrealistic_anima", "animaturbo", "anime", "semi_realism", "muse", "semirealism", "semi-realism", "yogi")
     ):
         _nsfw_v5_fn = "krea2_nsfw_v5.safetensors"
