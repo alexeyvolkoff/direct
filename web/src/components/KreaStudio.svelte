@@ -1125,7 +1125,7 @@
           ecosystem: civitaiModalEcosystem,
           omd_key: omdKey || "",
           mcp_keys: mcpPayload,
-          settings: { mcp_keys: mcpPayload }
+          settings: { mcp_keys: mcpPayload, content_mode: effectiveContentMode }
         })
       });
       if (!res.ok) {
@@ -2831,7 +2831,7 @@
           cfg: useSdxlAvatar ? 1.45 : 1.0,
           omd_key: omdKey || "",
           mcp_keys: mcpPayload,
-          settings: { mcp_keys: mcpPayload }
+          settings: { mcp_keys: mcpPayload, content_mode: effectiveContentMode }
         })
       });
 
@@ -3074,7 +3074,7 @@
           custom_loras: factoryCustomLoras,
           omd_key: omdKey || "",
           mcp_keys: mcpPayload,
-          settings: { mcp_keys: mcpPayload }
+          settings: { mcp_keys: mcpPayload, content_mode: effectiveContentMode }
         })
       });
 

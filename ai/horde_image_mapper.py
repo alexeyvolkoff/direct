@@ -1861,15 +1861,20 @@ def _extract_civitai_lora_card(
     if size_mb <= 0 or size_mb > max_mb:
         return None
 
-    max_nsfw_lvl = 16 if allow_nsfw_thumbs else 2
+    max_nsfw_lvl = 32 if allow_nsfw_thumbs else 2
     preview_url = ""
+    fallback_url = ""
     for im in (version_obj.get("images") or []):
         if not isinstance(im, dict) or im.get("type") == "video":
             continue
+        if im.get("url") and not fallback_url:
+            fallback_url = _format_civitai_thumb(str(im["url"]))
         lvl = int(im.get("nsfwLevel") or 1)
         if lvl <= max_nsfw_lvl and im.get("url"):
             preview_url = _format_civitai_thumb(str(im["url"]))
             break
+    if not preview_url and allow_nsfw_thumbs and fallback_url:
+        preview_url = fallback_url
     if not preview_url:
         return None
 
