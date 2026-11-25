@@ -1,8 +1,8 @@
 """
-Self-contained Phone Call UI HTML/CSS/JS for `/ai/voice` (Full-Duplex PersonaPlex Applet).
-Supports dark & light themes (`prefers-color-scheme` + manual toggle), persona contact picker,
-voice preset selector, call/hangup controls, mute, live audio rings, transcript drawer, and
-VRAM / PersonaPlex setup status without any native browser alert/confirm/prompt popups.
+Self-contained Phone Call UI HTML/CSS/JS for `/ai/voice`.
+Supports Direct Brain (Whisper + Ollama + Kokoro TTS) and NVIDIA PersonaPlex 4-bit,
+dark & light themes, persona contact picker, voice & model selectors, live chat transcript
+with both user & assistant bubbles, barge-in audio rings, and VRAM controls.
 """
 
 VOICE_CALL_HTML = r"""<!DOCTYPE html>
@@ -87,7 +87,6 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     overflow: hidden;
   }
 
-  /* ── Sidebar: Contacts (Personas) ── */
   .sidebar {
     background: var(--bg-elev);
     border-right: 1px solid var(--border);
@@ -169,10 +168,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     border: 2px solid var(--border);
     flex-shrink: 0;
   }
-  .contact-meta {
-    min-width: 0;
-    flex: 1;
-  }
+  .contact-meta { min-width: 0; flex: 1; }
   .contact-name {
     font-weight: 600;
     font-size: 14px;
@@ -230,30 +226,29 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   .small-btn:hover { background: var(--card-hover); }
   .small-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-  /* ── Main Phone Stage ── */
   .stage {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 24px;
+    padding: 20px;
     overflow-y: auto;
     min-height: 0;
   }
 
   .phone-card {
     width: 100%;
-    max-width: 440px;
+    max-width: 460px;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 28px;
     box-shadow: var(--shadow);
-    padding: 28px 24px 24px;
+    padding: 24px 22px 22px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 18px;
+    gap: 14px;
     position: relative;
   }
 
@@ -279,12 +274,12 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
   .avatar-stage {
     position: relative;
-    width: 148px;
-    height: 148px;
+    width: 138px;
+    height: 138px;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin: 6px 0;
+    margin: 4px 0;
   }
   .pulse-ring {
     position: absolute;
@@ -301,8 +296,8 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     inset: -18px;
   }
   .main-avatar {
-    width: 132px;
-    height: 132px;
+    width: 124px;
+    height: 124px;
     border-radius: 50%;
     object-fit: cover;
     border: 3px solid var(--border);
@@ -311,30 +306,19 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     z-index: 2;
   }
 
-  .caller-info {
-    text-align: center;
-  }
-  .caller-name {
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-  .caller-sub {
-    font-size: 13.5px;
-    color: var(--muted);
-    margin-top: 4px;
-  }
+  .caller-info { text-align: center; }
+  .caller-name { font-size: 23px; font-weight: 700; letter-spacing: -0.02em; }
+  .caller-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
   .call-state-line {
     font-size: 13px;
     font-weight: 600;
-    margin-top: 8px;
+    margin-top: 6px;
     color: var(--accent);
     min-height: 18px;
   }
   .call-state-line.live { color: var(--green); }
   .call-state-line.error { color: var(--red); }
 
-  /* ── Voice & Prompt Controls (collapsible when idle) ── */
   .config-box {
     width: 100%;
     display: flex;
@@ -345,8 +329,13 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     background: var(--bg-elev);
     border: 1px solid var(--border);
   }
+  .row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
   .field-label {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--muted);
     margin-bottom: 4px;
@@ -360,26 +349,23 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 8px 10px;
-    font-size: 13px;
+    padding: 7px 10px;
+    font-size: 12.5px;
     font-family: inherit;
     outline: none;
   }
-  select:focus, textarea:focus {
-    border-color: var(--accent);
-  }
+  select:focus, textarea:focus { border-color: var(--accent); }
   textarea {
     resize: vertical;
-    min-height: 62px;
-    max-height: 150px;
+    min-height: 58px;
+    max-height: 140px;
     line-height: 1.4;
   }
 
-  /* ── Live Transcript Box ── */
   .transcript-box {
     width: 100%;
-    min-height: 68px;
-    max-height: 130px;
+    min-height: 86px;
+    max-height: 165px;
     overflow-y: auto;
     padding: 10px 12px;
     border-radius: 14px;
@@ -387,23 +373,34 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     border: 1px solid var(--border);
     font-size: 13px;
     line-height: 1.45;
-    color: var(--text);
     display: none;
+    flex-direction: column;
+    gap: 6px;
   }
-  .transcript-box.visible { display: block; }
+  .transcript-box.visible { display: flex; }
   .transcript-placeholder { color: var(--muted); font-style: italic; }
+  .t-line { padding: 4px 8px; border-radius: 10px; max-width: 92%; }
+  .t-line.user {
+    align-self: flex-end;
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .t-line.assistant {
+    align-self: flex-start;
+    background: var(--card);
+    border: 1px solid var(--border);
+  }
 
-  /* ── Call Buttons ── */
   .controls-row {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 20px;
-    margin-top: 6px;
+    margin-top: 4px;
   }
   .round-btn {
-    width: 52px;
-    height: 52px;
+    width: 50px;
+    height: 50px;
     border-radius: 50%;
     border: 1px solid var(--border);
     background: var(--bg-elev);
@@ -423,8 +420,8 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   .round-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
   .call-btn {
-    width: 72px;
-    height: 72px;
+    width: 70px;
+    height: 70px;
     border-radius: 50%;
     border: none;
     background: var(--green);
@@ -442,17 +439,13 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     background: var(--red);
     box-shadow: 0 10px 28px var(--red-glow);
   }
-  .call-btn:disabled {
-    opacity: 0.55;
-    cursor: wait;
-    transform: none;
-  }
+  .call-btn:disabled { opacity: 0.55; cursor: wait; transform: none; }
 
   .banner {
     width: 100%;
-    padding: 10px 12px;
+    padding: 9px 12px;
     border-radius: 12px;
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.45;
     border: 1px solid rgba(245, 158, 11, 0.35);
     background: rgba(245, 158, 11, 0.1);
@@ -462,7 +455,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   .banner.visible { display: block; }
   .banner code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11.5px;
+    font-size: 11px;
     background: rgba(0,0,0,0.22);
     padding: 1px 5px;
     border-radius: 5px;
@@ -474,40 +467,24 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   }
 
   @media (max-width: 760px) {
-    .app {
-      grid-template-columns: 1fr;
-      grid-template-rows: auto 1fr;
-    }
-    .sidebar {
-      border-right: none;
-      border-bottom: 1px solid var(--border);
-      max-height: 195px;
-    }
-    .contacts {
-      flex-direction: row;
-      overflow-x: auto;
-      overflow-y: hidden;
-      padding: 8px 10px;
-    }
-    .contact-card {
-      width: auto;
-      min-width: 160px;
-      flex-shrink: 0;
-    }
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: 185px; }
+    .contacts { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 8px 10px; }
+    .contact-card { width: auto; min-width: 155px; flex-shrink: 0; }
     .gpu-footer { display: none; }
-    .stage { padding: 14px; }
-    .phone-card { padding: 20px 18px; }
+    .stage { padding: 12px; }
+    .phone-card { padding: 18px 16px; }
+    .row-2 { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <div class="app">
-  <!-- Left: Personas Contact List -->
   <aside class="sidebar">
     <div class="sidebar-header">
       <div class="brand">
         <span>Voice Call</span>
-        <span class="brand-badge">PersonaPlex 4-bit</span>
+        <span id="brandBadge" class="brand-badge">Ollama + Kokoro</span>
       </div>
       <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
         <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
@@ -524,21 +501,20 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
         <span id="vramText">—</span>
       </div>
       <div class="gpu-row">
-        <button id="preloadBtn" class="small-btn" type="button">Warm up GPU</button>
+        <button id="preloadBtn" class="small-btn" type="button">Warm up</button>
         <button id="unloadBtn" class="small-btn" type="button">Free VRAM</button>
       </div>
     </div>
   </aside>
 
-  <!-- Right: Phone Interface -->
   <main class="stage">
     <div class="phone-card">
       <div class="call-top-bar">
-        <span class="duplex-pill">
+        <span id="modePill" class="duplex-pill">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
             <path d="M8 3a5 5 0 0 0-5 5v1h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a6 6 0 1 1 12 0v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1V8a5 5 0 0 0-5-5"/>
           </svg>
-          Full-Duplex WebRTC
+          WebRTC · Barge-in
         </span>
         <span id="latencyBadge">—</span>
       </div>
@@ -558,16 +534,31 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div id="configBox" class="config-box">
-        <div>
-          <div class="field-label">
-            <span>Voice Preset</span>
-            <span id="saveHint" style="font-weight:400;opacity:0.75;"></span>
+        <div class="row-2">
+          <div>
+            <div class="field-label"><span>Engine</span></div>
+            <select id="engineSelect">
+              <option value="direct">Direct Brain (Ollama + Kokoro)</option>
+              <option value="personaplex">NVIDIA PersonaPlex 4-bit</option>
+            </select>
           </div>
-          <select id="voiceSelect"></select>
+          <div>
+            <div class="field-label">
+              <span>Voice</span>
+              <span id="saveHint" style="font-weight:400;opacity:0.75;"></span>
+            </div>
+            <select id="voiceSelect"></select>
+          </div>
         </div>
+
+        <div id="ollamaRow">
+          <div class="field-label"><span>Ollama Model</span></div>
+          <select id="ollamaSelect"></select>
+        </div>
+
         <div>
           <div class="field-label">
-            <span>Call Persona Prompt (English)</span>
+            <span>Call Persona Prompt</span>
             <button id="resetPromptBtn" type="button" class="small-btn" style="padding:2px 7px;font-size:10.5px;">Reset</button>
           </div>
           <textarea id="promptInput" placeholder="Persona voice prompt..."></textarea>
@@ -575,12 +566,12 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div id="transcriptBox" class="transcript-box">
-        <span class="transcript-placeholder">Live transcript will appear here...</span>
+        <span class="transcript-placeholder">Speak naturally — you can interrupt anytime...</span>
       </div>
 
       <div class="controls-row">
         <button id="muteBtn" class="round-btn" type="button" title="Mute microphone" disabled>
-          <svg id="micIcon" viewBox="0 0 16 16" width="20" height="20" fill="currentColor">
+          <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor">
             <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/>
             <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5"/>
           </svg>
@@ -592,7 +583,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           </svg>
         </button>
 
-        <button id="echoBtn" class="round-btn" type="button" title="Audio loopback test (no GPU)" >
+        <button id="echoBtn" class="round-btn" type="button" title="Audio loopback test (no GPU)">
           <svg viewBox="0 0 16 16" width="19" height="19" fill="currentColor">
             <path d="M11.536 14.01A8.47 8.47 0 0 0 14.026 8a8.47 8.47 0 0 0-2.49-6.01l-.708.707A7.48 7.48 0 0 1 13.025 8c0 2.071-.84 3.946-2.197 5.303z"/>
             <path d="M10.121 12.596A6.48 6.48 0 0 0 12.025 8a6.48 6.48 0 0 0-1.904-4.596l-.707.707A5.48 5.48 0 0 1 11.025 8a5.48 5.48 0 0 1-1.61 3.89z"/>
@@ -611,7 +602,9 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   const $ = (id) => document.getElementById(id);
 
   let personas = [];
-  let voices = [];
+  let allVoices = [];
+  let ollamaModels = [];
+  let defaultOllamaModel = "";
   let selectedPersona = null;
   let statusData = null;
 
@@ -624,10 +617,9 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   let demoEchoMode = false;
   let callTimer = null;
   let callStartMs = 0;
-  let transcriptText = "";
   let saveTimer = null;
+  let activeAssistantBubble = null;
 
-  // Theme toggle
   const savedTheme = localStorage.getItem("omd_voice_theme");
   if (savedTheme === "light" || savedTheme === "dark") {
     document.documentElement.classList.add(savedTheme);
@@ -651,6 +643,57 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function updateEngineUI() {
+    const eng = $("engineSelect").value;
+    $("ollamaRow").style.display = eng === "direct" ? "block" : "none";
+    $("brandBadge").textContent = eng === "direct" ? "Ollama + Kokoro" : "PersonaPlex 4-bit";
+    renderVoicesForEngine(eng);
+  }
+
+  function renderVoicesForEngine(eng) {
+    const sel = $("voiceSelect");
+    sel.innerHTML = "";
+    const filtered = allVoices.filter((v) => (v.engine || "personaplex") === eng);
+    const groups = new Map();
+    for (const v of filtered) {
+      if (!groups.has(v.group)) groups.set(v.group, []);
+      groups.get(v.group).push(v);
+    }
+    for (const [gName, items] of groups.entries()) {
+      const og = document.createElement("optgroup");
+      og.label = gName;
+      for (const v of items) {
+        const opt = document.createElement("option");
+        opt.value = v.id;
+        opt.textContent = `${v.name} — ${v.desc}`;
+        og.appendChild(opt);
+      }
+      sel.appendChild(og);
+    }
+    if (selectedPersona) {
+      const prefVal = eng === "direct" ? (selectedPersona.kokoro_voice || "june") : (selectedPersona.voice_prompt || "NATF2.pt");
+      if (Array.from(sel.options).some((o) => o.value === prefVal)) {
+        sel.value = prefVal;
+      }
+    }
+  }
+
+  function renderOllamaModels() {
+    const sel = $("ollamaSelect");
+    const prev = sel.value;
+    sel.innerHTML = "";
+    const list = ollamaModels.length ? ollamaModels : ["gemma4:latest"];
+    for (const m of list) {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = m;
+      sel.appendChild(opt);
+    }
+    const desired = (selectedPersona && selectedPersona.ollama_model) || prev || defaultOllamaModel;
+    if (desired && list.includes(desired)) sel.value = desired;
+    else if (defaultOllamaModel && list.includes(defaultOllamaModel)) sel.value = defaultOllamaModel;
   }
 
   function updateCallButtonUI() {
@@ -710,30 +753,11 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       img.removeAttribute("src");
       img.style.background = "linear-gradient(135deg,#6366f1,#ec4899)";
     };
-    $("voiceSelect").value = p.voice_prompt || "NATF2.pt";
+    $("engineSelect").value = p.engine || "direct";
+    updateEngineUI();
+    renderOllamaModels();
     $("promptInput").value = p.voice_system_prompt || p.default_system_prompt || "";
     renderContacts();
-  }
-
-  function renderVoices() {
-    const sel = $("voiceSelect");
-    sel.innerHTML = "";
-    const groups = new Map();
-    for (const v of voices) {
-      if (!groups.has(v.group)) groups.set(v.group, []);
-      groups.get(v.group).push(v);
-    }
-    for (const [gName, items] of groups.entries()) {
-      const og = document.createElement("optgroup");
-      og.label = gName;
-      for (const v of items) {
-        const opt = document.createElement("option");
-        opt.value = v.id;
-        opt.textContent = `${v.name} — ${v.desc}`;
-        og.appendChild(opt);
-      }
-      sel.appendChild(og);
-    }
   }
 
   function scheduleSavePrefs() {
@@ -742,14 +766,24 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     $("saveHint").textContent = "Saving...";
     saveTimer = setTimeout(async () => {
       try {
-        const vp = $("voiceSelect").value;
+        const eng = $("engineSelect").value;
+        const vVal = $("voiceSelect").value;
+        const mVal = $("ollamaSelect").value;
         const sp = $("promptInput").value.trim();
-        selectedPersona.voice_prompt = vp;
+        selectedPersona.engine = eng;
+        if (eng === "direct") selectedPersona.kokoro_voice = vVal;
+        else selectedPersona.voice_prompt = vVal;
+        selectedPersona.ollama_model = mVal;
         selectedPersona.voice_system_prompt = sp;
+
+        const body = { engine: eng, ollama_model: mVal, voice_system_prompt: sp };
+        if (eng === "direct") body.kokoro_voice = vVal;
+        else body.voice_prompt = vVal;
+
         await fetch(`/ai/voice/api/personas/${encodeURIComponent(selectedPersona.id)}/prefs`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ voice_prompt: vp, voice_system_prompt: sp }),
+          body: JSON.stringify(body),
         });
         $("saveHint").textContent = "Saved";
         setTimeout(() => { $("saveHint").textContent = ""; }, 1200);
@@ -759,7 +793,9 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     }, 450);
   }
 
+  $("engineSelect").addEventListener("change", () => { updateEngineUI(); scheduleSavePrefs(); });
   $("voiceSelect").addEventListener("change", scheduleSavePrefs);
+  $("ollamaSelect").addEventListener("change", scheduleSavePrefs);
   $("promptInput").addEventListener("input", scheduleSavePrefs);
   $("resetPromptBtn").addEventListener("click", () => {
     if (!selectedPersona) return;
@@ -772,10 +808,16 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       const res = await fetch("/ai/voice/api/status", { cache: "no-store" });
       if (!res.ok) return;
       statusData = await res.json();
+      if (Array.isArray(statusData.ollama_models) && statusData.ollama_models.length) {
+        const changed = statusData.ollama_models.join(",") !== ollamaModels.join(",");
+        ollamaModels = statusData.ollama_models;
+        defaultOllamaModel = statusData.default_ollama_model || ollamaModels[0];
+        if (changed) renderOllamaModels();
+      }
       const dot = $("engineDot");
       const st = statusData.state || "idle";
       dot.className = "status-dot" + (st === "ready" || st === "in_call" ? " ready" : st === "loading" ? " loading" : st === "error" ? " error" : "");
-      $("engineState").textContent = st === "ready" ? "PersonaPlex ready" : st === "in_call" ? "In call" : st === "loading" ? "Loading 4-bit..." : st === "error" ? "Error" : "Idle (on-demand)";
+      $("engineState").textContent = st === "ready" ? "Ready" : st === "in_call" ? "In call" : st === "loading" ? "Loading..." : st === "error" ? "Error" : "Idle";
       if (statusData.gpu && statusData.gpu.available) {
         const freeGb = (statusData.gpu.free_mb / 1024).toFixed(1);
         const totGb = (statusData.gpu.total_mb / 1024).toFixed(1);
@@ -786,11 +828,9 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
       const banner = $("setupBanner");
       const deps = statusData.deps || {};
-      if (!deps.moshi || !deps.bitsandbytes) {
-        banner.innerHTML = `PersonaPlex 4-bit packages aren't installed in the venv yet. Run <code>bash ai/setup_personaplex.sh</code> on your node (and set <code>HF_TOKEN</code> after accepting <code>nvidia/personaplex-7b-v1</code>). You can still test mic/WebRTC audio with the speaker loopback button.`;
-        banner.classList.add("visible");
-      } else if (!deps.model_cached && !deps.hf_token) {
-        banner.innerHTML = `Set <code>HF_TOKEN</code> in <code>ai/config.ini</code> (or run <code>huggingface-cli login</code>) to download PersonaPlex 4-bit weights on first call.`;
+      const eng = $("engineSelect").value;
+      if (eng === "direct" && !deps.faster_whisper) {
+        banner.innerHTML = `<code>faster-whisper</code> is not installed yet in the venv.`;
         banner.classList.add("visible");
       } else {
         banner.classList.remove("visible");
@@ -800,15 +840,12 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
   $("preloadBtn").addEventListener("click", async () => {
     $("preloadBtn").disabled = true;
-    setCallState("Loading PersonaPlex 4-bit into GPU...", "");
+    setCallState("Warming up Whisper + Kokoro...", "");
     try {
       const r = await fetch("/ai/voice/api/preload", { method: "POST" });
       const d = await r.json();
-      if (!r.ok) {
-        setCallState(d.detail || "Failed to load model", "error");
-      } else {
-        setCallState("Model ready — tap Call!", "live");
-      }
+      if (!r.ok) setCallState(d.detail || "Warmup failed", "error");
+      else setCallState("Ready — tap Call!", "live");
     } catch (e) {
       setCallState(String(e), "error");
     } finally {
@@ -838,16 +875,35 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   $("muteBtn").addEventListener("click", () => {
     if (!localStream) return;
     isMuted = !isMuted;
-    for (const t of localStream.getAudioTracks()) {
-      t.enabled = !isMuted;
-    }
+    for (const t of localStream.getAudioTracks()) t.enabled = !isMuted;
     $("muteBtn").classList.toggle("active", isMuted);
   });
+
+  function appendTranscript(role, text) {
+    const box = $("transcriptBox");
+    const ph = box.querySelector(".transcript-placeholder");
+    if (ph) ph.remove();
+    if (role === "user") {
+      activeAssistantBubble = null;
+      const div = document.createElement("div");
+      div.className = "t-line user";
+      div.textContent = text;
+      box.appendChild(div);
+    } else {
+      if (!activeAssistantBubble) {
+        activeAssistantBubble = document.createElement("div");
+        activeAssistantBubble.className = "t-line assistant";
+        box.appendChild(activeAssistantBubble);
+      }
+      activeAssistantBubble.textContent += text;
+    }
+    box.scrollTop = box.scrollHeight;
+  }
 
   async function startCall() {
     if (!selectedPersona) return;
     $("callBtn").disabled = true;
-    transcriptText = "";
+    activeAssistantBubble = null;
     $("transcriptBox").innerHTML = `<span class="transcript-placeholder">Connecting...</span>`;
     setCallState("Requesting microphone...", "");
 
@@ -874,26 +930,16 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
         const iceRes = await fetch("/ai/voice/api/ice", { cache: "no-store" });
         if (iceRes.ok) {
           const iceData = await iceRes.json();
-          if (Array.isArray(iceData.iceServers) && iceData.iceServers.length) {
-            iceServers = iceData.iceServers;
-          }
+          if (Array.isArray(iceData.iceServers) && iceData.iceServers.length) iceServers = iceData.iceServers;
         }
       } catch (_) {}
 
       pc = new RTCPeerConnection({ iceServers });
-
-      for (const track of localStream.getAudioTracks()) {
-        pc.addTrack(track, localStream);
-      }
+      for (const track of localStream.getAudioTracks()) pc.addTrack(track, localStream);
 
       pc.ontrack = (ev) => {
         const audio = $("remoteAudio");
-        if (ev.streams && ev.streams[0]) {
-          audio.srcObject = ev.streams[0];
-        } else {
-          const ms = new MediaStream([ev.track]);
-          audio.srcObject = ms;
-        }
+        audio.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
         audio.play().catch(() => {});
       };
 
@@ -910,19 +956,17 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
                 setCallState("Live · " + formatDuration(sec), "live");
               }, 1000);
               setCallState("Live · 00:00", "live");
-              if (!transcriptText) {
-                $("transcriptBox").innerHTML = `<span class="transcript-placeholder">Listening (full-duplex)...</span>`;
+              const box = $("transcriptBox");
+              if (box.querySelector(".transcript-placeholder")) {
+                box.innerHTML = `<span class="transcript-placeholder">Listening — just speak naturally...</span>`;
               }
             } else if (msg.state === "loading" || msg.state === "prefill") {
-              setCallState(msg.message || "Preparing model...", "");
+              setCallState(msg.message || "Preparing...", "");
             } else if (msg.state === "ended") {
               endCall(true);
             }
           } else if (msg.type === "transcript" && msg.text) {
-            transcriptText += msg.text;
-            const box = $("transcriptBox");
-            box.textContent = transcriptText;
-            box.scrollTop = box.scrollHeight;
+            appendTranscript(msg.role || "assistant", msg.text);
           } else if (msg.type === "level") {
             if (typeof msg.ai === "number") {
               const s = 0.94 + msg.ai * 0.25;
@@ -935,7 +979,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
               $("userRing").style.transform = `scale(${s.toFixed(3)})`;
             }
             if (typeof msg.step_ms === "number") {
-              $("latencyBadge").textContent = `${msg.step_ms} ms/step`;
+              $("latencyBadge").textContent = `${msg.step_ms} ms`;
             }
           } else if (msg.type === "error") {
             setCallState(msg.message || "Voice error", "error");
@@ -954,7 +998,6 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      // Wait briefly for local ICE gathering
       await new Promise((resolve) => {
         if (pc.iceGatheringState === "complete") return resolve();
         const done = () => {
@@ -975,7 +1018,9 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           sdp: pc.localDescription.sdp,
           type: pc.localDescription.type,
           persona_id: selectedPersona.id,
+          engine: $("engineSelect").value,
           voice_prompt: $("voiceSelect").value,
+          ollama_model: $("ollamaSelect").value,
           system_prompt: $("promptInput").value.trim(),
           demo_echo: demoEchoMode,
         }),
@@ -1003,14 +1048,12 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   }
 
   async function endCall(skipRemote = false) {
-    if (callTimer) {
-      clearInterval(callTimer);
-      callTimer = null;
-    }
+    if (callTimer) { clearInterval(callTimer); callTimer = null; }
     const cid = activeCallId;
     activeCallId = "";
     inCall = false;
     isMuted = false;
+    activeAssistantBubble = null;
     $("muteBtn").classList.remove("active");
     $("latencyBadge").textContent = "—";
     updateCallButtonUI();
@@ -1049,14 +1092,19 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
   async function init() {
     try {
-      const [pRes, vRes] = await Promise.all([
+      const [pRes, vRes, sRes] = await Promise.all([
         fetch("/ai/voice/api/personas", { cache: "no-store" }),
         fetch("/ai/voice/api/voices", { cache: "no-store" }),
+        fetch("/ai/voice/api/status", { cache: "no-store" }),
       ]);
+      if (sRes.ok) {
+        statusData = await sRes.json();
+        ollamaModels = statusData.ollama_models || [];
+        defaultOllamaModel = statusData.default_ollama_model || "";
+      }
       if (vRes.ok) {
         const vd = await vRes.json();
-        voices = vd.voices || [];
-        renderVoices();
+        allVoices = vd.voices || [];
       }
       if (pRes.ok) {
         const pd = await pRes.json();

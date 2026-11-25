@@ -1,15 +1,18 @@
 """
-Full-Duplex AI Persona Voice Call Applet (`/ai/voice`) powered by NVIDIA PersonaPlex 7B (4-bit) + WebRTC (aiortc).
+Full-Duplex AI Persona Voice Call Applet (`/ai/voice`) powered by WebRTC (aiortc).
 
-Architecture:
-- Mounted on the main OnMyChat FastAPI app at `/ai/voice` and auto-discovered in `/api/node/apps`
-  so it appears as an applet right in the node root next to Autopilot, Admin, and AI Horde.
-- Uses HTTP signaling (`POST /ai/voice/api/offer`) so it works cleanly through the P2P AppProxy
-  Service Worker tunnel (no WebSocket proxy needed).
-- Media (full-duplex bidirectional Opus audio) + live transcripts/telemetry flow over a direct
-  WebRTC `RTCPeerConnection` (via `aiortc`) using the node's STUN/TURN ICE servers.
-- Lazily loads PersonaPlex 7B in 4-bit NF4 (~9.6 GB VRAM on RTX 5070 12GB), optionally unloading
-  Ollama models when free VRAM is tight, and auto-unloads after idle timeout to return GPU memory.
+Supports two selectable voice engines:
+1. `direct` (Default — Direct Brain: Faster-Whisper + Ollama + Kokoro TTS):
+   - Uses your local Ollama model (e.g. Gemma4-12B-Uncensored / Heretic) with full persona
+     character prompts, streaming sentence-by-sentence into Kokoro-82M (24kHz) with real-time
+     VAD barge-in (interrupt mid-sentence).
+   - Faster-Whisper (`small`, CPU int8) uses 0 MB VRAM so the entire RTX 5070 12GB stays free
+     for Ollama + Kokoro (~350 MB VRAM).
+2. `personaplex` (NVIDIA PersonaPlex 7B 4-bit NF4):
+   - End-to-end full-duplex speech-to-speech (~7.5 GB VRAM).
+
+Mounted on the main OnMyChat FastAPI app at `/ai/voice` and auto-discovered in `/api/node/apps`
+so it appears as an applet right in the node root next to Autopilot, Admin, and AI Horde.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -46,33 +50,49 @@ DATA_DIR = AI_DIR / "data"
 VOICES_DIR = DATA_DIR / "voices"
 VOICE_PREFS_PATH = DATA_DIR / "voice_prefs.json"
 
+DEFAULT_ENGINE = "direct"  # "direct" (Whisper + Ollama + Kokoro) | "personaplex"
 DEFAULT_HF_REPO = "brianmatzelle/personaplex-7b-v1-bnb-4bit"
-DEFAULT_VOICE_PROMPT = "NATF2.pt"
-IDLE_UNLOAD_SECONDS = 600  # Auto-unload model after 10 minutes idle to free VRAM
+DEFAULT_PERSONAPLEX_VOICE = "NATF2.pt"
+DEFAULT_KOKORO_VOICE = "june"
 
 # Official PersonaPlex 18 voice presets
-BUILTIN_VOICES: list[dict[str, str]] = [
-    {"id": "NATF0.pt", "name": "Natural Female 0", "group": "Natural Female", "desc": "Warm & conversational"},
-    {"id": "NATF1.pt", "name": "Natural Female 1", "group": "Natural Female", "desc": "Clear & friendly"},
-    {"id": "NATF2.pt", "name": "Natural Female 2", "group": "Natural Female", "desc": "Soft & expressive (default)"},
-    {"id": "NATF3.pt", "name": "Natural Female 3", "group": "Natural Female", "desc": "Bright & lively"},
-    {"id": "VARF0.pt", "name": "Varied Female 0", "group": "Varied Female", "desc": "Playful & dynamic"},
-    {"id": "VARF1.pt", "name": "Varied Female 1", "group": "Varied Female", "desc": "Calm & grounded"},
-    {"id": "VARF2.pt", "name": "Varied Female 2", "group": "Varied Female", "desc": "Youthful & upbeat"},
-    {"id": "VARF3.pt", "name": "Varied Female 3", "group": "Varied Female", "desc": "Deep & smooth"},
-    {"id": "VARF4.pt", "name": "Varied Female 4", "group": "Varied Female", "desc": "Crisp & articulate"},
-    {"id": "NATM0.pt", "name": "Natural Male 0", "group": "Natural Male", "desc": "Warm & relaxed"},
-    {"id": "NATM1.pt", "name": "Natural Male 1", "group": "Natural Male", "desc": "Clear & steady"},
-    {"id": "NATM2.pt", "name": "Natural Male 2", "group": "Natural Male", "desc": "Deep & calm"},
-    {"id": "NATM3.pt", "name": "Natural Male 3", "group": "Natural Male", "desc": "Friendly & upbeat"},
-    {"id": "VARM0.pt", "name": "Varied Male 0", "group": "Varied Male", "desc": "Energetic"},
-    {"id": "VARM1.pt", "name": "Varied Male 1", "group": "Varied Male", "desc": "Casual"},
-    {"id": "VARM2.pt", "name": "Varied Male 2", "group": "Varied Male", "desc": "Rich baritone"},
-    {"id": "VARM3.pt", "name": "Varied Male 3", "group": "Varied Male", "desc": "Soft spoken"},
-    {"id": "VARM4.pt", "name": "Varied Male 4", "group": "Varied Male", "desc": "Crisp"},
+PERSONAPLEX_VOICES: list[dict[str, str]] = [
+    {"id": "NATF0.pt", "name": "Natural Female 0", "group": "PersonaPlex Female", "desc": "Warm & conversational", "engine": "personaplex"},
+    {"id": "NATF1.pt", "name": "Natural Female 1", "group": "PersonaPlex Female", "desc": "Clear & friendly", "engine": "personaplex"},
+    {"id": "NATF2.pt", "name": "Natural Female 2", "group": "PersonaPlex Female", "desc": "Soft & expressive", "engine": "personaplex"},
+    {"id": "NATF3.pt", "name": "Natural Female 3", "group": "PersonaPlex Female", "desc": "Bright & lively", "engine": "personaplex"},
+    {"id": "VARF0.pt", "name": "Varied Female 0", "group": "PersonaPlex Varied", "desc": "Playful & dynamic", "engine": "personaplex"},
+    {"id": "VARF1.pt", "name": "Varied Female 1", "group": "PersonaPlex Varied", "desc": "Calm & grounded", "engine": "personaplex"},
+    {"id": "VARF2.pt", "name": "Varied Female 2", "group": "PersonaPlex Varied", "desc": "Youthful & upbeat", "engine": "personaplex"},
+    {"id": "VARF3.pt", "name": "Varied Female 3", "group": "PersonaPlex Varied", "desc": "Deep & smooth", "engine": "personaplex"},
+    {"id": "VARF4.pt", "name": "Varied Female 4", "group": "PersonaPlex Varied", "desc": "Crisp & articulate", "engine": "personaplex"},
+    {"id": "NATM0.pt", "name": "Natural Male 0", "group": "PersonaPlex Male", "desc": "Warm & relaxed", "engine": "personaplex"},
+    {"id": "NATM1.pt", "name": "Natural Male 1", "group": "PersonaPlex Male", "desc": "Clear & steady", "engine": "personaplex"},
+    {"id": "NATM2.pt", "name": "Natural Male 2", "group": "PersonaPlex Male", "desc": "Deep & calm", "engine": "personaplex"},
+    {"id": "NATM3.pt", "name": "Natural Male 3", "group": "PersonaPlex Male", "desc": "Friendly & upbeat", "engine": "personaplex"},
+]
+
+KOKORO_VOICES: list[dict[str, str]] = [
+    {"id": "june", "name": "June (Heart + Bella)", "group": "Kokoro Blends", "desc": "Warm & lively (default)", "engine": "direct"},
+    {"id": "expressive", "name": "Expressive Blend", "group": "Kokoro Blends", "desc": "Heart + Bella + Sarah", "engine": "direct"},
+    {"id": "lively", "name": "Lively Blend", "group": "Kokoro Blends", "desc": "Bella + Sky", "engine": "direct"},
+    {"id": "calm", "name": "Calm Blend", "group": "Kokoro Blends", "desc": "Heart + Nicole", "engine": "direct"},
+    {"id": "af_heart", "name": "Heart", "group": "Kokoro Female", "desc": "Warm & soft US", "engine": "direct"},
+    {"id": "af_bella", "name": "Bella", "group": "Kokoro Female", "desc": "Energetic & expressive US", "engine": "direct"},
+    {"id": "af_sarah", "name": "Sarah", "group": "Kokoro Female", "desc": "Casual & breathy US", "engine": "direct"},
+    {"id": "af_nicole", "name": "Nicole", "group": "Kokoro Female", "desc": "Clear & intimate US", "engine": "direct"},
+    {"id": "af_sky", "name": "Sky", "group": "Kokoro Female", "desc": "Youthful & bright US", "engine": "direct"},
+    {"id": "af_nova", "name": "Nova", "group": "Kokoro Female", "desc": "Dynamic & friendly US", "engine": "direct"},
+    {"id": "af_aoede", "name": "Aoede", "group": "Kokoro Female", "desc": "Gentle & soothing US", "engine": "direct"},
+    {"id": "bf_emma", "name": "Emma", "group": "Kokoro British", "desc": "Warm British", "engine": "direct"},
+    {"id": "bf_alice", "name": "Alice", "group": "Kokoro British", "desc": "Sophisticated British", "engine": "direct"},
+    {"id": "warm_male", "name": "Warm Male Blend", "group": "Kokoro Male", "desc": "Adam + Michael", "engine": "direct"},
+    {"id": "am_adam", "name": "Adam", "group": "Kokoro Male", "desc": "Warm US Male", "engine": "direct"},
+    {"id": "am_michael", "name": "Michael", "group": "Kokoro Male", "desc": "Deep US Male", "engine": "direct"},
 ]
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…\n])\s+")
 
 
 # ── Owner Auth & Helpers ─────────────────────────────────────────────────────
@@ -139,6 +159,31 @@ def _use_4bit() -> bool:
     return raw not in ("0", "false", "no", "off")
 
 
+def _get_ollama_url() -> str:
+    return _get_setting("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+
+
+def _list_ollama_models_sync() -> list[str]:
+    try:
+        with urllib.request.urlopen(f"{_get_ollama_url()}/api/tags", timeout=2.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return [str(m.get("name")) for m in (data.get("models") or []) if m.get("name")]
+    except Exception:
+        return []
+
+
+def _pick_default_ollama_model(models: list[str]) -> str:
+    cfg = _get_setting("VOICE_OLLAMA_MODEL", "")
+    if cfg and (not models or cfg in models):
+        return cfg
+    # Prefer uncensored / heretic / gemma4 models for companion voice chat
+    for needle in ("uncensored", "heretic", "gemma4:12b", "gemma4:latest", "gemma4"):
+        for m in models:
+            if needle in m.lower():
+                return m
+    return models[0] if models else "gemma4:latest"
+
+
 def _get_ice_servers() -> list[dict[str, Any]]:
     try:
         import p2p_client
@@ -189,6 +234,8 @@ def _query_gpu_info() -> dict[str, Any]:
 def _check_dependencies() -> dict[str, Any]:
     deps: dict[str, Any] = {
         "aiortc": False,
+        "faster_whisper": False,
+        "kokoro": False,
         "moshi": False,
         "bitsandbytes": False,
         "sentencepiece": False,
@@ -199,14 +246,13 @@ def _check_dependencies() -> dict[str, Any]:
         ),
         "model_cached": False,
     }
-    for pkg in ("aiortc", "moshi", "bitsandbytes", "sentencepiece"):
+    for pkg in ("aiortc", "faster_whisper", "kokoro", "moshi", "bitsandbytes", "sentencepiece"):
         try:
             __import__(pkg)
             deps[pkg] = True
         except Exception:
             deps[pkg] = False
 
-    # Check if HF repo is cached locally
     try:
         repo_slug = "models--" + _get_hf_repo().replace("/", "--")
         hub_dir = Path.home() / ".cache" / "huggingface" / "hub" / repo_slug
@@ -217,16 +263,12 @@ def _check_dependencies() -> dict[str, Any]:
 
 
 def _unload_ollama_models_sync() -> list[str]:
-    """Ask local Ollama to unload active models from GPU VRAM before loading PersonaPlex."""
-    import urllib.request
-
-    base_url = _get_setting("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    base_url = _get_ollama_url()
     unloaded: list[str] = []
     try:
         with urllib.request.urlopen(f"{base_url}/api/ps", timeout=2) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        models = data.get("models") or []
-        for m in models:
+        for m in data.get("models") or []:
             name = m.get("name") or m.get("model")
             if not name:
                 continue
@@ -274,7 +316,6 @@ def _save_voice_prefs(prefs: dict[str, dict[str, str]]) -> None:
 
 
 def _build_persona_voice_prompt(persona: dict[str, Any]) -> str:
-    """Convert a Direct persona dict into a crisp PersonaPlex role/system prompt."""
     name = str(persona.get("name") or "Assistant").strip()
     title = str(persona.get("title") or "").strip()
     personality = str(persona.get("personality") or "").strip()
@@ -282,17 +323,20 @@ def _build_persona_voice_prompt(persona: dict[str, Any]) -> str:
 
     parts = [f"You are {name}" + (f", {title}" if title else "") + "."]
     if personality:
-        # PersonaPlex performs best with concise, natural-language role prompts (<= ~900 chars)
         clean_p = re.sub(r"\s+", " ", personality).strip()
-        if len(clean_p) > 900:
-            clean_p = clean_p[:900].rsplit(" ", 1)[0] + "..."
+        if len(clean_p) > 1500:
+            clean_p = clean_p[:1500].rsplit(" ", 1)[0] + "..."
         parts.append(clean_p)
     elif appearance:
         clean_a = re.sub(r"\s+", " ", appearance).strip()
-        if len(clean_a) > 300:
-            clean_a = clean_a[:300].rsplit(" ", 1)[0] + "..."
+        if len(clean_a) > 350:
+            clean_a = clean_a[:350].rsplit(" ", 1)[0] + "..."
         parts.append(f"Appearance vibe: {clean_a}.")
-    parts.append("Speak naturally, warmly, and concisely as if on a live voice phone call.")
+    parts.append(
+        "You are on a live private voice phone call with the user. "
+        "Reply naturally in spoken conversational English (1 to 3 short sentences at a time). "
+        "Never use markdown, bullet points, emojis, or asterisk stage directions like *smiles*."
+    )
     return " ".join(parts)
 
 
@@ -326,7 +370,10 @@ def _list_all_personas() -> list[dict[str, Any]]:
             "title": str(p.get("title") or ""),
             "is_default": bool(p.get("is_default", False)),
             "avatar_url": f"/ai/voice/api/personas/{pid}/avatar",
-            "voice_prompt": str(pref.get("voice_prompt") or DEFAULT_VOICE_PROMPT),
+            "engine": str(pref.get("engine") or DEFAULT_ENGINE),
+            "kokoro_voice": str(pref.get("kokoro_voice") or DEFAULT_KOKORO_VOICE),
+            "voice_prompt": str(pref.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE),
+            "ollama_model": str(pref.get("ollama_model") or ""),
             "voice_system_prompt": str(pref.get("voice_system_prompt") or default_sys),
             "default_system_prompt": default_sys,
         })
@@ -334,7 +381,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
 
 
 def _list_all_voices() -> list[dict[str, str]]:
-    voices = list(BUILTIN_VOICES)
+    voices = list(KOKORO_VOICES) + list(PERSONAPLEX_VOICES)
     if VOICES_DIR.is_dir():
         for f in sorted(VOICES_DIR.iterdir()):
             if f.is_file() and f.suffix.lower() in (".wav", ".pt"):
@@ -343,11 +390,328 @@ def _list_all_voices() -> list[dict[str, str]]:
                     "name": f.stem,
                     "group": "Custom Voices",
                     "desc": f"Local file ({f.name})",
+                    "engine": "personaplex",
                 })
     return voices
 
 
-# ── PersonaPlex 4-bit Full-Duplex Engine ─────────────────────────────────────
+# ── Engine 1: Direct Brain (Faster-Whisper + Ollama + Kokoro TTS) ────────────
+
+
+def _clean_for_speech(text: str) -> str:
+    """Strip markdown, stage directions (*laughs*), and emojis before TTS."""
+    s = re.sub(r"\*[^*]{1,80}\*", " ", text)
+    s = re.sub(r"`[^`]*`", " ", s)
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+    s = re.sub(r"[#*_~>]", "", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+class DirectBrainEngine:
+    """
+    Low-latency conversational voice engine using:
+    - Faster-Whisper (`small`, CPU int8 -> 0 MB VRAM) with energy VAD + instant barge-in
+    - Local Ollama `/api/chat` streaming (`think: false` for fast TTFT)
+    - Kokoro-82M (`tts_service.py`, 24kHz float32, ~350 MB VRAM) streaming sentence-by-sentence
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._whisper: Any = None
+        self.state: str = "idle"
+        self.error_message: str = ""
+        self.sample_rate: int = 24000
+        self.frame_size: int = 1920  # 80ms @ 24kHz
+
+    def _get_whisper(self):
+        with self._lock:
+            if self._whisper is not None:
+                return self._whisper
+            from faster_whisper import WhisperModel
+            model_size = _get_setting("VOICE_WHISPER_MODEL", "small")
+            self._whisper = WhisperModel(model_size, device="cpu", compute_type="int8")
+            logger.info(f"[VoiceCall] Loaded faster-whisper '{model_size}' on CPU (int8)")
+            return self._whisper
+
+    def _transcribe_24k(self, pcm_24k: np.ndarray) -> str:
+        from scipy.signal import resample_poly
+        pcm_16k = resample_poly(pcm_24k.astype(np.float32), 2, 3).astype(np.float32)
+        model = self._get_whisper()
+        segments, _ = model.transcribe(
+            pcm_16k,
+            beam_size=1,
+            best_of=1,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 300},
+            condition_on_previous_text=False,
+        )
+        parts = [seg.text.strip() for seg in segments if seg.text and seg.text.strip()]
+        text = " ".join(parts).strip()
+        # Filter common Whisper silence hallucinations
+        low = text.lower().strip(".!?, ")
+        if low in ("", "thank you", "thanks for watching", "you", "bye", "mbc", "subtitles by"):
+            return ""
+        return text
+
+    def _synthesize_sentence_to_queue(
+        self,
+        sentence: str,
+        voice_id: str,
+        out_queue: "queue.Queue[np.ndarray]",
+        cancel_ev: threading.Event,
+        stop_ev: threading.Event,
+        on_event: Callable[[dict[str, Any]], None],
+    ) -> None:
+        clean = _clean_for_speech(sentence)
+        if not clean or cancel_ev.is_set() or stop_ev.is_set():
+            return
+
+        from tts_service import tts_service
+        pipeline = tts_service._get_pipeline()
+        voice_obj = tts_service._resolve_voice(voice_id or DEFAULT_KOKORO_VOICE)
+        speed = float(getattr(tts_service, "default_speed", 0.98) or 0.98)
+
+        for _, _, audio in pipeline(clean, voice=voice_obj, speed=speed):
+            if cancel_ev.is_set() or stop_ev.is_set():
+                return
+            if audio is None or len(audio) == 0:
+                continue
+            if hasattr(audio, "detach"):
+                audio = audio.detach().cpu().numpy()
+            arr = np.asarray(audio, dtype=np.float32).reshape(-1)
+            # Slice into 80ms (1920-sample) chunks so barge-in cuts off cleanly
+            for i in range(0, arr.size, self.frame_size):
+                if cancel_ev.is_set() or stop_ev.is_set():
+                    return
+                chunk = arr[i : i + self.frame_size]
+                rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
+                on_event({"type": "level", "ai": round(min(1.0, rms * 4.5), 3)})
+                # Wait briefly if queue is full so we don't drop spoken audio
+                while not cancel_ev.is_set() and not stop_ev.is_set():
+                    try:
+                        out_queue.put(chunk, timeout=0.05)
+                        break
+                    except queue.Full:
+                        continue
+
+    def create_session_runner(
+        self,
+        *,
+        system_prompt: str,
+        voice_id: str,
+        ollama_model: str,
+        in_queue: "queue.Queue[Optional[np.ndarray]]",
+        out_queue: "queue.Queue[np.ndarray]",
+        on_barge_in: Callable[[], None],
+        on_event: Callable[[dict[str, Any]], None],
+        stop_event: threading.Event,
+    ) -> threading.Thread:
+        def _worker() -> None:
+            self.state = "loading"
+            self.error_message = ""
+            on_event({"type": "status", "state": "loading", "message": "Warming up Whisper + Kokoro..."})
+            try:
+                self._get_whisper()
+                from tts_service import tts_service
+                tts_service._get_pipeline()
+                tts_service._resolve_voice(voice_id or DEFAULT_KOKORO_VOICE)
+            except Exception as e:
+                self.state = "error"
+                self.error_message = str(e)
+                on_event({"type": "error", "message": f"Direct Brain init failed: {e}"})
+                return
+
+            models = _list_ollama_models_sync()
+            model_name = ollama_model or _pick_default_ollama_model(models)
+            ollama_url = _get_ollama_url()
+            history: list[dict[str, str]] = []
+            if system_prompt:
+                history.append({"role": "system", "content": system_prompt})
+
+            turn_cancel = threading.Event()
+            turn_thread: Optional[threading.Thread] = None
+            ai_speaking = threading.Event()
+
+            def _drain_out_queue() -> None:
+                while True:
+                    try:
+                        out_queue.get_nowait()
+                    except queue.Empty:
+                        break
+                on_barge_in()
+
+            def _run_llm_and_tts(user_text: str, cancel_ev: threading.Event) -> None:
+                t_start = time.perf_counter()
+                ai_speaking.set()
+                try:
+                    history.append({"role": "user", "content": user_text})
+                    if len(history) > 25:
+                        history[:] = [history[0]] + history[-24:]
+
+                    payload = json.dumps({
+                        "model": model_name,
+                        "messages": history,
+                        "stream": True,
+                        "think": False,
+                        "options": {"temperature": 0.85, "num_predict": 180},
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        f"{ollama_url}/api/chat",
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+
+                    full_reply = ""
+                    sent_buf = ""
+                    first_audio_sent = False
+
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        for raw_line in resp:
+                            if cancel_ev.is_set() or stop_event.is_set():
+                                break
+                            line = raw_line.decode("utf-8", errors="ignore").strip()
+                            if not line:
+                                continue
+                            try:
+                                obj = json.loads(line)
+                            except Exception:
+                                continue
+                            delta = (obj.get("message") or {}).get("content") or ""
+                            if delta:
+                                full_reply += delta
+                                sent_buf += delta
+                                on_event({"type": "transcript", "role": "assistant", "text": delta})
+
+                                # Flush complete sentences (or long clauses) straight to Kokoro
+                                parts = _SENTENCE_SPLIT_RE.split(sent_buf)
+                                if len(parts) > 1:
+                                    for finished in parts[:-1]:
+                                        if not first_audio_sent:
+                                            first_audio_sent = True
+                                            ttfa_ms = int((time.perf_counter() - t_start) * 1000)
+                                            on_event({"type": "level", "step_ms": ttfa_ms})
+                                        self._synthesize_sentence_to_queue(
+                                            finished, voice_id, out_queue, cancel_ev, stop_event, on_event
+                                        )
+                                    sent_buf = parts[-1]
+                                elif len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
+                                    if not first_audio_sent:
+                                        first_audio_sent = True
+                                        ttfa_ms = int((time.perf_counter() - t_start) * 1000)
+                                        on_event({"type": "level", "step_ms": ttfa_ms})
+                                    self._synthesize_sentence_to_queue(
+                                        sent_buf, voice_id, out_queue, cancel_ev, stop_event, on_event
+                                    )
+                                    sent_buf = ""
+
+                            if obj.get("done"):
+                                break
+
+                    if sent_buf.strip() and not cancel_ev.is_set() and not stop_event.is_set():
+                        if not first_audio_sent:
+                            ttfa_ms = int((time.perf_counter() - t_start) * 1000)
+                            on_event({"type": "level", "step_ms": ttfa_ms})
+                        self._synthesize_sentence_to_queue(
+                            sent_buf, voice_id, out_queue, cancel_ev, stop_event, on_event
+                        )
+
+                    if full_reply.strip():
+                        history.append({"role": "assistant", "content": full_reply.strip()})
+                except Exception as e:
+                    if not cancel_ev.is_set() and not stop_event.is_set():
+                        logger.error(f"[VoiceCall] Direct Brain turn error: {e}", exc_info=True)
+                        on_event({"type": "error", "message": f"Ollama/TTS error: {e}"})
+                finally:
+                    ai_speaking.clear()
+                    on_event({"type": "level", "ai": 0.0})
+
+            self.state = "in_call"
+            on_event({"type": "status", "state": "live", "message": f"Live · {model_name}"})
+
+            # VAD state (80ms chunks @ 24kHz)
+            speech_chunks: list[np.ndarray] = []
+            pre_roll: list[np.ndarray] = []
+            in_speech = False
+            loud_streak = 0
+            silent_streak = 0
+            START_RMS = 0.022
+            BARGE_IN_RMS = 0.042  # Slightly higher threshold while AI speaks to ignore mic bleed
+            STOP_RMS = 0.015
+            END_SILENCE_CHUNKS = 8  # 8 * 80ms = 640ms pause -> end of turn
+
+            try:
+                while not stop_event.is_set():
+                    try:
+                        chunk = in_queue.get(timeout=0.1)
+                    except queue.Empty:
+                        continue
+                    if chunk is None:
+                        break
+
+                    rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
+                    thresh = BARGE_IN_RMS if (ai_speaking.is_set() or not out_queue.empty()) else START_RMS
+
+                    if not in_speech:
+                        pre_roll.append(chunk)
+                        if len(pre_roll) > 3:
+                            pre_roll.pop(0)
+                        if rms >= thresh:
+                            loud_streak += 1
+                            if loud_streak >= 2:
+                                in_speech = True
+                                silent_streak = 0
+                                speech_chunks = list(pre_roll)
+                                pre_roll.clear()
+                                # Instant barge-in: cut off current AI speech
+                                if ai_speaking.is_set() or not out_queue.empty():
+                                    turn_cancel.set()
+                                    _drain_out_queue()
+                        else:
+                            loud_streak = 0
+                    else:
+                        speech_chunks.append(chunk)
+                        if rms < STOP_RMS:
+                            silent_streak += 1
+                        else:
+                            silent_streak = 0
+
+                        # End of utterance (or cap at ~20s)
+                        if silent_streak >= END_SILENCE_CHUNKS or len(speech_chunks) >= 250:
+                            in_speech = False
+                            loud_streak = 0
+                            silent_streak = 0
+                            if len(speech_chunks) >= 5:  # >= 400ms
+                                utt = np.concatenate(speech_chunks)
+                                speech_chunks = []
+                                text = self._transcribe_24k(utt)
+                                if text:
+                                    on_event({"type": "transcript", "role": "user", "text": text})
+                                    turn_cancel.set()
+                                    if turn_thread and turn_thread.is_alive():
+                                        turn_thread.join(timeout=0.3)
+                                    _drain_out_queue()
+                                    turn_cancel = threading.Event()
+                                    turn_thread = threading.Thread(
+                                        target=_run_llm_and_tts,
+                                        args=(text, turn_cancel),
+                                        daemon=True,
+                                    )
+                                    turn_thread.start()
+                            else:
+                                speech_chunks = []
+            finally:
+                turn_cancel.set()
+                self.state = "ready"
+                on_event({"type": "status", "state": "ended", "message": "Call ended"})
+
+        t = threading.Thread(target=_worker, name="direct-voice-call", daemon=True)
+        t.start()
+        return t
+
+
+# ── Engine 2: NVIDIA PersonaPlex 7B (4-bit) ──────────────────────────────────
 
 
 class PersonaPlexEngine:
@@ -358,18 +722,17 @@ class PersonaPlexEngine:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self.state: str = "idle"  # idle | loading | ready | in_call | error
+        self.state: str = "idle"
         self.error_message: str = ""
         self.hf_repo: str = _get_hf_repo()
         self.sample_rate: int = 24000
-        self.frame_size: int = 1920  # 24000 / 12.5 Hz = 80ms
+        self.frame_size: int = 1920
 
         self._mimi: Any = None
         self._lm: Any = None
         self._text_tokenizer: Any = None
         self._voice_prompt_dir: Optional[Path] = None
         self._last_used_ts: float = 0.0
-        self._idle_task: Optional[asyncio.Task] = None
 
     def _resolve_voice_prompt_path(self, voice_id: str) -> Optional[Path]:
         if voice_id.startswith("custom:"):
@@ -377,15 +740,14 @@ class PersonaPlexEngine:
             cand = VOICES_DIR / fname
             return cand if cand.is_file() else None
 
-        fname = os.path.basename(voice_id or DEFAULT_VOICE_PROMPT)
+        fname = os.path.basename(voice_id or DEFAULT_PERSONAPLEX_VOICE)
         if self._voice_prompt_dir:
             cand = self._voice_prompt_dir / fname
             if cand.is_file():
                 return cand
-        # Search inside HF cache for voices.tgz or extracted voices
         try:
             from huggingface_hub import hf_hub_download
-            for repo in (self.hf_repo, "nvidia/personaplex-7b-v1"):
+            for repo in ("nvidia/personaplex-7b-v1", self.hf_repo):
                 try:
                     tgz = hf_hub_download(repo, "voices.tgz")
                     extract_dir = Path(tgz).parent / "voices_extracted"
@@ -394,7 +756,6 @@ class PersonaPlexEngine:
                         extract_dir.mkdir(parents=True, exist_ok=True)
                         with tarfile.open(tgz, "r:gz") as tar:
                             tar.extractall(path=extract_dir)
-                    # Handle either flat or nested voices/ folder inside tarball
                     for sub in (extract_dir / fname, extract_dir / "voices" / fname):
                         if sub.is_file():
                             self._voice_prompt_dir = sub.parent
@@ -419,7 +780,7 @@ class PersonaPlexEngine:
                 status_cb("Checking GPU VRAM...")
 
             gpu = _query_gpu_info()
-            if gpu.get("available") and gpu.get("free_mb", 0) < 10200:
+            if gpu.get("available") and gpu.get("free_mb", 0) < 9500:
                 if status_cb:
                     status_cb("Freeing Ollama VRAM for PersonaPlex...")
                 _unload_ollama_models_sync()
@@ -436,7 +797,6 @@ class PersonaPlexEngine:
                 )
                 raise RuntimeError(self.error_message) from e
 
-            # Honor HF_TOKEN from config.ini if not in env
             cfg_token = _get_setting("HF_TOKEN", "")
             if cfg_token and not os.environ.get("HF_TOKEN"):
                 os.environ["HF_TOKEN"] = cfg_token
@@ -446,14 +806,12 @@ class PersonaPlexEngine:
 
             try:
                 if status_cb:
-                    status_cb(f"Downloading / locating {self.hf_repo}...")
+                    status_cb(f"Locating {self.hf_repo}...")
 
                 base_repo = "nvidia/personaplex-7b-v1"
                 mimi_name = getattr(loaders, "MIMI_NAME", "tokenizer-e351c8d8-checkpoint125.safetensors")
                 tok_name = getattr(loaders, "TEXT_TOKENIZER_NAME", "tokenizer_spm_32k_3.model")
 
-                # Mimi codec and SentencePiece tokenizer live in nvidia/personaplex-7b-v1
-                # (the 4-bit repo hosts model_bnb_4bit.pt only).
                 last_err = None
                 mimi_weight = None
                 for repo in (base_repo, self.hf_repo):
@@ -464,7 +822,7 @@ class PersonaPlexEngine:
                         last_err = e
                         continue
                 if not mimi_weight:
-                    raise RuntimeError(f"Could not download {mimi_name} from {base_repo} or {self.hf_repo}: {last_err}")
+                    raise RuntimeError(f"Could not download {mimi_name}: {last_err}")
 
                 tok_weight = None
                 for repo in (base_repo, self.hf_repo):
@@ -475,9 +833,8 @@ class PersonaPlexEngine:
                         last_err = e
                         continue
                 if not tok_weight:
-                    raise RuntimeError(f"Could not download {tok_name} from {base_repo} or {self.hf_repo}: {last_err}")
+                    raise RuntimeError(f"Could not download {tok_name}: {last_err}")
 
-                # Resolve LM weight filename (4-bit repo uses model_bnb_4bit.pt)
                 lm_weight = None
                 lm_candidates = (
                     [(self.hf_repo, "model_bnb_4bit.pt"), (self.hf_repo, getattr(loaders, "MOSHI_NAME", "model.safetensors")), (base_repo, "model.safetensors")]
@@ -494,7 +851,7 @@ class PersonaPlexEngine:
                         last_err = e
                         continue
                 if not lm_weight:
-                    raise RuntimeError(f"Could not find PersonaPlex LM weights in {self.hf_repo}: {last_err}")
+                    raise RuntimeError(f"Could not find PersonaPlex LM weights: {last_err}")
 
                 if status_cb:
                     status_cb("Loading Mimi neural audio codec...")
@@ -527,10 +884,7 @@ class PersonaPlexEngine:
                 self.frame_size = int(round(self.sample_rate / frame_rate))
                 self.state = "ready"
                 self._last_used_ts = time.time()
-                logger.info(
-                    f"[VoiceCall] PersonaPlex loaded on {device} (4bit={quantize_4bit}, "
-                    f"sr={self.sample_rate}, frame={self.frame_size})"
-                )
+                logger.info(f"[VoiceCall] PersonaPlex loaded on {device} (4bit={quantize_4bit})")
             except Exception as e:
                 self.state = "error"
                 self.error_message = str(e)
@@ -564,8 +918,6 @@ class PersonaPlexEngine:
         on_event: Callable[[dict[str, Any]], None],
         stop_event: threading.Event,
     ) -> threading.Thread:
-        """Spawn a dedicated GPU inference thread for one full-duplex call."""
-
         def _worker() -> None:
             try:
                 self.ensure_loaded_sync(status_cb=lambda msg: on_event({"type": "status", "state": "loading", "message": msg}))
@@ -596,7 +948,6 @@ class PersonaPlexEngine:
                     top_k_text=25,
                 )
 
-                # Configure PersonaPlex voice prompt (.pt embeddings or .wav clip)
                 voice_path = self._resolve_voice_prompt_path(voice_prompt_id)
                 if voice_path is not None:
                     if voice_path.suffix == ".pt" and hasattr(lm_gen, "load_voice_prompt_embeddings"):
@@ -604,8 +955,6 @@ class PersonaPlexEngine:
                     elif hasattr(lm_gen, "load_voice_prompt"):
                         lm_gen.load_voice_prompt(str(voice_path))
 
-                # Configure PersonaPlex text role prompt (do NOT import moshi.server,
-                # as it parses sys.argv at import time and triggers SystemExit under uvicorn!)
                 if system_prompt and hasattr(lm_gen, "text_prompt_tokens"):
                     cleaned = system_prompt.strip()
                     if not (cleaned.startswith("<system>") and cleaned.endswith("<system>")):
@@ -619,7 +968,7 @@ class PersonaPlexEngine:
                             lm_gen.step_system_prompts(mimi)
                             mimi.reset_streaming()
 
-                        on_event({"type": "status", "state": "live", "message": "Connected"})
+                        on_event({"type": "status", "state": "live", "message": "Connected (PersonaPlex)"})
 
                         while not stop_event.is_set():
                             try:
@@ -654,14 +1003,11 @@ class PersonaPlexEngine:
                                 step_ms = int((time.perf_counter() - t0) * 1000)
                                 on_event({"type": "level", "ai": round(min(1.0, rms * 5.0), 3), "step_ms": step_ms})
             except Exception as e:
-                logger.error(f"[VoiceCall] Streaming loop error: {e}", exc_info=True)
+                logger.error(f"[VoiceCall] PersonaPlex streaming error: {e}", exc_info=True)
                 on_event({"type": "error", "message": f"Voice inference error: {e}"})
             finally:
                 self._last_used_ts = time.time()
-                if self._lm is not None:
-                    self.state = "ready"
-                else:
-                    self.state = "idle"
+                self.state = "ready" if self._lm is not None else "idle"
                 on_event({"type": "status", "state": "ended", "message": "Call ended"})
 
         t = threading.Thread(target=_worker, name="personaplex-call", daemon=True)
@@ -673,7 +1019,6 @@ class PersonaPlexEngine:
 
 
 def _make_outbound_track_class():
-    """Lazily define MediaStreamTrack subclass so aiortc is imported only when needed."""
     from aiortc import MediaStreamTrack
     import av
 
@@ -685,10 +1030,15 @@ def _make_outbound_track_class():
             self._out_queue = out_queue
             self._stop_event = stop_event
             self._buf = np.zeros(0, dtype=np.float32)
+            self._buf_lock = threading.Lock()
             self._pts = 0
             self._start_time: Optional[float] = None
             self._out_rate = 48000
             self._samples_per_frame = 960  # 20ms @ 48kHz
+
+        def clear_buffer(self) -> None:
+            with self._buf_lock:
+                self._buf = np.zeros(0, dtype=np.float32)
 
         async def recv(self):
             if self._stop_event.is_set():
@@ -702,23 +1052,23 @@ def _make_outbound_track_class():
                 if delay > 0.001:
                     await asyncio.sleep(delay)
 
-            # Drain available 24kHz chunks from PersonaPlex and upsample 2x -> 48kHz
-            while self._buf.size < self._samples_per_frame:
-                try:
-                    chunk_24k = self._out_queue.get_nowait()
-                except queue.Empty:
-                    break
-                if chunk_24k.size > 0:
-                    x_old = np.arange(chunk_24k.size, dtype=np.float32)
-                    x_new = np.linspace(0, chunk_24k.size - 1, chunk_24k.size * 2, dtype=np.float32)
-                    up = np.interp(x_new, x_old, chunk_24k).astype(np.float32)
-                    self._buf = np.concatenate([self._buf, up])
+            with self._buf_lock:
+                while self._buf.size < self._samples_per_frame:
+                    try:
+                        chunk_24k = self._out_queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    if chunk_24k.size > 0:
+                        x_old = np.arange(chunk_24k.size, dtype=np.float32)
+                        x_new = np.linspace(0, chunk_24k.size - 1, chunk_24k.size * 2, dtype=np.float32)
+                        up = np.interp(x_new, x_old, chunk_24k).astype(np.float32)
+                        self._buf = np.concatenate([self._buf, up])
 
-            if self._buf.size >= self._samples_per_frame:
-                samples = self._buf[: self._samples_per_frame]
-                self._buf = self._buf[self._samples_per_frame :]
-            else:
-                samples = np.zeros(self._samples_per_frame, dtype=np.float32)
+                if self._buf.size >= self._samples_per_frame:
+                    samples = self._buf[: self._samples_per_frame]
+                    self._buf = self._buf[self._samples_per_frame :]
+                else:
+                    samples = np.zeros(self._samples_per_frame, dtype=np.float32)
 
             pcm16 = np.clip(samples * 32767.0, -32768, 32767).astype(np.int16).reshape(1, -1)
             frame = av.AudioFrame.from_ndarray(pcm16, format="s16", layout="mono")
@@ -737,21 +1087,26 @@ class VoiceCallSession:
         *,
         call_id: str,
         persona: dict[str, Any],
+        engine_name: str,
         voice_prompt: str,
+        ollama_model: str,
         system_prompt: str,
         demo_echo: bool = False,
     ) -> None:
         self.call_id = call_id
         self.persona = persona
+        self.engine_name = engine_name
         self.voice_prompt = voice_prompt
+        self.ollama_model = ollama_model
         self.system_prompt = system_prompt
         self.demo_echo = demo_echo
         self.started_at = time.time()
 
         self.pc: Any = None
         self.dc: Any = None
-        self.in_queue: "queue.Queue[Optional[np.ndarray]]" = queue.Queue(maxsize=32)
-        self.out_queue: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=32)
+        self.outbound_track: Any = None
+        self.in_queue: "queue.Queue[Optional[np.ndarray]]" = queue.Queue(maxsize=48)
+        self.out_queue: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=256)
         self.stop_event = threading.Event()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._inbound_task: Optional[asyncio.Task] = None
@@ -776,7 +1131,13 @@ class VoiceCallSession:
         except Exception:
             pass
 
-    async def start(self, sdp: str, sdp_type: str, engine: PersonaPlexEngine) -> dict[str, Any]:
+    async def start(
+        self,
+        sdp: str,
+        sdp_type: str,
+        direct_engine: DirectBrainEngine,
+        personaplex_engine: PersonaPlexEngine,
+    ) -> dict[str, Any]:
         from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
         import av
 
@@ -793,7 +1154,8 @@ class VoiceCallSession:
         self.pc = RTCPeerConnection(configuration=RTCConfiguration(iceServers=ice_servers))
 
         OutboundTrack = _make_outbound_track_class()
-        self.pc.addTrack(OutboundTrack(self.out_queue, self.stop_event))
+        self.outbound_track = OutboundTrack(self.out_queue, self.stop_event)
+        self.pc.addTrack(self.outbound_track)
 
         @self.pc.on("datachannel")
         def on_datachannel(channel):
@@ -819,9 +1181,9 @@ class VoiceCallSession:
                 return
 
             async def _consume_mic():
-                resampler = av.AudioResampler(format="flt", layout="mono", rate=engine.sample_rate)
+                resampler = av.AudioResampler(format="flt", layout="mono", rate=24000)
                 buf = np.zeros(0, dtype=np.float32)
-                frame_sz = engine.frame_size
+                frame_sz = 1920  # 80ms @ 24kHz
                 last_level_ts = 0.0
                 try:
                     while not self.stop_event.is_set():
@@ -867,19 +1229,32 @@ class VoiceCallSession:
         answer = await self.pc.createAnswer()
         await self.pc.setLocalDescription(answer)
 
-        # Wait briefly for ICE gathering so non-trickle SDP includes candidates
         t_wait = time.monotonic()
         while self.pc.iceGatheringState != "complete" and (time.monotonic() - t_wait) < 2.5:
             await asyncio.sleep(0.05)
 
         if self.demo_echo:
             self.emit_event({"type": "status", "state": "live", "message": "Echo test active (no GPU model)"})
-        else:
-            self._worker_thread = engine.create_session_runner(
+        elif self.engine_name == "personaplex":
+            self._worker_thread = personaplex_engine.create_session_runner(
                 system_prompt=self.system_prompt,
                 voice_prompt_id=self.voice_prompt,
                 in_queue=self.in_queue,
                 out_queue=self.out_queue,
+                on_event=self.emit_event,
+                stop_event=self.stop_event,
+            )
+        else:
+            # Free PersonaPlex VRAM if previously loaded so Ollama (Gemma4-12B) + Kokoro have full GPU
+            if personaplex_engine._lm is not None:
+                await asyncio.to_thread(personaplex_engine.unload_sync)
+            self._worker_thread = direct_engine.create_session_runner(
+                system_prompt=self.system_prompt,
+                voice_id=self.voice_prompt,
+                ollama_model=self.ollama_model,
+                in_queue=self.in_queue,
+                out_queue=self.out_queue,
+                on_barge_in=lambda: self.outbound_track.clear_buffer() if self.outbound_track else None,
                 on_event=self.emit_event,
                 stop_event=self.stop_event,
             )
@@ -888,6 +1263,7 @@ class VoiceCallSession:
             "call_id": self.call_id,
             "sdp": self.pc.localDescription.sdp,
             "type": self.pc.localDescription.type,
+            "engine": self.engine_name,
             "persona_id": self.persona.get("id"),
             "persona_name": self.persona.get("name"),
             "voice_prompt": self.voice_prompt,
@@ -919,7 +1295,8 @@ class VoiceCallSession:
 
 class VoiceCallManager:
     def __init__(self) -> None:
-        self.engine = PersonaPlexEngine()
+        self.direct_engine = DirectBrainEngine()
+        self.personaplex_engine = PersonaPlexEngine()
         self.active_session: Optional[VoiceCallSession] = None
         self._call_lock = asyncio.Lock()
 
@@ -929,7 +1306,9 @@ class VoiceCallManager:
         sdp: str,
         sdp_type: str,
         persona_id: str,
+        engine: str,
         voice_prompt: str,
+        ollama_model: str,
         custom_prompt: str,
         demo_echo: bool = False,
     ) -> dict[str, Any]:
@@ -943,19 +1322,26 @@ class VoiceCallManager:
             if persona is None:
                 persona = personas[0] if personas else {"id": "june", "name": "June", "voice_system_prompt": "You are June."}
 
-            eff_voice = (voice_prompt or persona.get("voice_prompt") or DEFAULT_VOICE_PROMPT).strip()
+            eff_engine = engine if engine in ("direct", "personaplex") else (persona.get("engine") or DEFAULT_ENGINE)
+            if eff_engine == "personaplex":
+                eff_voice = (voice_prompt or persona.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE).strip()
+            else:
+                eff_voice = (voice_prompt or persona.get("kokoro_voice") or DEFAULT_KOKORO_VOICE).strip()
             eff_prompt = (custom_prompt or persona.get("voice_system_prompt") or "").strip()
+            eff_model = (ollama_model or persona.get("ollama_model") or "").strip()
 
             session = VoiceCallSession(
                 call_id=uuid.uuid4().hex[:12],
                 persona=persona,
+                engine_name=eff_engine,
                 voice_prompt=eff_voice,
+                ollama_model=eff_model,
                 system_prompt=eff_prompt,
                 demo_echo=demo_echo,
             )
             self.active_session = session
             try:
-                return await session.start(sdp, sdp_type, self.engine)
+                return await session.start(sdp, sdp_type, self.direct_engine, self.personaplex_engine)
             except Exception:
                 await session.close()
                 if self.active_session is session:
@@ -978,19 +1364,28 @@ class VoiceCallManager:
         if sess is not None and not sess._closed:
             active_info = {
                 "call_id": sess.call_id,
+                "engine": sess.engine_name,
                 "persona_id": sess.persona.get("id"),
                 "persona_name": sess.persona.get("name"),
                 "voice_prompt": sess.voice_prompt,
                 "started_at": sess.started_at,
                 "demo_echo": sess.demo_echo,
             }
+        ollama_models = _list_ollama_models_sync()
+        eff_state = (
+            "in_call" if active_info
+            else self.direct_engine.state if self.direct_engine.state != "idle"
+            else self.personaplex_engine.state
+        )
         return {
-            "state": self.engine.state,
-            "error": self.engine.error_message,
+            "state": eff_state,
+            "error": self.direct_engine.error_message or self.personaplex_engine.error_message,
             "hf_repo": _get_hf_repo(),
             "quantize_4bit": _use_4bit(),
             "gpu": _query_gpu_info(),
             "deps": _check_dependencies(),
+            "ollama_models": ollama_models,
+            "default_ollama_model": _pick_default_ollama_model(ollama_models),
             "active_call": active_info,
         }
 
@@ -1005,7 +1400,9 @@ class OfferInput(BaseModel):
     sdp: str
     type: str = "offer"
     persona_id: str = "june"
+    engine: str = DEFAULT_ENGINE
     voice_prompt: str = ""
+    ollama_model: str = ""
     system_prompt: str = ""
     demo_echo: bool = False
 
@@ -1015,8 +1412,11 @@ class HangupInput(BaseModel):
 
 
 class PersonaPrefsInput(BaseModel):
+    engine: str = ""
+    kokoro_voice: str = ""
     voice_prompt: str = ""
-    voice_system_prompt: str = ""
+    ollama_model: str = ""
+    voice_system_prompt: Optional[str] = None
 
 
 @router.get("/ai/voice", response_class=HTMLResponse)
@@ -1067,8 +1467,14 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         raise HTTPException(status_code=400, detail="Invalid persona_id")
     prefs = _load_voice_prefs()
     entry = dict(prefs.get(persona_id) or {})
+    if data.engine in ("direct", "personaplex"):
+        entry["engine"] = data.engine
+    if data.kokoro_voice:
+        entry["kokoro_voice"] = data.kokoro_voice.strip()
     if data.voice_prompt:
         entry["voice_prompt"] = data.voice_prompt.strip()
+    if data.ollama_model is not None:
+        entry["ollama_model"] = data.ollama_model.strip()
     if data.voice_system_prompt is not None:
         entry["voice_system_prompt"] = data.voice_system_prompt.strip()
     prefs[persona_id] = entry
@@ -1086,8 +1492,13 @@ async def voice_list_endpoint(request: Request):
 async def voice_preload_endpoint(request: Request):
     _require_owner_or_404(request)
     try:
-        await asyncio.to_thread(_manager.engine.ensure_loaded_sync)
-        return {"status": "ok", "state": _manager.engine.state, "gpu": _query_gpu_info()}
+        def _warm_direct():
+            _manager.direct_engine._get_whisper()
+            from tts_service import tts_service
+            tts_service._get_pipeline()
+        await asyncio.to_thread(_warm_direct)
+        _manager.direct_engine.state = "ready"
+        return {"status": "ok", "state": "ready", "gpu": _query_gpu_info()}
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
 
@@ -1096,8 +1507,9 @@ async def voice_preload_endpoint(request: Request):
 async def voice_unload_endpoint(request: Request):
     _require_owner_or_404(request)
     await _manager.hangup()
-    await asyncio.to_thread(_manager.engine.unload_sync)
-    return {"status": "ok", "state": _manager.engine.state, "gpu": _query_gpu_info()}
+    await asyncio.to_thread(_manager.personaplex_engine.unload_sync)
+    await asyncio.to_thread(_unload_ollama_models_sync)
+    return {"status": "ok", "state": "idle", "gpu": _query_gpu_info()}
 
 
 @router.post("/ai/voice/api/offer")
@@ -1108,7 +1520,9 @@ async def voice_offer_endpoint(request: Request, data: OfferInput):
             sdp=data.sdp,
             sdp_type=data.type,
             persona_id=data.persona_id,
+            engine=data.engine,
             voice_prompt=data.voice_prompt,
+            ollama_model=data.ollama_model,
             custom_prompt=data.system_prompt,
             demo_echo=data.demo_echo,
         )
@@ -1127,4 +1541,4 @@ async def voice_hangup_endpoint(request: Request, data: HangupInput | None = Non
 
 def mount_voice_call(app) -> None:
     app.include_router(router)
-    logger.info("[VoiceCall] Mounted full-duplex PersonaPlex voice applet at /ai/voice")
+    logger.info("[VoiceCall] Mounted voice call applet at /ai/voice (Direct Brain + PersonaPlex)")
