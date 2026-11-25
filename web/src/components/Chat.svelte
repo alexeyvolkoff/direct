@@ -5931,7 +5931,7 @@ function lastFreshTitle(messages) {
                               </svg>
                               <span>{regeneratingImages[imgKey] ? $_("regenerating", {}, "Regenerating…") : $_("regenerate", {}, "Regenerate")}</span>
                             </button>
-                            {#if !isFailed && (block.data.path || block.data.url)}
+                            {#if !isFailed && (block.data.path || block.data.url) && (($profileStore && $profileStore.studio) || isPrivateMode || isOwnerMode)}
                               <button
                                 type="button"
                                 class="image-action-btn"
