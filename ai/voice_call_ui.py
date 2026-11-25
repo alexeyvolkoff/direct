@@ -989,7 +989,9 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
               $("latencyBadge").textContent = `${msg.step_ms} ms`;
             }
           } else if (msg.type === "error") {
-            setCallState(msg.message || "Voice error", "error");
+            const banner = $("setupBanner");
+            banner.textContent = msg.message || "Voice error";
+            banner.classList.add("visible");
           }
         } catch (_) {}
       };

@@ -477,17 +477,18 @@ class DirectBrainEngine:
             gpu = _query_gpu_info()
             use_cuda = torch.cuda.is_available() and gpu.get("free_mb", 0) >= 2200
             if use_cuda:
-                # Convert to bfloat16 on CPU first so we never allocate ~3.4 GiB fp32 on GPU
+                # Use float16 (NOT bfloat16!) because s3gen computes sequence lengths > 256
+                # and bfloat16 rounds odd integers > 256 by ±1 (causing 331 vs 332 tensor mismatch).
                 model = ChatterboxTurboTTS.from_pretrained(device="cpu")
-                model.t3 = model.t3.to(dtype=torch.bfloat16).to("cuda")
-                model.s3gen = model.s3gen.to(dtype=torch.bfloat16).to("cuda")
-                model.ve = model.ve.to(dtype=torch.bfloat16).to("cuda")
+                model.t3 = model.t3.to(dtype=torch.float16).to("cuda")
+                model.s3gen = model.s3gen.to(dtype=torch.float16).to("cuda")
+                model.ve = model.ve.to(dtype=torch.float16).to("cuda")
                 if getattr(model, "conds", None) is not None:
                     model.conds.to("cuda")
                 model.device = "cuda"
                 self._chatterbox = model
                 logger.info(
-                    f"[VoiceCall] Loaded ChatterboxTurboTTS on cuda (bf16, sr={model.sr}, "
+                    f"[VoiceCall] Loaded ChatterboxTurboTTS on cuda (fp16, sr={model.sr}, "
                     f"vram={torch.cuda.memory_allocated() // (1024 * 1024)} MiB)"
                 )
             else:
@@ -582,7 +583,7 @@ class DirectBrainEngine:
                 model.prepare_conditionals(ref_path, exaggeration=0.55)
                 self._chatterbox_cond_path = ref_path
             if getattr(model, "device", "cpu") == "cuda":
-                with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+                with torch.inference_mode(), torch.autocast("cuda", dtype=torch.float16):
                     wav = model.generate(clean, audio_prompt_path=None, temperature=0.82)
             else:
                 with torch.inference_mode():
@@ -661,6 +662,11 @@ class DirectBrainEngine:
             ollama_url = _get_ollama_url()
             history: list[dict[str, str]] = []
             eff_sys = system_prompt or ""
+            eff_sys = (
+                eff_sys
+                + " IMPORTANT: Always reply in natural spoken English (even if the user speaks Russian or another language, "
+                "understand them completely and respond in English, because your voice synthesizer only speaks English)."
+            ).strip()
             if is_cb:
                 eff_sys = (
                     eff_sys
