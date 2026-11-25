@@ -1758,6 +1758,9 @@ async def rag_index_endpoint(request: Request, background_tasks: BackgroundTasks
             # Readme.md обрабатываем первым, чтобы инициализировать теги папки до файлов внутри
             filenames.sort(key=lambda x: 0 if x.lower() == "readme.md" else 1)
             for fn in filenames:
+                if _is_path_excluded(cur_folder_doc_id, dirpath):
+                    logging.info(f"[rag/index] aborting walk of newly excluded folder: {cur_folder_doc_id}")
+                    break
                 full = os.path.join(dirpath, fn)
                 rel = full[len(local_root):].lstrip("/")
                 if is_folder_cover_image(fn):
@@ -7509,6 +7512,13 @@ try:
 except Exception as _hd_mount_err:
     logging.error(f"[api] AI Horde Dreamer mount error: {_hd_mount_err}")
 
+# --- Full-Duplex AI Persona Voice Call Applet (/ai/voice) ---
+try:
+    import voice_call as _voice_call_module
+    _voice_call_module.mount_voice_call(app)
+except Exception as _vc_mount_err:
+    logging.error(f"[api] Voice Call mount error: {_vc_mount_err}")
+
 try:
     import extensions as _extensions_module
     if hasattr(_extensions_module, "mount") and callable(_extensions_module.mount):
@@ -7638,6 +7648,17 @@ async def list_node_apps(request: Request):
             "entryPath": "/horde",
             "icon": "gpu-card",
             "description": "AI Horde Dreamer Worker Console",
+        }
+
+    has_voice = any(getattr(r, "path", "") == "/ai/voice" for r in app.routes)
+    if has_voice:
+        discovered["voice"] = {
+            "slug": "voice",
+            "name": "Voice Call",
+            "port": self_port,
+            "entryPath": "/ai/voice",
+            "icon": "headphones",
+            "description": "Full-Duplex AI Persona Voice Call",
         }
 
     # 2. Load [apps] from config.ini (probing local ports concurrently)
