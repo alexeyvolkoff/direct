@@ -449,6 +449,7 @@ class DirectBrainEngine:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._gen_lock = threading.Lock()
         self._whisper: Any = None
         self._chatterbox: Any = None
         self._chatterbox_cond_path: Optional[str] = None
@@ -522,6 +523,74 @@ class DirectBrainEngine:
             if cand.is_file():
                 return str(cand)
         return None
+
+    def synthesize_chatterbox_wav_bytes(self, text: str, voice_id: str = "default") -> bytes:
+        """Synthesize a chat message/sentence with Chatterbox Turbo (t3=fp16, s3gen=fp32) into 24kHz WAV bytes."""
+        import io
+        import soundfile as sf
+        import torch
+
+        clean = _clean_for_speech(text, keep_chatterbox_tags=True)
+        if not clean:
+            return b""
+
+        model = self._get_chatterbox()
+        with self._gen_lock:
+            ref_path = self._resolve_chatterbox_ref(voice_id)
+            if ref_path and ref_path != self._chatterbox_cond_path:
+                model.prepare_conditionals(ref_path, exaggeration=0.55)
+                if getattr(model, "device", "cpu") == "cuda" and getattr(model, "conds", None) is not None:
+                    if getattr(model.conds.t3, "speaker_emb", None) is not None:
+                        model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
+                    if getattr(model.conds.t3, "emotion_adv", None) is not None:
+                        model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
+                self._chatterbox_cond_path = ref_path
+
+            with torch.inference_mode():
+                wav = model.generate(clean, audio_prompt_path=None, temperature=0.75)
+
+        if hasattr(wav, "detach"):
+            wav = wav.detach().cpu().float().numpy()
+        arr = np.asarray(wav, dtype=np.float32).reshape(-1)
+        if arr.size == 0:
+            return b""
+        buf = io.BytesIO()
+        sf.write(buf, arr, int(getattr(model, "sr", 24000)), format="WAV")
+        return buf.getvalue()
+
+    def transcribe_audio_bytes(self, raw_bytes: bytes) -> str:
+        """Decode arbitrary browser audio bytes (webm/ogg/wav/mp4) via PyAV and transcribe with Faster-Whisper."""
+        import io
+        import av
+
+        if not raw_bytes:
+            return ""
+        chunks: list[np.ndarray] = []
+        with av.open(io.BytesIO(raw_bytes)) as container:
+            resampler = av.AudioResampler(format="flt", layout="mono", rate=16000)
+            for frame in container.decode(audio=0):
+                for rf in resampler.resample(frame):
+                    arr = rf.to_ndarray().reshape(-1).astype(np.float32)
+                    if arr.size > 0:
+                        chunks.append(arr)
+        if not chunks:
+            return ""
+        pcm_16k = np.concatenate(chunks)
+        model = self._get_whisper()
+        segments, _ = model.transcribe(
+            pcm_16k,
+            beam_size=1,
+            best_of=1,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 300},
+            condition_on_previous_text=False,
+        )
+        parts = [seg.text.strip() for seg in segments if seg.text and seg.text.strip()]
+        text = " ".join(parts).strip()
+        low = text.lower().strip(".!?, ")
+        if low in ("", "thank you", "thanks for watching", "you", "bye", "mbc", "subtitles by"):
+            return ""
+        return text
 
     def _transcribe_24k(self, pcm_24k: np.ndarray) -> str:
         from scipy.signal import resample_poly

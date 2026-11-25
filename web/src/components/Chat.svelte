@@ -271,6 +271,137 @@
 
   // Владелец ходит в общие шары ноды (файл остаётся на ФС), гость — аплоад байтов
   $: isOwnerMode = ragScope === "all";
+  // Voice TTS & Voice Mode are available only to node owners and club members (matching Studio entitlement)
+  $: canUseVoice = Boolean(isPrivateMode || isOwnerMode || ($profileStore && $profileStore.studio));
+  $: if (!canUseVoice && $ttsState.voiceStreamEnabled) {
+    ttsPlayer.setVoiceStreamEnabled(false);
+    ttsPlayer.stop();
+  }
+
+  let isRecordingVoice = false;
+  let isTranscribingVoice = false;
+  let voiceInputError = "";
+  let voiceMediaRecorder = null;
+  let voiceMediaStream = null;
+  let voiceAudioChunks = [];
+
+  function cleanupVoiceRecorder() {
+    isRecordingVoice = false;
+    if (voiceMediaRecorder) {
+      try {
+        if (voiceMediaRecorder.state !== "inactive") voiceMediaRecorder.stop();
+      } catch (_) {}
+      voiceMediaRecorder = null;
+    }
+    if (voiceMediaStream) {
+      try {
+        voiceMediaStream.getTracks().forEach((t) => t.stop());
+      } catch (_) {}
+      voiceMediaStream = null;
+    }
+    voiceAudioChunks = [];
+  }
+
+  function exitVoiceMode() {
+    cleanupVoiceRecorder();
+    isTranscribingVoice = false;
+    voiceInputError = "";
+    ttsPlayer.stop();
+    ttsPlayer.setVoiceStreamEnabled(false);
+  }
+
+  async function toggleVoiceRecording() {
+    if (!canUseVoice || !chat || isStreaming || isTranscribingVoice) return;
+    voiceInputError = "";
+
+    if (isRecordingVoice && voiceMediaRecorder) {
+      try {
+        voiceMediaRecorder.stop();
+      } catch (_) {
+        cleanupVoiceRecorder();
+      }
+      return;
+    }
+
+    // Instant barge-in: stop AI playback as soon as user starts speaking
+    ttsPlayer.stop();
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      voiceInputError = $_("voice_mic_denied", {}, "Microphone access is not available in this browser");
+      return;
+    }
+
+    try {
+      voiceMediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        video: false,
+      });
+      const mimeCandidates = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+      const chosenMime = typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function"
+        ? (mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "")
+        : "";
+      voiceAudioChunks = [];
+      const rec = chosenMime ? new MediaRecorder(voiceMediaStream, { mimeType: chosenMime }) : new MediaRecorder(voiceMediaStream);
+      voiceMediaRecorder = rec;
+
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) voiceAudioChunks.push(ev.data);
+      };
+
+      rec.onstop = async () => {
+        const chunks = voiceAudioChunks.slice();
+        const recMime = rec.mimeType || chosenMime || "audio/webm";
+        cleanupVoiceRecorder();
+        if (!chunks.length) return;
+        const blob = new Blob(chunks, { type: recMime });
+        if (blob.size < 300) return;
+
+        isTranscribingVoice = true;
+        try {
+          const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
+            ? httpDrive.fetch.bind(httpDrive)
+            : fetch;
+          const res = await fetchFn("/api/stt", {
+            method: "POST",
+            headers: { "Content-Type": recMime },
+            body: blob,
+          });
+          if (!res.ok) {
+            throw new Error(`STT failed (${res.status})`);
+          }
+          const data = await res.json();
+          const spokenText = (data && data.text ? String(data.text) : "").trim();
+          if (spokenText) {
+            input = spokenText;
+            isTranscribingVoice = false;
+            await handleSend();
+            return;
+          }
+        } catch (err) {
+          console.warn("[voice] STT error:", err);
+          voiceInputError = (err && err.message) ? err.message : "Speech recognition failed";
+        } finally {
+          isTranscribingVoice = false;
+        }
+      };
+
+      rec.start(250);
+      isRecordingVoice = true;
+    } catch (err) {
+      cleanupVoiceRecorder();
+      voiceInputError = $_("voice_mic_denied", {}, "Microphone access denied");
+    }
+  }
+
+  function handleComposerMicClick() {
+    if (!canUseVoice) return;
+    if (!$ttsState.voiceStreamEnabled) {
+      voiceInputError = "";
+      ttsPlayer.setVoiceStreamEnabled(true);
+      return;
+    }
+    toggleVoiceRecording();
+  }
 
   // Открываем файл-пикер для /learn.
   //
@@ -3159,6 +3290,7 @@
   });
 
   onDestroy(() => {
+    cleanupVoiceRecorder();
     ttsPlayer.stop();
     if (unsubPrompts) {
       unsubPrompts();
@@ -6160,6 +6292,7 @@ function lastFreshTitle(messages) {
                         </button>
                       {/if}
 
+                      {#if canUseVoice}
                       <!-- TTS Speak / Stop Button -->
                       <button
                         type="button"
@@ -6188,6 +6321,7 @@ function lastFreshTitle(messages) {
                           </svg>
                         {/if}
                       </button>
+                      {/if}
 
                       <button
                         type="button"
@@ -6606,6 +6740,57 @@ function lastFreshTitle(messages) {
         </div>
       {/if}
 
+      {#if canUseVoice && $ttsState.voiceStreamEnabled}
+        <div class="voice-mode-bar" class:recording={isRecordingVoice}>
+          <div class="voice-mode-left">
+            <span class="voice-mode-dot" class:recording={isRecordingVoice} class:speaking={$ttsState.state === 'playing'}></span>
+            <span class="voice-mode-label">
+              {#if isRecordingVoice}
+                {$_("voice_listening", {}, "Listening… tap mic to send")}
+              {:else if isTranscribingVoice}
+                {$_("voice_transcribing", {}, "Transcribing…")}
+              {:else}
+                {$_("voice_mode_active", {}, "Voice Mode")}
+              {/if}
+            </span>
+            {#if voiceInputError}
+              <span class="voice-mode-err">{voiceInputError}</span>
+            {/if}
+          </div>
+          <div class="voice-mode-actions">
+            <button
+              type="button"
+              class="voice-mode-action-btn"
+              class:recording={isRecordingVoice}
+              disabled={!chat || isStreaming || isTranscribingVoice}
+              on:click={toggleVoiceRecording}
+            >
+              {isRecordingVoice ? $_("stop", {}, "Stop") : $_("voice_tap_to_speak", {}, "Speak")}
+            </button>
+            {#if $ttsState.state === 'playing' || $ttsState.state === 'loading'}
+              <button
+                type="button"
+                class="voice-mode-action-btn"
+                on:click={() => ttsPlayer.stop()}
+              >
+                {$_("stop_reading", {}, "Stop audio")}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="voice-mode-close-btn"
+              title={$_("voice_exit_mode", {}, "Exit Voice Mode")}
+              on:click={exitVoiceMode}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      {/if}
+
       <form class="composer-pill" on:submit|preventDefault={handleSend}>
         {#if showToolsMenu}
           <div class="tools-popup-menu" role="menu" tabindex="-1">
@@ -6773,13 +6958,20 @@ function lastFreshTitle(messages) {
           disabled={!chat || isStreaming}
         ></textarea>
 
-        <!-- Voice Stream Mode Toggle Button -->
+        {#if canUseVoice}
+        <!-- Voice Mode / Mic Button (Owner & Club Members only) -->
         <button
           type="button"
           class="composer-voice-toggle-btn"
           class:active={$ttsState.voiceStreamEnabled}
-          title={$ttsState.voiceStreamEnabled ? $_("voice_stream_on", {}, "Voice response: Active") : $_("voice_stream_off", {}, "Voice response: Off")}
-          on:click={() => ttsPlayer.setVoiceStreamEnabled(!$ttsState.voiceStreamEnabled)}
+          class:recording={isRecordingVoice}
+          disabled={isTranscribingVoice}
+          title={isRecordingVoice
+            ? $_("voice_listening", {}, "Listening… tap mic to send")
+            : $ttsState.voiceStreamEnabled
+              ? $_("voice_tap_to_speak", {}, "Speak")
+              : $_("voice_stream_off", {}, "Voice Mode: Off")}
+          on:click={handleComposerMicClick}
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
@@ -6788,6 +6980,7 @@ function lastFreshTitle(messages) {
             <line x1="8" y1="23" x2="16" y2="23" />
           </svg>
         </button>
+        {/if}
 
         <!-- Right Action Button: Send or Stop -->
         {#if isStreaming}
@@ -8513,6 +8706,113 @@ function lastFreshTitle(messages) {
     color: var(--accent);
     background: var(--accent-soft);
     box-shadow: 0 0 10px var(--accent-glow);
+  }
+  .composer-voice-toggle-btn.recording {
+    color: #fff;
+    background: #ef4444;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.55);
+    animation: voice-mic-pulse 1.1s ease-in-out infinite;
+  }
+  @keyframes voice-mic-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+
+  .voice-mode-bar {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 12px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  }
+  .voice-mode-bar.recording {
+    border-color: rgba(239, 68, 68, 0.55);
+  }
+  .voice-mode-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .voice-mode-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  .voice-mode-dot.recording {
+    background: #ef4444;
+    animation: voice-mic-pulse 0.9s ease-in-out infinite;
+  }
+  .voice-mode-dot.speaking {
+    background: #22c55e;
+  }
+  .voice-mode-label {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .voice-mode-err {
+    color: #ef4444;
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .voice-mode-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .voice-mode-action-btn {
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .voice-mode-action-btn:hover {
+    border-color: var(--accent);
+  }
+  .voice-mode-action-btn.recording {
+    background: #ef4444;
+    border-color: #ef4444;
+    color: #fff;
+  }
+  .voice-mode-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .voice-mode-close-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .voice-mode-close-btn:hover {
+    color: var(--text-primary);
+    background: rgba(127, 127, 127, 0.16);
   }
 
   /* Floating Bottom Composer */

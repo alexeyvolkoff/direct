@@ -2094,5 +2094,11 @@
   "krea_video_ext_end_badge": "🎞 Continue → Final on #1 (keeps audio & music)",
   "krea_swap_submit_btn": "Swap character",
   "krea_extend_video_label_dyn": "🎞 Extension (+{sec}s):",
-  "krea_extend_submit_btn_dyn": "Extend +{sec}s"
+  "krea_extend_submit_btn_dyn": "Extend +{sec}s",
+  "voice_mode_active": "حالت صوتی",
+  "voice_tap_to_speak": "صحبت کنید",
+  "voice_listening": "در حال گوش دادن… برای ارسال بزنید",
+  "voice_transcribing": "در حال تبدیل به متن…",
+  "voice_exit_mode": "خروج از حالت صوتی",
+  "voice_mic_denied": "دسترسی به میکروفون رد شد"
 }

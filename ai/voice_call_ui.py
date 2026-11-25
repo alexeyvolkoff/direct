@@ -552,7 +552,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div id="ollamaRow">
+        <div id="ollamaRow" style="display:none;">
           <div class="field-label"><span>Ollama Model</span></div>
           <select id="ollamaSelect"></select>
         </div>
@@ -648,7 +648,6 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
   function updateEngineUI() {
     const eng = $("engineSelect").value;
-    $("ollamaRow").style.display = (eng === "direct" || eng === "direct_chatterbox") ? "block" : "none";
     $("brandBadge").textContent = eng === "direct_chatterbox" ? "Ollama + Chatterbox" : eng === "direct" ? "Ollama + Kokoro" : "PersonaPlex 4-bit";
     renderVoicesForEngine(eng);
   }

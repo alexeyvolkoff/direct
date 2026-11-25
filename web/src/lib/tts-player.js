@@ -155,14 +155,15 @@ class TTSPlayer {
 
     this.streamBuffer += delta;
 
-    // Check for sentence boundaries (. ! ? or double newline)
-    const match = this.streamBuffer.match(/([^\.!\?\n]+[\.!\?]+(?:\s+|\n+)|[^\n]+\n\n+)/);
+    // Check for sentence boundaries (. ! ? … or double newline),
+    // merging tiny lead-ins (<28 chars like "Hey!") with the next sentence for smooth Chatterbox prosody.
+    const match = this.streamBuffer.match(/([^\.!\?…\n]+[\.!\?…]+(?:\s+|\n+)|[^\n]+\n\n+)/);
     if (match) {
-      const sentence = match[0].trim();
-      this.streamBuffer = this.streamBuffer.slice(match.index + match[0].length);
-
-      if (sentence.length > 2) {
-        this._fetchAndQueueSentence(sentence);
+      const endIdx = match.index + match[0].length;
+      const candidate = this.streamBuffer.slice(0, endIdx).trim();
+      if (candidate.length >= 28) {
+        this.streamBuffer = this.streamBuffer.slice(endIdx);
+        this._fetchAndQueueSentence(candidate);
       }
     }
   }

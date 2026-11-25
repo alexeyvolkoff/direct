@@ -2094,5 +2094,11 @@
   "krea_video_ext_end_badge": "🎞 Continue → Final on #1 (keeps audio & music)",
   "krea_swap_submit_btn": "Swap character",
   "krea_extend_video_label_dyn": "🎞 Prolongation (+{sec}s) :",
-  "krea_extend_submit_btn_dyn": "Prolonger +{sec}s"
+  "krea_extend_submit_btn_dyn": "Prolonger +{sec}s",
+  "voice_mode_active": "Mode vocal",
+  "voice_tap_to_speak": "Parler",
+  "voice_listening": "Écoute… appuyez pour envoyer",
+  "voice_transcribing": "Transcription…",
+  "voice_exit_mode": "Quitter le mode vocal",
+  "voice_mic_denied": "Accès au microphone refusé"
 }

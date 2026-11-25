@@ -2100,5 +2100,11 @@
   "krea_video_ext_end_badge": "🎞 Продолжение → финал на #1 (со звуком и музыкой)",
   "krea_swap_submit_btn": "Заменить персонажа",
   "krea_extend_video_label_dyn": "🎞 Продолжение (+{sec}с):",
-  "krea_extend_submit_btn_dyn": "Продлить +{sec}с"
+  "krea_extend_submit_btn_dyn": "Продлить +{sec}с",
+  "voice_mode_active": "Голосовой режим",
+  "voice_tap_to_speak": "Говорить",
+  "voice_listening": "Слушаю… нажмите микрофон для отправки",
+  "voice_transcribing": "Распознаю речь…",
+  "voice_exit_mode": "Выйти из голосового режима",
+  "voice_mic_denied": "Доступ к микрофону запрещён"
 }

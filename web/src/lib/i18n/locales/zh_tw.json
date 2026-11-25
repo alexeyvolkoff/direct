@@ -2094,5 +2094,11 @@
   "krea_video_ext_end_badge": "🎞 Continue → Final on #1 (keeps audio & music)",
   "krea_swap_submit_btn": "Swap character",
   "krea_extend_video_label_dyn": "🎞 續寫 (+{sec}秒)：",
-  "krea_extend_submit_btn_dyn": "續寫 +{sec}秒"
+  "krea_extend_submit_btn_dyn": "續寫 +{sec}秒",
+  "voice_mode_active": "語音模式",
+  "voice_tap_to_speak": "說話",
+  "voice_listening": "正在聆聽…點擊傳送",
+  "voice_transcribing": "正在辨識…",
+  "voice_exit_mode": "退出語音模式",
+  "voice_mic_denied": "麥克風權限被拒絕"
 }

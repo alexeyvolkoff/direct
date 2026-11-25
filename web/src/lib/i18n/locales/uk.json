@@ -2094,5 +2094,11 @@
   "krea_video_ext_end_badge": "🎞 Continue → Final on #1 (keeps audio & music)",
   "krea_swap_submit_btn": "Swap character",
   "krea_extend_video_label_dyn": "🎞 Продовження (+{sec}с):",
-  "krea_extend_submit_btn_dyn": "Продовжити +{sec}с"
+  "krea_extend_submit_btn_dyn": "Продовжити +{sec}с",
+  "voice_mode_active": "Голосовий режим",
+  "voice_tap_to_speak": "Говорити",
+  "voice_listening": "Слухаю… натисніть для надсилання",
+  "voice_transcribing": "Розпізнавання…",
+  "voice_exit_mode": "Вийти з голосового режиму",
+  "voice_mic_denied": "Доступ до мікрофона заборонено"
 }

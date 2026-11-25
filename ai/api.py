@@ -7269,24 +7269,67 @@ async def qa_match(data: dict):
     return memory_index.qa_match_query(question, min_score, top_k, include_score)
 
 
-# --- Text-to-Speech (Kokoro-82M) ---
+# --- Text-to-Speech (Chatterbox Turbo + Kokoro fallback) & Speech-to-Text (Faster-Whisper) ---
 class TTSRequest(BaseModel):
     text: str
     voice: Optional[str] = None
     speed: Optional[float] = None
+    engine: Optional[str] = None
+
+
+async def _can_use_voice_chat(request: Request, omd_key: str | None = None) -> bool:
+    """Voice chat (TTS & STT) is restricted to Node Owners and Club Members (including Muse Pass)."""
+    if trusted_owner_access(request):
+        return True
+    ctx = get_ctx(omd_key)
+    ctx.private_mode = trusted_private_access(request, ctx)
+    ctx.trusted_owner = trusted_owner_access(request)
+    if ctx.private_mode or ctx.trusted_owner or validated_node_owner(ctx):
+        return True
+    try:
+        st = await core_service.check_krea_status(ctx)
+        if isinstance(st, dict) and (
+            st.get("tier") in ("owner", "muse", "member") or st.get("studio_enabled") is True
+        ):
+            return True
+    except Exception as e:
+        logging.debug(f"[_can_use_voice_chat] entitlement check error: {e}")
+    return False
+
 
 @app.get("/api/tts/voices")
-async def get_tts_voices():
+async def get_tts_voices(request: Request, omd_key: str | None = Depends(get_omd_key)):
+    if not await _can_use_voice_chat(request, omd_key):
+        raise HTTPException(status_code=403, detail="Voice features are available to node owners and club members")
     from tts_service import tts_service
-    return {"voices": tts_service.get_voices(), "default": tts_service.default_voice}
+    return {"voices": tts_service.get_voices(), "default": "default", "engine": "chatterbox"}
+
 
 @app.post("/api/tts")
-async def synthesize_speech(data: TTSRequest):
+async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | None = Depends(get_omd_key)):
+    if not await _can_use_voice_chat(request, omd_key):
+        raise HTTPException(status_code=403, detail="Voice features are available to node owners and club members")
     if not data.text or not data.text.strip():
         raise HTTPException(status_code=400, detail="Text is required")
     try:
-        from tts_service import tts_service
-        wav_bytes = tts_service.synthesize(data.text, voice=data.voice, speed=data.speed)
+        wav_bytes = b""
+        use_kokoro = (data.engine or "").strip().lower() == "kokoro"
+        if not use_kokoro:
+            try:
+                import voice_call
+                wav_bytes = await asyncio.to_thread(
+                    voice_call._manager.direct_engine.synthesize_chatterbox_wav_bytes,
+                    data.text,
+                    data.voice or "default",
+                )
+            except Exception as cb_err:
+                logging.warning(f"[api/tts] Chatterbox Turbo fallback to Kokoro: {cb_err}")
+                wav_bytes = b""
+        if not wav_bytes:
+            from tts_service import tts_service
+            wav_bytes = await asyncio.to_thread(
+                tts_service.synthesize, data.text, voice=data.voice, speed=data.speed
+            )
         if not wav_bytes:
             raise HTTPException(status_code=500, detail="Failed to synthesize speech")
         return Response(
@@ -7294,12 +7337,38 @@ async def synthesize_speech(data: TTSRequest):
             media_type="audio/wav",
             headers={
                 "Content-Type": "audio/wav",
-                "Cache-Control": "public, max-age=86400",
+                "Cache-Control": "no-store",
                 "Content-Disposition": "inline; filename=\"speech.wav\""
             }
         )
+    except HTTPException:
+        raise
     except Exception as e:
-        logging.error(f"[api/tts] error: {e}")
+        logging.error(f"[api/tts] error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/stt")
+async def transcribe_speech_endpoint(request: Request, omd_key: str | None = Depends(get_omd_key)):
+    """Transcribe recorded voice audio (webm/ogg/wav) via local Faster-Whisper (CPU int8)."""
+    if not await _can_use_voice_chat(request, omd_key):
+        raise HTTPException(status_code=403, detail="Voice features are available to node owners and club members")
+    try:
+        raw_bytes = await request.body()
+        if not raw_bytes or len(raw_bytes) < 200:
+            return {"text": ""}
+        if len(raw_bytes) > 15 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Audio clip too large")
+        import voice_call
+        text = await asyncio.to_thread(
+            voice_call._manager.direct_engine.transcribe_audio_bytes,
+            raw_bytes,
+        )
+        return {"text": text}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"[api/stt] error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 

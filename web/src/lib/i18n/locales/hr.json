@@ -2094,5 +2094,11 @@
   "krea_video_ext_end_badge": "🎞 Continue → Final on #1 (keeps audio & music)",
   "krea_swap_submit_btn": "Swap character",
   "krea_extend_video_label_dyn": "🎞 Extension (+{sec}s):",
-  "krea_extend_submit_btn_dyn": "Extend +{sec}s"
+  "krea_extend_submit_btn_dyn": "Extend +{sec}s",
+  "voice_mode_active": "Glasovni način",
+  "voice_tap_to_speak": "Govori",
+  "voice_listening": "Slušam… dodirnite za slanje",
+  "voice_transcribing": "Transkribiranje…",
+  "voice_exit_mode": "Izađi iz glasovnog načina",
+  "voice_mic_denied": "Pristup mikrofonu odbijen"
 }

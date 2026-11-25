@@ -10249,17 +10249,17 @@ async def _perform_prompt_gen(ctx: UserContext,
         # [HALLUCINATION SHIELD]
         instruction_prompt += "\nCRITICAL: NEVER generate fake tool results. Do NOT use `tool_code` or `*System Tool Output:\n*` blocks yourself. Only the system provides tool results. If tools find nothing, state that it was not found. Do NOT invent content. Do NOT pretend to run actions like saving files by inventing system logs."
 
-    # === Conversational Voice Mode (Spoken response optimization) ===
+    # === Conversational Voice Mode (Spoken response optimization for Chatterbox Turbo) ===
     if ctx.settings.get("voice_mode") or ctx.settings.get("voice_stream"):
-        logging.info("[prompt] Injecting Conversational Voice Mode guidelines")
+        logging.info("[prompt] Injecting Conversational Voice Mode guidelines (Chatterbox)")
         instruction_prompt += (
-            "\n\n*Voice & Conversational Guidelines (Spoken Mode)*:\n"
-            "- You are engaged in an interactive voice conversation with the user. Write as if you are speaking out loud directly to them, NOT composing a formal essay or written documentation.\n"
-            "- Keep responses natural, concise, and lively (typically 1 to 4 conversational sentences per turn unless deep detail is explicitly requested).\n"
-            "- Use natural spoken discourse markers, brief reflections, or subtle hesitation when appropriate (e.g. 'Hmm, let's see...', 'Oh, got it!', 'Well, the trick is...', 'Haha, that's interesting!').\n"
-            "- Use em-dashes ('—') or ellipses ('...') to create natural spoken pauses and rhythm in speech.\n"
-            "- Absolutely DO NOT use markdown headers, bullet lists, asterisks lists, or tables. Express points in fluent, spoken prose with verbal transitions ('First...', 'Also...', 'And best of all...').\n"
-            "- Do NOT paste code blocks or raw URLs. Explain ideas verbally in plain words and mention that details are visible in the chat."
+            "\n\n*Voice & Conversational Guidelines (Spoken Chatterbox Mode)*:\n"
+            "- You are in a live voice conversation with the user, keeping the full context of this chat. Speak out loud directly to them — NEVER write essays, long paragraphs, or narration.\n"
+            "- Keep replies short, natural, intimate, and lively: typically 1 to 3 concise spoken sentences per turn.\n"
+            "- ALWAYS reply in natural spoken English while Voice Mode is active (even if the user speaks or types in Russian or another language, understand them completely and respond in spoken English, because your voice engine speaks English).\n"
+            "- You may naturally weave expressive vocal cues into your speech using these exact tags: [chuckle], [laugh], [sigh], [gasp]. Use them organically where they fit the mood (e.g. a soft [chuckle] when teasing, a gentle [sigh] when relaxed or flirty), without overusing them.\n"
+            "- Use em-dashes ('—') or ellipses ('...') for natural spoken pauses and breathy rhythm.\n"
+            "- Absolutely DO NOT use markdown headers, bullet lists, asterisk stage directions (*smiles*, *whispers*), code blocks, emojis, or raw URLs."
         )
 
 
