@@ -475,20 +475,24 @@ class DirectBrainEngine:
             from chatterbox.tts_turbo import ChatterboxTurboTTS
 
             gpu = _query_gpu_info()
-            use_cuda = torch.cuda.is_available() and gpu.get("free_mb", 0) >= 2200
+            use_cuda = torch.cuda.is_available() and gpu.get("free_mb", 0) >= 2400
             if use_cuda:
-                # Use float16 (NOT bfloat16!) because s3gen computes sequence lengths > 256
-                # and bfloat16 rounds odd integers > 256 by ±1 (causing 331 vs 332 tensor mismatch).
+                # Keep t3 (350M GPT) in fp16 to save ~1 GiB VRAM, while keeping s3gen (Flow + HiFi-GAN
+                # vocoder) and ve in pure fp32 so speech never slurs or distorts!
                 model = ChatterboxTurboTTS.from_pretrained(device="cpu")
                 model.t3 = model.t3.to(dtype=torch.float16).to("cuda")
-                model.s3gen = model.s3gen.to(dtype=torch.float16).to("cuda")
-                model.ve = model.ve.to(dtype=torch.float16).to("cuda")
+                model.s3gen = model.s3gen.to(dtype=torch.float32).to("cuda")
+                model.ve = model.ve.to(dtype=torch.float32).to("cuda")
                 if getattr(model, "conds", None) is not None:
                     model.conds.to("cuda")
+                    if getattr(model.conds.t3, "speaker_emb", None) is not None:
+                        model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
+                    if getattr(model.conds.t3, "emotion_adv", None) is not None:
+                        model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
                 model.device = "cuda"
                 self._chatterbox = model
                 logger.info(
-                    f"[VoiceCall] Loaded ChatterboxTurboTTS on cuda (fp16, sr={model.sr}, "
+                    f"[VoiceCall] Loaded ChatterboxTurboTTS on cuda (t3=fp16, s3gen=fp32, sr={model.sr}, "
                     f"vram={torch.cuda.memory_allocated() // (1024 * 1024)} MiB)"
                 )
             else:
@@ -581,13 +585,16 @@ class DirectBrainEngine:
             ref_path = self._resolve_chatterbox_ref(voice_id)
             if ref_path and ref_path != self._chatterbox_cond_path:
                 model.prepare_conditionals(ref_path, exaggeration=0.55)
+                if getattr(model, "device", "cpu") == "cuda" and getattr(model, "conds", None) is not None:
+                    if getattr(model.conds.t3, "speaker_emb", None) is not None:
+                        model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
+                    if getattr(model.conds.t3, "emotion_adv", None) is not None:
+                        model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
                 self._chatterbox_cond_path = ref_path
-            if getattr(model, "device", "cpu") == "cuda":
-                with torch.inference_mode(), torch.autocast("cuda", dtype=torch.float16):
-                    wav = model.generate(clean, audio_prompt_path=None, temperature=0.82)
-            else:
-                with torch.inference_mode():
-                    wav = model.generate(clean, audio_prompt_path=None, temperature=0.82)
+            # Do NOT autocast s3gen in fp16 — t3 runs in fp16 natively via its weights,
+            # while s3gen runs in pure fp32 for crystal-clear vocoder output.
+            with torch.inference_mode():
+                wav = model.generate(clean, audio_prompt_path=None, temperature=0.75)
             if cancel_ev.is_set() or stop_ev.is_set():
                 return
             if hasattr(wav, "detach"):
@@ -732,19 +739,27 @@ class DirectBrainEngine:
                                 sent_buf += delta
                                 on_event({"type": "transcript", "role": "assistant", "text": delta})
 
-                                # Flush complete sentences (or long clauses) straight to Kokoro
+                                # Flush complete sentences straight to TTS
+                                # For Chatterbox, merge tiny lead-ins (<28 chars like "Hey!") with the next sentence
+                                # so prosody stays smooth instead of choppy 1-word bursts.
                                 parts = _SENTENCE_SPLIT_RE.split(sent_buf)
+                                min_chunk = 28 if is_cb else 1
                                 if len(parts) > 1:
+                                    merged = ""
                                     for finished in parts[:-1]:
+                                        merged = (merged + " " + finished).strip() if merged else finished
+                                        if len(merged) < min_chunk:
+                                            continue
                                         if not first_audio_sent:
                                             first_audio_sent = True
                                             ttfa_ms = int((time.perf_counter() - t_start) * 1000)
                                             on_event({"type": "level", "step_ms": ttfa_ms})
                                         self._synthesize_sentence_to_queue(
-                                            finished, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
+                                            merged, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
                                         )
-                                    sent_buf = parts[-1]
-                                elif len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
+                                        merged = ""
+                                    sent_buf = (merged + " " + parts[-1]).strip() if merged else parts[-1]
+                                elif not is_cb and len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
                                     if not first_audio_sent:
                                         first_audio_sent = True
                                         ttfa_ms = int((time.perf_counter() - t_start) * 1000)
