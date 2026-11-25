@@ -1810,7 +1810,7 @@ ECOSYSTEM_MAX_LORA_MB: Dict[str, float] = {
 
 def _normalize_ecosystem(ecosystem: str = "sdxl") -> str:
     raw = str(ecosystem or "sdxl").strip().lower()
-    if raw in ("krea", "krea2", "krea 2", "realism", "semi_realism", "muse", "dit"):
+    if raw in ("krea", "krea2", "krea 2", "realism", "semi_realism", "muse", "dit", "sick_ollie", "raw", "ollie", "candid"):
         return "krea2"
     if raw in ("anima", "turbo_anima"):
         return "anima"

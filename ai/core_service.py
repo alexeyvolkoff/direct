@@ -7266,6 +7266,18 @@ async def generate_krea2_image(
         cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else 2.0
         steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else 12
         logging.info(f"[Krea2] Base model: Semi-Realism (Muse by Stable Yogi: {unet_model}, local={force_local_krea}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
+    elif requested_base in ["sick_ollie", "raw", "ollie", "candid"]:
+        _ollie_pool = local_diffusion_files if force_local_krea else available_unets
+        matched_unet = next(
+            (u for u in _ollie_pool if "ollie" in str(u).lower()),
+            "SICK_OLLIE_Krea2-nvfp4.safetensors",
+        )
+        unet_model = matched_unet
+        sampler_name = "euler"
+        scheduler = "simple"
+        cfg = round(max(1.0, min(15.0, float(explicit_cfg))), 2) if explicit_cfg is not None else 1.0
+        steps = max(1, min(60, int(explicit_steps))) if explicit_steps is not None else 8
+        logging.info(f"[Krea2] Base model: Raw (Sick Ollie Krea 2: {unet_model}, local={force_local_krea}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     else:
         if force_local_krea:
             _pref_local = str(SETTINGS.get("KREA_LOCAL_MODEL") or "krea2_turbo_nvfp4.safetensors").strip()
@@ -7305,12 +7317,13 @@ async def generate_krea2_image(
                     presets_for_lora_dl[str(_it["filename"]).strip().lower()] = _it
 
     # Auto-attach local Krea 2 NSFW V5 LoRA in Fun mode ONLY for vanilla Krea 2 Turbo/Raw
-    # (CyberRealistic Krea 2 and Muse are already uncensored out of the box)
+    # (CyberRealistic Krea 2, Sick Ollie, and Muse are already uncensored out of the box)
     if (
         force_local_krea
         and is_uncensored_krea
         and "cyberrealistic" not in str(unet_model).lower()
-        and requested_base not in ("anima", "cyberrealistic_anima", "animaturbo", "anime", "semi_realism", "muse", "semirealism", "semi-realism", "yogi")
+        and "ollie" not in str(unet_model).lower()
+        and requested_base not in ("anima", "cyberrealistic_anima", "animaturbo", "anime", "semi_realism", "muse", "semirealism", "semi-realism", "yogi", "sick_ollie", "raw", "ollie", "candid")
     ):
         _nsfw_v5_fn = "krea2_nsfw_v5.safetensors"
         if (
@@ -12557,6 +12570,8 @@ _BUILTIN_CHECKPOINT_VIDS: dict[str, tuple[int, str]] = {
     _norm_lora_key("CyberRealistic_Krea2_V4.0_fp8_e4m3.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
     _norm_lora_key("krea2_turbo_nvfp4.safetensors"): (3064058, "Krea 2 Turbo NVFP4"),
     _norm_lora_key("krea2_turbo_int8_convrot.safetensors"): (3091481, "Krea 2 Turbo INT8"),
+    _norm_lora_key("SICK_OLLIE_Krea2-nvfp4.safetensors"): (3154408, "Sick Ollie Krea2"),
+    _norm_lora_key("SICK_OLLIE_Krea2-int8_convrot.safetensors"): (3154408, "Sick Ollie Krea2"),
     _norm_lora_key("museByStableYogi_v35Int8Extended.safetensors"): (3258954, "Muse Krea 2 v3.5"),
     _norm_lora_key("cyberrealisticAnima_v70Turbo_bf16.safetensors"): (3287420, "CyberRealistic Anima V7.0"),
     _norm_lora_key("anima_aestheticV11.safetensors"): (3126581, "Anima Aesthetic V1.1"),

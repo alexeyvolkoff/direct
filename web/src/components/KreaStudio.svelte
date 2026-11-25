@@ -1017,6 +1017,9 @@
     } else if (model === "semi_realism") {
       sliders.cfg = 2.0;
       sliders.steps = 12;
+    } else if (model === "sick_ollie") {
+      sliders.cfg = 1.0;
+      sliders.steps = 8;
     } else {
       sliders.cfg = kreaBackendMode === "local" ? 1.0 : 3.0;
       sliders.steps = kreaBackendMode === "local" ? 8 : 25;
@@ -1057,6 +1060,9 @@
     } else if (sliders.base_model === "semi_realism") {
       sliders.cfg = 2.0;
       sliders.steps = 12;
+    } else if (sliders.base_model === "sick_ollie") {
+      sliders.cfg = 1.0;
+      sliders.steps = 8;
     } else {
       sliders.cfg = kreaBackendMode === "local" ? 1.0 : 3.0;
       sliders.steps = kreaBackendMode === "local" ? 8 : 25;
@@ -9186,6 +9192,8 @@
                     {sdxlLabel("tooned", effectiveContentMode, sdxlModelLabels)}
                   {:else if sliders.base_model === "anima"}
                     {$_("krea_anima", {}, "Анима")}
+                  {:else if sliders.base_model === "sick_ollie"}
+                    {$_("krea_raw_ollie", {}, "Raw")}
                   {:else if sliders.base_model === "semi_realism"}
                     {$_("krea_semi_realism", {}, "Полуреализм")}
                   {:else}
@@ -9380,10 +9388,12 @@
                   {/if}
                 {:else if sliders.base_model === "anima"}
                   Anima V1.1
+                {:else if sliders.base_model === "sick_ollie"}
+                  Sick Ollie
                 {:else if sliders.base_model === "semi_realism"}
                   Muse Yogi
                 {:else}
-                  CyberReal Krea 2
+                  {kreaBackendMode === "local" ? "Krea 2 Turbo" : "CyberReal Krea 2"}
                 {/if}
               </span>
             </div>
@@ -9496,13 +9506,13 @@
                 <button
                   type="button"
                   class="pill-btn"
-                  class:active={sliders.base_model === "anima"}
+                  class:active={sliders.base_model === "sick_ollie"}
                   class:locked-pill={statusLoadedOnce && !kreaAllowed}
-                  on:click={() => setBaseModel("anima")}
-                  title={$_("krea_anima_title", {}, "Anima Aesthetic V1.1 — аутентичный аниме и традиционный 2D арт от CircleStone Labs & Comfy Org")}
+                  on:click={() => setBaseModel("sick_ollie")}
+                  title={$_("krea_raw_ollie_title", {}, "Sick Ollie Krea 2 — живой, дерзкий, нефильтрованный фотореализм (NVFP4)")}
                 >
-                  <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "🌸"}</span>
-                  <span>{$_("krea_anima", {}, "Анима")}</span>
+                  <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "🎞️"}</span>
+                  <span>{$_("krea_raw_ollie", {}, "Raw")}</span>
                 </button>
               {/if}
             </div>
