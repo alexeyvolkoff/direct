@@ -1,0 +1,1078 @@
+"""
+Self-contained Phone Call UI HTML/CSS/JS for `/ai/voice` (Full-Duplex PersonaPlex Applet).
+Supports dark & light themes (`prefers-color-scheme` + manual toggle), persona contact picker,
+voice preset selector, call/hangup controls, mute, live audio rings, transcript drawer, and
+VRAM / PersonaPlex setup status without any native browser alert/confirm/prompt popups.
+"""
+
+VOICE_CALL_HTML = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Voice Call · Direct AI</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f17;
+    --bg-elev: #131a26;
+    --card: #172030;
+    --card-hover: #1e2a3e;
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #eef3fb;
+    --muted: #8b9bb4;
+    --accent: #6366f1;
+    --accent-soft: rgba(99, 102, 241, 0.16);
+    --green: #22c55e;
+    --green-glow: rgba(34, 197, 94, 0.35);
+    --red: #ef4444;
+    --red-glow: rgba(239, 68, 68, 0.35);
+    --amber: #f59e0b;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not(.dark) {
+      color-scheme: light;
+      --bg: #f1f5f9;
+      --bg-elev: #ffffff;
+      --card: #ffffff;
+      --card-hover: #f8fafc;
+      --border: rgba(15, 23, 42, 0.1);
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, 0.1);
+      --green: #16a34a;
+      --green-glow: rgba(22, 163, 74, 0.25);
+      --red: #dc2626;
+      --red-glow: rgba(220, 38, 38, 0.25);
+      --amber: #d97706;
+      --shadow: 0 18px 45px rgba(15, 23, 42, 0.12);
+    }
+  }
+  :root.light {
+    color-scheme: light;
+    --bg: #f1f5f9;
+    --bg-elev: #ffffff;
+    --card: #ffffff;
+    --card-hover: #f8fafc;
+    --border: rgba(15, 23, 42, 0.1);
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #4f46e5;
+    --accent-soft: rgba(79, 70, 229, 0.1);
+    --green: #16a34a;
+    --green-glow: rgba(22, 163, 74, 0.25);
+    --red: #dc2626;
+    --red-glow: rgba(220, 38, 38, 0.25);
+    --amber: #d97706;
+    --shadow: 0 18px 45px rgba(15, 23, 42, 0.12);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar: Contacts (Personas) ── */
+  .sidebar {
+    background: var(--bg-elev);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .sidebar-header {
+    padding: 16px 16px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .brand-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .icon-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .icon-btn:hover { background: var(--card-hover); }
+
+  .contacts {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .contact-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .contact-card:hover { background: var(--card-hover); }
+  .contact-card.selected {
+    background: var(--accent-soft);
+    border-color: rgba(99, 102, 241, 0.45);
+  }
+  .contact-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--card);
+    border: 2px solid var(--border);
+    flex-shrink: 0;
+  }
+  .contact-meta {
+    min-width: 0;
+    flex: 1;
+  }
+  .contact-name {
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .contact-title {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+
+  .gpu-footer {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .gpu-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    background: var(--muted);
+    margin-right: 6px;
+  }
+  .status-dot.ready { background: var(--green); }
+  .status-dot.loading { background: var(--amber); animation: pulse 1.2s infinite; }
+  .status-dot.error { background: var(--red); }
+
+  .small-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .small-btn:hover { background: var(--card-hover); }
+  .small-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ── Main Phone Stage ── */
+  .stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+  .phone-card {
+    width: 100%;
+    max-width: 440px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 28px;
+    box-shadow: var(--shadow);
+    padding: 28px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    position: relative;
+  }
+
+  .call-top-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .duplex-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 11.5px;
+  }
+
+  .avatar-stage {
+    position: relative;
+    width: 148px;
+    height: 148px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 6px 0;
+  }
+  .pulse-ring {
+    position: absolute;
+    inset: -10px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    opacity: 0;
+    transform: scale(0.92);
+    transition: transform 0.12s ease-out, opacity 0.12s ease-out;
+    pointer-events: none;
+  }
+  .pulse-ring.ai-ring {
+    border-color: var(--green);
+    inset: -18px;
+  }
+  .main-avatar {
+    width: 132px;
+    height: 132px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid var(--border);
+    background: var(--bg-elev);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    z-index: 2;
+  }
+
+  .caller-info {
+    text-align: center;
+  }
+  .caller-name {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .caller-sub {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .call-state-line {
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 8px;
+    color: var(--accent);
+    min-height: 18px;
+  }
+  .call-state-line.live { color: var(--green); }
+  .call-state-line.error { color: var(--red); }
+
+  /* ── Voice & Prompt Controls (collapsible when idle) ── */
+  .config-box {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+  }
+  .field-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  select, textarea {
+    width: 100%;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+  select:focus, textarea:focus {
+    border-color: var(--accent);
+  }
+  textarea {
+    resize: vertical;
+    min-height: 62px;
+    max-height: 150px;
+    line-height: 1.4;
+  }
+
+  /* ── Live Transcript Box ── */
+  .transcript-box {
+    width: 100%;
+    min-height: 68px;
+    max-height: 130px;
+    overflow-y: auto;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text);
+    display: none;
+  }
+  .transcript-box.visible { display: block; }
+  .transcript-placeholder { color: var(--muted); font-style: italic; }
+
+  /* ── Call Buttons ── */
+  .controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    margin-top: 6px;
+  }
+  .round-btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.12s, background 0.15s, border-color 0.15s;
+  }
+  .round-btn:hover { background: var(--card-hover); transform: translateY(-1px); }
+  .round-btn.active {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: var(--red);
+    color: var(--red);
+  }
+  .round-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .call-btn {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    border: none;
+    background: var(--green);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 10px 28px var(--green-glow);
+    transition: transform 0.14s, background 0.15s, box-shadow 0.15s;
+  }
+  .call-btn:hover { transform: scale(1.05); }
+  .call-btn:active { transform: scale(0.97); }
+  .call-btn.hangup {
+    background: var(--red);
+    box-shadow: 0 10px 28px var(--red-glow);
+  }
+  .call-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+    transform: none;
+  }
+
+  .banner {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--text);
+    display: none;
+  }
+  .banner.visible { display: block; }
+  .banner code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    background: rgba(0,0,0,0.22);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  @media (max-width: 760px) {
+    .app {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto 1fr;
+    }
+    .sidebar {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+      max-height: 195px;
+    }
+    .contacts {
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 8px 10px;
+    }
+    .contact-card {
+      width: auto;
+      min-width: 160px;
+      flex-shrink: 0;
+    }
+    .gpu-footer { display: none; }
+    .stage { padding: 14px; }
+    .phone-card { padding: 20px 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Left: Personas Contact List -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">
+        <span>Voice Call</span>
+        <span class="brand-badge">PersonaPlex 4-bit</span>
+      </div>
+      <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
+          <path d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="contactsList" class="contacts"></div>
+
+    <div class="gpu-footer">
+      <div class="gpu-row">
+        <span><span id="engineDot" class="status-dot"></span><span id="engineState">Checking...</span></span>
+        <span id="vramText">—</span>
+      </div>
+      <div class="gpu-row">
+        <button id="preloadBtn" class="small-btn" type="button">Warm up GPU</button>
+        <button id="unloadBtn" class="small-btn" type="button">Free VRAM</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right: Phone Interface -->
+  <main class="stage">
+    <div class="phone-card">
+      <div class="call-top-bar">
+        <span class="duplex-pill">
+          <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
+            <path d="M8 3a5 5 0 0 0-5 5v1h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a6 6 0 1 1 12 0v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1V8a5 5 0 0 0-5-5"/>
+          </svg>
+          Full-Duplex WebRTC
+        </span>
+        <span id="latencyBadge">—</span>
+      </div>
+
+      <div id="setupBanner" class="banner"></div>
+
+      <div class="avatar-stage">
+        <div id="aiRing" class="pulse-ring ai-ring"></div>
+        <div id="userRing" class="pulse-ring"></div>
+        <img id="callerAvatar" class="main-avatar" alt="Persona avatar" src="">
+      </div>
+
+      <div class="caller-info">
+        <div id="callerName" class="caller-name">Loading...</div>
+        <div id="callerSub" class="caller-sub"></div>
+        <div id="callStateLine" class="call-state-line">Ready to call</div>
+      </div>
+
+      <div id="configBox" class="config-box">
+        <div>
+          <div class="field-label">
+            <span>Voice Preset</span>
+            <span id="saveHint" style="font-weight:400;opacity:0.75;"></span>
+          </div>
+          <select id="voiceSelect"></select>
+        </div>
+        <div>
+          <div class="field-label">
+            <span>Call Persona Prompt (English)</span>
+            <button id="resetPromptBtn" type="button" class="small-btn" style="padding:2px 7px;font-size:10.5px;">Reset</button>
+          </div>
+          <textarea id="promptInput" placeholder="Persona voice prompt..."></textarea>
+        </div>
+      </div>
+
+      <div id="transcriptBox" class="transcript-box">
+        <span class="transcript-placeholder">Live transcript will appear here...</span>
+      </div>
+
+      <div class="controls-row">
+        <button id="muteBtn" class="round-btn" type="button" title="Mute microphone" disabled>
+          <svg id="micIcon" viewBox="0 0 16 16" width="20" height="20" fill="currentColor">
+            <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/>
+            <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5"/>
+          </svg>
+        </button>
+
+        <button id="callBtn" class="call-btn" type="button" title="Call persona">
+          <svg id="callIcon" viewBox="0 0 16 16" width="28" height="28" fill="currentColor">
+            <path fill-rule="evenodd" d="M1.885.511a1.745 1.745 0 0 1 2.61.163L6.29 2.98c.329.423.445.974.315 1.494l-.547 2.19a.68.68 0 0 0 .178.643l2.457 2.457a.68.68 0 0 0 .644.178l2.189-.547a1.75 1.75 0 0 1 1.494.315l2.306 1.794c.829.645.905 1.87.163 2.611l-1.034 1.034c-.74.74-1.846 1.065-2.877.702a18.6 18.6 0 0 1-7.01-4.42 18.6 18.6 0 0 1-4.42-7.009c-.362-1.03-.037-2.137.703-2.877z"/>
+          </svg>
+        </button>
+
+        <button id="echoBtn" class="round-btn" type="button" title="Audio loopback test (no GPU)" >
+          <svg viewBox="0 0 16 16" width="19" height="19" fill="currentColor">
+            <path d="M11.536 14.01A8.47 8.47 0 0 0 14.026 8a8.47 8.47 0 0 0-2.49-6.01l-.708.707A7.48 7.48 0 0 1 13.025 8c0 2.071-.84 3.946-2.197 5.303z"/>
+            <path d="M10.121 12.596A6.48 6.48 0 0 0 12.025 8a6.48 6.48 0 0 0-1.904-4.596l-.707.707A5.48 5.48 0 0 1 11.025 8a5.48 5.48 0 0 1-1.61 3.89z"/>
+            <path d="M8.707 11.182A4.5 4.5 0 0 0 10.025 8a4.5 4.5 0 0 0-1.318-3.182L8 5.525A3.5 3.5 0 0 1 9.025 8 3.5 3.5 0 0 1 8 10.475zM6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06"/>
+          </svg>
+        </button>
+      </div>
+
+      <audio id="remoteAudio" autoplay playsinline></audio>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+
+  let personas = [];
+  let voices = [];
+  let selectedPersona = null;
+  let statusData = null;
+
+  let pc = null;
+  let dc = null;
+  let localStream = null;
+  let activeCallId = "";
+  let inCall = false;
+  let isMuted = false;
+  let demoEchoMode = false;
+  let callTimer = null;
+  let callStartMs = 0;
+  let transcriptText = "";
+  let saveTimer = null;
+
+  // Theme toggle
+  const savedTheme = localStorage.getItem("omd_voice_theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.classList.add(savedTheme);
+  }
+  $("themeToggle").addEventListener("click", () => {
+    const isLight = document.documentElement.classList.contains("light") ||
+      (!document.documentElement.classList.contains("dark") && window.matchMedia("(prefers-color-scheme: light)").matches);
+    document.documentElement.classList.remove("light", "dark");
+    const next = isLight ? "dark" : "light";
+    document.documentElement.classList.add(next);
+    localStorage.setItem("omd_voice_theme", next);
+  });
+
+  function setCallState(text, cls = "") {
+    const el = $("callStateLine");
+    el.textContent = text;
+    el.className = "call-state-line" + (cls ? " " + cls : "");
+  }
+
+  function formatDuration(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function updateCallButtonUI() {
+    const btn = $("callBtn");
+    const icon = $("callIcon");
+    $("muteBtn").disabled = !inCall;
+    $("configBox").style.display = inCall ? "none" : "flex";
+    $("transcriptBox").classList.toggle("visible", inCall);
+    if (inCall) {
+      btn.classList.add("hangup");
+      btn.title = "End call";
+      icon.style.transform = "rotate(135deg)";
+    } else {
+      btn.classList.remove("hangup");
+      btn.title = "Call persona";
+      icon.style.transform = "rotate(0deg)";
+      $("aiRing").style.opacity = "0";
+      $("userRing").style.opacity = "0";
+    }
+  }
+
+  function renderContacts() {
+    const list = $("contactsList");
+    list.innerHTML = "";
+    for (const p of personas) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "contact-card" + (selectedPersona && selectedPersona.id === p.id ? " selected" : "");
+      btn.innerHTML = `
+        <img class="contact-avatar" src="${p.avatar_url}" alt="">
+        <div class="contact-meta">
+          <div class="contact-name"></div>
+          <div class="contact-title"></div>
+        </div>
+      `;
+      btn.querySelector(".contact-name").textContent = p.name;
+      btn.querySelector(".contact-title").textContent = p.title || (p.is_default ? "AI Companion" : "Persona");
+      btn.querySelector("img").onerror = (ev) => {
+        ev.target.style.background = "linear-gradient(135deg,#6366f1,#ec4899)";
+        ev.target.removeAttribute("src");
+      };
+      btn.addEventListener("click", () => {
+        if (inCall) return;
+        selectPersona(p);
+      });
+      list.appendChild(btn);
+    }
+  }
+
+  function selectPersona(p) {
+    selectedPersona = p;
+    $("callerName").textContent = p.name;
+    $("callerSub").textContent = p.title || "AI Companion";
+    const img = $("callerAvatar");
+    img.src = p.avatar_url;
+    img.onerror = () => {
+      img.removeAttribute("src");
+      img.style.background = "linear-gradient(135deg,#6366f1,#ec4899)";
+    };
+    $("voiceSelect").value = p.voice_prompt || "NATF2.pt";
+    $("promptInput").value = p.voice_system_prompt || p.default_system_prompt || "";
+    renderContacts();
+  }
+
+  function renderVoices() {
+    const sel = $("voiceSelect");
+    sel.innerHTML = "";
+    const groups = new Map();
+    for (const v of voices) {
+      if (!groups.has(v.group)) groups.set(v.group, []);
+      groups.get(v.group).push(v);
+    }
+    for (const [gName, items] of groups.entries()) {
+      const og = document.createElement("optgroup");
+      og.label = gName;
+      for (const v of items) {
+        const opt = document.createElement("option");
+        opt.value = v.id;
+        opt.textContent = `${v.name} — ${v.desc}`;
+        og.appendChild(opt);
+      }
+      sel.appendChild(og);
+    }
+  }
+
+  function scheduleSavePrefs() {
+    if (!selectedPersona) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    $("saveHint").textContent = "Saving...";
+    saveTimer = setTimeout(async () => {
+      try {
+        const vp = $("voiceSelect").value;
+        const sp = $("promptInput").value.trim();
+        selectedPersona.voice_prompt = vp;
+        selectedPersona.voice_system_prompt = sp;
+        await fetch(`/ai/voice/api/personas/${encodeURIComponent(selectedPersona.id)}/prefs`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ voice_prompt: vp, voice_system_prompt: sp }),
+        });
+        $("saveHint").textContent = "Saved";
+        setTimeout(() => { $("saveHint").textContent = ""; }, 1200);
+      } catch (_) {
+        $("saveHint").textContent = "";
+      }
+    }, 450);
+  }
+
+  $("voiceSelect").addEventListener("change", scheduleSavePrefs);
+  $("promptInput").addEventListener("input", scheduleSavePrefs);
+  $("resetPromptBtn").addEventListener("click", () => {
+    if (!selectedPersona) return;
+    $("promptInput").value = selectedPersona.default_system_prompt || "";
+    scheduleSavePrefs();
+  });
+
+  async function refreshStatus() {
+    try {
+      const res = await fetch("/ai/voice/api/status", { cache: "no-store" });
+      if (!res.ok) return;
+      statusData = await res.json();
+      const dot = $("engineDot");
+      const st = statusData.state || "idle";
+      dot.className = "status-dot" + (st === "ready" || st === "in_call" ? " ready" : st === "loading" ? " loading" : st === "error" ? " error" : "");
+      $("engineState").textContent = st === "ready" ? "PersonaPlex ready" : st === "in_call" ? "In call" : st === "loading" ? "Loading 4-bit..." : st === "error" ? "Error" : "Idle (on-demand)";
+      if (statusData.gpu && statusData.gpu.available) {
+        const freeGb = (statusData.gpu.free_mb / 1024).toFixed(1);
+        const totGb = (statusData.gpu.total_mb / 1024).toFixed(1);
+        $("vramText").textContent = `${freeGb} / ${totGb} GB free`;
+      } else {
+        $("vramText").textContent = "No CUDA GPU";
+      }
+
+      const banner = $("setupBanner");
+      const deps = statusData.deps || {};
+      if (!deps.moshi || !deps.bitsandbytes) {
+        banner.innerHTML = `PersonaPlex 4-bit packages aren't installed in the venv yet. Run <code>bash ai/setup_personaplex.sh</code> on your node (and set <code>HF_TOKEN</code> after accepting <code>nvidia/personaplex-7b-v1</code>). You can still test mic/WebRTC audio with the speaker loopback button.`;
+        banner.classList.add("visible");
+      } else if (!deps.model_cached && !deps.hf_token) {
+        banner.innerHTML = `Set <code>HF_TOKEN</code> in <code>ai/config.ini</code> (or run <code>huggingface-cli login</code>) to download PersonaPlex 4-bit weights on first call.`;
+        banner.classList.add("visible");
+      } else {
+        banner.classList.remove("visible");
+      }
+    } catch (_) {}
+  }
+
+  $("preloadBtn").addEventListener("click", async () => {
+    $("preloadBtn").disabled = true;
+    setCallState("Loading PersonaPlex 4-bit into GPU...", "");
+    try {
+      const r = await fetch("/ai/voice/api/preload", { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) {
+        setCallState(d.detail || "Failed to load model", "error");
+      } else {
+        setCallState("Model ready — tap Call!", "live");
+      }
+    } catch (e) {
+      setCallState(String(e), "error");
+    } finally {
+      $("preloadBtn").disabled = false;
+      refreshStatus();
+    }
+  });
+
+  $("unloadBtn").addEventListener("click", async () => {
+    if (inCall) await endCall();
+    $("unloadBtn").disabled = true;
+    try {
+      await fetch("/ai/voice/api/unload", { method: "POST" });
+      setCallState("GPU VRAM freed", "");
+    } finally {
+      $("unloadBtn").disabled = false;
+      refreshStatus();
+    }
+  });
+
+  $("echoBtn").addEventListener("click", () => {
+    demoEchoMode = !demoEchoMode;
+    $("echoBtn").classList.toggle("active", demoEchoMode);
+    setCallState(demoEchoMode ? "Loopback test mode ON (no GPU)" : "Ready to call", "");
+  });
+
+  $("muteBtn").addEventListener("click", () => {
+    if (!localStream) return;
+    isMuted = !isMuted;
+    for (const t of localStream.getAudioTracks()) {
+      t.enabled = !isMuted;
+    }
+    $("muteBtn").classList.toggle("active", isMuted);
+  });
+
+  async function startCall() {
+    if (!selectedPersona) return;
+    $("callBtn").disabled = true;
+    transcriptText = "";
+    $("transcriptBox").innerHTML = `<span class="transcript-placeholder">Connecting...</span>`;
+    setCallState("Requesting microphone...", "");
+
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+        video: false,
+      });
+    } catch (err) {
+      $("callBtn").disabled = false;
+      setCallState("Microphone access denied: " + (err.message || err), "error");
+      return;
+    }
+
+    try {
+      setCallState("Establishing WebRTC audio...", "");
+      let iceServers = [{ urls: "stun:stun.cloudflare.com:3478" }];
+      try {
+        const iceRes = await fetch("/ai/voice/api/ice", { cache: "no-store" });
+        if (iceRes.ok) {
+          const iceData = await iceRes.json();
+          if (Array.isArray(iceData.iceServers) && iceData.iceServers.length) {
+            iceServers = iceData.iceServers;
+          }
+        }
+      } catch (_) {}
+
+      pc = new RTCPeerConnection({ iceServers });
+
+      for (const track of localStream.getAudioTracks()) {
+        pc.addTrack(track, localStream);
+      }
+
+      pc.ontrack = (ev) => {
+        const audio = $("remoteAudio");
+        if (ev.streams && ev.streams[0]) {
+          audio.srcObject = ev.streams[0];
+        } else {
+          const ms = new MediaStream([ev.track]);
+          audio.srcObject = ms;
+        }
+        audio.play().catch(() => {});
+      };
+
+      dc = pc.createDataChannel("events");
+      dc.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "status") {
+            if (msg.state === "live") {
+              callStartMs = Date.now();
+              if (callTimer) clearInterval(callTimer);
+              callTimer = setInterval(() => {
+                const sec = Math.floor((Date.now() - callStartMs) / 1000);
+                setCallState("Live · " + formatDuration(sec), "live");
+              }, 1000);
+              setCallState("Live · 00:00", "live");
+              if (!transcriptText) {
+                $("transcriptBox").innerHTML = `<span class="transcript-placeholder">Listening (full-duplex)...</span>`;
+              }
+            } else if (msg.state === "loading" || msg.state === "prefill") {
+              setCallState(msg.message || "Preparing model...", "");
+            } else if (msg.state === "ended") {
+              endCall(true);
+            }
+          } else if (msg.type === "transcript" && msg.text) {
+            transcriptText += msg.text;
+            const box = $("transcriptBox");
+            box.textContent = transcriptText;
+            box.scrollTop = box.scrollHeight;
+          } else if (msg.type === "level") {
+            if (typeof msg.ai === "number") {
+              const s = 0.94 + msg.ai * 0.25;
+              $("aiRing").style.opacity = msg.ai > 0.04 ? String(Math.min(0.95, msg.ai * 1.4)) : "0";
+              $("aiRing").style.transform = `scale(${s.toFixed(3)})`;
+            }
+            if (typeof msg.user === "number") {
+              const s = 0.94 + msg.user * 0.22;
+              $("userRing").style.opacity = msg.user > 0.04 ? String(Math.min(0.9, msg.user * 1.3)) : "0";
+              $("userRing").style.transform = `scale(${s.toFixed(3)})`;
+            }
+            if (typeof msg.step_ms === "number") {
+              $("latencyBadge").textContent = `${msg.step_ms} ms/step`;
+            }
+          } else if (msg.type === "error") {
+            setCallState(msg.message || "Voice error", "error");
+          }
+        } catch (_) {}
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (!pc) return;
+        if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+          setCallState("Connection lost", "error");
+          endCall(true);
+        }
+      };
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      // Wait briefly for local ICE gathering
+      await new Promise((resolve) => {
+        if (pc.iceGatheringState === "complete") return resolve();
+        const done = () => {
+          pc.removeEventListener("icegatheringstatechange", check);
+          resolve();
+        };
+        const check = () => { if (pc.iceGatheringState === "complete") done(); };
+        pc.addEventListener("icegatheringstatechange", check);
+        setTimeout(done, 2000);
+      });
+
+      setCallState(demoEchoMode ? "Starting echo test..." : `Calling ${selectedPersona.name}...`, "");
+
+      const resp = await fetch("/ai/voice/api/offer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sdp: pc.localDescription.sdp,
+          type: pc.localDescription.type,
+          persona_id: selectedPersona.id,
+          voice_prompt: $("voiceSelect").value,
+          system_prompt: $("promptInput").value.trim(),
+          demo_echo: demoEchoMode,
+        }),
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error(errText || `HTTP ${resp.status}`);
+      }
+      const answer = await resp.json();
+      activeCallId = answer.call_id || "";
+      await pc.setRemoteDescription({ type: answer.type, sdp: answer.sdp });
+
+      inCall = true;
+      isMuted = false;
+      $("muteBtn").classList.remove("active");
+      updateCallButtonUI();
+      refreshStatus();
+    } catch (err) {
+      setCallState("Call failed: " + (err.message || err), "error");
+      await endCall(true);
+    } finally {
+      $("callBtn").disabled = false;
+    }
+  }
+
+  async function endCall(skipRemote = false) {
+    if (callTimer) {
+      clearInterval(callTimer);
+      callTimer = null;
+    }
+    const cid = activeCallId;
+    activeCallId = "";
+    inCall = false;
+    isMuted = false;
+    $("muteBtn").classList.remove("active");
+    $("latencyBadge").textContent = "—";
+    updateCallButtonUI();
+
+    if (dc) { try { dc.close(); } catch (_) {} dc = null; }
+    if (pc) { try { pc.close(); } catch (_) {} pc = null; }
+    if (localStream) {
+      for (const t of localStream.getTracks()) { try { t.stop(); } catch (_) {} }
+      localStream = null;
+    }
+    $("remoteAudio").srcObject = null;
+
+    if (!skipRemote && cid) {
+      try {
+        await fetch("/ai/voice/api/hangup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ call_id: cid }),
+        });
+      } catch (_) {}
+      setCallState("Call ended", "");
+    }
+    refreshStatus();
+  }
+
+  $("callBtn").addEventListener("click", () => {
+    if (inCall) endCall(false);
+    else startCall();
+  });
+
+  window.addEventListener("beforeunload", () => {
+    if (activeCallId && navigator.sendBeacon) {
+      navigator.sendBeacon("/ai/voice/api/hangup", new Blob([JSON.stringify({ call_id: activeCallId })], { type: "application/json" }));
+    }
+  });
+
+  async function init() {
+    try {
+      const [pRes, vRes] = await Promise.all([
+        fetch("/ai/voice/api/personas", { cache: "no-store" }),
+        fetch("/ai/voice/api/voices", { cache: "no-store" }),
+      ]);
+      if (vRes.ok) {
+        const vd = await vRes.json();
+        voices = vd.voices || [];
+        renderVoices();
+      }
+      if (pRes.ok) {
+        const pd = await pRes.json();
+        personas = pd.personas || [];
+        if (personas.length) selectPersona(personas[0]);
+      }
+    } catch (e) {
+      setCallState("Failed to load personas", "error");
+    }
+    refreshStatus();
+    setInterval(refreshStatus, 8000);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
+"""
