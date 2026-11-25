@@ -7423,21 +7423,20 @@ async def generate_krea2_image(
         ref_pos_subject = "beside (right of target)" if is_new_pose else "aligned (trained)"
         ref_pos_scene = "aligned (trained)"
 
-        comfy_ref_person = comfy_ref_names[0]
-        comfy_ref_scene = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
+        comfy_ref_a = comfy_ref_names[0]
+        comfy_ref_b = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
 
-        if comfy_ref_scene:
-            # In Krea2EditModelPatch, slot A (source_image) is the scene/layout ref (ref_boost_a),
-            # and slot B (source_image_b) is the subject/person ref (ref_boost, ref_position).
-            # Our UI labels #1 = Person/Face and #2 = Scene/Outfit, so map #2 -> slot A, #1 -> slot B,
-            # while keeping VLM grounding order image=#1 (person), image_b=#2 (scene) to match prompt numbering.
+        if comfy_ref_b:
+            # Trained Krea 2 Identity Edit 2-ref order (matching BOTH Krea2EditModelPatch and Krea2EditGroundedEncode):
+            #   #1 (slot A / image)   = Scene / Outfit / Pose (aligned, ref_boost_a = 1.0)
+            #   #2 (slot B / image_b) = Person / Identity     (ref_position = beside in New pose, ref_boost = Boost)
             logging.info(
-                f"[Krea2] Injecting native Krea2 Identity Edit (2-ref): person(#1)='{comfy_ref_person}', "
-                f"scene(#2)='{comfy_ref_scene}', ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}"
+                f"[Krea2] Injecting native Krea2 Identity Edit (2-ref): scene(#1)='{comfy_ref_a}', "
+                f"person(#2)='{comfy_ref_b}', ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}"
             )
             face_ref_nodes["72"] = {
                 "class_type": "LoadImage",
-                "inputs": {"image": comfy_ref_scene}
+                "inputs": {"image": comfy_ref_a}
             }
             face_ref_nodes["73"] = {
                 "class_type": "VAEEncode",
@@ -7445,7 +7444,7 @@ async def generate_krea2_image(
             }
             face_ref_nodes["74"] = {
                 "class_type": "LoadImage",
-                "inputs": {"image": comfy_ref_person}
+                "inputs": {"image": comfy_ref_b}
             }
             patch_inputs = {
                 "model": current_model_link,
@@ -7464,25 +7463,25 @@ async def generate_krea2_image(
             pos_inputs = {
                 "clip": current_clip_link,
                 "prompt": positive_text,
-                "image": ["74", 0],
-                "image_b": ["72", 0],
+                "image": ["72", 0],
+                "image_b": ["74", 0],
                 "grounding_px": 768
             }
             neg_inputs = {
                 "clip": current_clip_link,
                 "prompt": negative_text,
-                "image": ["74", 0],
-                "image_b": ["72", 0],
+                "image": ["72", 0],
+                "image_b": ["74", 0],
                 "grounding_px": 768
             }
         else:
             logging.info(
-                f"[Krea2] Injecting native Krea2 Identity Edit (1-ref): ref='{comfy_ref_person}', "
+                f"[Krea2] Injecting native Krea2 Identity Edit (1-ref): ref='{comfy_ref_a}', "
                 f"ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}"
             )
             face_ref_nodes["72"] = {
                 "class_type": "LoadImage",
-                "inputs": {"image": comfy_ref_person}
+                "inputs": {"image": comfy_ref_a}
             }
             face_ref_nodes["73"] = {
                 "class_type": "VAEEncode",
