@@ -50,10 +50,15 @@ DATA_DIR = AI_DIR / "data"
 VOICES_DIR = DATA_DIR / "voices"
 VOICE_PREFS_PATH = DATA_DIR / "voice_prefs.json"
 
-DEFAULT_ENGINE = "direct"  # "direct" (Whisper + Ollama + Kokoro) | "personaplex"
+DEFAULT_ENGINE = "direct"  # "direct" (Kokoro) | "direct_chatterbox" (Chatterbox Turbo) | "personaplex"
 DEFAULT_HF_REPO = "brianmatzelle/personaplex-7b-v1-bnb-4bit"
 DEFAULT_PERSONAPLEX_VOICE = "NATF2.pt"
 DEFAULT_KOKORO_VOICE = "june"
+DEFAULT_CHATTERBOX_VOICE = "default"
+
+CHATTERBOX_VOICES: list[dict[str, str]] = [
+    {"id": "default", "name": "Chatterbox Default", "group": "Chatterbox Turbo", "desc": "Built-in expressive voice", "engine": "direct_chatterbox"},
+]
 
 # Official PersonaPlex 18 voice presets
 PERSONAPLEX_VOICES: list[dict[str, str]] = [
@@ -236,6 +241,7 @@ def _check_dependencies() -> dict[str, Any]:
         "aiortc": False,
         "faster_whisper": False,
         "kokoro": False,
+        "chatterbox": False,
         "moshi": False,
         "bitsandbytes": False,
         "sentencepiece": False,
@@ -246,7 +252,7 @@ def _check_dependencies() -> dict[str, Any]:
         ),
         "model_cached": False,
     }
-    for pkg in ("aiortc", "faster_whisper", "kokoro", "moshi", "bitsandbytes", "sentencepiece"):
+    for pkg in ("aiortc", "faster_whisper", "kokoro", "chatterbox", "moshi", "bitsandbytes", "sentencepiece"):
         try:
             __import__(pkg)
             deps[pkg] = True
@@ -372,6 +378,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
             "avatar_url": f"/ai/voice/api/personas/{pid}/avatar",
             "engine": str(pref.get("engine") or DEFAULT_ENGINE),
             "kokoro_voice": str(pref.get("kokoro_voice") or DEFAULT_KOKORO_VOICE),
+            "chatterbox_voice": str(pref.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE),
             "voice_prompt": str(pref.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE),
             "ollama_model": str(pref.get("ollama_model") or ""),
             "voice_system_prompt": str(pref.get("voice_system_prompt") or default_sys),
@@ -381,10 +388,18 @@ def _list_all_personas() -> list[dict[str, Any]]:
 
 
 def _list_all_voices() -> list[dict[str, str]]:
-    voices = list(KOKORO_VOICES) + list(PERSONAPLEX_VOICES)
+    voices = list(KOKORO_VOICES) + list(CHATTERBOX_VOICES) + list(PERSONAPLEX_VOICES)
     if VOICES_DIR.is_dir():
         for f in sorted(VOICES_DIR.iterdir()):
             if f.is_file() and f.suffix.lower() in (".wav", ".pt"):
+                if f.suffix.lower() == ".wav":
+                    voices.append({
+                        "id": f"custom:{f.name}",
+                        "name": f.stem,
+                        "group": "Custom Voice Clones (.wav)",
+                        "desc": f"Zero-shot clone ({f.name})",
+                        "engine": "direct_chatterbox",
+                    })
                 voices.append({
                     "id": f"custom:{f.name}",
                     "name": f.stem,
@@ -395,14 +410,28 @@ def _list_all_voices() -> list[dict[str, str]]:
     return voices
 
 
-# ── Engine 1: Direct Brain (Faster-Whisper + Ollama + Kokoro TTS) ────────────
+# ── Engine 1: Direct Brain (Faster-Whisper + Ollama + Kokoro / Chatterbox) ───
 
 
-def _clean_for_speech(text: str) -> str:
-    """Strip markdown, stage directions (*laughs*), and emojis before TTS."""
-    s = re.sub(r"\*[^*]{1,80}\*", " ", text)
+_STAGE_TO_TAG_MAP = [
+    (re.compile(r"\*(?:chuckles?|giggles?|snickers?|smirks?)\*", re.IGNORECASE), " [chuckle] "),
+    (re.compile(r"\*(?:laughs?|laughing|giggling)\*", re.IGNORECASE), " [laugh] "),
+    (re.compile(r"\*(?:sighs?|sighing|exhales?)\*", re.IGNORECASE), " [sigh] "),
+    (re.compile(r"\*(?:gasps?|gasping)\*", re.IGNORECASE), " [gasp] "),
+]
+
+
+def _clean_for_speech(text: str, keep_chatterbox_tags: bool = False) -> str:
+    """Strip markdown, stage directions, and emojis before TTS (preserving Chatterbox tags if enabled)."""
+    s = text
+    if keep_chatterbox_tags:
+        for pat, repl in _STAGE_TO_TAG_MAP:
+            s = pat.sub(repl, s)
+    s = re.sub(r"\*[^*]{1,80}\*", " ", s)
     s = re.sub(r"`[^`]*`", " ", s)
     s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+    if not keep_chatterbox_tags:
+        s = re.sub(r"\[(?:chuckle|laugh|sigh|gasp|cough|sniff|clear throat|pause)\]", " ", s, flags=re.IGNORECASE)
     s = re.sub(r"[#*_~>]", "", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
@@ -413,12 +442,16 @@ class DirectBrainEngine:
     Low-latency conversational voice engine using:
     - Faster-Whisper (`small`, CPU int8 -> 0 MB VRAM) with energy VAD + instant barge-in
     - Local Ollama `/api/chat` streaming (`think: false` for fast TTFT)
-    - Kokoro-82M (`tts_service.py`, 24kHz float32, ~350 MB VRAM) streaming sentence-by-sentence
+    - TTS backend:
+        - `kokoro`: Kokoro-82M (24kHz, ~350 MB VRAM, ultra-fast)
+        - `chatterbox`: Chatterbox Turbo 350M (24kHz, ~1.5-2 GB VRAM, native [chuckle]/[laugh]/[sigh]/[gasp] + voice cloning)
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._whisper: Any = None
+        self._chatterbox: Any = None
+        self._chatterbox_cond_path: Optional[str] = None
         self.state: str = "idle"
         self.error_message: str = ""
         self.sample_rate: int = 24000
@@ -433,6 +466,39 @@ class DirectBrainEngine:
             self._whisper = WhisperModel(model_size, device="cpu", compute_type="int8")
             logger.info(f"[VoiceCall] Loaded faster-whisper '{model_size}' on CPU (int8)")
             return self._whisper
+
+    def _get_chatterbox(self):
+        with self._lock:
+            if self._chatterbox is not None:
+                return self._chatterbox
+            import torch
+            from chatterbox.tts_turbo import ChatterboxTurboTTS
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            self._chatterbox = ChatterboxTurboTTS.from_pretrained(device=device)
+            self._chatterbox_cond_path = None
+            logger.info(f"[VoiceCall] Loaded ChatterboxTurboTTS on {device} (sr={self._chatterbox.sr})")
+            return self._chatterbox
+
+    def unload_chatterbox_sync(self) -> None:
+        with self._lock:
+            self._chatterbox = None
+            self._chatterbox_cond_path = None
+            try:
+                import gc
+                import torch
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            except Exception:
+                pass
+
+    def _resolve_chatterbox_ref(self, voice_id: str) -> Optional[str]:
+        if voice_id and voice_id.startswith("custom:"):
+            fname = os.path.basename(voice_id[len("custom:"):])
+            cand = VOICES_DIR / fname
+            if cand.is_file():
+                return str(cand)
+        return None
 
     def _transcribe_24k(self, pcm_24k: np.ndarray) -> str:
         from scipy.signal import resample_poly
@@ -454,17 +520,61 @@ class DirectBrainEngine:
             return ""
         return text
 
-    def _synthesize_sentence_to_queue(
+    def _push_pcm_to_queue(
         self,
-        sentence: str,
-        voice_id: str,
+        arr: np.ndarray,
         out_queue: "queue.Queue[np.ndarray]",
         cancel_ev: threading.Event,
         stop_ev: threading.Event,
         on_event: Callable[[dict[str, Any]], None],
     ) -> None:
-        clean = _clean_for_speech(sentence)
+        for i in range(0, arr.size, self.frame_size):
+            if cancel_ev.is_set() or stop_ev.is_set():
+                return
+            chunk = arr[i : i + self.frame_size]
+            rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
+            on_event({"type": "level", "ai": round(min(1.0, rms * 4.5), 3)})
+            while not cancel_ev.is_set() and not stop_ev.is_set():
+                try:
+                    out_queue.put(chunk, timeout=0.05)
+                    break
+                except queue.Full:
+                    continue
+
+    def _synthesize_sentence_to_queue(
+        self,
+        sentence: str,
+        voice_id: str,
+        tts_backend: str,
+        out_queue: "queue.Queue[np.ndarray]",
+        cancel_ev: threading.Event,
+        stop_ev: threading.Event,
+        on_event: Callable[[dict[str, Any]], None],
+    ) -> None:
+        is_cb = tts_backend == "chatterbox"
+        clean = _clean_for_speech(sentence, keep_chatterbox_tags=is_cb)
         if not clean or cancel_ev.is_set() or stop_ev.is_set():
+            return
+
+        if is_cb:
+            model = self._get_chatterbox()
+            ref_path = self._resolve_chatterbox_ref(voice_id)
+            if ref_path and ref_path != self._chatterbox_cond_path:
+                model.prepare_conditionals(ref_path, exaggeration=0.55)
+                self._chatterbox_cond_path = ref_path
+            wav = model.generate(clean, audio_prompt_path=None, temperature=0.82)
+            if cancel_ev.is_set() or stop_ev.is_set():
+                return
+            if hasattr(wav, "detach"):
+                wav = wav.detach().cpu().float().numpy()
+            arr = np.asarray(wav, dtype=np.float32).reshape(-1)
+            # Resample to 24kHz if model.sr differs
+            if getattr(model, "sr", 24000) != 24000 and arr.size > 0:
+                from scipy.signal import resample_poly
+                from math import gcd
+                g = gcd(24000, int(model.sr))
+                arr = resample_poly(arr, 24000 // g, int(model.sr) // g).astype(np.float32)
+            self._push_pcm_to_queue(arr, out_queue, cancel_ev, stop_ev, on_event)
             return
 
         from tts_service import tts_service
@@ -480,26 +590,14 @@ class DirectBrainEngine:
             if hasattr(audio, "detach"):
                 audio = audio.detach().cpu().numpy()
             arr = np.asarray(audio, dtype=np.float32).reshape(-1)
-            # Slice into 80ms (1920-sample) chunks so barge-in cuts off cleanly
-            for i in range(0, arr.size, self.frame_size):
-                if cancel_ev.is_set() or stop_ev.is_set():
-                    return
-                chunk = arr[i : i + self.frame_size]
-                rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
-                on_event({"type": "level", "ai": round(min(1.0, rms * 4.5), 3)})
-                # Wait briefly if queue is full so we don't drop spoken audio
-                while not cancel_ev.is_set() and not stop_ev.is_set():
-                    try:
-                        out_queue.put(chunk, timeout=0.05)
-                        break
-                    except queue.Full:
-                        continue
+            self._push_pcm_to_queue(arr, out_queue, cancel_ev, stop_ev, on_event)
 
     def create_session_runner(
         self,
         *,
         system_prompt: str,
         voice_id: str,
+        tts_backend: str,
         ollama_model: str,
         in_queue: "queue.Queue[Optional[np.ndarray]]",
         out_queue: "queue.Queue[np.ndarray]",
@@ -510,12 +608,24 @@ class DirectBrainEngine:
         def _worker() -> None:
             self.state = "loading"
             self.error_message = ""
-            on_event({"type": "status", "state": "loading", "message": "Warming up Whisper + Kokoro..."})
+            is_cb = tts_backend == "chatterbox"
+            on_event({
+                "type": "status",
+                "state": "loading",
+                "message": "Warming up Whisper + Chatterbox Turbo..." if is_cb else "Warming up Whisper + Kokoro...",
+            })
             try:
                 self._get_whisper()
-                from tts_service import tts_service
-                tts_service._get_pipeline()
-                tts_service._resolve_voice(voice_id or DEFAULT_KOKORO_VOICE)
+                if is_cb:
+                    model = self._get_chatterbox()
+                    ref_path = self._resolve_chatterbox_ref(voice_id)
+                    if ref_path:
+                        model.prepare_conditionals(ref_path, exaggeration=0.55)
+                        self._chatterbox_cond_path = ref_path
+                else:
+                    from tts_service import tts_service
+                    tts_service._get_pipeline()
+                    tts_service._resolve_voice(voice_id or DEFAULT_KOKORO_VOICE)
             except Exception as e:
                 self.state = "error"
                 self.error_message = str(e)
@@ -526,8 +636,16 @@ class DirectBrainEngine:
             model_name = ollama_model or _pick_default_ollama_model(models)
             ollama_url = _get_ollama_url()
             history: list[dict[str, str]] = []
-            if system_prompt:
-                history.append({"role": "system", "content": system_prompt})
+            eff_sys = system_prompt or ""
+            if is_cb:
+                eff_sys = (
+                    eff_sys
+                    + " You may naturally weave expressive vocal cues into your speech using these exact tags: "
+                    "[chuckle], [laugh], [sigh], [gasp]. Use them organically when playful, teasing, or relaxed, "
+                    "without overusing them."
+                ).strip()
+            if eff_sys:
+                history.append({"role": "system", "content": eff_sys})
 
             turn_cancel = threading.Event()
             turn_thread: Optional[threading.Thread] = None
@@ -593,7 +711,7 @@ class DirectBrainEngine:
                                             ttfa_ms = int((time.perf_counter() - t_start) * 1000)
                                             on_event({"type": "level", "step_ms": ttfa_ms})
                                         self._synthesize_sentence_to_queue(
-                                            finished, voice_id, out_queue, cancel_ev, stop_event, on_event
+                                            finished, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
                                         )
                                     sent_buf = parts[-1]
                                 elif len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
@@ -602,7 +720,7 @@ class DirectBrainEngine:
                                         ttfa_ms = int((time.perf_counter() - t_start) * 1000)
                                         on_event({"type": "level", "step_ms": ttfa_ms})
                                     self._synthesize_sentence_to_queue(
-                                        sent_buf, voice_id, out_queue, cancel_ev, stop_event, on_event
+                                        sent_buf, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
                                     )
                                     sent_buf = ""
 
@@ -614,7 +732,7 @@ class DirectBrainEngine:
                             ttfa_ms = int((time.perf_counter() - t_start) * 1000)
                             on_event({"type": "level", "step_ms": ttfa_ms})
                         self._synthesize_sentence_to_queue(
-                            sent_buf, voice_id, out_queue, cancel_ev, stop_event, on_event
+                            sent_buf, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
                         )
 
                     if full_reply.strip():
@@ -1245,12 +1363,14 @@ class VoiceCallSession:
                 stop_event=self.stop_event,
             )
         else:
-            # Free PersonaPlex VRAM if previously loaded so Ollama (Gemma4-12B) + Kokoro have full GPU
+            # Free PersonaPlex VRAM if previously loaded so Ollama (Gemma4-12B) + TTS have full GPU
             if personaplex_engine._lm is not None:
                 await asyncio.to_thread(personaplex_engine.unload_sync)
+            tts_backend = "chatterbox" if self.engine_name == "direct_chatterbox" else "kokoro"
             self._worker_thread = direct_engine.create_session_runner(
                 system_prompt=self.system_prompt,
                 voice_id=self.voice_prompt,
+                tts_backend=tts_backend,
                 ollama_model=self.ollama_model,
                 in_queue=self.in_queue,
                 out_queue=self.out_queue,
@@ -1322,9 +1442,11 @@ class VoiceCallManager:
             if persona is None:
                 persona = personas[0] if personas else {"id": "june", "name": "June", "voice_system_prompt": "You are June."}
 
-            eff_engine = engine if engine in ("direct", "personaplex") else (persona.get("engine") or DEFAULT_ENGINE)
+            eff_engine = engine if engine in ("direct", "direct_chatterbox", "personaplex") else (persona.get("engine") or DEFAULT_ENGINE)
             if eff_engine == "personaplex":
                 eff_voice = (voice_prompt or persona.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE).strip()
+            elif eff_engine == "direct_chatterbox":
+                eff_voice = (voice_prompt or persona.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE).strip()
             else:
                 eff_voice = (voice_prompt or persona.get("kokoro_voice") or DEFAULT_KOKORO_VOICE).strip()
             eff_prompt = (custom_prompt or persona.get("voice_system_prompt") or "").strip()
@@ -1414,6 +1536,7 @@ class HangupInput(BaseModel):
 class PersonaPrefsInput(BaseModel):
     engine: str = ""
     kokoro_voice: str = ""
+    chatterbox_voice: str = ""
     voice_prompt: str = ""
     ollama_model: str = ""
     voice_system_prompt: Optional[str] = None
@@ -1467,10 +1590,12 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         raise HTTPException(status_code=400, detail="Invalid persona_id")
     prefs = _load_voice_prefs()
     entry = dict(prefs.get(persona_id) or {})
-    if data.engine in ("direct", "personaplex"):
+    if data.engine in ("direct", "direct_chatterbox", "personaplex"):
         entry["engine"] = data.engine
     if data.kokoro_voice:
         entry["kokoro_voice"] = data.kokoro_voice.strip()
+    if data.chatterbox_voice:
+        entry["chatterbox_voice"] = data.chatterbox_voice.strip()
     if data.voice_prompt:
         entry["voice_prompt"] = data.voice_prompt.strip()
     if data.ollama_model is not None:
@@ -1507,6 +1632,7 @@ async def voice_preload_endpoint(request: Request):
 async def voice_unload_endpoint(request: Request):
     _require_owner_or_404(request)
     await _manager.hangup()
+    await asyncio.to_thread(_manager.direct_engine.unload_chatterbox_sync)
     await asyncio.to_thread(_manager.personaplex_engine.unload_sync)
     await asyncio.to_thread(_unload_ollama_models_sync)
     return {"status": "ok", "state": "idle", "gpu": _query_gpu_info()}
