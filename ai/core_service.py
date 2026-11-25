@@ -12552,6 +12552,11 @@ _civitai_me_cache: dict[str, tuple[float, dict]] = {}
 
 _BUILTIN_CHECKPOINT_VIDS: dict[str, tuple[int, str]] = {
     _norm_lora_key("CyberRealistic_Krea2_V4.0_BF16.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
+    _norm_lora_key("CyberRealistic_Krea2_V4.0_nvfp4.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
+    _norm_lora_key("CyberRealistic_Krea2_V4.0_int8_convrot.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
+    _norm_lora_key("CyberRealistic_Krea2_V4.0_fp8_e4m3.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
+    _norm_lora_key("krea2_turbo_nvfp4.safetensors"): (3064058, "Krea 2 Turbo NVFP4"),
+    _norm_lora_key("krea2_turbo_int8_convrot.safetensors"): (3091481, "Krea 2 Turbo INT8"),
     _norm_lora_key("museByStableYogi_v35Int8Extended.safetensors"): (3258954, "Muse Krea 2 v3.5"),
     _norm_lora_key("cyberrealisticAnima_v70Turbo_bf16.safetensors"): (3287420, "CyberRealistic Anima V7.0"),
     _norm_lora_key("anima_aestheticV11.safetensors"): (3126581, "Anima Aesthetic V1.1"),
@@ -12560,6 +12565,8 @@ _BUILTIN_CHECKPOINT_VIDS: dict[str, tuple[int, str]] = {
 }
 
 _BUILTIN_UTILITY_LORA_VIDS: dict[str, tuple[int, str]] = {
+    _norm_lora_key("krea2_identity_edit_v1_2.safetensors"): (3139172, "Krea 2 Identity Edit v1.2"),
+    _norm_lora_key("krea2_identity_edit_v2.safetensors"): (3409322, "Krea 2 Identity Edit v2.0"),
     _norm_lora_key("minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors"): (3202732, "MiniMax H3 Turbo 4-step"),
     _norm_lora_key("minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"): (3454204, "MiniMax H3 Turbo 8-step"),
 }
@@ -12887,27 +12894,43 @@ def _build_civitai_image_meta(
         civitai_resources.append({"type": "checkpoint", "modelVersionId": 3216500})
         linked_labels.append("MiniMax H3")
 
-    presets = get_krea_presets()
+    presets = get_krea_presets(include_fun=True)
     lora_vid_map: dict[str, tuple[int, str]] = dict(_BUILTIN_UTILITY_LORA_VIDS)
     for cat_key in ("art_styles", "archetypes"):
         for it in (presets.get(cat_key) or []):
             fname = str(it.get("filename") or "").strip()
-            url = str(it.get("url") or "").strip()
-            if not fname or not url:
+            if not fname:
                 continue
-            vm = re.search(r"/models/(\d+)", url)
-            if vm:
-                lora_vid_map[_norm_lora_key(fname)] = (int(vm.group(1)), str(it.get("name") or fname))
+            vid_int = None
+            raw_vid = str(it.get("civitai_version_id") or "").strip()
+            if raw_vid.isdigit():
+                vid_int = int(raw_vid)
+            else:
+                url = str(it.get("url") or "").strip()
+                vm = re.search(r"/models/(\d+)", url)
+                if vm:
+                    vid_int = int(vm.group(1))
+            if vid_int:
+                lora_vid_map[_norm_lora_key(fname)] = (vid_int, str(it.get("name") or fname))
 
     for l_entry in (parsed.get("loras") or []):
-        nk = _norm_lora_key(l_entry.get("name") or "")
+        raw_lname = str(l_entry.get("name") or "").strip()
+        nk = _norm_lora_key(raw_lname)
+        vid = None
+        label = raw_lname
         if nk and nk in lora_vid_map:
             vid, label = lora_vid_map[nk]
-            if vid not in seen_vids:
-                seen_vids.add(vid)
-                w = round(float(l_entry.get("weight", 0.8) or 0.8), 2)
-                civitai_resources.append({"type": "lora", "modelVersionId": vid, "weight": w})
-                linked_labels.append(f"{label} ({w})")
+        elif raw_lname:
+            # Support dynamic CivitAI LoRAs saved as civitai_<versionId>_<name>.safetensors
+            m_dyn = re.match(r"^civitai_(\d+)(?:_(.+))?$", os.path.splitext(os.path.basename(raw_lname))[0], re.IGNORECASE)
+            if m_dyn:
+                vid = int(m_dyn.group(1))
+                label = (m_dyn.group(2) or f"LoRA #{vid}").replace("_", " ").strip()
+        if vid and vid not in seen_vids:
+            seen_vids.add(vid)
+            w = round(float(l_entry.get("weight", 0.8) or 0.8), 2)
+            civitai_resources.append({"type": "lora", "modelVersionId": vid, "weight": w})
+            linked_labels.append(f"{label} ({w})")
 
     meta: dict = {}
     if prompt_val:
