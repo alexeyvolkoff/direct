@@ -4847,12 +4847,20 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                 return
 
             elif check_intent in ("tools", "doc"):
-                logging.info(f"[MCP ROUTE] Routing to check_and_execute_mcp. Prompt: {prompt[:50]}...")
+                r_tool_group, r_first_tool = core_service.parse_router_tool_hint(raw_intent)
+                logging.info(f"[MCP ROUTE] Routing to check_and_execute_mcp (group={r_tool_group or 'default'}, first_tool={r_first_tool or 'none'}). Prompt: {prompt[:50]}...")
                 yield f"data: {json.dumps({'status': 'executing'})}\n\n"
                 await asyncio.sleep(0.1)
                 
                 mode = ctx.settings.get("content_mode", "work")
-                async for chunk in core_service.check_and_execute_mcp(ctx, prompt, mode=mode, provided_history=provided_history):
+                async for chunk in core_service.check_and_execute_mcp(
+                    ctx,
+                    prompt,
+                    mode=mode,
+                    provided_history=provided_history,
+                    router_tool_group=r_tool_group,
+                    router_first_tool=r_first_tool,
+                ):
                     if isinstance(chunk, dict):
                         chunk_type = chunk.get("type")
                         if chunk_type == "status":

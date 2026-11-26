@@ -56,6 +56,9 @@ def main() -> None:
     query_ollama(args.ollama_url, args.model, rows[0]["messages"][:-1])
 
     correct = 0
+    tool_total = 0
+    tool_group_ok = 0
+    first_tool_ok = 0
     latencies: list[float] = []
     by_intent = defaultdict(lambda: [0, 0])
     by_lang = defaultdict(lambda: [0, 0])
@@ -66,7 +69,8 @@ def main() -> None:
         lang = r.get("lang", "en")
         raw, ms = query_ollama(args.ollama_url, args.model, r["messages"][:-1])
         latencies.append(ms)
-        first_line = (raw.splitlines()[0].strip().lower() if raw else "chat")
+        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        first_line = lines[0].lower() if lines else "chat"
         pred = first_line.split(":", 1)[0].strip()
 
         ok = pred == gold
@@ -79,12 +83,30 @@ def main() -> None:
         by_lang[lang][0] += int(ok)
         by_lang[lang][1] += 1
 
+        if gold == "tools" and r.get("tool_group"):
+            tool_total += 1
+            pred_grp, pred_ft = "", ""
+            for ln in lines[1:]:
+                if ln.lower().startswith("tool:"):
+                    rhs = ln.split(":", 1)[1].strip()
+                    if "|" in rhs:
+                        pred_grp, pred_ft = [p.strip().lower() for p in rhs.split("|", 1)]
+                    else:
+                        pred_grp = rhs.lower()
+            if pred_grp == r["tool_group"]:
+                tool_group_ok += 1
+            if pred_ft == r["first_tool"]:
+                first_tool_ok += 1
+
     lat_sorted = sorted(latencies)
     p50 = statistics.median(lat_sorted)
     p95 = lat_sorted[int(len(lat_sorted) * 0.95)] if lat_sorted else 0.0
 
     print(f"\n=== Eval: {args.model} ({len(rows)} samples, CPU num_gpu=0) ===")
     print(f"Overall accuracy : {correct}/{len(rows)} ({100.0 * correct / max(1, len(rows)):.1f}%)")
+    if tool_total:
+        print(f"MCP tool_group   : {tool_group_ok}/{tool_total} ({100.0 * tool_group_ok / tool_total:.1f}%)")
+        print(f"MCP first_tool   : {first_tool_ok}/{tool_total} ({100.0 * first_tool_ok / tool_total:.1f}%)")
     print(f"Latency          : p50={p50:.1f} ms | p95={p95:.1f} ms | avg={sum(latencies)/len(latencies):.1f} ms")
     print("\nBy intent:")
     for k, (c, n) in sorted(by_intent.items()):

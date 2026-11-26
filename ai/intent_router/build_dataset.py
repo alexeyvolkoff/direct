@@ -21,23 +21,36 @@ from pathlib import Path
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 ROUTER_SYSTEM_PROMPT = (
-    "You are Direct's fast multilingual intent router. "
+    "You are Direct's fast multilingual intent and MCP tool router. "
     "Classify the user message into exactly one intent: "
     "chat, show, view, explore, search, explain, recognize, import, tools.\n"
-    "Output EXACTLY 2 lines:\n"
+    "Output format:\n"
     "Line 1: <intent> (append :<path_or_url> ONLY if an explicit path/file/URL is in the user message)\n"
-    "Line 2: Query: <concise semantic query or 'none'>"
+    "Line 2: Query: <concise semantic query or 'none'>\n"
+    "Line 3 (ONLY when intent is tools): Tool: <plane|docs|files|all> | <first_tool_name>"
 )
 
 
-def _rec(user: str, intent: str, query: str = "none", lang: str = "en", history: str = "") -> dict:
+def _rec(
+    user: str,
+    intent: str,
+    query: str = "none",
+    lang: str = "en",
+    history: str = "",
+    tool_group: str = "",
+    first_tool: str = "",
+) -> dict:
     sys_content = ROUTER_SYSTEM_PROMPT
     if history:
         sys_content = f"{ROUTER_SYSTEM_PROMPT}\n\nRecent history:\n{history}"
     assistant = f"{intent}\nQuery: {query or 'none'}"
+    if tool_group and first_tool:
+        assistant += f"\nTool: {tool_group} | {first_tool}"
     return {
         "lang": lang,
         "intent": intent.split(":", 1)[0],
+        "tool_group": tool_group,
+        "first_tool": first_tool,
         "messages": [
             {"role": "system", "content": sys_content},
             {"role": "user", "content": user},
@@ -446,92 +459,99 @@ def build_examples() -> list[dict]:
             rows.append(_rec(txt, "import", "none", lang))
 
     # ── 9. TOOLS (Storage, WordCraft/GridCraft/DeckCraft docs, convert, templates, Plane) ──
+    # Tuple: (user_text, intent_with_optional_path, lang, tool_group, first_tool)
     tools_samples = [
-        # EN — Storage & File Actions
-        ("List the files inside /Work/Reports", "tools:/Work/Reports", "en"),
-        ("Show what's inside folder /Shared/Contracts sorted by date", "tools:/Shared/Contracts", "en"),
-        ("Read the contents of /Docs/report.docx", "tools:/Docs/report.docx", "en"),
-        ("Open and read /Notes/meeting_summary.md", "tools:/Notes/meeting_summary.md", "en"),
-        ("Write a short README into /Projects/app/README.md", "tools:/Projects/app/README.md", "en"),
-        ("Edit /notes/todo.md and add buy milk", "tools:/notes/todo.md", "en"),
-        ("Find the latest invoice file inside /Finance/2026", "tools:/Finance/2026", "en"),
-        # EN — WordCraft / GridCraft / DeckCraft (create, edit, template, convert)
-        ("Create an invoice from template /templates/invoice.odt", "tools:/templates/invoice.odt", "en"),
-        ("Fill out the contract /docs/nda.docx with Acme Corp", "tools:/docs/nda.docx", "en"),
-        ("Create a new spreadsheet /Finance/budget_2026.xlsx with monthly expenses", "tools:/Finance/budget_2026.xlsx", "en"),
-        ("Create a presentation /Decks/pitch.pptx about our platform", "tools:/Decks/pitch.pptx", "en"),
-        ("Generate a DOCX report from my meeting notes", "tools", "en"),
-        ("Edit /Docs/proposal.docx and update the price to $4500", "tools:/Docs/proposal.docx", "en"),
-        ("Add a new row to /Sheets/expenses.xlsx for hotel $220", "tools:/Sheets/expenses.xlsx", "en"),
-        ("Add a summary slide to /Decks/q4_review.pptx", "tools:/Decks/q4_review.pptx", "en"),
-        ("Convert /Docs/contract.docx to PDF", "tools:/Docs/contract.docx", "en"),
-        ("Convert /Notes/spec.md to a Word document", "tools:/Notes/spec.md", "en"),
-        ("Export /Sheets/q3.xlsx as PDF", "tools:/Sheets/q3.xlsx", "en"),
-        # EN — Plane Project Management
-        ("List my Plane workspaces", "tools", "en"),
-        ("Show all projects in my Plane workspace", "tools", "en"),
-        ("List all open issues in my Plane project", "tools", "en"),
-        ("Show details and comments of Plane issue #42", "tools", "en"),
-        ("Create a new Plane issue called Fix Voice Latency with high priority", "tools", "en"),
-        ("Update the status of task 15 in Plane to Done", "tools", "en"),
-        ("Move Plane ticket #27 to In Review", "tools", "en"),
-        ("Add a comment to Plane issue #19 saying deployed to staging", "tools", "en"),
-        ("Close Plane issue #42 and add a summary comment", "tools", "en"),
-        # RU — Storage & File Actions
-        ("Выведи список файлов в папке /Work/Docs", "tools:/Work/Docs", "ru"),
-        ("Покажи последние файлы в /Shared/Invoices", "tools:/Shared/Invoices", "ru"),
-        ("Прочитай содержимое документа /Docs/brief.odt", "tools:/Docs/brief.odt", "ru"),
-        ("Открой и прочти /Notes/roadmap.md", "tools:/Notes/roadmap.md", "ru"),
-        ("Запиши заметку в файл /Notes/ideas.txt", "tools:/Notes/ideas.txt", "ru"),
-        ("Отредактируй файл /notes/plan.md и добавь пункт про тесты", "tools:/notes/plan.md", "ru"),
-        ("Найди самый свежий файл в папке /Archive/2026", "tools:/Archive/2026", "ru"),
-        # RU — WordCraft / GridCraft / DeckCraft (create, edit, template, convert)
-        ("Создай счёт на основе шаблона /templates/invoice.odt", "tools:/templates/invoice.odt", "ru"),
-        ("Заполни договор /docs/contract.docx для ООО Ромашка", "tools:/docs/contract.docx", "ru"),
-        ("Сделай новый DOCX документ с коммерческим предложением", "tools", "ru"),
-        ("Создай таблицу Excel /Finance/budget.xlsx с расходами за месяц", "tools:/Finance/budget.xlsx", "ru"),
-        ("Сделай презентацию /Decks/demo.pptx из 5 слайдов", "tools:/Decks/demo.pptx", "ru"),
-        ("Поправь документ /Docs/offer.docx и поменяй дату на завтра", "tools:/Docs/offer.docx", "ru"),
-        ("Добавь строку в таблицу /Sheets/costs.xlsx с суммой 500 евро", "tools:/Sheets/costs.xlsx", "ru"),
-        ("Добавь слайд с итогами в презентацию /Decks/report.pptx", "tools:/Decks/report.pptx", "ru"),
-        ("Сконвертируй /Docs/contract.docx в PDF", "tools:/Docs/contract.docx", "ru"),
-        ("Переведи /Notes/guide.md в формат docx", "tools:/Notes/guide.md", "ru"),
-        ("Экспортируй /Docs/invoice.odt в PDF", "tools:/Docs/invoice.odt", "ru"),
-        # RU — Plane Project Management
-        ("Покажи мои воркспейсы в Plane", "tools", "ru"),
-        ("Какие проекты есть в Plane?", "tools", "ru"),
-        ("Покажи список открытых задач в Plane", "tools", "ru"),
-        ("Открой подробности и комментарии задачи #31 в Plane", "tools", "ru"),
-        ("Создай задачу в Plane: починить кэш VRAM", "tools", "ru"),
-        ("Переведи задачу в Plane в статус In Progress", "tools", "ru"),
-        ("Оставь комментарий в тикете #14 в Plane что фикс залит", "tools", "ru"),
-        ("Закрой тикет #18 в Plane с комментарием Готово", "tools", "ru"),
+        # EN — Storage & File Actions (files)
+        ("List the files inside /Work/Reports", "tools:/Work/Reports", "en", "files", "list_omd_files"),
+        ("Show what's inside folder /Shared/Contracts sorted by date", "tools:/Shared/Contracts", "en", "files", "list_omd_files"),
+        ("Open and read /Notes/meeting_summary.md", "tools:/Notes/meeting_summary.md", "en", "files", "read_omd_file"),
+        ("Write a short README into /Projects/app/README.md", "tools:/Projects/app/README.md", "en", "files", "write_omd_file"),
+        ("Edit /notes/todo.md and add buy milk", "tools:/notes/todo.md", "en", "files", "write_omd_file"),
+        ("Find the latest invoice file inside /Finance/2026", "tools:/Finance/2026", "en", "files", "find_omd_file"),
+        # EN — WordCraft / GridCraft / DeckCraft (docs)
+        ("Read the contents of /Docs/report.docx", "tools:/Docs/report.docx", "en", "docs", "read_document"),
+        ("Create an invoice from template /templates/invoice.odt", "tools:/templates/invoice.odt", "en", "docs", "create_document_from_template"),
+        ("Fill out the contract /docs/nda.docx with Acme Corp", "tools:/docs/nda.docx", "en", "docs", "create_document_from_template"),
+        ("Create a new spreadsheet /Finance/budget_2026.xlsx with monthly expenses", "tools:/Finance/budget_2026.xlsx", "en", "docs", "create_document"),
+        ("Create a presentation /Decks/pitch.pptx about our platform", "tools:/Decks/pitch.pptx", "en", "docs", "create_document"),
+        ("Generate a DOCX report from my meeting notes", "tools", "en", "docs", "create_document"),
+        ("Edit /Docs/proposal.docx and update the price to $4500", "tools:/Docs/proposal.docx", "en", "docs", "edit_document"),
+        ("Add a new row to /Sheets/expenses.xlsx for hotel $220", "tools:/Sheets/expenses.xlsx", "en", "docs", "edit_document"),
+        ("Add a summary slide to /Decks/q4_review.pptx", "tools:/Decks/q4_review.pptx", "en", "docs", "edit_document"),
+        ("Convert /Docs/contract.docx to PDF", "tools:/Docs/contract.docx", "en", "docs", "convert_document"),
+        ("Convert /Notes/spec.md to a Word document", "tools:/Notes/spec.md", "en", "docs", "convert_document"),
+        ("Export /Sheets/q3.xlsx as PDF", "tools:/Sheets/q3.xlsx", "en", "docs", "convert_document"),
+        # EN — Plane Project Management (plane)
+        ("List my Plane workspaces", "tools", "en", "plane", "list_plane_workspaces"),
+        ("Show all projects in my Plane workspace", "tools", "en", "plane", "list_plane_projects"),
+        ("List all open issues in my Plane project", "tools", "en", "plane", "list_plane_issues"),
+        ("Show details and comments of Plane issue #42", "tools", "en", "plane", "get_plane_issue_details"),
+        ("Create a new Plane issue called Fix Voice Latency with high priority", "tools", "en", "plane", "create_plane_issue"),
+        ("Update the status of task 15 in Plane to Done", "tools", "en", "plane", "update_plane_issue_state"),
+        ("Move Plane ticket #27 to In Review", "tools", "en", "plane", "update_plane_issue_state"),
+        ("Add a comment to Plane issue #19 saying deployed to staging", "tools", "en", "plane", "add_plane_issue_comment"),
+        ("Close Plane issue #42 and add a summary comment", "tools", "en", "plane", "update_plane_issue_state"),
+        # EN — Cross-domain (all)
+        ("Read /Docs/spec.md and create Plane issues for each milestone", "tools:/Docs/spec.md", "en", "all", "read_omd_file"),
+        ("Summarize open Plane issues and save a DOCX report to /Reports/sprint.docx", "tools:/Reports/sprint.docx", "en", "all", "list_plane_issues"),
+        # RU — Storage & File Actions (files)
+        ("Выведи список файлов в папке /Work/Docs", "tools:/Work/Docs", "ru", "files", "list_omd_files"),
+        ("Покажи последние файлы в /Shared/Invoices", "tools:/Shared/Invoices", "ru", "files", "list_omd_files"),
+        ("Открой и прочти /Notes/roadmap.md", "tools:/Notes/roadmap.md", "ru", "files", "read_omd_file"),
+        ("Запиши заметку в файл /Notes/ideas.txt", "tools:/Notes/ideas.txt", "ru", "files", "write_omd_file"),
+        ("Отредактируй файл /notes/plan.md и добавь пункт про тесты", "tools:/notes/plan.md", "ru", "files", "write_omd_file"),
+        ("Найди самый свежий файл в папке /Archive/2026", "tools:/Archive/2026", "ru", "files", "find_omd_file"),
+        # RU — WordCraft / GridCraft / DeckCraft (docs)
+        ("Прочитай содержимое документа /Docs/brief.odt", "tools:/Docs/brief.odt", "ru", "docs", "read_document"),
+        ("Создай счёт на основе шаблона /templates/invoice.odt", "tools:/templates/invoice.odt", "ru", "docs", "create_document_from_template"),
+        ("Заполни договор /docs/contract.docx для ООО Ромашка", "tools:/docs/contract.docx", "ru", "docs", "create_document_from_template"),
+        ("Сделай новый DOCX документ с коммерческим предложением", "tools", "ru", "docs", "create_document"),
+        ("Создай таблицу Excel /Finance/budget.xlsx с расходами за месяц", "tools:/Finance/budget.xlsx", "ru", "docs", "create_document"),
+        ("Сделай презентацию /Decks/demo.pptx из 5 слайдов", "tools:/Decks/demo.pptx", "ru", "docs", "create_document"),
+        ("Поправь документ /Docs/offer.docx и поменяй дату на завтра", "tools:/Docs/offer.docx", "ru", "docs", "edit_document"),
+        ("Добавь строку в таблицу /Sheets/costs.xlsx с суммой 500 евро", "tools:/Sheets/costs.xlsx", "ru", "docs", "edit_document"),
+        ("Добавь слайд с итогами в презентацию /Decks/report.pptx", "tools:/Decks/report.pptx", "ru", "docs", "edit_document"),
+        ("Сконвертируй /Docs/contract.docx в PDF", "tools:/Docs/contract.docx", "ru", "docs", "convert_document"),
+        ("Переведи /Notes/guide.md в формат docx", "tools:/Notes/guide.md", "ru", "docs", "convert_document"),
+        ("Экспортируй /Docs/invoice.odt в PDF", "tools:/Docs/invoice.odt", "ru", "docs", "convert_document"),
+        # RU — Plane Project Management (plane)
+        ("Покажи мои воркспейсы в Plane", "tools", "ru", "plane", "list_plane_workspaces"),
+        ("Какие проекты есть в Plane?", "tools", "ru", "plane", "list_plane_projects"),
+        ("Покажи список открытых задач в Plane", "tools", "ru", "plane", "list_plane_issues"),
+        ("Открой подробности и комментарии задачи #31 в Plane", "tools", "ru", "plane", "get_plane_issue_details"),
+        ("Создай задачу в Plane: починить кэш VRAM", "tools", "ru", "plane", "create_plane_issue"),
+        ("Переведи задачу в Plane в статус In Progress", "tools", "ru", "plane", "update_plane_issue_state"),
+        ("Оставь комментарий в тикете #14 в Plane что фикс залит", "tools", "ru", "plane", "add_plane_issue_comment"),
+        ("Закрой тикет #18 в Plane с комментарием Готово", "tools", "ru", "plane", "update_plane_issue_state"),
+        # RU — Cross-domain (all)
+        ("Прочитай /Docs/spec.md и заведи задачи в Plane по пунктам", "tools:/Docs/spec.md", "ru", "all", "read_omd_file"),
+        ("Собери открытые задачи из Plane в отчёт /Reports/weekly.docx", "tools:/Reports/weekly.docx", "ru", "all", "list_plane_issues"),
         # UK — Storage, Office Docs, Convert, Plane
-        ("Покажи список файлів у папці /Work/Reports", "tools:/Work/Reports", "uk"),
-        ("Прочитай файл /Docs/report.docx", "tools:/Docs/report.docx", "uk"),
-        ("Відредагуй документ /notes/list.md", "tools:/notes/list.md", "uk"),
-        ("Створи рахунок на основі шаблону /templates/invoice.odt", "tools:/templates/invoice.odt", "uk"),
-        ("Заповни договір /docs/contract.docx для клієнта", "tools:/docs/contract.docx", "uk"),
-        ("Створи таблицю /Finance/expenses.xlsx з витратами", "tools:/Finance/expenses.xlsx", "uk"),
-        ("Створи презентацію /Decks/pitch.pptx про проєкт", "tools:/Decks/pitch.pptx", "uk"),
-        ("Конвертуй /Docs/contract.docx у PDF", "tools:/Docs/contract.docx", "uk"),
-        ("Покажи відкриті задачі в Plane", "tools", "uk"),
-        ("Створи нову задачу в Plane: додати українську мову", "tools", "uk"),
-        ("Переведи задачу #12 в Plane у статус Done", "tools", "uk"),
-        ("Додай коментар до задачі #9 у Plane", "tools", "uk"),
+        ("Покажи список файлів у папці /Work/Reports", "tools:/Work/Reports", "uk", "files", "list_omd_files"),
+        ("Прочитай файл /Docs/report.docx", "tools:/Docs/report.docx", "uk", "docs", "read_document"),
+        ("Відредагуй документ /notes/list.md", "tools:/notes/list.md", "uk", "files", "write_omd_file"),
+        ("Створи рахунок на основі шаблону /templates/invoice.odt", "tools:/templates/invoice.odt", "uk", "docs", "create_document_from_template"),
+        ("Заповни договір /docs/contract.docx для клієнта", "tools:/docs/contract.docx", "uk", "docs", "create_document_from_template"),
+        ("Створи таблицю /Finance/expenses.xlsx з витратами", "tools:/Finance/expenses.xlsx", "uk", "docs", "create_document"),
+        ("Створи презентацію /Decks/pitch.pptx про проєкт", "tools:/Decks/pitch.pptx", "uk", "docs", "create_document"),
+        ("Конвертуй /Docs/contract.docx у PDF", "tools:/Docs/contract.docx", "uk", "docs", "convert_document"),
+        ("Покажи відкриті задачі в Plane", "tools", "uk", "plane", "list_plane_issues"),
+        ("Створи нову задачу в Plane: додати українську мову", "tools", "uk", "plane", "create_plane_issue"),
+        ("Переведи задачу #12 в Plane у статус Done", "tools", "uk", "plane", "update_plane_issue_state"),
+        ("Додай коментар до задачі #9 у Plane", "tools", "uk", "plane", "add_plane_issue_comment"),
         # DE / ES
-        ("Erstelle eine Rechnung aus /templates/rechnung.odt", "tools:/templates/rechnung.odt", "de"),
-        ("Konvertiere /Docs/vertrag.docx in PDF", "tools:/Docs/vertrag.docx", "de"),
-        ("Zeig mir alle offenen Aufgaben in Plane", "tools", "de"),
-        ("Erstelle eine neue Aufgabe in Plane für Voice Mode", "tools", "de"),
-        ("Crea una factura usando /templates/factura.odt", "tools:/templates/factura.odt", "es"),
-        ("Convierte /Docs/contrato.docx a PDF", "tools:/Docs/contrato.docx", "es"),
-        ("Crea una tarea en Plane llamada Revisar audio", "tools", "es"),
-        ("Muestra las tareas abiertas en Plane", "tools", "es"),
+        ("Erstelle eine Rechnung aus /templates/rechnung.odt", "tools:/templates/rechnung.odt", "de", "docs", "create_document_from_template"),
+        ("Konvertiere /Docs/vertrag.docx in PDF", "tools:/Docs/vertrag.docx", "de", "docs", "convert_document"),
+        ("Zeig mir alle offenen Aufgaben in Plane", "tools", "de", "plane", "list_plane_issues"),
+        ("Erstelle eine neue Aufgabe in Plane für Voice Mode", "tools", "de", "plane", "create_plane_issue"),
+        ("Crea una factura usando /templates/factura.odt", "tools:/templates/factura.odt", "es", "docs", "create_document_from_template"),
+        ("Convierte /Docs/contrato.docx a PDF", "tools:/Docs/contrato.docx", "es", "docs", "convert_document"),
+        ("Crea una tarea en Plane llamada Revisar audio", "tools", "es", "plane", "create_plane_issue"),
+        ("Muestra las tareas abiertas en Plane", "tools", "es", "plane", "list_plane_issues"),
     ]
     for _ in range(3):
-        for txt, intent, lang in tools_samples:
-            rows.append(_rec(txt, intent, "none", lang))
+        for txt, intent, lang, tgroup, ftool in tools_samples:
+            rows.append(_rec(txt, intent, "none", lang, tool_group=tgroup, first_tool=ftool))
 
     # Shuffle & split 90% train / 10% val (stratified by intent)
     rng.shuffle(rows)

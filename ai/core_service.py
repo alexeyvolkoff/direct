@@ -1894,7 +1894,14 @@ def clean_assistant_response(text: str) -> str:
         
     return "\n".join(cleaned_lines).strip()
 
-async def check_and_execute_mcp(ctx: UserContext, message: str, mode: str = "work", provided_history: list|None = None) -> AsyncGenerator[dict, None]:
+async def check_and_execute_mcp(
+    ctx: UserContext,
+    message: str,
+    mode: str = "work",
+    provided_history: list | None = None,
+    router_tool_group: str = "",
+    router_first_tool: str = "",
+) -> AsyncGenerator[dict, None]:
     # Clean the routing prefix / slash command from the beginning of the message to prevent LLM confusion
     clean_message = message.strip()
     if mode == "fun":
@@ -2049,19 +2056,32 @@ async def check_and_execute_mcp(ctx: UserContext, message: str, mode: str = "wor
             or os.environ.get("PLANE_TOKEN")
         )
         is_plane_related = any("plane" in str(m.get("content", "")).lower() for m in messages[-3:])
-        if has_plane_key or is_plane_related:
+        r_group = (router_tool_group or "").strip().lower()
+        r_first = (router_first_tool or "").strip()
+        if r_group == "plane" and (has_plane_key or is_plane_related) and not potential_paths:
+            available_tools = list(PLANE_TOOLS)
+        elif r_group in ("files", "docs") and not is_plane_related:
+            available_tools = list(MCP_TOOLS)
+        elif has_plane_key or is_plane_related:
             available_tools = list(MCP_TOOLS) + list(PLANE_TOOLS)
         else:
             available_tools = list(MCP_TOOLS)
         if turn == 0:
+             logging.info(f"[MCP ROUTER] group={r_group or 'default'} first_tool={r_first or 'none'} available_tools={len(available_tools)}")
              guidance += "MANDATORY: Analyze the request and create a detailed `[PLAN]` checklist. Your plan MUST cover every part of the user's request (e.g., if they ask to 'extract' or 'find amount', your plan MUST include `read_omd_file`). You may call the first tool in Turn 0 or execute it in Turn 1."
              # [PROACTIVE DISCOVERY GATE]
+             discovery_enforced = False
              if potential_paths and not known_files:
                   is_dir_like = any(p.endswith("/") or not os.path.splitext(p)[1] for p in potential_paths)
                   if is_dir_like:
                        available_tools = [t for t in MCP_TOOLS if t["function"]["name"] == "find_omd_file" or t["function"]["name"] == "list_omd_files"]
                        logging.info(f"[MCP] Enforcing Discovery Phase for: {potential_paths}")
                        guidance += "\nDISCOVERY PHASE: You MUST use `find_omd_file` or `list_omd_files` first to find the file name."
+                       discovery_enforced = True
+             if r_first and not discovery_enforced:
+                  avail_names = {t["function"]["name"] for t in available_tools}
+                  if r_first in avail_names:
+                       guidance += f"\nROUTER HINT: Recommended first tool to call: `{r_first}`."
              
         # Convert any role: "tool" to role: "user" in history for Ollama local model compatibility
         converted_history = []
@@ -11047,13 +11067,52 @@ def parse_intent_and_query(raw_response: str, default_prompt: str = "") -> tuple
 
 INTENT_ROUTER_MODEL = (SETTINGS.get("INTENT_MODEL") or os.environ.get("INTENT_MODEL") or "").strip()
 _INTENT_ROUTER_SYSTEM_PROMPT = (
-    "You are Direct's fast multilingual intent router. "
+    "You are Direct's fast multilingual intent and MCP tool router. "
     "Classify the user message into exactly one intent: "
     "chat, show, view, explore, search, explain, recognize, import, tools.\n"
-    "Output EXACTLY 2 lines:\n"
+    "Output format:\n"
     "Line 1: <intent> (append :<path_or_url> ONLY if an explicit path/file/URL is in the user message)\n"
-    "Line 2: Query: <concise semantic query or 'none'>"
+    "Line 2: Query: <concise semantic query or 'none'>\n"
+    "Line 3 (ONLY when intent is tools): Tool: <plane|docs|files|all> | <first_tool_name>"
 )
+
+
+_ROUTER_TOOL_GROUP_ALIASES = {
+    "plane": "plane",
+    "ticket": "plane",
+    "tickets": "plane",
+    "issue": "plane",
+    "issues": "plane",
+    "task": "plane",
+    "tasks": "plane",
+    "docs": "docs",
+    "doc": "docs",
+    "document": "docs",
+    "documents": "docs",
+    "wordcraft": "docs",
+    "gridcraft": "docs",
+    "deckcraft": "docs",
+    "office": "docs",
+    "files": "files",
+    "file": "files",
+    "storage": "files",
+    "disk": "files",
+    "all": "all",
+}
+
+
+def parse_router_tool_hint(raw_response: str) -> tuple[str, str]:
+    """Extract (tool_group, first_tool) from Line 3 (`Tool: <group> | <first_tool>`) of router output."""
+    if not raw_response:
+        return "", ""
+    for line in raw_response.splitlines():
+        m = re.match(r"^\s*Tool:\s*([a-zA-Z_]+)\s*\|\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*$", line, re.IGNORECASE)
+        if m:
+            grp = _ROUTER_TOOL_GROUP_ALIASES.get(m.group(1).lower(), "")
+            tool = m.group(2)
+            if grp:
+                return grp, tool
+    return "", ""
 
 
 async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> str | None:
@@ -11084,7 +11143,7 @@ async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> 
         "keep_alive": -1,
         "options": {
             "temperature": 0.0,
-            "num_predict": 48,
+            "num_predict": 64,
             "num_gpu": 0,
         },
     }
@@ -11098,7 +11157,10 @@ async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> 
         content = ((data.get("message") or {}).get("content") or "").strip()
         if content:
             ms = int((time.perf_counter() - t0) * 1000)
-            logging.info(f"[IntentRouter] {router_model} (CPU, 0MB VRAM) classified in {ms}ms: {content.splitlines()[0]}")
+            lines = content.splitlines()
+            tool_grp, first_tool = parse_router_tool_hint(content)
+            extra = f" | Tool: {tool_grp}/{first_tool}" if tool_grp else ""
+            logging.info(f"[IntentRouter] {router_model} (CPU, 0MB VRAM) classified in {ms}ms: {lines[0]}{extra}")
             return content
     except Exception as exc:
         logging.debug(f"[IntentRouter] {router_model} unavailable, falling back to main LLM: {exc}")
