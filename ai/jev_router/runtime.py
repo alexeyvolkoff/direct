@@ -109,10 +109,10 @@ class JevReflexEngine:
                     sess_options=opts,
                     providers=["CPUExecutionProvider"],
                 )
-                logger.info(f"[JevL0] Loaded {onnx_path.name} on CPU (0MB VRAM)")
+                logging.info(f"[Router L0:Jev] Loaded {onnx_path.name} on CPU (0MB VRAM)")
                 return True
             except Exception as exc:
-                logger.warning(f"[JevL0] Failed to load ONNX reflex engine: {exc}")
+                logging.warning(f"[Router L0:Jev] Failed to load ONNX reflex engine: {exc}")
                 self._load_failed = True
                 return False
 

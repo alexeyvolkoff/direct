@@ -11117,10 +11117,15 @@ async def _generate_image_readme_with_tiny_router(prompt: str) -> str | None:
         content = ((data.get("message") or {}).get("content") or "").strip()
         if content:
             ms = int((time.perf_counter() - t0) * 1000)
-            logging.info(f"[ImageReadme] {router_model} (CPU, 0MB VRAM) generated in {ms}ms")
+            t_preview = next((ln.split(":", 1)[1].strip() for ln in content.splitlines() if ln.lower().startswith("title:")), "")
+            s_preview = next((ln.split(":", 1)[1].strip() for ln in content.splitlines() if ln.lower().startswith("sensitive:")), "")
+            logging.info(
+                f"[ImageReadme L1:{router_model}] generated in {ms}ms (CPU, 0MB VRAM) -> "
+                f"Title='{t_preview[:60]}' | Sensitive={s_preview or 'no'}"
+            )
             return content
     except Exception as exc:
-        logging.debug(f"[ImageReadme] {router_model} unavailable, falling back to main LLM: {exc}")
+        logging.warning(f"[ImageReadme L1:{router_model}] unavailable, falling back to L2 LLM: {exc}")
     return None
 
 
@@ -11205,22 +11210,38 @@ async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> 
         if content:
             ms = int((time.perf_counter() - t0) * 1000)
             lines = content.splitlines()
+            q_line = next((ln.split(":", 1)[1].strip() for ln in lines[1:] if ln.lower().startswith("query:")), "none")
             tool_grp, first_tool = parse_router_tool_hint(content)
-            extra = f" | Tool: {tool_grp}/{first_tool}" if tool_grp else ""
-            logging.info(f"[IntentRouter] {router_model} (CPU, 0MB VRAM) classified in {ms}ms: {lines[0]}{extra}")
+            extra = f" | Tool={tool_grp}/{first_tool}" if tool_grp else ""
+            logging.info(
+                f"[Router L1:{router_model}] classified in {ms}ms (CPU, 0MB VRAM) -> "
+                f"'{lines[0]}' | Query='{q_line[:60]}'{extra}"
+            )
             return content
     except Exception as exc:
-        logging.debug(f"[IntentRouter] {router_model} unavailable, falling back to main LLM: {exc}")
+        logging.warning(f"[Router L1:{router_model}] unavailable, falling back to L2 LLM: {exc}")
     return None
+
+
+_JEV_INIT_WARNED = False
 
 
 def _get_jev_reflex():
     """Lazy-loads Layer 0 Jev-like CPU ONNX INT8 reflex engine (0 MB VRAM, ~3ms)."""
+    global _JEV_INIT_WARNED
     try:
         from jev_router import get_jev_engine
         eng = get_jev_engine()
-        return eng if eng.is_available() else None
-    except Exception:
+        if eng.is_available():
+            return eng
+        if not _JEV_INIT_WARNED:
+            _JEV_INIT_WARNED = True
+            logging.warning("[Router L0:Jev] ONNX model not found in ai/jev_router/out/ -> using L1/L2")
+        return None
+    except Exception as exc:
+        if not _JEV_INIT_WARNED:
+            _JEV_INIT_WARNED = True
+            logging.warning(f"[Router L0:Jev] import/init failed -> using L1/L2: {exc}")
         return None
 
 
@@ -11252,8 +11273,8 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
                 has_path_or_url = bool(re.search(r"(https?://|/\S+)", prompt))
                 if dec.intent in ("chat", "show", "view") and dec.intent_conf >= 0.90 and not has_path_or_url:
                     logging.info(
-                        f"[JevL0] (CPU, 0MB VRAM) fast-path in {dec.latency_ms:.1f}ms: "
-                        f"{dec.intent} (conf={dec.intent_conf:.2f})"
+                        f"[Router L0:Jev] FAST-PATH in {dec.latency_ms:.1f}ms (CPU, 0MB VRAM) -> "
+                        f"intent='{dec.intent}' (conf={dec.intent_conf:.2f}) | p_unsafe={dec.p_unsafe:.3f}"
                     )
                     return f"{dec.intent}\nQuery: none"
                 if (
@@ -11264,20 +11285,23 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
                 ):
                     ft = _JEV_DEFAULT_FIRST_TOOL.get(dec.tool_group, "list_omd_files")
                     logging.info(
-                        f"[JevL0] (CPU, 0MB VRAM) fast-path in {dec.latency_ms:.1f}ms: "
-                        f"tools (conf={dec.intent_conf:.2f}) | Tool: {dec.tool_group}/{ft} ({dec.tool_group_conf:.2f})"
+                        f"[Router L0:Jev] FAST-PATH in {dec.latency_ms:.1f}ms (CPU, 0MB VRAM) -> "
+                        f"intent='tools' (conf={dec.intent_conf:.2f}) | Tool={dec.tool_group}/{ft} (tg_conf={dec.tool_group_conf:.2f})"
                     )
                     return f"tools\nQuery: none\nTool: {dec.tool_group} | {ft}"
                 logging.info(
-                    f"[JevL0] escalating to Layer 1 ({dec.intent} conf={dec.intent_conf:.2f}, {dec.latency_ms:.1f}ms)"
+                    f"[Router L0:Jev] ESCALATE -> L1 in {dec.latency_ms:.1f}ms "
+                    f"(intent='{dec.intent}' conf={dec.intent_conf:.2f}, has_path={has_path_or_url})"
                 )
         except Exception as exc:
-            logging.debug(f"[JevL0] reflex skipped: {exc}")
+            logging.warning(f"[Router L0:Jev] predict failed -> escalating to L1: {exc}")
 
     # Fast-path 3 (Layer 1): Dedicated fine-tuned CPU intent router (0 MB VRAM, ~440ms, never evicts GPU models)
     tiny_out = await _classify_with_tiny_router(prompt, last_messages)
     if tiny_out:
         return tiny_out
+
+    logging.info(f"[Router L2:LLM] Falling back to main LLM ({get_llm_model(ctx)}) for intent classification")
 
     active_intent_prompt = get_prompt("intent.txt") or INTENT_PROMPT
     system_prompt = (
@@ -11339,20 +11363,21 @@ async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
             dec = await asyncio.to_thread(jev.predict, prompt)
             if dec is not None:
                 if dec.p_unsafe <= 0.15:
-                    logging.info(f"[JevL0 Safety] SAFE (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, 0MB VRAM)")
+                    logging.info(f"[Safety L0:Jev] SAFE (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, CPU 0MB VRAM)")
                     return "SAFE"
                 if dec.p_unsafe >= 0.90:
-                    logging.info(f"[JevL0 Safety] BLOCKED (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, 0MB VRAM)")
+                    logging.info(f"[Safety L0:Jev] BLOCKED (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, CPU 0MB VRAM)")
                     is_ru = bool(re.search(r"[а-яё]", prompt, re.IGNORECASE))
                     return (
                         "Извините, я не могу сгенерировать изображение по этому запросу."
                         if is_ru
                         else "Sorry, I cannot generate an image for this request."
                     )
-                logging.info(f"[JevL0 Safety] gray zone (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms) -> escalating to LLM")
+                logging.info(f"[Safety L0:Jev] GRAY ZONE (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms) -> escalating to L2 LLM")
         except Exception as exc:
-            logging.debug(f"[JevL0 Safety] reflex skipped: {exc}")
+            logging.warning(f"[Safety L0:Jev] predict failed -> escalating to L2 LLM: {exc}")
 
+    logging.info(f"[Safety L2:LLM] Checking prompt safety with {get_llm_model(ctx)}")
     system_prompt = CONTENT_FILTER_PROMPT
     messages = [
         {"role": "system", "content": system_prompt},
