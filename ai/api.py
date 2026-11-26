@@ -7359,6 +7359,65 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class P2PSpeechRequest(BaseModel):
+    text: str
+    lang: str = "en"
+    voice: Optional[str] = None
+    engine: Optional[str] = "auto"
+    format: Optional[str] = "mp3"
+
+
+@app.post("/v1/audio/speech/b64")
+async def p2p_audio_speech_b64(request: Request, data: P2PSpeechRequest):
+    """
+    Direct 3.0 P2P JSON-transport TTS endpoint (mirrors /v1/chat/completions).
+    Routes Slovenian (`sl`) to local Maya1-Slovenian-TTS (24kHz SNAC, supports acute stress marks),
+    English (`en`) to local Kokoro-82M (or Chatterbox), and returns base64-encoded MP3/WAV.
+    """
+    text = (data.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text is required")
+    lang = (data.lang or "en").strip().lower()[:2]
+    out_fmt = (data.format or "mp3").strip().lower()
+    req_engine = (data.engine or "auto").strip().lower()
+    voice = (data.voice or "").strip()
+
+    try:
+        if lang == "sl" or req_engine == "maya1":
+            from maya_sl_tts import get_maya_sl_tts
+            audio_bytes, dur = await asyncio.to_thread(
+                get_maya_sl_tts().synthesize, text, out_format=out_fmt
+            )
+            used_engine = "maya1-sl"
+        elif lang == "en" or req_engine == "kokoro":
+            from tts_service import tts_service
+            from maya_sl_tts import _wav_bytes_to_mp3
+            kokoro_voice = voice if (voice and not voice.startswith(("en-", "sl-", "de-", "it-", "ru-", "uk-", "maya1"))) else "june"
+            if kokoro_voice.startswith("kokoro-"):
+                kokoro_voice = kokoro_voice[len("kokoro-"):]
+            wav_bytes = await asyncio.to_thread(tts_service.synthesize, text, voice=kokoro_voice)
+            if not wav_bytes:
+                raise HTTPException(status_code=500, detail="Kokoro returned empty audio")
+            audio_bytes = await asyncio.to_thread(_wav_bytes_to_mp3, wav_bytes, "192k") if out_fmt == "mp3" else wav_bytes
+            dur = round(len(wav_bytes) / (24000 * 2), 2)
+            used_engine = f"kokoro:{kokoro_voice}"
+        else:
+            raise HTTPException(status_code=501, detail=f"Local P2P TTS engine not configured for lang={lang}")
+
+        logging.info(f"[P2P TTS] lang={lang} engine={used_engine} fmt={out_fmt} dur={dur:.1f}s bytes={len(audio_bytes)}")
+        return {
+            "audio_b64": base64.b64encode(audio_bytes).decode("ascii"),
+            "format": out_fmt,
+            "engine": used_engine,
+            "duration_s": round(dur, 2),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.error(f"[P2P TTS] error (lang={lang}): {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @app.post("/api/stt")
 async def transcribe_speech_endpoint(request: Request, omd_key: str | None = Depends(get_omd_key)):
     """Transcribe recorded voice audio (webm/ogg/wav) via local Faster-Whisper (CPU int8)."""
