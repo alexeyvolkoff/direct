@@ -3302,9 +3302,26 @@ async def unload_comfy_models() -> bool:
     return False
 
 
+def _get_free_vram_mb_sync() -> int:
+    """Fast nvidia-smi query returning free VRAM in MiB (or -1 if unavailable)."""
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            stderr=subprocess.DEVNULL,
+            timeout=1.5,
+            text=True,
+        ).strip()
+        if out:
+            return int(float(out.splitlines()[0].strip()))
+    except Exception:
+        pass
+    return -1
+
+
 async def _ensure_vram_for_ollama(target_model: str = "") -> None:
     """Proactively evicts idle ComfyUI models before Ollama loads a model so Ollama
-    never silently falls back to an 88% CPU / 12% GPU split on 12 GB GPUs."""
+    never silently falls back to an 88% CPU / 12% GPU split on 12 GB GPUs.
+    Never evicts an already-loaded Ollama model unless ComfyUI actually freed real VRAM."""
     if not OLLAMA_URL or not COMFY_API_URL:
         return
     try:
@@ -3320,15 +3337,28 @@ async def _ensure_vram_for_ollama(target_model: str = "") -> None:
                             continue
                         tot = float(m.get("size") or 0)
                         vram = float(m.get("size_vram") or 0)
-                        if tot > 0 and (vram / tot) >= 0.85:
+                        ratio = (vram / tot) if tot > 0 else 0.0
+                        # Healthy GPU residency (including ~65-84% split alongside Chatterbox TTS)
+                        if tot > 0 and ratio >= 0.65:
                             already_on_gpu = True
-                        elif tot > 0:
+                        elif tot > 0 and ratio < 0.50:
                             loaded_cpu_split = True
         if already_on_gpu:
             return
+        free_before = await asyncio.to_thread(_get_free_vram_mb_sync)
         freed = await unload_comfy_models()
         if loaded_cpu_split and freed:
-            await unload_ollama_models()
+            # Only evict Ollama to force reload if ComfyUI actually released >= 512 MiB of VRAM;
+            # ComfyUI /free returns HTTP 200 even when already empty, which otherwise thrashes Ollama!
+            await asyncio.sleep(0.2)
+            free_after = await asyncio.to_thread(_get_free_vram_mb_sync)
+            if free_before >= 0 and free_after >= 0 and (free_after - free_before) >= 512:
+                await unload_ollama_models()
+            else:
+                logging.debug(
+                    f"[VRAM] Skipping Ollama eviction: ComfyUI /free reclaimed "
+                    f"{max(0, free_after - free_before)} MiB (< 512 MiB)"
+                )
     except Exception as exc:
         logging.debug(f"[VRAM] _ensure_vram_for_ollama skipped: {exc}")
 
