@@ -476,28 +476,38 @@ class DirectBrainEngine:
             from chatterbox.tts_turbo import ChatterboxTurboTTS
 
             gpu = _query_gpu_info()
-            use_cuda = torch.cuda.is_available() and gpu.get("free_mb", 0) >= 2400
+            # t3=fp16 + s3gen=fp32 + inference activations need ~2.9-3.1 GiB VRAM
+            use_cuda = torch.cuda.is_available() and gpu.get("free_mb", 0) >= 3100
+            model = ChatterboxTurboTTS.from_pretrained(device="cpu")
             if use_cuda:
-                # Keep t3 (350M GPT) in fp16 to save ~1 GiB VRAM, while keeping s3gen (Flow + HiFi-GAN
-                # vocoder) and ve in pure fp32 so speech never slurs or distorts!
-                model = ChatterboxTurboTTS.from_pretrained(device="cpu")
-                model.t3 = model.t3.to(dtype=torch.float16).to("cuda")
-                model.s3gen = model.s3gen.to(dtype=torch.float32).to("cuda")
-                model.ve = model.ve.to(dtype=torch.float32).to("cuda")
-                if getattr(model, "conds", None) is not None:
-                    model.conds.to("cuda")
-                    if getattr(model.conds.t3, "speaker_emb", None) is not None:
-                        model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
-                    if getattr(model.conds.t3, "emotion_adv", None) is not None:
-                        model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
-                model.device = "cuda"
-                self._chatterbox = model
-                logger.info(
-                    f"[VoiceCall] Loaded ChatterboxTurboTTS on cuda (t3=fp16, s3gen=fp32, sr={model.sr}, "
-                    f"vram={torch.cuda.memory_allocated() // (1024 * 1024)} MiB)"
-                )
+                try:
+                    # Keep t3 (350M GPT) in fp16 to save ~1 GiB VRAM, while keeping s3gen (Flow + HiFi-GAN
+                    # vocoder) and ve in pure fp32 so speech never slurs or distorts!
+                    model.t3 = model.t3.to(dtype=torch.float16).to("cuda")
+                    model.s3gen = model.s3gen.to(dtype=torch.float32).to("cuda")
+                    model.ve = model.ve.to(dtype=torch.float32).to("cuda")
+                    if getattr(model, "conds", None) is not None:
+                        model.conds.to("cuda")
+                        if getattr(model.conds.t3, "speaker_emb", None) is not None:
+                            model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
+                        if getattr(model.conds.t3, "emotion_adv", None) is not None:
+                            model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
+                    model.device = "cuda"
+                    self._chatterbox = model
+                    logger.info(
+                        f"[VoiceCall] Loaded ChatterboxTurboTTS on cuda (t3=fp16, s3gen=fp32, sr={model.sr}, "
+                        f"vram={torch.cuda.memory_allocated() // (1024 * 1024)} MiB)"
+                    )
+                except torch.OutOfMemoryError as oom_err:
+                    logger.warning(f"[VoiceCall] Chatterbox CUDA OOM ({oom_err}); cleaning up and falling back to CPU")
+                    del model
+                    import gc
+                    gc.collect()
+                    torch.cuda.empty_cache()
+                    model = ChatterboxTurboTTS.from_pretrained(device="cpu")
+                    self._chatterbox = model
+                    logger.info("[VoiceCall] Loaded ChatterboxTurboTTS on cpu after CUDA OOM")
             else:
-                model = ChatterboxTurboTTS.from_pretrained(device="cpu")
                 self._chatterbox = model
                 logger.info(f"[VoiceCall] Loaded ChatterboxTurboTTS on cpu (free_vram={gpu.get('free_mb', 0)} MiB)")
             self._chatterbox_cond_path = None

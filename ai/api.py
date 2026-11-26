@@ -7311,6 +7311,9 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
         raise HTTPException(status_code=403, detail="Voice features are available to node owners and club members")
     if not data.text or not data.text.strip():
         raise HTTPException(status_code=400, detail="Text is required")
+    # If the user already muted/stopped audio in the chat UI, skip synthesis immediately
+    if await request.is_disconnected():
+        return Response(status_code=204)
     try:
         wav_bytes = b""
         use_kokoro = (data.engine or "").strip().lower() == "kokoro"
@@ -7322,10 +7325,10 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
                     data.text,
                     data.voice or "default",
                 )
-            except Exception as cb_err:
-                logging.warning(f"[api/tts] Chatterbox Turbo fallback to Kokoro: {cb_err}")
-                wav_bytes = b""
-        if not wav_bytes:
+            except ImportError as cb_err:
+                logging.warning(f"[api/tts] Chatterbox not installed, falling back to Kokoro: {cb_err}")
+                use_kokoro = True
+        if use_kokoro:
             from tts_service import tts_service
             wav_bytes = await asyncio.to_thread(
                 tts_service.synthesize, data.text, voice=data.voice, speed=data.speed
