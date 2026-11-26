@@ -11045,8 +11045,80 @@ def parse_intent_and_query(raw_response: str, default_prompt: str = "") -> tuple
     return intent, query
 
 
+INTENT_ROUTER_MODEL = (SETTINGS.get("INTENT_MODEL") or os.environ.get("INTENT_MODEL") or "").strip()
+_INTENT_ROUTER_SYSTEM_PROMPT = (
+    "You are Direct's fast multilingual intent router. "
+    "Classify the user message into exactly one intent: "
+    "chat, show, view, explore, search, explain, recognize, import, tools.\n"
+    "Output EXACTLY 2 lines:\n"
+    "Line 1: <intent> (append :<path_or_url> ONLY if an explicit path/file/URL is in the user message)\n"
+    "Line 2: Query: <concise semantic query or 'none'>"
+)
+
+
+async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> str | None:
+    """Calls the fine-tuned CPU-only Qwen3-0.6B intent router directly via Ollama (0 MB VRAM, ~350ms).
+    Bypasses _ensure_vram_for_ollama so it never evicts Gemma4, Chatterbox, or ComfyUI."""
+    router_model = INTENT_ROUTER_MODEL
+    if not router_model or not OLLAMA_URL:
+        return None
+    sys_content = _INTENT_ROUTER_SYSTEM_PROMPT
+    if last_messages:
+        hist_lines = []
+        for msg in last_messages:
+            role = msg.get("role", "unknown")
+            content = (msg.get("content") or "").strip()
+            if content:
+                hist_lines.append(f"{role}: {content[:240]}")
+        if hist_lines:
+            sys_content += "\n\nRecent history:\n" + "\n".join(hist_lines)
+
+    payload = {
+        "model": router_model,
+        "messages": [
+            {"role": "system", "content": sys_content},
+            {"role": "user", "content": prompt},
+        ],
+        "stream": False,
+        "think": False,
+        "keep_alive": -1,
+        "options": {
+            "temperature": 0.0,
+            "num_predict": 48,
+            "num_gpu": 0,
+        },
+    }
+    try:
+        t0 = time.perf_counter()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10.0)) as session:
+            async with session.post(f"{OLLAMA_URL}/api/chat", json=payload) as resp:
+                if resp.status != 200:
+                    return None
+                data = await resp.json()
+        content = ((data.get("message") or {}).get("content") or "").strip()
+        if content:
+            ms = int((time.perf_counter() - t0) * 1000)
+            logging.info(f"[IntentRouter] {router_model} (CPU, 0MB VRAM) classified in {ms}ms: {content.splitlines()[0]}")
+            return content
+    except Exception as exc:
+        logging.debug(f"[IntentRouter] {router_model} unavailable, falling back to main LLM: {exc}")
+    return None
+
+
 async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "default", provided_history: list|None = None) -> str:
     chat = chat or "default"
+    # Fast-path 1: In live voice mode (without explicit slash commands), skip intent routing
+    if (ctx.settings.get("voice_mode") or ctx.settings.get("voice_stream")) and not (prompt or "").strip().startswith("/"):
+        return "chat\nQuery: none\nReason: Live voice mode"
+
+    history = provided_history if provided_history is not None else []
+    last_messages = history[-2:] if history else []
+
+    # Fast-path 2: Dedicated fine-tuned CPU intent router (0 MB VRAM, ~350ms, never evicts GPU models)
+    tiny_out = await _classify_with_tiny_router(prompt, last_messages)
+    if tiny_out:
+        return tiny_out
+
     active_intent_prompt = get_prompt("intent.txt") or INTENT_PROMPT
     system_prompt = (
         f"<|nothink|>\n{active_intent_prompt}\n\n"
@@ -11056,12 +11128,6 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
     
     # Get last 2 messages from history
     try:
-        if provided_history is not None:
-             history = provided_history
-        else:
-             history = []
-        
-        last_messages = history[-2:] if history else []
         if last_messages:
             history_text = "\nChat History (last 2 messages):\n"
             for msg in last_messages:

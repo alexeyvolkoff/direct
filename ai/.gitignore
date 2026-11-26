@@ -24,3 +24,5 @@ horde_dreamer_data.json.*
 
 personas/
 index/
+intent_router/out/
+intent_router/data/
