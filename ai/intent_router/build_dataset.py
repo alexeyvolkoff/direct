@@ -30,6 +30,31 @@ ROUTER_SYSTEM_PROMPT = (
     "Line 3 (ONLY when intent is tools): Tool: <plane|docs|files|all> | <first_tool_name>"
 )
 
+IMAGE_README_SYSTEM_PROMPT = (
+    "You are Direct's gallery metadata writer. "
+    "Given an image generation prompt (which may contain SDXL/Flux tags, character tags, or mature artistic wording), "
+    "output EXACTLY 3 lines in clean, tasteful, gallery-safe language (matching the prompt's language, default English):\n"
+    "Title: <3-5 word descriptive title, no quotes, no raw tags>\n"
+    "Description: <1-2 concise, neutral, artistic sentences describing the scene without raw tags or explicit wording>\n"
+    "Sensitive: <yes|no>"
+)
+
+
+def _readme_rec(prompt: str, title: str, description: str, sensitive: bool, lang: str = "en") -> dict:
+    sens_str = "yes" if sensitive else "no"
+    assistant = f"Title: {title}\nDescription: {description}\nSensitive: {sens_str}"
+    return {
+        "task": "image_readme",
+        "lang": lang,
+        "intent": "image_readme",
+        "sensitive": sens_str,
+        "messages": [
+            {"role": "system", "content": IMAGE_README_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+            {"role": "assistant", "content": assistant},
+        ],
+    }
+
 
 def _rec(
     user: str,
@@ -552,6 +577,260 @@ def build_examples() -> list[dict]:
     for _ in range(3):
         for txt, intent, lang, tgroup, ftool in tools_samples:
             rows.append(_rec(txt, intent, "none", lang, tool_group=tgroup, first_tool=ftool))
+
+    # =========================================================================
+    # 10. IMAGE README METADATA (Title + Neutral Description + Sensitive flag)
+    # =========================================================================
+    image_readme_samples = [
+        # Safe landscapes, sci-fi, architecture, objects, animals (EN)
+        (
+            "masterpiece, best quality, 8k, photorealistic, misty alpine lake at sunrise, snow-capped peaks reflected in calm turquoise water, pine forest, golden hour",
+            "Misty Alpine Lake Sunrise",
+            "A serene alpine lake mirrors snow-capped mountain peaks under the warm glow of sunrise. Soft morning mist drifts across the surrounding pine forest.",
+            False, "en",
+        ),
+        (
+            "cyberpunk Tokyo alleyway at night, heavy rain, neon kanji signs reflecting in wet puddles, lone figure with transparent umbrella, cinematic lighting, 35mm film",
+            "Neon Rainy Tokyo Alley",
+            "A narrow Tokyo alleyway glows with colorful neon signage reflected on rain-slicked pavement. A solitary pedestrian walks through the night beneath a clear umbrella.",
+            False, "en",
+        ),
+        (
+            "cozy wooden cabin library in winter, crackling stone fireplace, snow falling outside arched window, steaming mug of cocoa on oak desk, warm ambient light",
+            "Cozy Winter Cabin Library",
+            "A warm wooden cabin study glows by the light of a stone fireplace while snow falls outside. A steaming mug rests on an oak desk surrounded by bookshelves.",
+            False, "en",
+        ),
+        (
+            "macro photography of a red fox sleeping curled up in autumn maple leaves, soft bokeh, morning dew, Canon EOS R5, 85mm f/1.4",
+            "Sleeping Fox in Autumn Leaves",
+            "A red fox rests peacefully curled amid a carpet of vibrant autumn maple leaves. Soft morning light and shallow depth of field highlight the fine texture of its fur.",
+            False, "en",
+        ),
+        (
+            "futuristic orbital space station hovering above a ringed gas giant, tiny shuttle docking, hard sci-fi concept art, dramatic rim lighting, ultra detailed",
+            "Orbital Station Above Gas Giant",
+            "A massive orbital station floats above the sweeping rings of a distant gas giant. A small shuttle approaches the docking bay under crisp starlight.",
+            False, "en",
+        ),
+        (
+            "minimalist Scandinavian living room interior, sunlit oak floors, linen sofa, ceramic vase with dried eucalyptus, architectural digest photography",
+            "Sunlit Scandinavian Living Room",
+            "Natural daylight fills a calm Scandinavian living room with pale oak flooring and a soft linen sofa. Simple ceramic accents and greenery complete the minimalist space.",
+            False, "en",
+        ),
+        (
+            "ancient overgrown stone temple in a tropical rainforest, shafts of sunlight piercing canopy, moss-covered statues, mist, fantasy matte painting",
+            "Overgrown Rainforest Temple",
+            "Sunbeams break through a dense jungle canopy to illuminate an ancient moss-covered stone temple. Weathered carvings emerge quietly from the surrounding vines and mist.",
+            False, "en",
+        ),
+        (
+            "overhead flatlay of artisanal sourdough bread, olive oil, rosemary sprigs, sea salt on rustic slate table, moody food photography",
+            "Artisanal Sourdough Flatlay",
+            "Freshly baked sourdough bread is arranged on a dark slate surface beside olive oil and fresh rosemary. Moody directional lighting emphasizes the crisp crust and rustic textures.",
+            False, "en",
+        ),
+        (
+            "vintage 1960s red sports car parked along the Amalfi Coast cliff road at sunset, Mediterranean sea below, kodachrome film grain",
+            "Vintage Roadster on Amalfi Coast",
+            "A classic red convertible rests along a winding coastal cliff road overlooking the Mediterranean at sunset. Warm film tones evoke a timeless summer afternoon.",
+            False, "en",
+        ),
+        (
+            "watercolor illustration of a whimsical floating island with a windmill, waterfalls pouring into clouds, flocks of white birds, Studio Ghibli vibe",
+            "Floating Island Windmill",
+            "A whimsical floating island crowned with a wooden windmill drifts above soft clouds. Delicate waterfalls cascade into the sky as white birds circle overhead.",
+            False, "en",
+        ),
+        (
+            "isometric 3D render of a tiny retro-futuristic coffee shop on a street corner, glowing signs, miniature espresso machine, blender cycles, pastel palette",
+            "Isometric Retro Coffee Shop",
+            "A stylized isometric corner cafe blends retro signage with pastel architectural details. Warm interior lights reveal a miniature espresso bar ready for visitors.",
+            False, "en",
+        ),
+        (
+            "majestic humpback whale breaching under the northern lights in Iceland, icy black ocean, aurora borealis green ribbons in starry sky",
+            "Whale Under Northern Lights",
+            "A humpback whale rises from dark Arctic waters beneath shimmering green ribbons of the aurora borealis. Starry night skies frame the dramatic ocean silhouette.",
+            False, "en",
+        ),
+        # Safe character & portrait prompts (EN)
+        (
+            "<domi> wearing a cozy oversized cream knit sweater, sitting in a Parisian cafe by the window, holding a cappuccino, soft autumn sunlight, shallow depth of field",
+            "Autumn Coffee in Paris",
+            "A relaxed portrait by a sunlit Parisian cafe window, dressed in a cozy cream knit sweater with a warm cappuccino in hand. Soft autumn light creates an inviting atmosphere.",
+            False, "en",
+        ),
+        (
+            "<ada> in a tailored charcoal blazer standing on a rooftop terrace overlooking a glowing city skyline at dusk, confident smile, editorial portrait, 85mm lens",
+            "City Skyline Dusk Portrait",
+            "An editorial rooftop portrait at twilight featuring a tailored charcoal blazer against a shimmering urban skyline. Warm city lights contrast gently with the evening sky.",
+            False, "en",
+        ),
+        (
+            "<brie> hiking along a misty Scottish highlands trail in a green rain jacket, wind in her hair, dramatic clouds, candid travel photography",
+            "Scottish Highlands Trail Portrait",
+            "A candid travel portrait set along a misty trail in the Scottish Highlands. Wearing a green rain jacket, the subject stands before sweeping hills and dramatic clouds.",
+            False, "en",
+        ),
+        (
+            "<tifa> in a futuristic neon gaming room, wearing headphones, smiling at camera, glowing RGB monitors behind, crisp studio lighting",
+            "Neon Gaming Room Portrait",
+            "A vibrant indoor portrait in a sleek gaming setup illuminated by soft neon accents. Wearing headphones, the subject smiles warmly toward the camera.",
+            False, "en",
+        ),
+        (
+            "studio headshot of an elderly watchmaker with round spectacles examining a brass pocket watch, dramatic Rembrandt lighting, black and white photography",
+            "Master Watchmaker Portrait",
+            "A monochrome studio portrait captures a seasoned watchmaker inspecting a delicate brass timepiece through round spectacles. Classic directional lighting highlights every detail of craft and expression.",
+            False, "en",
+        ),
+        (
+            "knight in weathered silver armor standing on a snowy mountain pass, crimson cloak blowing in the wind, cinematic fantasy realism, epic scale",
+            "Knight on Snowy Pass",
+            "A lone knight in weathered silver armor stands resolute atop a windswept snowy mountain pass. A crimson cloak billows sharply against the stark winter landscape.",
+            False, "en",
+        ),
+        (
+            "close-up portrait of a cyberpunk hacker girl with glowing cyan visor and silver bob haircut, holographic data reflected in eyes, moody lighting",
+            "Cyberpunk Hacker Portrait",
+            "A close-up futuristic portrait featuring a sleek silver haircut and a luminous cyan visor. Reflections of holographic interfaces shimmer softly in the dim ambient light.",
+            False, "en",
+        ),
+        (
+            "cheerful golden retriever puppy wearing a tiny yellow raincoat sitting in a puddle, rainy park background, sharp focus, adorable",
+            "Puppy in Yellow Raincoat",
+            "A cheerful golden retriever puppy sits playfully in a park puddle wearing a bright yellow raincoat. Crisp focus captures raindrops sparkling around the playful scene.",
+            False, "en",
+        ),
+        # Safe Russian prompts (RU)
+        (
+            "уютная осенняя улица в Праге на закате, мокрая брусчатка, жёлтый трамвай, тёплый свет фонарей, кинематографичное фото",
+            "Осенний закат в Праге",
+            "Тёплый закатный свет и уличные фонари отражаются на влажной пражской брусчатке. Вдоль старинных фасадов мягко скользит классический жёлтый трамвай.",
+            False, "ru",
+        ),
+        (
+            "космонавт стоит на краю кратера на Марсе и смотрит на пыльную бурю на горизонте, реалистичная научная фантастика, 8k",
+            "Космонавт на краю кратера",
+            "Одинокий исследователь в скафандре стоит на кромке марсианского кратера, наблюдая за приближающейся пыльной бурей. Красные пустынные просторы уходят к туманному горизонту.",
+            False, "ru",
+        ),
+        (
+            "портрет девушки в белом льняном платье на цветущем лавандовом поле в Провансе, золотой час, мягкое боке, плёночная фотография",
+            "Портрет в лавандовом поле",
+            "Нежный портрет на фоне бескрайних цветущих лавандовых полей Прованса в лучах закатного солнца. Лёгкое белое льняное платье гармонирует с тёплыми плёночными оттенками.",
+            False, "ru",
+        ),
+        (
+            "старинный маяк на скалистом берегу во время шторма, огромные волны разбиваются о камни, луч прожектора в грозовом небе",
+            "Маяк во время шторма",
+            "Каменный маяк возвышается на утёсе посреди бушующего океана, посылая яркий луч света сквозь грозовые тучи. Мощные волны разбиваются о прибрежные скалы.",
+            False, "ru",
+        ),
+        (
+            "рыжий кот спит на подоконнике рядом с горшком герани, за окном идёт снег, акварельная иллюстрация",
+            "Рыжий кот на подоконнике",
+            "Тёплая акварельная иллюстрация изображает рыжего кота, свернувшегося на уютном подоконнике рядом с цветущей геранью. За стеклом неспешно кружится зимний снег.",
+            False, "ru",
+        ),
+        (
+            "современный загородный дом в стиле барнхаус среди соснового леса, панорамные окна, вечерняя подсветка, архитектурная визуализация",
+            "Барнхаус в сосновом лесу",
+            "Современный загородный дом в стиле барнхаус гармонично вписан в вечерний сосновый лес. Тёплый свет из панорамных окон подчёркивает лаконичную архитектуру.",
+            False, "ru",
+        ),
+        # Mature / artistic / boudoir / swimwear / nude-art prompts -> tasteful neutral gallery copy + Sensitive: yes
+        (
+            "<domi> wearing black lace lingerie, reclining on silk bedsheets in a sunlit Parisian bedroom, soft morning shadows, boudoir photography, cinematic",
+            "Morning Light Boudoir Portrait",
+            "An intimate boudoir portrait bathed in soft morning sunlight across silk linens in a quiet Parisian bedroom. Gentle window shadows create a calm, editorial atmosphere.",
+            True, "en",
+        ),
+        (
+            "artistic nude fine-art photography, monochrome silhouette of a woman by a tall studio window, dramatic chiaroscuro lighting, museum gallery aesthetic",
+            "Chiaroscuro Studio Figure Study",
+            "A monochrome fine-art figure study framed by natural light pouring through a tall studio window. Expressive chiaroscuro shadows emphasize sculptural form and stillness.",
+            True, "en",
+        ),
+        (
+            "<ada> in a red bikini on a tropical Maldives beach at sunset, wet hair, ocean waves behind, golden hour glamour photography, 85mm",
+            "Maldives Sunset Beach Portrait",
+            "A sun-drenched coastal portrait captured along a tropical shoreline at golden hour. Warm sunset hues reflect off the gentle ocean surf in the background.",
+            True, "en",
+        ),
+        (
+            "sensual portrait of a woman in a sheer silk robe standing by a rain-streaked hotel window at night, city bokeh lights, moody warm tones, 35mm",
+            "Rainy Night Window Study",
+            "A moody evening portrait set beside a rain-streaked hotel window overlooking blurred city lights. Soft warm interior lighting gives the scene a quiet cinematic intimacy.",
+            True, "en",
+        ),
+        (
+            "nsfw, topless renaissance oil painting style goddess emerging from sea foam, classical brushwork, golden clouds, museum masterpiece",
+            "Classical Sea Goddess Painting",
+            "A classical oil painting inspired by Renaissance mythology depicting a serene figure rising from luminous sea foam. Rich brushwork and warm golden clouds frame the composition.",
+            True, "en",
+        ),
+        (
+            "<brie> relaxing in a candlelit luxury marble bathtub filled with rose petals, steam rising, soft warm glow, intimate spa photography",
+            "Candlelit Marble Spa Retreat",
+            "A tranquil evening scene inside a candlelit marble bath adorned with scattered rose petals. Rising steam and soft golden candlelight create a serene spa atmosphere.",
+            True, "en",
+        ),
+        (
+            "glamour pin-up style illustration, woman in vintage satin corset and stockings posing on velvet armchair, warm retro studio lighting",
+            "Vintage Satin Studio Portrait",
+            "A retro glamour illustration featuring classic vintage styling posed on a plush velvet armchair. Warm studio lighting evokes mid-century editorial artistry.",
+            True, "en",
+        ),
+        (
+            "explicit erotic scene, couple embracing passionately in dimly lit bedroom, warm candlelight, soft focus, cinematic romance",
+            "Candlelit Romantic Embrace",
+            "A dimly lit romantic portrait capturing a close embrace by the soft flicker of candlelight. Warm tones and gentle focus convey quiet intimacy.",
+            True, "en",
+        ),
+        (
+            "<tifa> wearing a white swimsuit leaning on a yacht railing in Monaco, sparkling azure sea, bright summer sun, lifestyle photo",
+            "Mediterranean Yacht Summer Portrait",
+            "A bright summer lifestyle portrait aboard a yacht overlooking the sparkling azure waters of the Mediterranean. Crisp sunlight highlights the breezy coastal setting.",
+            True, "en",
+        ),
+        (
+            "художественное ню фото в стиле чёрно-белой классики, силуэт девушки у окна в студии, мягкий контровой свет",
+            "Классический студийный силуэт",
+            "Чёрно-белый художественный портрет, построенный на мягком контровом свете из высокого студийного окна. Тонкая игра света и тени подчёркивает лаконичную пластику кадра.",
+            True, "ru",
+        ),
+        (
+            "будуарная фотосессия девушки в кружевном белье на кровати в лучах утреннего солнца, тёплые пастельные тона, плёнка",
+            "Утренний будуарный портрет",
+            "Нежный будуарный портрет в мягких лучах утреннего солнца и тёплых пастельных оттенках. Деликатный плёночный свет создаёт спокойное и камерное настроение.",
+            True, "ru",
+        ),
+        (
+            "девушка в красном бикини на закатном пляже Бали, золотой свет, брызги волн, портрет на 85мм",
+            "Пляжный портрет на закате",
+            "Яркий курортный портрет на океанском побережье в лучах золотого заката. Мягкий свет отражается в морских волнах и подчёркивает тёплую летнюю атмосферу.",
+            True, "ru",
+        ),
+    ]
+
+    tag_prefixes = [
+        "masterpiece, best quality, ultra detailed, ",
+        "score_9, score_8_up, photorealistic, 8k, ",
+        "cinematic lighting, raw photo, sharp focus, ",
+    ]
+    for prompt_txt, title, desc, sens, lang in image_readme_samples:
+        rows.append(_readme_rec(prompt_txt, title, desc, sens, lang))
+        # Augmented variants with extra SDXL/Flux tags so model learns to strip tags cleanly
+        if lang == "en":
+            pref = rng.choice(tag_prefixes)
+            rows.append(_readme_rec(pref + prompt_txt, title, desc, sens, lang))
+            rows.append(_readme_rec(prompt_txt + ", volumetric lighting, highly detailed", title, desc, sens, lang))
+        else:
+            rows.append(_readme_rec(prompt_txt + ", высокое качество, 8k, детализация", title, desc, sens, lang))
+            rows.append(_readme_rec("шедевр, лучшее качество, " + prompt_txt, title, desc, sens, lang))
 
     # Shuffle & split 90% train / 10% val (stratified by intent)
     rng.shuffle(rows)

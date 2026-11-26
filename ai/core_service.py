@@ -11076,6 +11076,53 @@ _INTENT_ROUTER_SYSTEM_PROMPT = (
     "Line 3 (ONLY when intent is tools): Tool: <plane|docs|files|all> | <first_tool_name>"
 )
 
+_IMAGE_README_SYSTEM_PROMPT = (
+    "You are Direct's gallery metadata writer. "
+    "Given an image generation prompt (which may contain SDXL/Flux tags, character tags, or mature artistic wording), "
+    "output EXACTLY 3 lines in clean, tasteful, gallery-safe language (matching the prompt's language, default English):\n"
+    "Title: <3-5 word descriptive title, no quotes, no raw tags>\n"
+    "Description: <1-2 concise, neutral, artistic sentences describing the scene without raw tags or explicit wording>\n"
+    "Sensitive: <yes|no>"
+)
+
+
+async def _generate_image_readme_with_tiny_router(prompt: str) -> str | None:
+    """Generates gallery Title/Description/Sensitive via the fine-tuned CPU-only Qwen3-0.6B model (0 MB VRAM).
+    Avoids waking Gemma4 on GPU right after ComfyUI finishes image generation."""
+    router_model = INTENT_ROUTER_MODEL
+    if not router_model or not OLLAMA_URL or not (prompt or "").strip():
+        return None
+    payload = {
+        "model": router_model,
+        "messages": [
+            {"role": "system", "content": _IMAGE_README_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt.strip()[:1200]},
+        ],
+        "stream": False,
+        "think": False,
+        "keep_alive": -1,
+        "options": {
+            "temperature": 0.0,
+            "num_predict": 140,
+            "num_gpu": 0,
+        },
+    }
+    try:
+        t0 = time.perf_counter()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15.0)) as session:
+            async with session.post(f"{OLLAMA_URL}/api/chat", json=payload) as resp:
+                if resp.status != 200:
+                    return None
+                data = await resp.json()
+        content = ((data.get("message") or {}).get("content") or "").strip()
+        if content:
+            ms = int((time.perf_counter() - t0) * 1000)
+            logging.info(f"[ImageReadme] {router_model} (CPU, 0MB VRAM) generated in {ms}ms")
+            return content
+    except Exception as exc:
+        logging.debug(f"[ImageReadme] {router_model} unavailable, falling back to main LLM: {exc}")
+    return None
+
 
 _ROUTER_TOOL_GROUP_ALIASES = {
     "plane": "plane",
@@ -14265,6 +14312,16 @@ async def generate_title_from_prompt(ctx: UserContext, prompt: str) -> str:
     if len(words) <= 4:
         return ' '.join(words)
     
+    # Fast-path: use fine-tuned CPU-only router model (0 MB VRAM, never touches GPU/ComfyUI)
+    tiny_readme = await _generate_image_readme_with_tiny_router(prompt)
+    if tiny_readme:
+        for line in tiny_readme.splitlines():
+            m_t = re.match(r"^\s*title\s*:\s*(.+)$", line, flags=re.IGNORECASE)
+            if m_t:
+                cand = m_t.group(1).strip(' "*#:-')
+                if cand:
+                    return cand
+
     # For long prompts, generate a descriptive title using LLM
     title_prompt = (
         "Create a short descriptive title (3-4 words maximum) for this image generation prompt. "
@@ -14319,33 +14376,40 @@ async def generate_neutral_description_and_title(ctx: UserContext, prompt: str) 
     """Generate a safe, neutral title and description for the image prompt, plus Sensitive: yes/no flag on ctx."""
     if ctx is not None:
         ctx._last_desc_sensitive = unified_memory.has_sensitive_markers(prompt)
-    mode = ctx.settings.get("content_mode", "work") if ctx and getattr(ctx, "settings", None) else "work"
-    if mode == "fun" and callable(ensure_fun_auth):
-        await ensure_fun_auth(ctx)
-    is_priv = bool(ctx and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)))
-    model = _get_director_model() if (is_priv or mode == "fun") else get_fast_model(ctx)
-    if is_priv or mode == "fun":
-         # Prime uncensored model to accept artistic/sensual prompts while outputting a clean gallery title & summary
-         pre_fun = get_fun_prephase(ctx) if callable(get_fun_prephase) else FUN_PREPHASE
-         img_fun = get_image_fun(ctx) if callable(get_image_fun) else IMAGE_PROMPT_FUN
-         instruction = pre_fun + "\n\n" + img_fun + "\n\n" + IMAGE_NEUTRAL_DESC_PROMPT.format(prompt=prompt)
-    else:
-         instruction = IMAGE_NEUTRAL_DESC_PROMPT.format(prompt=prompt)
-    
-    payload = {
-        "messages": [
-            {"role": "user", "content": instruction}
-        ],
-        "model": model,
-        "stream": False,
-        "think": False,
-        "options": {"temperature": 0.3, "num_predict": 160}
-    }
-    
+
+    raw_content = await _generate_image_readme_with_tiny_router(prompt)
+    if not raw_content:
+        mode = ctx.settings.get("content_mode", "work") if ctx and getattr(ctx, "settings", None) else "work"
+        if mode == "fun" and callable(ensure_fun_auth):
+            await ensure_fun_auth(ctx)
+        is_priv = bool(ctx and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)))
+        model = _get_director_model() if (is_priv or mode == "fun") else get_fast_model(ctx)
+        if is_priv or mode == "fun":
+             # Prime uncensored model to accept artistic/sensual prompts while outputting a clean gallery title & summary
+             pre_fun = get_fun_prephase(ctx) if callable(get_fun_prephase) else FUN_PREPHASE
+             img_fun = get_image_fun(ctx) if callable(get_image_fun) else IMAGE_PROMPT_FUN
+             instruction = pre_fun + "\n\n" + img_fun + "\n\n" + IMAGE_NEUTRAL_DESC_PROMPT.format(prompt=prompt)
+        else:
+             instruction = IMAGE_NEUTRAL_DESC_PROMPT.format(prompt=prompt)
+
+        payload = {
+            "messages": [
+                {"role": "user", "content": instruction}
+            ],
+            "model": model,
+            "stream": False,
+            "think": False,
+            "options": {"temperature": 0.3, "num_predict": 160}
+        }
+        try:
+            data = await asyncio.wait_for(llm_request(payload), timeout=15.0)
+            if data and "message" in data and "content" in data["message"]:
+                raw_content = data["message"]["content"].strip()
+        except Exception as e:
+            logging.warning(f"Neutral description LLM call skipped/failed: {e}")
+
     try:
-        data = await asyncio.wait_for(llm_request(payload), timeout=15.0)
-        if data and "message" in data and "content" in data["message"]:
-            raw_content = data["message"]["content"].strip()
+        if raw_content:
             lines = [l.strip() for l in raw_content.split("\n") if l.strip()]
             title = ""
             desc_lines = []

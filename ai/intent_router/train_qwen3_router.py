@@ -34,7 +34,7 @@ BASE_MODEL = "Qwen/Qwen3-0.6B"
 
 
 class RouterSFTDataset(Dataset):
-    def __init__(self, jsonl_path: Path, tokenizer, max_len: int = 384):
+    def __init__(self, jsonl_path: Path, tokenizer, max_len: int = 512):
         self.samples = []
         with open(jsonl_path, "r", encoding="utf-8") as f:
             for line in f:
@@ -122,7 +122,7 @@ def export_to_ollama(merged_dir: Path, model_name: str, quant: str) -> None:
         f"FROM {gguf_path.resolve()}\n"
         "PARAMETER temperature 0\n"
         "PARAMETER num_ctx 1024\n"
-        "PARAMETER num_predict 48\n"
+        "PARAMETER num_predict 140\n"
         "PARAMETER num_gpu 0\n"
     )
     modelfile_path.write_text(modelfile_text, encoding="utf-8")
