@@ -361,8 +361,8 @@ def build_examples() -> list[dict]:
     explain_pairs = [
         # EN
         ("How does WebRTC ICE and TURN work?", "WebRTC ICE TURN protocol", "en"),
-        ("What is OnMyDisk and how does P2P work?", "OnMyDisk P2P architecture overview", "en"),
-        ("Explain how OnMyChat authentication works", "OnMyChat authentication tokens architecture", "en"),
+        ("What is Direct and how does P2P work?", "Direct P2P architecture overview", "en"),
+        ("Explain how Direct authentication works", "Direct authentication tokens architecture", "en"),
         ("Tell me about storage limits in the user guide", "user guide storage limits quotas", "en"),
         ("How do LoRA adapters work in PyTorch?", "LoRA adapters PyTorch fine-tuning", "en"),
         ("Explain the difference between bfloat16 and float16", "bfloat16 float16 precision difference", "en"),
@@ -371,10 +371,10 @@ def build_examples() -> list[dict]:
         ("Why does CORS fail in Service Workers?", "CORS Service Worker fetch", "en"),
         ("Explain how ChromaDB vector search works", "ChromaDB vector search embeddings", "en"),
         # RU
-        ("Расскажи подробно, как работает аутентификация в OnMyDisk", "OnMyDisk аутентификация протокол", "ru"),
+        ("Расскажи подробно, как работает аутентификация в Direct", "Direct аутентификация протокол", "ru"),
         ("Объясни, чем отличается bfloat16 от float16", "bfloat16 float16 отличия точность", "ru"),
         ("Как устроен WebRTC DataChannel под капотом?", "WebRTC DataChannel архитектура", "ru"),
-        ("Что такое OnMyChat и какие у него возможности?", "OnMyChat обзор архитектура", "ru"),
+        ("Что такое Direct AI Assistant и какие у него возможности?", "Direct AI Assistant обзор архитектура", "ru"),
         ("Напиши функцию на Python для асинхронного парсинга", "Python async parsing function", "ru"),
         ("Объясни, как работает LoRA файнтюн нейросетей", "LoRA файнтюн обучение нейросетей", "ru"),
         ("Покажи документацию по настройке P2P узла", "документация настройка P2P узел", "ru"),
@@ -382,12 +382,12 @@ def build_examples() -> list[dict]:
         # UK
         ("Поясни, як працює WebRTC під капотом", "WebRTC архітектура принцип роботи", "uk"),
         ("Чим відрізняється bfloat16 від float16?", "bfloat16 float16 різниця", "uk"),
-        ("Як налаштувати OnMyDisk ноду за документацією?", "OnMyDisk документація налаштування ноди", "uk"),
+        ("Як налаштувати Direct ноду за документацією?", "Direct документація налаштування ноди", "uk"),
         ("Напиши функцію на Python для роботи з JSON", "Python JSON функція", "uk"),
         ("Що таке RAG і як працює векторний пошук?", "RAG векторний пошук embeddings", "uk"),
         # DE / ES
         ("Erkläre wie WebRTC und TURN funktionieren", "WebRTC TURN Erklärung", "de"),
-        ("Wie funktioniert die OnMyDisk Architektur?", "OnMyDisk Architektur Dokumentation", "de"),
+        ("Wie funktioniert die Direct Architektur?", "Direct Architektur Dokumentation", "de"),
         ("Explica cómo funciona WebRTC paso a paso", "WebRTC funcionamiento explicación", "es"),
         ("¿Qué es LoRA en el entrenamiento de modelos?", "LoRA fine-tuning explicación", "es"),
     ]
