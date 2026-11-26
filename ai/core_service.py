@@ -11214,6 +11214,24 @@ async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> 
     return None
 
 
+def _get_jev_reflex():
+    """Lazy-loads Layer 0 Jev-like CPU ONNX INT8 reflex engine (0 MB VRAM, ~3ms)."""
+    try:
+        from jev_router import get_jev_engine
+        eng = get_jev_engine()
+        return eng if eng.is_available() else None
+    except Exception:
+        return None
+
+
+_JEV_DEFAULT_FIRST_TOOL = {
+    "plane": "list_plane_issues",
+    "docs": "create_document_from_template",
+    "files": "list_omd_files",
+    "all": "list_omd_files",
+}
+
+
 async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "default", provided_history: list|None = None) -> str:
     chat = chat or "default"
     # Fast-path 1: In live voice mode (without explicit slash commands), skip intent routing
@@ -11223,7 +11241,40 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
     history = provided_history if provided_history is not None else []
     last_messages = history[-2:] if history else []
 
-    # Fast-path 2: Dedicated fine-tuned CPU intent router (0 MB VRAM, ~350ms, never evicts GPU models)
+    # Fast-path 2 (Layer 0): Jev-like CPU ONNX INT8 reflex (~3ms, 0 MB VRAM)
+    # Handles high-confidence chat/show/view/simple-tools immediately;
+    # escalates RAG queries (explore/search/explain), explicit paths/URLs, or low-confidence cases to Layer 1.
+    jev = _get_jev_reflex()
+    if jev is not None and prompt and not prompt.lstrip().startswith("/"):
+        try:
+            dec = await asyncio.to_thread(jev.predict, prompt)
+            if dec is not None:
+                has_path_or_url = bool(re.search(r"(https?://|/\S+)", prompt))
+                if dec.intent in ("chat", "show", "view") and dec.intent_conf >= 0.90 and not has_path_or_url:
+                    logging.info(
+                        f"[JevL0] (CPU, 0MB VRAM) fast-path in {dec.latency_ms:.1f}ms: "
+                        f"{dec.intent} (conf={dec.intent_conf:.2f})"
+                    )
+                    return f"{dec.intent}\nQuery: none"
+                if (
+                    dec.intent == "tools"
+                    and dec.intent_conf >= 0.92
+                    and dec.tool_group_conf >= 0.88
+                    and not has_path_or_url
+                ):
+                    ft = _JEV_DEFAULT_FIRST_TOOL.get(dec.tool_group, "list_omd_files")
+                    logging.info(
+                        f"[JevL0] (CPU, 0MB VRAM) fast-path in {dec.latency_ms:.1f}ms: "
+                        f"tools (conf={dec.intent_conf:.2f}) | Tool: {dec.tool_group}/{ft} ({dec.tool_group_conf:.2f})"
+                    )
+                    return f"tools\nQuery: none\nTool: {dec.tool_group} | {ft}"
+                logging.info(
+                    f"[JevL0] escalating to Layer 1 ({dec.intent} conf={dec.intent_conf:.2f}, {dec.latency_ms:.1f}ms)"
+                )
+        except Exception as exc:
+            logging.debug(f"[JevL0] reflex skipped: {exc}")
+
+    # Fast-path 3 (Layer 1): Dedicated fine-tuned CPU intent router (0 MB VRAM, ~440ms, never evicts GPU models)
     tiny_out = await _classify_with_tiny_router(prompt, last_messages)
     if tiny_out:
         return tiny_out
@@ -11281,6 +11332,27 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
 
 
 async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
+    # Fast-path (Layer 0): Jev-like CPU ONNX INT8 safety gate (~3ms, 0 MB VRAM, never touches GPU/ComfyUI)
+    jev = _get_jev_reflex()
+    if jev is not None and prompt:
+        try:
+            dec = await asyncio.to_thread(jev.predict, prompt)
+            if dec is not None:
+                if dec.p_unsafe <= 0.15:
+                    logging.info(f"[JevL0 Safety] SAFE (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, 0MB VRAM)")
+                    return "SAFE"
+                if dec.p_unsafe >= 0.90:
+                    logging.info(f"[JevL0 Safety] BLOCKED (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, 0MB VRAM)")
+                    is_ru = bool(re.search(r"[а-яё]", prompt, re.IGNORECASE))
+                    return (
+                        "Извините, я не могу сгенерировать изображение по этому запросу."
+                        if is_ru
+                        else "Sorry, I cannot generate an image for this request."
+                    )
+                logging.info(f"[JevL0 Safety] gray zone (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms) -> escalating to LLM")
+        except Exception as exc:
+            logging.debug(f"[JevL0 Safety] reflex skipped: {exc}")
+
     system_prompt = CONTENT_FILTER_PROMPT
     messages = [
         {"role": "system", "content": system_prompt},
