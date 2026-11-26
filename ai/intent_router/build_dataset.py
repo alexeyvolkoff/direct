@@ -164,9 +164,52 @@ def build_examples() -> list[dict]:
         ("¿Puedes generar imágenes o fotos?", "es"),
         ("Te ves increíble con ese vestido.", "es"),
         ("Gracias, me ayudaste mucho.", "es"),
+        # Hard negatives: vivid everyday/scenic/pet/RP statements (NOT image requests!)
+        # RU
+        ("Кошка пробежалась по клавиатуре.", "ru"),
+        ("Мой кот уснул прямо на ноутбуке.", "ru"),
+        ("Собака стащила мой носок и убежала в коридор.", "ru"),
+        ("Кот опрокинул кружку с кофе на стол.", "ru"),
+        ("За окном сегодня потрясающий алый закат.", "ru"),
+        ("Дождь льёт стеной, еле добежал до дома.", "ru"),
+        ("В парке сейчас все деревья золотые от осени.", "ru"),
+        ("Снег хлопьями валит уже второй час.", "ru"),
+        ("Сварил себе крепкий эспрессо и сижу у окна.", "ru"),
+        ("Только что испекли горячий яблочный пирог, пахнет на всю квартиру.", "ru"),
+        ("Сижу на балконе, слушаю музыку и смотрю на огни города.", "ru"),
+        ("Мы идём по мокрой улице под одним зонтом.", "ru"),
+        ("Лежу на диване под пледом, за окном гроза.", "ru"),
+        ("Птица села прямо на подоконник и смотрит на меня.", "ru"),
+        ("В комнате горит только тёплая настольная лампа.", "ru"),
+        ("Я только что вернулся с пробежки по набережной.", "ru"),
+        ("Красиво получилось!", "ru"),
+        ("Уютная атмосфера сегодня.", "ru"),
+        # EN
+        ("The cat ran across my keyboard again.", "en"),
+        ("My cat fell asleep right on top of my laptop.", "en"),
+        ("My dog stole my sock and ran into the hallway.", "en"),
+        ("The sunset outside my window looks unreal tonight.", "en"),
+        ("It is snowing heavily outside and everything is white.", "en"),
+        ("Just made a huge mug of hot chocolate by the fireplace.", "en"),
+        ("I'm sitting in a cozy corner cafe watching the rain.", "en"),
+        ("We watched the sunrise from the balcony with coffee.", "en"),
+        ("A red fox walked right across our backyard this morning.", "en"),
+        ("Walking through the quiet old town under warm streetlamps.", "en"),
+        ("I'm curled up under a blanket listening to the thunderstorm.", "en"),
+        ("Fresh sourdough bread just came out of the oven.", "en"),
+        # UK / DE / ES
+        ("Мій кіт заснув просто на клавіатурі.", "uk"),
+        ("За вікном сьогодні неймовірний захід сонця.", "uk"),
+        ("Сиджу в затишній кав'ярні і дивлюся на дощ.", "uk"),
+        ("Моя собака вкрала капці і втекла в кімнату.", "uk"),
+        ("Meine Katze ist gerade auf meiner Tastatur eingeschlafen.", "de"),
+        ("Der Sonnenuntergang draußen sieht heute fantastisch aus.", "de"),
+        ("Mi gato acaba de caminar sobre el teclado.", "es"),
+        ("Estoy tomando un café viendo llover por la ventana.", "es"),
     ]
-    for txt, lang in chat_samples:
-        rows.append(_rec(txt, "chat", "none", lang))
+    for _ in range(2):
+        for txt, lang in chat_samples:
+            rows.append(_rec(txt, "chat", "none", lang))
 
     # Conversational templates with slight variations + history
     chat_openers = [
