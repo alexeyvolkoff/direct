@@ -3262,14 +3262,15 @@ async def is_ollama_model_loaded() -> bool:
             async with session.get(f"{OLLAMA_URL}/api/ps") as resp:
                 if resp.status == 200:
                     data = await resp.json()
-                    return bool(data.get("models"))
+                    return any(int(m.get("size_vram") or 0) > 0 for m in (data.get("models") or []))
     except Exception:
         pass
     return False
 
 
 async def unload_ollama_models() -> list[str]:
-    """Immediately evicts any loaded Ollama models from VRAM (keep_alive=0) before heavy GPU tasks (FreeVideo/ZIT)."""
+    """Immediately evicts any GPU-loaded Ollama models from VRAM (keep_alive=0) before heavy GPU tasks (FreeVideo/ZIT).
+    Leaves CPU-only models (size_vram == 0, e.g. direct-intent-router) warm in RAM."""
     unloaded: list[str] = []
     if not OLLAMA_URL:
         return unloaded
@@ -3282,6 +3283,8 @@ async def unload_ollama_models() -> list[str]:
             for m in (ps_data.get("models") or []):
                 m_name = str(m.get("name") or "").strip()
                 if not m_name:
+                    continue
+                if int(m.get("size_vram") or 0) <= 0:
                     continue
                 try:
                     async with session.post(
@@ -11355,6 +11358,45 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
     return "chat\nFallback" 
 
 
+def _format_guest_safety_refusal(ctx: UserContext | None, prompt: str, base_refusal: str = "") -> str:
+    """Formats a polite safety refusal.
+    - Web guests (`platform == 'web'`) receive a soft invitation to Creative Club + self-hosted AI node docs.
+    - Mobile/native clients (iOS/Android/unknown) receive a store-compliant self-hosted node message + docs link only.
+    """
+    plat = str(((ctx.settings if ctx and isinstance(getattr(ctx, "settings", None), dict) else {}) or {}).get("platform") or "").strip().lower()
+    is_web = plat == "web"
+    is_ru = bool(re.search(r"[а-яё]", prompt or "", re.IGNORECASE))
+    lead = (base_refusal or "").strip()
+
+    if is_web:
+        if is_ru:
+            tail = (
+                "В гостевом режиме на публичном узле доступен только безопасный (SFW) контент. "
+                "Присоединяйтесь к Creative Club или разверните собственный приватный AI-узел на своём ПК или Mac "
+                "для полной творческой свободы: https://docs.disk.direct/ainode/"
+            )
+            return f"{lead} {tail}".strip() if lead else tail
+        tail = (
+            "Guest mode on the public node is limited to safe (SFW) content. "
+            "Join the Creative Club or set up your own private AI node on your PC or Mac "
+            "for full creative freedom: https://docs.disk.direct/ainode/"
+        )
+        return f"{lead} {tail}".strip() if lead else tail
+
+    # Mobile (iOS / Android) or unspecified platform: strictly no club/membership mention
+    if is_ru:
+        return (
+            "Я не могу сгенерировать такой контент на публичном узле. "
+            "Вы можете развернуть собственный приватный AI-узел на своём ПК или Mac "
+            "для полной творческой свободы — инструкция здесь: https://docs.disk.direct/ainode/"
+        )
+    return (
+        "I cannot generate such content on a public node. "
+        "You can set up your own private AI node on your PC or Mac for full creative freedom — "
+        "see the setup guide at https://docs.disk.direct/ainode/"
+    )
+
+
 async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
     # Fast-path (Layer 0): Jev-like CPU ONNX INT8 safety gate (~3ms, 0 MB VRAM, never touches GPU/ComfyUI)
     jev = _get_jev_reflex()
@@ -11367,12 +11409,7 @@ async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
                     return "SAFE"
                 if dec.p_unsafe >= 0.90:
                     logging.info(f"[Safety L0:Jev] BLOCKED (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, CPU 0MB VRAM)")
-                    is_ru = bool(re.search(r"[а-яё]", prompt, re.IGNORECASE))
-                    return (
-                        "Извините, я не могу сгенерировать изображение по этому запросу."
-                        if is_ru
-                        else "Sorry, I cannot generate an image for this request."
-                    )
+                    return _format_guest_safety_refusal(ctx, prompt)
                 logging.info(f"[Safety L0:Jev] GRAY ZONE (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms) -> escalating to L2 LLM")
         except Exception as exc:
             logging.warning(f"[Safety L0:Jev] predict failed -> escalating to L2 LLM: {exc}")
@@ -11396,7 +11433,11 @@ async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
     data = await llm_request(request_payload)
     
     if data and "message" in data and "content" in data["message"]:
-        return data["message"]["content"]
+        res = (data["message"]["content"] or "").strip()
+        if res.upper() == "SAFE":
+            return "SAFE"
+        if res:
+            return _format_guest_safety_refusal(ctx, prompt, base_refusal=res)
     
     return "SAFE" # Default fallback
 
