@@ -1726,6 +1726,7 @@
 
   // Owner-only Persona Voice Individualization state
   let personaModalTab = "profile"; // "profile" | "render" | "voice"
+  let personaLoraDropdownOpen = null; // null | "character" | "style"
   let personaFormVoiceEngine = "direct_chatterbox";
   let personaFormVoiceLanguage = "auto";
   let personaFormChatterboxVoice = "default";
@@ -2832,6 +2833,7 @@
     }
     stopVoicePreview();
     personaModalTab = "profile";
+    personaLoraDropdownOpen = null;
     editingPersonaId = null;
     personaFormName = "";
     personaFormTitle = "";
@@ -2866,6 +2868,7 @@
     }
     stopVoicePreview();
     personaModalTab = "profile";
+    personaLoraDropdownOpen = null;
     editingPersonaId = p.id;
     personaFormName = p.name || "";
     personaFormTitle = p.title || "";
@@ -11924,8 +11927,8 @@
                     </div>
                   </div>
 
-                  <div>
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                  <div class="persona-combo-wrap">
+                    <div class="persona-combo-header">
                       <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_archetypes", {}, "Characters (LoRA):")}</span>
                       {#if canImportCivitaiLoras}
                         <button
@@ -11937,26 +11940,62 @@
                         </button>
                       {/if}
                     </div>
-                    <div class="persona-lora-chip-grid">
-                      {#each personaModalArchetypes as arch}
-                        <button
-                          type="button"
-                          class="persona-lora-chip-btn"
-                          class:active={personaFormArchetypes.includes(arch.id)}
-                          on:click={() => togglePersonaFormArchetype(arch.id)}
-                        >
-                          {#if arch.image_url}
-                            <img src={arch.image_url} alt="" class="persona-chip-thumb" loading="lazy" />
-                          {:else if arch.icon}
-                            <span>{arch.icon}</span>
-                          {/if}
-                          <span>{arch.name}</span>
-                        </button>
-                      {/each}
-                    </div>
-                    {#each personaFormArchetypes as aid}
-                      <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px;">
-                        <span style="min-width: 90px; opacity: 0.85;">{$_("krea_persona_lora_weight", { id: aid }, `Weight ${aid}:`)}</span>
+                    <button
+                      type="button"
+                      class="persona-combo-trigger"
+                      class:open={personaLoraDropdownOpen === "character"}
+                      on:click={() => (personaLoraDropdownOpen = personaLoraDropdownOpen === "character" ? null : "character")}
+                    >
+                      <div class="persona-combo-tags">
+                        {#if personaFormArchetypes.length === 0}
+                          <span class="persona-combo-placeholder">{$_("none", {}, "None")}</span>
+                        {:else}
+                          {#each personaFormArchetypes as aid (aid)}
+                            {@const arch = personaModalArchetypes.find((a) => a.id === aid)}
+                            <span class="persona-combo-tag">
+                              {#if arch?.image_url}
+                                <img src={arch.image_url} alt="" class="persona-combo-tag-thumb" />
+                              {:else if arch?.icon}
+                                <span>{arch.icon}</span>
+                              {/if}
+                              <span class="persona-combo-tag-name">{arch?.name || aid}</span>
+                              <!-- svelte-ignore a11y-click-events-have-key-events -->
+                              <!-- svelte-ignore a11y-no-static-element-interactions -->
+                              <span
+                                class="persona-combo-tag-rm"
+                                on:click|stopPropagation={() => togglePersonaFormArchetype(aid)}
+                              >×</span>
+                            </span>
+                          {/each}
+                        {/if}
+                      </div>
+                      <span class="persona-combo-caret">▾</span>
+                    </button>
+                    {#if personaLoraDropdownOpen === "character"}
+                      <div class="persona-combo-menu">
+                        {#each personaModalArchetypes as arch (arch.id)}
+                          {@const isSel = personaFormArchetypes.includes(arch.id)}
+                          <button
+                            type="button"
+                            class="persona-combo-item"
+                            class:active={isSel}
+                            on:click={() => togglePersonaFormArchetype(arch.id)}
+                          >
+                            <span class="persona-combo-check">{isSel ? "✓" : ""}</span>
+                            {#if arch.image_url}
+                              <img src={arch.image_url} alt="" class="persona-combo-item-thumb" loading="lazy" />
+                            {:else if arch.icon}
+                              <span class="persona-combo-item-icon">{arch.icon}</span>
+                            {/if}
+                            <span class="persona-combo-item-name" title={arch.name}>{arch.name}</span>
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
+                    {#each personaFormArchetypes as aid (aid)}
+                      {@const arch = personaModalArchetypes.find((a) => a.id === aid)}
+                      <div class="persona-combo-weight-row">
+                        <span class="persona-combo-weight-label" title={arch?.name || aid}>{arch?.name || aid}</span>
                         <input
                           type="range"
                           min="0.1"
@@ -11966,13 +12005,13 @@
                           on:input={(ev) => { personaFormArchetypeWeights = { ...personaFormArchetypeWeights, [aid]: parseFloat(ev.target.value) }; }}
                           style="flex: 1;"
                         />
-                        <span style="min-width: 34px; text-align: right;">{(personaFormArchetypeWeights[aid] ?? 0.8).toFixed(2)}</span>
+                        <span class="persona-combo-weight-val">{(personaFormArchetypeWeights[aid] ?? 0.8).toFixed(2)}</span>
                       </div>
                     {/each}
                   </div>
 
-                  <div>
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                  <div class="persona-combo-wrap">
+                    <div class="persona-combo-header">
                       <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_styles", {}, "Style / Concept LoRAs (optional):")}</span>
                       {#if canImportCivitaiLoras}
                         <button
@@ -11984,23 +12023,74 @@
                         </button>
                       {/if}
                     </div>
-                    <div class="persona-lora-chip-grid">
-                      {#each personaModalStyles as st}
-                        <button
-                          type="button"
-                          class="persona-lora-chip-btn"
-                          class:active={personaFormStyles.includes(st.id)}
-                          on:click={() => togglePersonaFormStyle(st.id)}
-                        >
-                          {#if st.image_url}
-                            <img src={st.image_url} alt="" class="persona-chip-thumb" loading="lazy" />
-                          {:else if st.icon}
-                            <span>{st.icon}</span>
-                          {/if}
-                          <span>{st.name}</span>
-                        </button>
-                      {/each}
-                    </div>
+                    <button
+                      type="button"
+                      class="persona-combo-trigger"
+                      class:open={personaLoraDropdownOpen === "style"}
+                      on:click={() => (personaLoraDropdownOpen = personaLoraDropdownOpen === "style" ? null : "style")}
+                    >
+                      <div class="persona-combo-tags">
+                        {#if personaFormStyles.length === 0}
+                          <span class="persona-combo-placeholder">{$_("none", {}, "None")}</span>
+                        {:else}
+                          {#each personaFormStyles as sid (sid)}
+                            {@const st = personaModalStyles.find((s) => s.id === sid)}
+                            <span class="persona-combo-tag">
+                              {#if st?.image_url}
+                                <img src={st.image_url} alt="" class="persona-combo-tag-thumb" />
+                              {:else if st?.icon}
+                                <span>{st.icon}</span>
+                              {/if}
+                              <span class="persona-combo-tag-name">{st?.name || sid}</span>
+                              <!-- svelte-ignore a11y-click-events-have-key-events -->
+                              <!-- svelte-ignore a11y-no-static-element-interactions -->
+                              <span
+                                class="persona-combo-tag-rm"
+                                on:click|stopPropagation={() => togglePersonaFormStyle(sid)}
+                              >×</span>
+                            </span>
+                          {/each}
+                        {/if}
+                      </div>
+                      <span class="persona-combo-caret">▾</span>
+                    </button>
+                    {#if personaLoraDropdownOpen === "style"}
+                      <div class="persona-combo-menu">
+                        {#each personaModalStyles as st (st.id)}
+                          {@const isSel = personaFormStyles.includes(st.id)}
+                          <button
+                            type="button"
+                            class="persona-combo-item"
+                            class:active={isSel}
+                            on:click={() => togglePersonaFormStyle(st.id)}
+                          >
+                            <span class="persona-combo-check">{isSel ? "✓" : ""}</span>
+                            {#if st.image_url}
+                              <img src={st.image_url} alt="" class="persona-combo-item-thumb" loading="lazy" />
+                            {:else if st.icon}
+                              <span class="persona-combo-item-icon">{st.icon}</span>
+                            {/if}
+                            <span class="persona-combo-item-name" title={st.name}>{st.name}</span>
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
+                    {#each personaFormStyles as sid (sid)}
+                      {@const st = personaModalStyles.find((s) => s.id === sid)}
+                      <div class="persona-combo-weight-row">
+                        <span class="persona-combo-weight-label" title={st?.name || sid}>{st?.name || sid}</span>
+                        <input
+                          type="range"
+                          min="0.1"
+                          max="1.4"
+                          step="0.05"
+                          value={personaFormStyleWeights[sid] ?? 0.8}
+                          on:input={(ev) => { personaFormStyleWeights = { ...personaFormStyleWeights, [sid]: parseFloat(ev.target.value) }; }}
+                          style="flex: 1;"
+                        />
+                        <span class="persona-combo-weight-val">{(personaFormStyleWeights[sid] ?? 0.8).toFixed(2)}</span>
+                      </div>
+                    {/each}
                   </div>
                   <span class="field-hint">{$_("krea_persona_native_preset_hint", {}, "When this persona is selected, Studio automatically applies her model and LoRA weights. For a dedicated character LoRA (e.g. Domi), disable Face Lock.")}</span>
                 </div>
@@ -13115,6 +13205,211 @@
     border: 1px solid rgba(120, 140, 255, 0.18);
     border-radius: 10px;
     padding: 12px;
+  }
+
+  .persona-combo-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .persona-combo-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .persona-combo-trigger {
+    width: 100%;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #F2E5ED;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .persona-combo-trigger:hover,
+  .persona-combo-trigger.open {
+    border-color: rgba(167, 139, 250, 0.55);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .persona-combo-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .persona-combo-placeholder {
+    font-size: 12.5px;
+    opacity: 0.55;
+  }
+
+  .persona-combo-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 210px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(139, 92, 246, 0.24);
+    border: 1px solid rgba(167, 139, 250, 0.42);
+    color: #f3e8ff;
+  }
+
+  .persona-combo-tag-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-tag-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .persona-combo-tag-rm {
+    font-size: 13px;
+    line-height: 1;
+    opacity: 0.75;
+    padding: 0 2px;
+    cursor: pointer;
+  }
+
+  .persona-combo-tag-rm:hover {
+    opacity: 1;
+    color: #fca5a5;
+  }
+
+  .persona-combo-caret {
+    font-size: 12px;
+    opacity: 0.7;
+    flex-shrink: 0;
+    transition: transform 0.15s;
+  }
+
+  .persona-combo-trigger.open .persona-combo-caret {
+    transform: rotate(180deg);
+  }
+
+  .persona-combo-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 210px;
+    overflow-y: auto;
+    padding: 5px;
+    border-radius: 9px;
+    border: 1px solid rgba(167, 139, 250, 0.32);
+    background: #1a1320;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .persona-combo-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #F2E5ED;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+
+  .persona-combo-item:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .persona-combo-item.active {
+    background: rgba(139, 92, 246, 0.22);
+    color: #ffffff;
+  }
+
+  .persona-combo-check {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-item.active .persona-combo-check {
+    background: #8b5cf6;
+    border-color: #8b5cf6;
+    color: #ffffff;
+  }
+
+  .persona-combo-item-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-item-icon {
+    width: 22px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-item-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .persona-combo-weight-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    padding: 2px 4px;
+  }
+
+  .persona-combo-weight-label {
+    max-width: 140px;
+    min-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.85;
+  }
+
+  .persona-combo-weight-val {
+    min-width: 34px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .persona-voice-section {
@@ -15863,6 +16158,39 @@
   .krea-studio-root.light-theme .persona-render-section {
     background: #f5f3ff;
     border-color: #ddd6fe;
+  }
+  .krea-studio-root.light-theme .persona-combo-trigger {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-combo-trigger:hover,
+  .krea-studio-root.light-theme .persona-combo-trigger.open {
+    border-color: #8b5cf6;
+    background: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-combo-tag {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .persona-combo-menu {
+    background: #ffffff;
+    border-color: #c4b5fd;
+    box-shadow: 0 8px 20px rgba(15, 10, 16, 0.12);
+  }
+  .krea-studio-root.light-theme .persona-combo-item {
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-combo-item:hover {
+    background: #f3f4f6;
+  }
+  .krea-studio-root.light-theme .persona-combo-item.active {
+    background: #ede9fe;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .persona-combo-check {
+    border-color: #cbd5e1;
   }
   .krea-studio-root.light-theme .persona-voice-section {
     background: #ecfdf5;
