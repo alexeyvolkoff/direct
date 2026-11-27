@@ -18,6 +18,7 @@ so it appears as an applet right in the node root next to Autopilot, Admin, and 
 from __future__ import annotations
 
 import asyncio
+import copy
 import fractions
 import json
 import logging
@@ -25,6 +26,7 @@ import os
 import queue
 import re
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.request
@@ -33,7 +35,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -453,6 +455,7 @@ class DirectBrainEngine:
         self._whisper: Any = None
         self._chatterbox: Any = None
         self._chatterbox_cond_path: Optional[str] = None
+        self._chatterbox_default_conds: Any = None
         self.state: str = "idle"
         self.error_message: str = ""
         self.sample_rate: int = 24000
@@ -520,12 +523,17 @@ class DirectBrainEngine:
                 self._chatterbox = model
                 logger.info(f"[VoiceCall] Loaded ChatterboxTurboTTS on cpu (free_vram={gpu.get('free_mb', 0)} MiB)")
             self._chatterbox_cond_path = None
+            try:
+                self._chatterbox_default_conds = copy.deepcopy(getattr(self._chatterbox, "conds", None))
+            except Exception:
+                self._chatterbox_default_conds = getattr(self._chatterbox, "conds", None)
             return self._chatterbox
 
     def unload_chatterbox_sync(self) -> None:
         with self._lock:
             self._chatterbox = None
             self._chatterbox_cond_path = None
+            self._chatterbox_default_conds = None
             try:
                 import gc
                 import torch
@@ -543,6 +551,24 @@ class DirectBrainEngine:
                 return str(cand)
         return None
 
+    def _apply_chatterbox_voice(self, model, voice_id: str) -> None:
+        import torch
+
+        ref_path = self._resolve_chatterbox_ref(voice_id)
+        if ref_path:
+            if ref_path != self._chatterbox_cond_path:
+                model.prepare_conditionals(ref_path, exaggeration=0.55)
+                if getattr(model, "device", "cpu") == "cuda" and getattr(model, "conds", None) is not None:
+                    if getattr(model.conds.t3, "speaker_emb", None) is not None:
+                        model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
+                    if getattr(model.conds.t3, "emotion_adv", None) is not None:
+                        model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
+                self._chatterbox_cond_path = ref_path
+        elif self._chatterbox_cond_path is not None:
+            if self._chatterbox_default_conds is not None:
+                model.conds = copy.deepcopy(self._chatterbox_default_conds)
+            self._chatterbox_cond_path = None
+
     def synthesize_chatterbox_wav_bytes(self, text: str, voice_id: str = "default") -> bytes:
         """Synthesize a chat message/sentence with Chatterbox Turbo (t3=fp16, s3gen=fp32) into 24kHz WAV bytes."""
         import io
@@ -555,15 +581,7 @@ class DirectBrainEngine:
 
         model = self._get_chatterbox()
         with self._gen_lock:
-            ref_path = self._resolve_chatterbox_ref(voice_id)
-            if ref_path and ref_path != self._chatterbox_cond_path:
-                model.prepare_conditionals(ref_path, exaggeration=0.55)
-                if getattr(model, "device", "cpu") == "cuda" and getattr(model, "conds", None) is not None:
-                    if getattr(model.conds.t3, "speaker_emb", None) is not None:
-                        model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
-                    if getattr(model.conds.t3, "emotion_adv", None) is not None:
-                        model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
-                self._chatterbox_cond_path = ref_path
+            self._apply_chatterbox_voice(model, voice_id)
 
             with torch.inference_mode():
                 wav = model.generate(clean, audio_prompt_path=None, temperature=0.75)
@@ -670,15 +688,7 @@ class DirectBrainEngine:
         if is_cb:
             import torch
             model = self._get_chatterbox()
-            ref_path = self._resolve_chatterbox_ref(voice_id)
-            if ref_path and ref_path != self._chatterbox_cond_path:
-                model.prepare_conditionals(ref_path, exaggeration=0.55)
-                if getattr(model, "device", "cpu") == "cuda" and getattr(model, "conds", None) is not None:
-                    if getattr(model.conds.t3, "speaker_emb", None) is not None:
-                        model.conds.t3.speaker_emb = model.conds.t3.speaker_emb.to(dtype=torch.float16)
-                    if getattr(model.conds.t3, "emotion_adv", None) is not None:
-                        model.conds.t3.emotion_adv = model.conds.t3.emotion_adv.to(dtype=torch.float16)
-                self._chatterbox_cond_path = ref_path
+            self._apply_chatterbox_voice(model, voice_id)
             # Do NOT autocast s3gen in fp16 — t3 runs in fp16 natively via its weights,
             # while s3gen runs in pure fp32 for crystal-clear vocoder output.
             with torch.inference_mode():
@@ -738,10 +748,7 @@ class DirectBrainEngine:
                 self._get_whisper()
                 if is_cb:
                     model = self._get_chatterbox()
-                    ref_path = self._resolve_chatterbox_ref(voice_id)
-                    if ref_path:
-                        model.prepare_conditionals(ref_path, exaggeration=0.55)
-                        self._chatterbox_cond_path = ref_path
+                    self._apply_chatterbox_voice(model, voice_id)
                 else:
                     from tts_service import tts_service
                     tts_service._get_pipeline()
@@ -1760,6 +1767,27 @@ async def voice_persona_avatar_endpoint(request: Request, persona_id: str):
     raise HTTPException(status_code=404, detail="Avatar not found")
 
 
+@router.get("/ai/voice/api/personas/{persona_id}/prefs")
+async def voice_persona_get_prefs_endpoint(request: Request, persona_id: str):
+    _require_owner_or_404(request)
+    if not _SAFE_ID_RE.fullmatch(persona_id) or ".." in persona_id:
+        raise HTTPException(status_code=400, detail="Invalid persona_id")
+    prefs = _load_voice_prefs()
+    entry = dict(prefs.get(persona_id) or {})
+    return {
+        "status": "ok",
+        "persona_id": persona_id,
+        "prefs": {
+            "engine": entry.get("engine") or DEFAULT_ENGINE,
+            "kokoro_voice": entry.get("kokoro_voice") or DEFAULT_KOKORO_VOICE,
+            "chatterbox_voice": entry.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE,
+            "voice_prompt": entry.get("voice_prompt") or DEFAULT_VOICE_PROMPT,
+            "ollama_model": entry.get("ollama_model") or "",
+            "voice_system_prompt": entry.get("voice_system_prompt") or "",
+        },
+    }
+
+
 @router.post("/ai/voice/api/personas/{persona_id}/prefs")
 async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: PersonaPrefsInput):
     _require_owner_or_404(request)
@@ -1788,6 +1816,134 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
 async def voice_list_endpoint(request: Request):
     _require_owner_or_404(request)
     return {"voices": _list_all_voices()}
+
+
+_ALLOWED_VOICE_EXTS = {".wav", ".mp3", ".ogg", ".m4a", ".webm", ".flac", ".opus", ".aac"}
+_MAX_VOICE_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
+def _convert_voice_sample_sync(raw_bytes: bytes, src_ext: str, out_path: Path) -> None:
+    VOICES_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(suffix=src_ext or ".bin", delete=False) as tf:
+        tf.write(raw_bytes)
+        tmp_in = tf.name
+    try:
+        # Convert to clean 24 kHz mono PCM WAV (capped at 20 s for fast Chatterbox conditioning)
+        cmd = [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", tmp_in,
+            "-ac", "1", "-ar", "24000", "-t", "20",
+            "-c:a", "pcm_s16le", "-f", "wav",
+            str(out_path),
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        if res.returncode != 0 or not out_path.is_file() or out_path.stat().st_size < 1024:
+            err = (res.stderr or "ffmpeg conversion failed").strip()
+            raise RuntimeError(err)
+    finally:
+        try:
+            os.unlink(tmp_in)
+        except OSError:
+            pass
+
+
+@router.post("/ai/voice/api/voices/upload")
+async def voice_upload_endpoint(
+    request: Request,
+    file: UploadFile = File(...),
+    label: str = Form(""),
+    persona_id: str = Form(""),
+):
+    _require_owner_or_404(request)
+    orig_name = (file.filename or "voice.wav").strip()
+    ext = Path(orig_name).suffix.lower()
+    if ext not in _ALLOWED_VOICE_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported audio format '{ext}'. Use WAV, MP3, OGG, M4A, WEBM, or FLAC.",
+        )
+
+    raw_bytes = await file.read(_MAX_VOICE_UPLOAD_BYTES + 1)
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded audio file is empty")
+    if len(raw_bytes) > _MAX_VOICE_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Audio file exceeds 25 MB limit")
+
+    base_label = (label or Path(orig_name).stem or "voice").strip()
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", base_label).strip("._-")[:64]
+    if not safe_stem:
+        safe_stem = f"voice_{int(time.time())}"
+    fname = f"{safe_stem}.wav"
+    out_path = VOICES_DIR / fname
+
+    try:
+        await asyncio.to_thread(_convert_voice_sample_sync, raw_bytes, ext, out_path)
+    except Exception as exc:
+        logger.error(f"[VoiceCall] Voice upload conversion failed: {exc}")
+        raise HTTPException(status_code=400, detail=f"Audio conversion failed: {exc}")
+
+    # Invalidate cached Chatterbox conditioning if overwriting an existing sample
+    if _manager.direct_engine._chatterbox_cond_path == str(out_path):
+        _manager.direct_engine._chatterbox_cond_path = None
+
+    voice_id = f"custom:{fname}"
+    pid = (persona_id or "").strip()
+    if pid and _SAFE_ID_RE.fullmatch(pid) and ".." not in pid:
+        prefs = _load_voice_prefs()
+        entry = dict(prefs.get(pid) or {})
+        entry["chatterbox_voice"] = voice_id
+        if not entry.get("engine"):
+            entry["engine"] = "direct_chatterbox"
+        prefs[pid] = entry
+        _save_voice_prefs(prefs)
+
+    logger.info(f"[VoiceCall] Uploaded custom voice sample '{fname}' (persona={pid or '-'})")
+    return {
+        "status": "ok",
+        "voice": {
+            "id": voice_id,
+            "name": safe_stem,
+            "filename": fname,
+            "engine": "direct_chatterbox",
+        },
+        "voices": _list_all_voices(),
+    }
+
+
+@router.delete("/ai/voice/api/voices/{filename}")
+async def voice_delete_endpoint(request: Request, filename: str):
+    _require_owner_or_404(request)
+    fname = os.path.basename(filename or "").strip()
+    if not fname or not _SAFE_ID_RE.fullmatch(fname) or Path(fname).suffix.lower() not in (".wav", ".pt"):
+        raise HTTPException(status_code=400, detail="Invalid voice filename")
+    target = VOICES_DIR / fname
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Voice file not found")
+    try:
+        target.unlink()
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    if _manager.direct_engine._chatterbox_cond_path == str(target):
+        _manager.direct_engine._chatterbox_cond_path = None
+
+    # Clean up any persona prefs pointing to the deleted voice
+    custom_id = f"custom:{fname}"
+    prefs = _load_voice_prefs()
+    changed = False
+    for pid, entry in prefs.items():
+        if isinstance(entry, dict):
+            if entry.get("chatterbox_voice") == custom_id:
+                entry["chatterbox_voice"] = DEFAULT_CHATTERBOX_VOICE
+                changed = True
+            if entry.get("voice_prompt") == custom_id:
+                entry["voice_prompt"] = DEFAULT_VOICE_PROMPT
+                changed = True
+    if changed:
+        _save_voice_prefs(prefs)
+
+    logger.info(f"[VoiceCall] Deleted custom voice sample '{fname}'")
+    return {"status": "ok", "voices": _list_all_voices()}
 
 
 @router.post("/ai/voice/api/preload")

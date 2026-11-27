@@ -2100,5 +2100,21 @@
   "voice_listening": "Słucham… kliknij, aby wysłać",
   "voice_transcribing": "Transkrypcja…",
   "voice_exit_mode": "Wyjdź z trybu głosowego",
-  "voice_mic_denied": "Odmowa dostępu do mikrofonu"
+  "voice_mic_denied": "Odmowa dostępu do mikrofonu",
+  "krea_persona_call": "Zadzwoń",
+  "krea_persona_call_hint": "Zadzwoń do {name}",
+  "krea_persona_voice_section": "Głos persony (połączenia i mowa)",
+  "krea_persona_voice_engine": "Silnik mowy:",
+  "krea_persona_voice_select": "Głos:",
+  "krea_persona_voice_upload": "Prześlij próbkę głosu",
+  "krea_persona_voice_uploading": "Przesyłanie...",
+  "krea_persona_voice_uploaded": "Przesłano głos „{name}”",
+  "krea_persona_voice_upload_err": "Błąd przesyłania głosu: {error}",
+  "krea_persona_voice_upload_hint": "Prześlij czyste nagranie głosu (5–15 s, WAV/MP3/OGG/M4A) do klonowania zero-shot w Chatterbox Turbo. Tylko dla właścicieli węzła.",
+  "krea_persona_voice_preview": "Odsłuchaj",
+  "krea_persona_voice_stop": "Zatrzymaj",
+  "krea_persona_voice_preview_err": "Nie udało się odtworzyć próbki: {error}",
+  "krea_persona_voice_delete": "Usuń własny głos",
+  "krea_persona_voice_deleted": "Usunięto własny głos",
+  "krea_persona_voice_personaplex_hint": "Głosy PersonaPlex działają bezpośrednio podczas połączeń na żywo."
 }

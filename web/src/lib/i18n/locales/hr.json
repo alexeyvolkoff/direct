@@ -2100,5 +2100,21 @@
   "voice_listening": "Slušam… dodirnite za slanje",
   "voice_transcribing": "Transkribiranje…",
   "voice_exit_mode": "Izađi iz glasovnog načina",
-  "voice_mic_denied": "Pristup mikrofonu odbijen"
+  "voice_mic_denied": "Pristup mikrofonu odbijen",
+  "krea_persona_call": "Poziv",
+  "krea_persona_call_hint": "Nazovi {name}",
+  "krea_persona_voice_section": "Glas persone (pozivi i govor)",
+  "krea_persona_voice_engine": "Govorni motor:",
+  "krea_persona_voice_select": "Glas:",
+  "krea_persona_voice_upload": "Učitaj uzorak glasa",
+  "krea_persona_voice_uploading": "Učitavanje...",
+  "krea_persona_voice_uploaded": "Glas „{name}“ učitan",
+  "krea_persona_voice_upload_err": "Greška pri učitavanju glasa: {error}",
+  "krea_persona_voice_upload_hint": "Učitajte čistu snimku glasa (5–15 s, WAV/MP3/OGG/M4A) za zero-shot kloniranje u Chatterbox Turbo. Samo za vlasnike čvora.",
+  "krea_persona_voice_preview": "Preslušaj",
+  "krea_persona_voice_stop": "Zaustavi",
+  "krea_persona_voice_preview_err": "Reprodukcija nije uspjela: {error}",
+  "krea_persona_voice_delete": "Obriši prilagođeni glas",
+  "krea_persona_voice_deleted": "Prilagođeni glas obrisan",
+  "krea_persona_voice_personaplex_hint": "PersonaPlex glasovi reproduciraju se izravno tijekom poziva."
 }

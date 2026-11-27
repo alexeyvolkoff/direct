@@ -2100,5 +2100,21 @@
   "voice_listening": "در حال گوش دادن… برای ارسال بزنید",
   "voice_transcribing": "در حال تبدیل به متن…",
   "voice_exit_mode": "خروج از حالت صوتی",
-  "voice_mic_denied": "دسترسی به میکروفون رد شد"
+  "voice_mic_denied": "دسترسی به میکروفون رد شد",
+  "krea_persona_call": "تماس",
+  "krea_persona_call_hint": "تماس با {name}",
+  "krea_persona_voice_section": "صدای شخصیت (تماس و گفتار)",
+  "krea_persona_voice_engine": "موتور گفتار:",
+  "krea_persona_voice_select": "صدا:",
+  "krea_persona_voice_upload": "بارگذاری نمونه صدا",
+  "krea_persona_voice_uploading": "در حال بارگذاری...",
+  "krea_persona_voice_uploaded": "صدای «{name}» بارگذاری شد",
+  "krea_persona_voice_upload_err": "خطا در بارگذاری صدا: {error}",
+  "krea_persona_voice_upload_hint": "یک کلیپ صدای واضح (۵ تا ۱۵ ثانیه، WAV/MP3/OGG/M4A) برای شبیه‌سازی در Chatterbox Turbo بارگذاری کنید. فقط برای مالک نود.",
+  "krea_persona_voice_preview": "پخش نمونه",
+  "krea_persona_voice_stop": "توقف",
+  "krea_persona_voice_preview_err": "خطا در پخش نمونه: {error}",
+  "krea_persona_voice_delete": "حذف صدای سفارشی",
+  "krea_persona_voice_deleted": "صدای سفارشی حذف شد",
+  "krea_persona_voice_personaplex_hint": "صداهای PersonaPlex مستقیماً هنگام تماس زنده پخش می‌شوند."
 }

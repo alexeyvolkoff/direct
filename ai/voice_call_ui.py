@@ -1343,7 +1343,11 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       if (pRes.ok) {
         const pd = await pRes.json();
         personas = pd.personas || [];
-        if (personas.length) selectPersona(personas[0]);
+        if (personas.length) {
+          const reqPersona = new URLSearchParams(window.location.search).get("persona");
+          const matched = reqPersona ? personas.find((x) => x.id === reqPersona) : null;
+          selectPersona(matched || personas[0]);
+        }
       }
     } catch (e) {
       setCallState("Failed to load personas", "error");

@@ -2100,5 +2100,21 @@
   "voice_listening": "正在聆听…点击发送",
   "voice_transcribing": "正在识别…",
   "voice_exit_mode": "退出语音模式",
-  "voice_mic_denied": "麦克风权限被拒绝"
+  "voice_mic_denied": "麦克风权限被拒绝",
+  "krea_persona_call": "通话",
+  "krea_persona_call_hint": "呼叫 {name}",
+  "krea_persona_voice_section": "角色声音（通话与语音）",
+  "krea_persona_voice_engine": "语音引擎：",
+  "krea_persona_voice_select": "声音：",
+  "krea_persona_voice_upload": "上传声音样本",
+  "krea_persona_voice_uploading": "上传中...",
+  "krea_persona_voice_uploaded": "声音「{name}」已上传",
+  "krea_persona_voice_upload_err": "声音上传失败：{error}",
+  "krea_persona_voice_upload_hint": "上传一段清晰人声（5–15 秒，WAV/MP3/OGG/M4A）用于 Chatterbox Turbo 零样本克隆。仅限节点所有者。",
+  "krea_persona_voice_preview": "试听",
+  "krea_persona_voice_stop": "停止",
+  "krea_persona_voice_preview_err": "试听失败：{error}",
+  "krea_persona_voice_delete": "删除自定义声音",
+  "krea_persona_voice_deleted": "已删除自定义声音",
+  "krea_persona_voice_personaplex_hint": "PersonaPlex 声音仅在实时语音通话中播放。"
 }

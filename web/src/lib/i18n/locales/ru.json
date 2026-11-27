@@ -2106,5 +2106,21 @@
   "voice_listening": "Слушаю… нажмите микрофон для отправки",
   "voice_transcribing": "Распознаю речь…",
   "voice_exit_mode": "Выйти из голосового режима",
-  "voice_mic_denied": "Доступ к микрофону запрещён"
+  "voice_mic_denied": "Доступ к микрофону запрещён",
+  "krea_persona_call": "Звонок",
+  "krea_persona_call_hint": "Позвонить {name}",
+  "krea_persona_voice_section": "Голос персоны (звонки и озвучка)",
+  "krea_persona_voice_engine": "Движок речи:",
+  "krea_persona_voice_select": "Голос:",
+  "krea_persona_voice_upload": "Загрузить образец голоса",
+  "krea_persona_voice_uploading": "Загрузка...",
+  "krea_persona_voice_uploaded": "Голос «{name}» загружен",
+  "krea_persona_voice_upload_err": "Ошибка загрузки голоса: {error}",
+  "krea_persona_voice_upload_hint": "Загрузите чистую запись голоса (5–15 сек, WAV/MP3/OGG/M4A) для zero-shot клонирования в Chatterbox Turbo. Только для владельца ноды.",
+  "krea_persona_voice_preview": "Прослушать",
+  "krea_persona_voice_stop": "Остановить",
+  "krea_persona_voice_preview_err": "Не удалось воспроизвести пример: {error}",
+  "krea_persona_voice_delete": "Удалить пользовательский голос",
+  "krea_persona_voice_deleted": "Пользовательский голос удалён",
+  "krea_persona_voice_personaplex_hint": "Голоса PersonaPlex звучат непосредственно во время звонка."
 }

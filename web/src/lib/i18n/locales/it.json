@@ -2100,5 +2100,21 @@
   "voice_listening": "In ascolto… tocca per inviare",
   "voice_transcribing": "Trascrizione…",
   "voice_exit_mode": "Esci dalla modalità vocale",
-  "voice_mic_denied": "Accesso al microfono negato"
+  "voice_mic_denied": "Accesso al microfono negato",
+  "krea_persona_call": "Chiama",
+  "krea_persona_call_hint": "Chiama {name}",
+  "krea_persona_voice_section": "Voce della persona (chiamate e audio)",
+  "krea_persona_voice_engine": "Motore vocale:",
+  "krea_persona_voice_select": "Voce:",
+  "krea_persona_voice_upload": "Carica campione vocale",
+  "krea_persona_voice_uploading": "Caricamento...",
+  "krea_persona_voice_uploaded": "Voce «{name}» caricata",
+  "krea_persona_voice_upload_err": "Errore di caricamento voce: {error}",
+  "krea_persona_voice_upload_hint": "Carica una clip vocale pulita (5–15 s, WAV/MP3/OGG/M4A) per la clonazione zero-shot in Chatterbox Turbo. Solo proprietari del nodo.",
+  "krea_persona_voice_preview": "Ascolta",
+  "krea_persona_voice_stop": "Ferma",
+  "krea_persona_voice_preview_err": "Anteprima non riuscita: {error}",
+  "krea_persona_voice_delete": "Elimina voce personalizzata",
+  "krea_persona_voice_deleted": "Voce personalizzata eliminata",
+  "krea_persona_voice_personaplex_hint": "Le voci PersonaPlex si attivano direttamente durante le chiamate."
 }

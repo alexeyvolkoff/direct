@@ -2100,5 +2100,21 @@
   "voice_listening": "Écoute… appuyez pour envoyer",
   "voice_transcribing": "Transcription…",
   "voice_exit_mode": "Quitter le mode vocal",
-  "voice_mic_denied": "Accès au microphone refusé"
+  "voice_mic_denied": "Accès au microphone refusé",
+  "krea_persona_call": "Appeler",
+  "krea_persona_call_hint": "Appeler {name}",
+  "krea_persona_voice_section": "Voix de la persona (appels et audio)",
+  "krea_persona_voice_engine": "Moteur vocal :",
+  "krea_persona_voice_select": "Voix :",
+  "krea_persona_voice_upload": "Importer un échantillon vocal",
+  "krea_persona_voice_uploading": "Importation...",
+  "krea_persona_voice_uploaded": "Voix « {name} » importée",
+  "krea_persona_voice_upload_err": "Échec de l'importation : {error}",
+  "krea_persona_voice_upload_hint": "Importez un extrait vocal propre (5–15 s, WAV/MP3/OGG/M4A) pour le clonage zero-shot dans Chatterbox Turbo. Réservé au propriétaire du nœud.",
+  "krea_persona_voice_preview": "Écouter",
+  "krea_persona_voice_stop": "Arrêter",
+  "krea_persona_voice_preview_err": "Échec de l'aperçu : {error}",
+  "krea_persona_voice_delete": "Supprimer la voix personnalisée",
+  "krea_persona_voice_deleted": "Voix personnalisée supprimée",
+  "krea_persona_voice_personaplex_hint": "Les voix PersonaPlex sont lues directement pendant les appels en direct."
 }

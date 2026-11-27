@@ -2100,5 +2100,21 @@
   "voice_listening": "Слухаю… натисніть для надсилання",
   "voice_transcribing": "Розпізнавання…",
   "voice_exit_mode": "Вийти з голосового режиму",
-  "voice_mic_denied": "Доступ до мікрофона заборонено"
+  "voice_mic_denied": "Доступ до мікрофона заборонено",
+  "krea_persona_call": "Дзвінок",
+  "krea_persona_call_hint": "Зателефонувати {name}",
+  "krea_persona_voice_section": "Голос персони (дзвінки та озвучення)",
+  "krea_persona_voice_engine": "Рушій мовлення:",
+  "krea_persona_voice_select": "Голос:",
+  "krea_persona_voice_upload": "Завантажити зразок голосу",
+  "krea_persona_voice_uploading": "Завантаження...",
+  "krea_persona_voice_uploaded": "Голос «{name}» завантажено",
+  "krea_persona_voice_upload_err": "Помилка завантаження голосу: {error}",
+  "krea_persona_voice_upload_hint": "Завантажте чистий запис голосу (5–15 с, WAV/MP3/OGG/M4A) для zero-shot клонування у Chatterbox Turbo. Лише для власника вузла.",
+  "krea_persona_voice_preview": "Прослухати",
+  "krea_persona_voice_stop": "Зупинити",
+  "krea_persona_voice_preview_err": "Не вдалося відтворити приклад: {error}",
+  "krea_persona_voice_delete": "Видалити власний голос",
+  "krea_persona_voice_deleted": "Власний голос видалено",
+  "krea_persona_voice_personaplex_hint": "Голоси PersonaPlex звучать безпосередньо під час дзвінка."
 }

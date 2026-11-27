@@ -2100,5 +2100,21 @@
   "voice_listening": "Počúvam… ťuknite na odoslanie",
   "voice_transcribing": "Prepisujem…",
   "voice_exit_mode": "Ukončiť hlasový režim",
-  "voice_mic_denied": "Prístup k mikrofónu zamietnutý"
+  "voice_mic_denied": "Prístup k mikrofónu zamietnutý",
+  "krea_persona_call": "Hovor",
+  "krea_persona_call_hint": "Zavolať {name}",
+  "krea_persona_voice_section": "Hlas persóny (hovory a reč)",
+  "krea_persona_voice_engine": "Hlasový engine:",
+  "krea_persona_voice_select": "Hlas:",
+  "krea_persona_voice_upload": "Nahrať vzorku hlasu",
+  "krea_persona_voice_uploading": "Nahrávanie...",
+  "krea_persona_voice_uploaded": "Hlas „{name}“ nahraný",
+  "krea_persona_voice_upload_err": "Chyba pri nahrávaní hlasu: {error}",
+  "krea_persona_voice_upload_hint": "Nahrajte čistú nahrávku hlasu (5–15 s, WAV/MP3/OGG/M4A) na zero-shot klonovanie v Chatterbox Turbo. Len pre vlastníkov uzla.",
+  "krea_persona_voice_preview": "Prehrať ukážku",
+  "krea_persona_voice_stop": "Zastaviť",
+  "krea_persona_voice_preview_err": "Prehrávanie zlyhalo: {error}",
+  "krea_persona_voice_delete": "Odstrániť vlastný hlas",
+  "krea_persona_voice_deleted": "Vlastný hlas odstránený",
+  "krea_persona_voice_personaplex_hint": "Hlasy PersonaPlex znejú priamo počas živého hovoru."
 }

@@ -2100,5 +2100,21 @@
   "voice_listening": "מאזין… הקש לשליחה",
   "voice_transcribing": "מתמלל…",
   "voice_exit_mode": "יציאה ממצב קולי",
-  "voice_mic_denied": "הגישה למיקרופון נדחתה"
+  "voice_mic_denied": "הגישה למיקרופון נדחתה",
+  "krea_persona_call": "שיחה",
+  "krea_persona_call_hint": "התקשר אל {name}",
+  "krea_persona_voice_section": "קול הדמות (שיחות והקראה)",
+  "krea_persona_voice_engine": "מנוע דיבור:",
+  "krea_persona_voice_select": "קול:",
+  "krea_persona_voice_upload": "העלה דגימת קול",
+  "krea_persona_voice_uploading": "מעלה...",
+  "krea_persona_voice_uploaded": "הקול \"{name}\" הועלה",
+  "krea_persona_voice_upload_err": "העלאת הקול נכשלה: {error}",
+  "krea_persona_voice_upload_hint": "העלה הקלטת קול נקייה (5–15 שניות, WAV/MP3/OGG/M4A) לשכפול קול ב-Chatterbox Turbo. לבעלי הנוד בלבד.",
+  "krea_persona_voice_preview": "השמע דוגמה",
+  "krea_persona_voice_stop": "עצור",
+  "krea_persona_voice_preview_err": "ההשמעה נכשלה: {error}",
+  "krea_persona_voice_delete": "מחק קול מותאם אישית",
+  "krea_persona_voice_deleted": "הקול המותאם אישית נמחק",
+  "krea_persona_voice_personaplex_hint": "קולות PersonaPlex מושמעים ישירות במהלך שיחת קול חיה."
 }

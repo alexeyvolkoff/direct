@@ -21,6 +21,8 @@ class TTSPlayer {
     this.isPlayingQueue = false;
     this.httpDrive = null;
     this.selectedVoice = null;
+    this.selectedEngine = null;
+    this.selectedPersonaId = null;
     this.speed = null;
   }
 
@@ -72,6 +74,8 @@ class TTSPlayer {
 
     try {
       const voice = options.voice || this.selectedVoice || undefined;
+      const engine = options.engine || this.selectedEngine || undefined;
+      const personaId = options.personaId || this.selectedPersonaId || undefined;
       const speed = options.speed || this.speed || undefined;
 
       const fetchFn = (this.httpDrive && typeof this.httpDrive.fetch === "function")
@@ -80,6 +84,8 @@ class TTSPlayer {
 
       const payload = { text };
       if (voice) payload.voice = voice;
+      if (engine) payload.engine = engine;
+      if (personaId) payload.persona_id = personaId;
       if (speed) payload.speed = speed;
 
       const res = await fetchFn("/api/tts", {
@@ -141,7 +147,9 @@ class TTSPlayer {
     this.audioQueue = [];
     this.isPlayingQueue = false;
     this.abortController = new AbortController();
-    this.selectedVoice = options.voice || this.selectedVoice || null;
+    this.selectedVoice = options.voice || null;
+    this.selectedEngine = options.engine || null;
+    this.selectedPersonaId = options.personaId || null;
     this.speed = options.speed || this.speed || null;
 
     ttsState.update(s => ({ ...s, activeId: messageId, state: "loading", error: null }));
@@ -195,6 +203,8 @@ class TTSPlayer {
 
     const payload = { text: sentence };
     if (this.selectedVoice) payload.voice = this.selectedVoice;
+    if (this.selectedEngine) payload.engine = this.selectedEngine;
+    if (this.selectedPersonaId) payload.persona_id = this.selectedPersonaId;
     if (this.speed) payload.speed = this.speed;
 
     queueItem.blobPromise = fetchFn("/api/tts", {

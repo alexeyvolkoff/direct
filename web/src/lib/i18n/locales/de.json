@@ -2100,5 +2100,21 @@
   "voice_listening": "Höre zu… zum Senden tippen",
   "voice_transcribing": "Transkribiere…",
   "voice_exit_mode": "Sprachmodus beenden",
-  "voice_mic_denied": "Mikrofonzugriff verweigert"
+  "voice_mic_denied": "Mikrofonzugriff verweigert",
+  "krea_persona_call": "Anruf",
+  "krea_persona_call_hint": "{name} anrufen",
+  "krea_persona_voice_section": "Stimme der Persona (Anrufe & Sprache)",
+  "krea_persona_voice_engine": "Sprach-Engine:",
+  "krea_persona_voice_select": "Stimme:",
+  "krea_persona_voice_upload": "Stimmprobe hochladen",
+  "krea_persona_voice_uploading": "Wird hochgeladen...",
+  "krea_persona_voice_uploaded": "Stimme „{name}“ hochgeladen",
+  "krea_persona_voice_upload_err": "Fehler beim Hochladen: {error}",
+  "krea_persona_voice_upload_hint": "Lade eine klare Stimmprobe (5–15 Sek., WAV/MP3/OGG/M4A) für Zero-Shot-Klonen in Chatterbox Turbo hoch. Nur für Node-Besitzer.",
+  "krea_persona_voice_preview": "Anhören",
+  "krea_persona_voice_stop": "Stopp",
+  "krea_persona_voice_preview_err": "Vorschau fehlgeschlagen: {error}",
+  "krea_persona_voice_delete": "Eigene Stimme löschen",
+  "krea_persona_voice_deleted": "Eigene Stimme gelöscht",
+  "krea_persona_voice_personaplex_hint": "PersonaPlex-Stimmen sind direkt während eines Live-Anrufs hörbar."
 }

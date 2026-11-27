@@ -7283,6 +7283,7 @@ class TTSRequest(BaseModel):
     voice: Optional[str] = None
     speed: Optional[float] = None
     engine: Optional[str] = None
+    persona_id: Optional[str] = None
 
 
 async def _can_use_voice_chat(request: Request, omd_key: str | None = None) -> bool:
@@ -7324,14 +7325,33 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
         return Response(status_code=204)
     try:
         wav_bytes = b""
-        use_kokoro = (data.engine or "").strip().lower() == "kokoro"
+        eff_engine = (data.engine or "").strip().lower()
+        eff_voice = (data.voice or "").strip()
+
+        # Resolve per-persona voice preferences if persona_id was passed
+        if data.persona_id and (not eff_voice or eff_voice == "default") and not eff_engine:
+            try:
+                import voice_call
+                p_prefs = voice_call._load_voice_prefs().get(data.persona_id) or {}
+                if isinstance(p_prefs, dict):
+                    p_eng = (p_prefs.get("engine") or "").strip().lower()
+                    if p_eng == "direct":
+                        eff_engine = "kokoro"
+                        eff_voice = (p_prefs.get("kokoro_voice") or "june").strip()
+                    else:
+                        eff_engine = "chatterbox"
+                        eff_voice = (p_prefs.get("chatterbox_voice") or "default").strip()
+            except Exception:
+                pass
+
+        use_kokoro = eff_engine in ("kokoro", "direct")
         if not use_kokoro:
             try:
                 import voice_call
                 wav_bytes = await asyncio.to_thread(
                     voice_call._manager.direct_engine.synthesize_chatterbox_wav_bytes,
                     data.text,
-                    data.voice or "default",
+                    eff_voice or "default",
                 )
             except ImportError as cb_err:
                 logging.warning(f"[api/tts] Chatterbox not installed, falling back to Kokoro: {cb_err}")
@@ -7339,7 +7359,7 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
         if use_kokoro:
             from tts_service import tts_service
             wav_bytes = await asyncio.to_thread(
-                tts_service.synthesize, data.text, voice=data.voice, speed=data.speed
+                tts_service.synthesize, data.text, voice=(eff_voice or None), speed=data.speed
             )
         if not wav_bytes:
             raise HTTPException(status_code=500, detail="Failed to synthesize speech")

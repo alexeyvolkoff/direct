@@ -1390,6 +1390,32 @@
       openChatsApp(view);
     });
 
+    window.addEventListener("omd-open-voice-call", (e) => {
+      const detail = (e && e.detail) || {};
+      const persona = detail.persona || null;
+      const reqLinkId = detail.linkId || "";
+      const isOwnedDev = (d) => Boolean(d && d.linkId && !d.isAiNode && (d.isOwner === true || d.local === true || ownDeviceLinkIds.includes(d.linkId)));
+      const targetDev =
+        (reqLinkId && devices.find((d) => d && d.linkId === reqLinkId && isOwnedDev(d))) ||
+        (isOwnedDev(chatTargetDevice) ? chatTargetDevice : null) ||
+        (isOwnedDev(activeDevice) ? activeDevice : null) ||
+        devices.find(isOwnedDev);
+      const entryPath = persona?.id
+        ? `/ai/voice?persona=${encodeURIComponent(persona.id)}`
+        : "/ai/voice";
+      if (targetDev) {
+        openProxiedWebApp(targetDev, {
+          slug: "voice",
+          name: persona?.name ? `${persona.name} · Voice Call` : "Voice Call",
+          port: 4000,
+          entryPath,
+          icon: "headphones"
+        });
+      } else if (typeof window !== "undefined") {
+        window.open(entryPath, "_blank", "noopener");
+      }
+    });
+
     window.addEventListener("omd-open-file", (e) => {
       handleOpenFileEvent(e.detail);
     });

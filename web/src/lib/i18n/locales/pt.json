@@ -2100,5 +2100,21 @@
   "voice_listening": "Ouvindo… toque para enviar",
   "voice_transcribing": "Transcrevendo…",
   "voice_exit_mode": "Sair do modo de voz",
-  "voice_mic_denied": "Acesso ao microfone negado"
+  "voice_mic_denied": "Acesso ao microfone negado",
+  "krea_persona_call": "Ligar",
+  "krea_persona_call_hint": "Ligar para {name}",
+  "krea_persona_voice_section": "Voz da persona (chamadas e fala)",
+  "krea_persona_voice_engine": "Motor de voz:",
+  "krea_persona_voice_select": "Voz:",
+  "krea_persona_voice_upload": "Enviar amostra de voz",
+  "krea_persona_voice_uploading": "Enviando...",
+  "krea_persona_voice_uploaded": "Voz \"{name}\" enviada",
+  "krea_persona_voice_upload_err": "Falha ao enviar voz: {error}",
+  "krea_persona_voice_upload_hint": "Envie um clipe de voz limpo (5–15 s, WAV/MP3/OGG/M4A) para clonagem zero-shot no Chatterbox Turbo. Apenas proprietários do nó.",
+  "krea_persona_voice_preview": "Ouvir",
+  "krea_persona_voice_stop": "Parar",
+  "krea_persona_voice_preview_err": "Falha na prévia: {error}",
+  "krea_persona_voice_delete": "Excluir voz personalizada",
+  "krea_persona_voice_deleted": "Voz personalizada excluída",
+  "krea_persona_voice_personaplex_hint": "As vozes PersonaPlex tocam diretamente durante chamadas ao vivo."
 }

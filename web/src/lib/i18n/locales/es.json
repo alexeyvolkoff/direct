@@ -2100,5 +2100,21 @@
   "voice_listening": "Escuchando… toca para enviar",
   "voice_transcribing": "Transcribiendo…",
   "voice_exit_mode": "Salir del modo de voz",
-  "voice_mic_denied": "Acceso al micrófono denegado"
+  "voice_mic_denied": "Acceso al micrófono denegado",
+  "krea_persona_call": "Llamar",
+  "krea_persona_call_hint": "Llamar a {name}",
+  "krea_persona_voice_section": "Voz de la persona (llamadas y audio)",
+  "krea_persona_voice_engine": "Motor de voz:",
+  "krea_persona_voice_select": "Voz:",
+  "krea_persona_voice_upload": "Subir muestra de voz",
+  "krea_persona_voice_uploading": "Subiendo...",
+  "krea_persona_voice_uploaded": "Voz «{name}» subida",
+  "krea_persona_voice_upload_err": "Error al subir la voz: {error}",
+  "krea_persona_voice_upload_hint": "Sube un clip de voz limpio (5–15 s, WAV/MP3/OGG/M4A) para clonación zero-shot en Chatterbox Turbo. Solo para propietarios del nodo.",
+  "krea_persona_voice_preview": "Escuchar",
+  "krea_persona_voice_stop": "Detener",
+  "krea_persona_voice_preview_err": "Error al reproducir vista previa: {error}",
+  "krea_persona_voice_delete": "Eliminar voz personalizada",
+  "krea_persona_voice_deleted": "Voz personalizada eliminada",
+  "krea_persona_voice_personaplex_hint": "Las voces de PersonaPlex se reproducen directamente durante las llamadas."
 }

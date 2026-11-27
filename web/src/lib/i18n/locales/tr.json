@@ -2100,5 +2100,21 @@
   "voice_listening": "Dinleniyor… göndermek için dokun",
   "voice_transcribing": "Metne dönüştürülüyor…",
   "voice_exit_mode": "Ses modundan çık",
-  "voice_mic_denied": "Mikrofon erişimi reddedildi"
+  "voice_mic_denied": "Mikrofon erişimi reddedildi",
+  "krea_persona_call": "Ara",
+  "krea_persona_call_hint": "{name} kişisini ara",
+  "krea_persona_voice_section": "Persona Sesi (Aramalar ve Konuşma)",
+  "krea_persona_voice_engine": "Konuşma Motoru:",
+  "krea_persona_voice_select": "Ses:",
+  "krea_persona_voice_upload": "Ses Örneği Yükle",
+  "krea_persona_voice_uploading": "Yükleniyor...",
+  "krea_persona_voice_uploaded": "\"{name}\" sesi yüklendi",
+  "krea_persona_voice_upload_err": "Ses yükleme hatası: {error}",
+  "krea_persona_voice_upload_hint": "Chatterbox Turbo ile zero-shot klonlama için temiz bir ses klibi (5–15 sn, WAV/MP3/OGG/M4A) yükleyin. Yalnızca düğüm sahipleri.",
+  "krea_persona_voice_preview": "Önizle",
+  "krea_persona_voice_stop": "Durdur",
+  "krea_persona_voice_preview_err": "Önizleme başarısız: {error}",
+  "krea_persona_voice_delete": "Özel sesi sil",
+  "krea_persona_voice_deleted": "Özel ses silindi",
+  "krea_persona_voice_personaplex_hint": "PersonaPlex sesleri doğrudan canlı sesli aramalarda çalınır."
 }

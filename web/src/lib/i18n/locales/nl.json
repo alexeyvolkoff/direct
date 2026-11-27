@@ -2100,5 +2100,21 @@
   "voice_listening": "Luisteren… tik om te verzenden",
   "voice_transcribing": "Transcriberen…",
   "voice_exit_mode": "Spraakmodus verlaten",
-  "voice_mic_denied": "Microfoontoegang geweigerd"
+  "voice_mic_denied": "Microfoontoegang geweigerd",
+  "krea_persona_call": "Bellen",
+  "krea_persona_call_hint": "Bel {name}",
+  "krea_persona_voice_section": "Stem van persona (bellen & spraak)",
+  "krea_persona_voice_engine": "Spraakengine:",
+  "krea_persona_voice_select": "Stem:",
+  "krea_persona_voice_upload": "Stemsample uploaden",
+  "krea_persona_voice_uploading": "Uploaden...",
+  "krea_persona_voice_uploaded": "Stem \"{name}\" geüpload",
+  "krea_persona_voice_upload_err": "Uploaden van stem mislukt: {error}",
+  "krea_persona_voice_upload_hint": "Upload een heldere stemopname (5–15 s, WAV/MP3/OGG/M4A) voor zero-shot klonen in Chatterbox Turbo. Alleen voor node-eigenaren.",
+  "krea_persona_voice_preview": "Beluisteren",
+  "krea_persona_voice_stop": "Stoppen",
+  "krea_persona_voice_preview_err": "Voorbeeld mislukt: {error}",
+  "krea_persona_voice_delete": "Aangepaste stem verwijderen",
+  "krea_persona_voice_deleted": "Aangepaste stem verwijderd",
+  "krea_persona_voice_personaplex_hint": "PersonaPlex-stemmen klinken direct tijdens live spraakoproepen."
 }

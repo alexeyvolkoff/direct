@@ -2106,5 +2106,21 @@
   "voice_listening": "Listening… tap mic to send",
   "voice_transcribing": "Transcribing…",
   "voice_exit_mode": "Exit Voice Mode",
-  "voice_mic_denied": "Microphone access denied"
+  "voice_mic_denied": "Microphone access denied",
+  "krea_persona_call": "Call",
+  "krea_persona_call_hint": "Call {name}",
+  "krea_persona_voice_section": "Persona Voice (Calls & Speech)",
+  "krea_persona_voice_engine": "Speech Engine:",
+  "krea_persona_voice_select": "Voice:",
+  "krea_persona_voice_upload": "Upload Voice Sample",
+  "krea_persona_voice_uploading": "Uploading...",
+  "krea_persona_voice_uploaded": "Voice \"{name}\" uploaded",
+  "krea_persona_voice_upload_err": "Voice upload failed: {error}",
+  "krea_persona_voice_upload_hint": "Upload a clean voice clip (5–15s, WAV/MP3/OGG/M4A) for zero-shot cloning in Chatterbox Turbo. Node owners only.",
+  "krea_persona_voice_preview": "Preview Voice",
+  "krea_persona_voice_stop": "Stop",
+  "krea_persona_voice_preview_err": "Preview failed: {error}",
+  "krea_persona_voice_delete": "Delete custom voice",
+  "krea_persona_voice_deleted": "Custom voice deleted",
+  "krea_persona_voice_personaplex_hint": "PersonaPlex voices play directly during live voice calls."
 }

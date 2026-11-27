@@ -2100,5 +2100,21 @@
   "voice_listening": "Poslušam… tapnite za pošiljanje",
   "voice_transcribing": "Prepisovanje…",
   "voice_exit_mode": "Zapusti glasovni način",
-  "voice_mic_denied": "Dostop do mikrofona zavrnjen"
+  "voice_mic_denied": "Dostop do mikrofona zavrnjen",
+  "krea_persona_call": "Klic",
+  "krea_persona_call_hint": "Pokliči {name}",
+  "krea_persona_voice_section": "Glas persone (klici in govor)",
+  "krea_persona_voice_engine": "Govorni pogon:",
+  "krea_persona_voice_select": "Glas:",
+  "krea_persona_voice_upload": "Naloži vzorec glasu",
+  "krea_persona_voice_uploading": "Nalaganje...",
+  "krea_persona_voice_uploaded": "Glas »{name}« je naložen",
+  "krea_persona_voice_upload_err": "Napaka pri nalaganju glasu: {error}",
+  "krea_persona_voice_upload_hint": "Naložite čist posnetek glasu (5–15 s, WAV/MP3/OGG/M4A) za zero-shot kloniranje v Chatterbox Turbo. Samo za lastnike vozlišča.",
+  "krea_persona_voice_preview": "Predvajaj vzorec",
+  "krea_persona_voice_stop": "Ustavi",
+  "krea_persona_voice_preview_err": "Predogled ni uspel: {error}",
+  "krea_persona_voice_delete": "Izbriši glas po meri",
+  "krea_persona_voice_deleted": "Glas po meri je izbrisan",
+  "krea_persona_voice_personaplex_hint": "Glasovi PersonaPlex se predvajajo neposredno med glasovnim klicem."
 }

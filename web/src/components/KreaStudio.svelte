@@ -140,6 +140,7 @@
   $: canShowStudioTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed);
   $: canShowVideoTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed && videoAllowed);
   $: canShowTurboTab = Boolean(isPrivateMode || studioTier === "owner");
+  $: isNodeOwner = Boolean(isPrivateMode && !isPublicAiNode);
   $: canShowDirectorStoryboard = Boolean(hasDidStudio && directorAllowed);
   $: canShowDirector = true;
 
@@ -1723,6 +1724,28 @@
   let isAnalyzingFace = false;
   let avatarGenArchetype = "prompt";
 
+  // Owner-only Persona Voice Individualization state
+  let personaFormVoiceEngine = "direct_chatterbox";
+  let personaFormChatterboxVoice = "default";
+  let personaFormKokoroVoice = "june";
+  let personaFormVoicePrompt = "NATF2.pt";
+  let availableNodeVoices = [];
+  let isLoadingNodeVoices = false;
+  let isUploadingVoice = false;
+  let isPreviewingVoice = false;
+  let voiceStatusMsg = "";
+  let voiceStatusType = "info";
+  let voiceDeleteConfirm = false;
+  let voicePreviewAudio = null;
+  let voicePreviewUrl = "";
+  let voiceFileInputEl = null;
+
+  $: personaVoiceOptionsForEngine = availableNodeVoices.filter((v) => v && v.engine === personaFormVoiceEngine);
+  $: activePersonaVoiceId = personaFormVoiceEngine === "direct"
+    ? personaFormKokoroVoice
+    : (personaFormVoiceEngine === "personaplex" ? personaFormVoicePrompt : personaFormChatterboxVoice);
+  $: canDeleteSelectedVoice = Boolean(activePersonaVoiceId && activePersonaVoiceId.startsWith("custom:"));
+
   $: if (!canShowStudioTab && !isSdxlModel(personaFormBaseModel)) {
     personaFormBaseModel = "sdxl_realistic";
   }
@@ -2602,10 +2625,203 @@
     }
   }
 
+  function stopVoicePreview() {
+    if (voicePreviewAudio) {
+      try {
+        voicePreviewAudio.pause();
+        voicePreviewAudio.removeAttribute("src");
+        voicePreviewAudio.load();
+      } catch (_) {}
+      voicePreviewAudio = null;
+    }
+    if (voicePreviewUrl) {
+      try { URL.revokeObjectURL(voicePreviewUrl); } catch (_) {}
+      voicePreviewUrl = "";
+    }
+    isPreviewingVoice = false;
+  }
+
+  function nodeVoiceFetch(path, opts = {}) {
+    return (httpDrive && typeof httpDrive.fetch === "function")
+      ? httpDrive.fetch(path, opts)
+      : fetch(path, opts);
+  }
+
+  async function loadNodeVoicesAndPrefs(personaId = null, existingVoicePrefs = null) {
+    if (!isNodeOwner) return;
+    isLoadingNodeVoices = true;
+    voiceStatusMsg = "";
+    voiceDeleteConfirm = false;
+    // Hydrate from persona's saved voice_prefs first as immediate fallback
+    if (existingVoicePrefs && typeof existingVoicePrefs === "object") {
+      if (existingVoicePrefs.engine) personaFormVoiceEngine = existingVoicePrefs.engine;
+      if (existingVoicePrefs.chatterbox_voice) personaFormChatterboxVoice = existingVoicePrefs.chatterbox_voice;
+      if (existingVoicePrefs.kokoro_voice) personaFormKokoroVoice = existingVoicePrefs.kokoro_voice;
+      if (existingVoicePrefs.voice_prompt) personaFormVoicePrompt = existingVoicePrefs.voice_prompt;
+    }
+    try {
+      const reqs = [nodeVoiceFetch("/ai/voice/api/voices", { method: "GET" })];
+      if (personaId) {
+        reqs.push(nodeVoiceFetch(`/ai/voice/api/personas/${encodeURIComponent(personaId)}/prefs`, { method: "GET" }));
+      }
+      const [vRes, pRes] = await Promise.all(reqs);
+      if (vRes && vRes.ok) {
+        const vd = await vRes.json();
+        if (Array.isArray(vd?.voices)) {
+          availableNodeVoices = vd.voices;
+        }
+      }
+      if (pRes && pRes.ok) {
+        const pd = await pRes.json();
+        const pr = pd?.prefs;
+        if (pr && typeof pr === "object") {
+          if (pr.engine) personaFormVoiceEngine = pr.engine;
+          if (pr.chatterbox_voice) personaFormChatterboxVoice = pr.chatterbox_voice;
+          if (pr.kokoro_voice) personaFormKokoroVoice = pr.kokoro_voice;
+          if (pr.voice_prompt) personaFormVoicePrompt = pr.voice_prompt;
+        }
+      }
+    } catch (err) {
+      console.warn("[KreaStudio] Failed loading node voices/prefs:", err);
+    } finally {
+      isLoadingNodeVoices = false;
+    }
+  }
+
+  function handleActivePersonaVoiceChange(newVal) {
+    voiceDeleteConfirm = false;
+    stopVoicePreview();
+    if (personaFormVoiceEngine === "direct") {
+      personaFormKokoroVoice = newVal;
+    } else if (personaFormVoiceEngine === "personaplex") {
+      personaFormVoicePrompt = newVal;
+    } else {
+      personaFormChatterboxVoice = newVal;
+    }
+  }
+
+  async function handleVoiceSampleUpload(ev) {
+    if (!isNodeOwner) return;
+    const file = ev?.target?.files?.[0];
+    if (!file) return;
+    isUploadingVoice = true;
+    voiceStatusMsg = "";
+    voiceStatusType = "info";
+    voiceDeleteConfirm = false;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const cleanPersonaLabel = (personaFormName || "").trim().replace(/[^A-Za-z0-9._-]+/g, "_");
+      const baseStem = file.name.replace(/\.[^.]+$/, "");
+      fd.append("label", cleanPersonaLabel ? `${cleanPersonaLabel}_${baseStem}` : baseStem);
+      if (editingPersonaId) fd.append("persona_id", editingPersonaId);
+
+      const res = await nodeVoiceFetch("/ai/voice/api/voices/upload", {
+        method: "POST",
+        body: fd
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.detail || `HTTP ${res.status}`);
+      }
+      if (Array.isArray(data?.voices)) {
+        availableNodeVoices = data.voices;
+      }
+      if (data?.voice?.id) {
+        personaFormChatterboxVoice = data.voice.id;
+        if (personaFormVoiceEngine === "direct") {
+          personaFormVoiceEngine = "direct_chatterbox";
+        }
+      }
+      voiceStatusType = "success";
+      voiceStatusMsg = $_("krea_persona_voice_uploaded", { name: data?.voice?.name || file.name }, `Голос "${data?.voice?.name || file.name}" загружен`);
+    } catch (err) {
+      console.warn("[KreaStudio] Voice upload error:", err);
+      voiceStatusType = "error";
+      voiceStatusMsg = $_("krea_persona_voice_upload_err", { error: err?.message || String(err) }, `Ошибка загрузки голоса: ${err?.message || err}`);
+    } finally {
+      isUploadingVoice = false;
+      if (ev?.target) ev.target.value = "";
+    }
+  }
+
+  async function confirmDeleteSelectedVoice() {
+    if (!isNodeOwner || !canDeleteSelectedVoice) return;
+    const fname = activePersonaVoiceId.slice("custom:".length);
+    voiceDeleteConfirm = false;
+    stopVoicePreview();
+    voiceStatusMsg = "";
+    try {
+      const res = await nodeVoiceFetch(`/ai/voice/api/voices/${encodeURIComponent(fname)}`, {
+        method: "DELETE"
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.detail || `HTTP ${res.status}`);
+      }
+      if (Array.isArray(data?.voices)) {
+        availableNodeVoices = data.voices;
+      }
+      if (personaFormChatterboxVoice === activePersonaVoiceId) personaFormChatterboxVoice = "default";
+      if (personaFormVoicePrompt === activePersonaVoiceId) personaFormVoicePrompt = "NATF2.pt";
+      voiceStatusType = "info";
+      voiceStatusMsg = $_("krea_persona_voice_deleted", {}, "Пользовательский голос удалён");
+    } catch (err) {
+      voiceStatusType = "error";
+      voiceStatusMsg = err?.message || String(err);
+    }
+  }
+
+  async function togglePreviewPersonaVoice() {
+    if (!isNodeOwner) return;
+    if (isPreviewingVoice) {
+      stopVoicePreview();
+      return;
+    }
+    if (personaFormVoiceEngine === "personaplex" && !personaFormVoicePrompt.startsWith("custom:")) {
+      voiceStatusType = "info";
+      voiceStatusMsg = $_("krea_persona_voice_personaplex_hint", {}, "Голоса PersonaPlex звучат непосредственно во время звонка.");
+      return;
+    }
+    isPreviewingVoice = true;
+    voiceStatusMsg = "";
+    try {
+      const pName = (personaFormName || "Companion").trim();
+      const sampleText = `Hey! It's ${pName}. Nice to hear your voice — ready whenever you are.`;
+      const ttsEngine = personaFormVoiceEngine === "direct" ? "kokoro" : "chatterbox";
+      const ttsVoice = personaFormVoiceEngine === "direct"
+        ? (personaFormKokoroVoice || "june")
+        : (personaFormVoiceEngine === "personaplex" ? personaFormVoicePrompt : (personaFormChatterboxVoice || "default"));
+
+      const res = await nodeVoiceFetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: sampleText, voice: ttsVoice, engine: ttsEngine })
+      });
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => `HTTP ${res.status}`);
+        throw new Error(errTxt || `HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      voicePreviewUrl = URL.createObjectURL(blob);
+      const audio = new Audio(voicePreviewUrl);
+      voicePreviewAudio = audio;
+      audio.onended = () => stopVoicePreview();
+      audio.onerror = () => stopVoicePreview();
+      await audio.play();
+    } catch (err) {
+      console.warn("[KreaStudio] Voice preview error:", err);
+      voiceStatusType = "error";
+      voiceStatusMsg = $_("krea_persona_voice_preview_err", { error: err?.message || String(err) }, `Не удалось воспроизвести пример: ${err?.message || err}`);
+      stopVoicePreview();
+    }
+  }
+
   function openCreatePersonaModal() {
     if (userCivitaiMcpApps.length > 0 && civitaiAccounts.length !== userCivitaiMcpApps.length) {
       refreshCivitaiAccounts();
     }
+    stopVoicePreview();
     editingPersonaId = null;
     personaFormName = "";
     personaFormTitle = "";
@@ -2614,6 +2830,12 @@
     personaFormAvatarData = "";
     personaFormAvatarPreview = "";
     personaFormCivitaiAccount = "";
+    personaFormVoiceEngine = "direct_chatterbox";
+    personaFormChatterboxVoice = "default";
+    personaFormKokoroVoice = "june";
+    personaFormVoicePrompt = "NATF2.pt";
+    voiceStatusMsg = "";
+    voiceDeleteConfirm = false;
     personaFormPresetEnabled = false;
     personaFormBaseModel = (canShowStudioTab && studioEngineMode !== "sdxl") ? (sliders.base_model || "realism") : normalizeSdxlModel(sliders.base_model);
     personaFormArchetypes = [];
@@ -2622,12 +2844,16 @@
     personaFormStyleWeights = {};
     personaFormUseFaceRef = true;
     showPersonaModal = true;
+    if (isNodeOwner) {
+      loadNodeVoicesAndPrefs(null, null);
+    }
   }
 
   function openEditPersonaModal(p) {
     if (userCivitaiMcpApps.length > 0 && civitaiAccounts.length !== userCivitaiMcpApps.length) {
       refreshCivitaiAccounts();
     }
+    stopVoicePreview();
     editingPersonaId = p.id;
     personaFormName = p.name || "";
     personaFormTitle = p.title || "";
@@ -2636,6 +2862,12 @@
     personaFormAvatarData = p.avatarData || "";
     personaFormAvatarPreview = p.avatar || "";
     personaFormCivitaiAccount = p.civitai_account || "";
+    personaFormVoiceEngine = p.voice_prefs?.engine || "direct_chatterbox";
+    personaFormChatterboxVoice = p.voice_prefs?.chatterbox_voice || "default";
+    personaFormKokoroVoice = p.voice_prefs?.kokoro_voice || "june";
+    personaFormVoicePrompt = p.voice_prefs?.voice_prompt || "NATF2.pt";
+    voiceStatusMsg = "";
+    voiceDeleteConfirm = false;
     const rp = p.render_preset;
     if (rp && typeof rp === "object") {
       personaFormPresetEnabled = rp.enabled !== false;
@@ -2663,6 +2895,9 @@
       personaFormUseFaceRef = true;
     }
     showPersonaModal = true;
+    if (isNodeOwner) {
+      loadNodeVoicesAndPrefs(p.id, p.voice_prefs || null);
+    }
   }
 
   function openAiPersonaModal() {
@@ -2882,6 +3117,22 @@
     dispatch("start-persona-chat", { persona: p });
   }
 
+  function startCallWithPersona(p, e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!p || !isNodeOwner) return;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("omd-open-voice-call", {
+        detail: {
+          persona: p,
+          linkId: targetLinkId || targetDevice?.linkId || httpDrive?.targetLinkId || ""
+        }
+      }));
+    }
+  }
+
   async function savePersona(startChatAfter = false) {
     if (!personaFormName.trim() || !personaFormPrompt.trim()) return null;
     const shouldStartChat = startChatAfter === true;
@@ -2920,6 +3171,15 @@
         ? (effectivePresets.archetypes || []).find((a) => a.id === primaryArchId)
         : null;
 
+      const voicePrefsObj = isNodeOwner
+        ? {
+            engine: personaFormVoiceEngine || "direct_chatterbox",
+            chatterbox_voice: personaFormChatterboxVoice || "default",
+            kokoro_voice: personaFormKokoroVoice || "june",
+            voice_prompt: personaFormVoicePrompt || "NATF2.pt"
+          }
+        : (existingPersona.voice_prefs || undefined);
+
       const pObj = {
         ...existingPersona,
         id,
@@ -2931,6 +3191,7 @@
         lora: primaryArchPreset?.filename || existingPersona.lora || "",
         engine: resolvedPersonaEngine,
         render_preset: renderPresetObj,
+        ...(voicePrefsObj ? { voice_prefs: voicePrefsObj } : {}),
         avatar: personaFormAvatarPreview || "",
         avatarData: personaFormAvatarData || "",
         civitai_account: personaFormCivitaiAccount || "",
@@ -2980,6 +3241,20 @@
           console.warn("[KreaStudio] Error saving persona to AI node:", err);
         }
       }
+
+      // 2b. Для владельца ноды синхронизируем настройки голоса с voice_prefs.json на ноде
+      if (isNodeOwner && voicePrefsObj) {
+        try {
+          await nodeVoiceFetch(`/ai/voice/api/personas/${encodeURIComponent(id)}/prefs`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(voicePrefsObj)
+          });
+        } catch (err) {
+          console.warn("[KreaStudio] Failed syncing persona voice prefs:", err);
+        }
+      }
+      stopVoicePreview();
 
       const existingIdx = personas.findIndex((x) => x.id === id);
       if (existingIdx !== -1) {
@@ -7992,6 +8267,15 @@
                 >
                   💬 {$_("krea_persona_chat", {}, "Чат")}
                 </button>
+                {#if isNodeOwner}
+                  <button
+                    class="card-action-btn call-btn"
+                    title={$_("krea_persona_call_hint", { name: p.name }, `Позвонить ${p.name}`)}
+                    on:click={(e) => startCallWithPersona(p, e)}
+                  >
+                    📞 {$_("krea_persona_call", {}, "Звонок")}
+                  </button>
+                {/if}
                 <button
                   class="card-action-btn icon-only"
                   title={$_("krea_persona_edit", {}, "Редактировать")}
@@ -11349,6 +11633,119 @@
             <span class="field-hint">{$_("krea_personality_hint", {}, "Инжектится в контекст LLM для Режиссёра, реплик в раскадровке, постов от лица персоны и будущих диалогов в чате.")}</span>
           </div>
 
+          {#if isNodeOwner}
+            <div class="modal-field persona-voice-section">
+              <div class="persona-voice-header">
+                <span class="persona-voice-title">🎙️ {$_("krea_persona_voice_section", {}, "Голос персоны (звонки и озвучка)")}</span>
+                {#if isLoadingNodeVoices}
+                  <span class="persona-voice-badge">{$_("loading", {}, "Загрузка...")}</span>
+                {/if}
+              </div>
+
+              <div class="persona-voice-grid">
+                <div>
+                  <label for="p-voice-engine" class="persona-voice-sublabel">{$_("krea_persona_voice_engine", {}, "Движок речи:")}</label>
+                  <select
+                    id="p-voice-engine"
+                    bind:value={personaFormVoiceEngine}
+                    on:change={() => { voiceDeleteConfirm = false; stopVoicePreview(); }}
+                    class="select-styled modal-input"
+                  >
+                    <option value="direct_chatterbox">Ollama + Chatterbox Turbo</option>
+                    <option value="direct">Ollama + Kokoro 82M</option>
+                    <option value="personaplex">PersonaPlex 4-bit</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label for="p-voice-select" class="persona-voice-sublabel">{$_("krea_persona_voice_select", {}, "Голос:")}</label>
+                  <div class="persona-voice-select-row">
+                    <select
+                      id="p-voice-select"
+                      value={activePersonaVoiceId}
+                      on:change={(e) => handleActivePersonaVoiceChange(e.currentTarget.value)}
+                      class="select-styled modal-input"
+                    >
+                      {#if personaVoiceOptionsForEngine.length === 0}
+                        <option value={activePersonaVoiceId}>{activePersonaVoiceId || "default"}</option>
+                      {:else}
+                        {#each personaVoiceOptionsForEngine as v (v.id)}
+                          <option value={v.id}>{v.name}{v.desc ? ` — ${v.desc}` : ""}</option>
+                        {/each}
+                      {/if}
+                    </select>
+                    {#if canDeleteSelectedVoice}
+                      {#if voiceDeleteConfirm}
+                        <button
+                          type="button"
+                          class="persona-voice-mini-btn danger"
+                          on:click={confirmDeleteSelectedVoice}
+                        >
+                          {$_("confirm_delete", {}, "Удалить?")}
+                        </button>
+                        <button
+                          type="button"
+                          class="persona-voice-mini-btn"
+                          on:click={() => (voiceDeleteConfirm = false)}
+                        >
+                          ✕
+                        </button>
+                      {:else}
+                        <button
+                          type="button"
+                          class="persona-voice-mini-btn danger"
+                          title={$_("krea_persona_voice_delete", {}, "Удалить пользовательский голос")}
+                          on:click={() => (voiceDeleteConfirm = true)}
+                        >
+                          🗑
+                        </button>
+                      {/if}
+                    {/if}
+                  </div>
+                </div>
+              </div>
+
+              <div class="persona-voice-actions">
+                <input
+                  type="file"
+                  accept="audio/*,.wav,.mp3,.ogg,.m4a,.webm,.flac"
+                  bind:this={voiceFileInputEl}
+                  on:change={handleVoiceSampleUpload}
+                  style="display: none;"
+                />
+                <button
+                  type="button"
+                  class="persona-voice-action-btn"
+                  disabled={isUploadingVoice}
+                  on:click={() => voiceFileInputEl && voiceFileInputEl.click()}
+                >
+                  {#if isUploadingVoice}
+                    ⏳ {$_("krea_persona_voice_uploading", {}, "Загрузка...")}
+                  {:else}
+                    ⬆️ {$_("krea_persona_voice_upload", {}, "Загрузить образец голоса")}
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="persona-voice-action-btn preview"
+                  class:active={isPreviewingVoice}
+                  on:click={togglePreviewPersonaVoice}
+                >
+                  {#if isPreviewingVoice}
+                    ⏹ {$_("krea_persona_voice_stop", {}, "Остановить")}
+                  {:else}
+                    ▶ {$_("krea_persona_voice_preview", {}, "Прослушать")}
+                  {/if}
+                </button>
+              </div>
+
+              {#if voiceStatusMsg}
+                <div class="persona-voice-status {voiceStatusType}">{voiceStatusMsg}</div>
+              {/if}
+              <span class="field-hint">{$_("krea_persona_voice_upload_hint", {}, "Загрузите чистую запись голоса (5–15 сек, WAV/MP3/OGG/M4A) для zero-shot клонирования в Chatterbox Turbo. Доступно только владельцу ноды.")}</span>
+            </div>
+          {/if}
+
           <div class="modal-field" style="background: rgba(120, 140, 255, 0.05); border: 1px solid rgba(120, 140, 255, 0.18); border-radius: 10px; padding: 10px 12px;">
             <div class="modal-label-row" style="align-items: center; justify-content: space-between; display: flex; gap: 8px; flex-wrap: wrap;">
               <label style="display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer;">
@@ -12573,6 +12970,156 @@
     background: #7c3aed;
     border-color: #7c3aed;
     color: #ffffff;
+  }
+
+  .card-action-btn.call-btn {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.34);
+    color: #a7f3d0;
+  }
+
+  .card-action-btn.call-btn:hover {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+  }
+
+  .persona-voice-section {
+    background: rgba(16, 185, 129, 0.06);
+    border: 1px solid rgba(52, 211, 153, 0.22);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .persona-voice-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .persona-voice-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #F2E5ED;
+  }
+
+  .persona-voice-badge {
+    font-size: 11px;
+    opacity: 0.75;
+    color: #a7f3d0;
+  }
+
+  .persona-voice-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    align-items: end;
+  }
+
+  @media (max-width: 600px) {
+    .persona-voice-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .persona-voice-sublabel {
+    display: block;
+    font-size: 11.5px;
+    opacity: 0.85;
+    margin-bottom: 4px;
+  }
+
+  .persona-voice-select-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .persona-voice-select-row select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .persona-voice-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .persona-voice-action-btn {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.07);
+    color: #F2E5ED;
+    transition: all 0.15s;
+  }
+
+  .persona-voice-action-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .persona-voice-action-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  .persona-voice-action-btn.preview {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.34);
+    color: #a7f3d0;
+  }
+
+  .persona-voice-action-btn.preview:hover,
+  .persona-voice-action-btn.preview.active {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+  }
+
+  .persona-voice-mini-btn {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.08);
+    color: #F2E5ED;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+
+  .persona-voice-mini-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fca5a5;
+  }
+
+  .persona-voice-status {
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+  }
+
+  .persona-voice-status.success {
+    background: rgba(16, 185, 129, 0.14);
+    color: #6ee7b7;
+  }
+
+  .persona-voice-status.error {
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
   }
 
   .card-action-btn.icon-only {
@@ -15133,6 +15680,67 @@
     background: #7c3aed;
     border-color: #6d28d9;
     color: #ffffff;
+  }
+  .krea-studio-root.light-theme .card-action-btn.call-btn {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .card-action-btn.call-btn:hover {
+    background: #059669;
+    border-color: #047857;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-voice-section {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+  }
+  .krea-studio-root.light-theme .persona-voice-title {
+    color: #064e3b;
+  }
+  .krea-studio-root.light-theme .persona-voice-badge {
+    color: #047857;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn:hover:not(:disabled) {
+    background: #f3f4f6;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn.preview {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn.preview:hover,
+  .krea-studio-root.light-theme .persona-voice-action-btn.preview.active {
+    background: #059669;
+    border-color: #047857;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-voice-mini-btn {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #374151;
+  }
+  .krea-studio-root.light-theme .persona-voice-mini-btn.danger:hover {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+  }
+  .krea-studio-root.light-theme .persona-voice-status {
+    background: #f3f4f6;
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-voice-status.success {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .persona-voice-status.error {
+    background: #fee2e2;
+    color: #991b1b;
   }
   .krea-studio-root.light-theme .chat-save-btn {
     background: #ede9fe;
