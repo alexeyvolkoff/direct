@@ -1219,6 +1219,13 @@ class PersonaPlexEngine:
                             lm_gen.step_system_prompts(mimi)
                             mimi.reset_streaming()
 
+                        # Drain stale mic frames queued during prefill so PersonaPlex starts in real time
+                        while True:
+                            try:
+                                in_queue.get_nowait()
+                            except queue.Empty:
+                                break
+
                         on_event({"type": "status", "state": "live", "message": "Connected (PersonaPlex)"})
 
                         while not stop_event.is_set():
@@ -1286,10 +1293,13 @@ def _make_outbound_track_class():
             self._start_time: Optional[float] = None
             self._out_rate = 48000
             self._samples_per_frame = 960  # 20ms @ 48kHz
+            self._preroll_samples = 960 * 8  # 160ms jitter buffer (2x 80ms frames)
+            self._playing = False
 
         def clear_buffer(self) -> None:
             with self._buf_lock:
                 self._buf = np.zeros(0, dtype=np.float32)
+                self._playing = False
 
         async def recv(self):
             if self._stop_event.is_set():
@@ -1302,9 +1312,13 @@ def _make_outbound_track_class():
                 delay = target - time.monotonic()
                 if delay > 0.001:
                     await asyncio.sleep(delay)
+                elif delay < -0.15:
+                    # Resync clock after heavy startup/event-loop stalls to avoid burst-draining frames
+                    self._start_time = time.monotonic() - (self._pts / self._out_rate)
 
             with self._buf_lock:
-                while self._buf.size < self._samples_per_frame:
+                # Drain any ready chunks into our continuous playback buffer
+                while True:
                     try:
                         chunk_24k = self._out_queue.get_nowait()
                     except queue.Empty:
@@ -1315,10 +1329,15 @@ def _make_outbound_track_class():
                         up = np.interp(x_new, x_old, chunk_24k).astype(np.float32)
                         self._buf = np.concatenate([self._buf, up])
 
-                if self._buf.size >= self._samples_per_frame:
+                if not self._playing and self._buf.size >= self._preroll_samples:
+                    self._playing = True
+
+                if self._playing and self._buf.size >= self._samples_per_frame:
                     samples = self._buf[: self._samples_per_frame]
                     self._buf = self._buf[self._samples_per_frame :]
                 else:
+                    if self._buf.size < self._samples_per_frame:
+                        self._playing = False
                     samples = np.zeros(self._samples_per_frame, dtype=np.float32)
 
             pcm16 = np.clip(samples * 32767.0, -32768, 32767).astype(np.int16).reshape(1, -1)
