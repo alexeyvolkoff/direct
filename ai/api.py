@@ -7391,8 +7391,12 @@ class P2PSpeechRequest(BaseModel):
 async def p2p_audio_speech_b64(request: Request, data: P2PSpeechRequest):
     """
     Direct 3.0 P2P JSON-transport TTS endpoint (mirrors /v1/chat/completions).
-    Routes Slovenian (`sl`) to local Maya1-Slovenian-TTS (24kHz SNAC, supports acute stress marks),
-    English (`en`) to local Kokoro-82M (or Chatterbox), and returns base64-encoded MP3/WAV.
+    Routes:
+      - Slovenian (`sl`) -> local Maya1-Slovenian-TTS (24kHz SNAC, supports acute stress marks)
+      - English (`en`) -> local Kokoro-82M
+      - German (`de`), Italian (`it`), Russian (`ru`) (or `engine=chatterbox_ml`) -> local Chatterbox Multilingual
+      - Ukrainian (`uk`) (or `engine=silero`) -> local Silero v4_ua (48kHz CPU, 0 MB VRAM)
+    Returns base64-encoded MP3/WAV for static audio generation.
     """
     text = (data.text or "").strip()
     if not text:
@@ -7409,6 +7413,19 @@ async def p2p_audio_speech_b64(request: Request, data: P2PSpeechRequest):
                 get_maya_sl_tts().synthesize, text, out_format=out_fmt
             )
             used_engine = "maya1-sl"
+        elif lang == "uk" or req_engine == "silero":
+            from multilingual_tts import get_silero_ua_tts
+            silero_spk = voice if (voice and not voice.startswith(("uk-", "en-", "sl-", "de-", "it-", "ru-"))) else "mykyta"
+            audio_bytes, dur = await asyncio.to_thread(
+                get_silero_ua_tts().synthesize, text, speaker=silero_spk, out_format=out_fmt
+            )
+            used_engine = f"silero-ua:{silero_spk}"
+        elif lang in ("de", "it", "ru") or req_engine in ("chatterbox_ml", "chatterbox"):
+            from multilingual_tts import get_chatterbox_ml_tts
+            audio_bytes, dur = await asyncio.to_thread(
+                get_chatterbox_ml_tts().synthesize, text, lang=lang, voice=voice, out_format=out_fmt
+            )
+            used_engine = f"chatterbox-ml:{lang}"
         elif lang == "en" or req_engine == "kokoro":
             from tts_service import tts_service
             from maya_sl_tts import _wav_bytes_to_mp3
