@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "試聽失敗：{error}",
   "krea_persona_voice_delete": "刪除自訂聲音",
   "krea_persona_voice_deleted": "已刪除自訂聲音",
-  "krea_persona_voice_personaplex_hint": "PersonaPlex 聲音僅在即時語音通話中播放。"
+  "krea_persona_voice_personaplex_hint": "PersonaPlex 聲音僅在即時語音通話中播放。",
+  "krea_persona_tab_profile": "資料",
+  "krea_persona_tab_render": "風格與 LoRA",
+  "krea_persona_tab_voice": "聲音",
+  "krea_persona_voice_lang": "語音語言："
 }

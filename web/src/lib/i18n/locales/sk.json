@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Prehrávanie zlyhalo: {error}",
   "krea_persona_voice_delete": "Odstrániť vlastný hlas",
   "krea_persona_voice_deleted": "Vlastný hlas odstránený",
-  "krea_persona_voice_personaplex_hint": "Hlasy PersonaPlex znejú priamo počas živého hovoru."
+  "krea_persona_voice_personaplex_hint": "Hlasy PersonaPlex znejú priamo počas živého hovoru.",
+  "krea_persona_tab_profile": "Profil",
+  "krea_persona_tab_render": "Štýl a LoRA",
+  "krea_persona_tab_voice": "Hlas",
+  "krea_persona_voice_lang": "Jazyk reči:"
 }

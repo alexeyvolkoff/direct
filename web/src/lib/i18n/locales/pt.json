@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Falha na prévia: {error}",
   "krea_persona_voice_delete": "Excluir voz personalizada",
   "krea_persona_voice_deleted": "Voz personalizada excluída",
-  "krea_persona_voice_personaplex_hint": "As vozes PersonaPlex tocam diretamente durante chamadas ao vivo."
+  "krea_persona_voice_personaplex_hint": "As vozes PersonaPlex tocam diretamente durante chamadas ao vivo.",
+  "krea_persona_tab_profile": "Perfil",
+  "krea_persona_tab_render": "Estilo e LoRA",
+  "krea_persona_tab_voice": "Voz",
+  "krea_persona_voice_lang": "Idioma:"
 }

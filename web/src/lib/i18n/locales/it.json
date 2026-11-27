@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Anteprima non riuscita: {error}",
   "krea_persona_voice_delete": "Elimina voce personalizzata",
   "krea_persona_voice_deleted": "Voce personalizzata eliminata",
-  "krea_persona_voice_personaplex_hint": "Le voci PersonaPlex si attivano direttamente durante le chiamate."
+  "krea_persona_voice_personaplex_hint": "Le voci PersonaPlex si attivano direttamente durante le chiamate.",
+  "krea_persona_tab_profile": "Profilo",
+  "krea_persona_tab_render": "Stile & LoRA",
+  "krea_persona_tab_voice": "Voce",
+  "krea_persona_voice_lang": "Lingua:"
 }

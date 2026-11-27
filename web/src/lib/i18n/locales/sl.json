@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Predogled ni uspel: {error}",
   "krea_persona_voice_delete": "Izbriši glas po meri",
   "krea_persona_voice_deleted": "Glas po meri je izbrisan",
-  "krea_persona_voice_personaplex_hint": "Glasovi PersonaPlex se predvajajo neposredno med glasovnim klicem."
+  "krea_persona_voice_personaplex_hint": "Glasovi PersonaPlex se predvajajo neposredno med glasovnim klicem.",
+  "krea_persona_tab_profile": "Profil",
+  "krea_persona_tab_render": "Slog in LoRA",
+  "krea_persona_tab_voice": "Glas",
+  "krea_persona_voice_lang": "Jezik govora:"
 }

@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Nie udało się odtworzyć próbki: {error}",
   "krea_persona_voice_delete": "Usuń własny głos",
   "krea_persona_voice_deleted": "Usunięto własny głos",
-  "krea_persona_voice_personaplex_hint": "Głosy PersonaPlex działają bezpośrednio podczas połączeń na żywo."
+  "krea_persona_voice_personaplex_hint": "Głosy PersonaPlex działają bezpośrednio podczas połączeń na żywo.",
+  "krea_persona_tab_profile": "Profil",
+  "krea_persona_tab_render": "Styl i LoRA",
+  "krea_persona_tab_voice": "Głos",
+  "krea_persona_voice_lang": "Język mowy:"
 }

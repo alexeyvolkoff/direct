@@ -1725,7 +1725,9 @@
   let avatarGenArchetype = "prompt";
 
   // Owner-only Persona Voice Individualization state
+  let personaModalTab = "profile"; // "profile" | "render" | "voice"
   let personaFormVoiceEngine = "direct_chatterbox";
+  let personaFormVoiceLanguage = "auto";
   let personaFormChatterboxVoice = "default";
   let personaFormKokoroVoice = "june";
   let personaFormVoicePrompt = "NATF2.pt";
@@ -2655,6 +2657,7 @@
     // Hydrate from persona's saved voice_prefs first as immediate fallback
     if (existingVoicePrefs && typeof existingVoicePrefs === "object") {
       if (existingVoicePrefs.engine) personaFormVoiceEngine = existingVoicePrefs.engine;
+      if (existingVoicePrefs.language) personaFormVoiceLanguage = existingVoicePrefs.language;
       if (existingVoicePrefs.chatterbox_voice) personaFormChatterboxVoice = existingVoicePrefs.chatterbox_voice;
       if (existingVoicePrefs.kokoro_voice) personaFormKokoroVoice = existingVoicePrefs.kokoro_voice;
       if (existingVoicePrefs.voice_prompt) personaFormVoicePrompt = existingVoicePrefs.voice_prompt;
@@ -2676,6 +2679,7 @@
         const pr = pd?.prefs;
         if (pr && typeof pr === "object") {
           if (pr.engine) personaFormVoiceEngine = pr.engine;
+          if (pr.language) personaFormVoiceLanguage = pr.language;
           if (pr.chatterbox_voice) personaFormChatterboxVoice = pr.chatterbox_voice;
           if (pr.kokoro_voice) personaFormKokoroVoice = pr.kokoro_voice;
           if (pr.voice_prompt) personaFormVoicePrompt = pr.voice_prompt;
@@ -2827,6 +2831,7 @@
       refreshCivitaiAccounts();
     }
     stopVoicePreview();
+    personaModalTab = "profile";
     editingPersonaId = null;
     personaFormName = "";
     personaFormTitle = "";
@@ -2836,6 +2841,7 @@
     personaFormAvatarPreview = "";
     personaFormCivitaiAccount = "";
     personaFormVoiceEngine = "direct_chatterbox";
+    personaFormVoiceLanguage = "auto";
     personaFormChatterboxVoice = "default";
     personaFormKokoroVoice = "june";
     personaFormVoicePrompt = "NATF2.pt";
@@ -2859,6 +2865,7 @@
       refreshCivitaiAccounts();
     }
     stopVoicePreview();
+    personaModalTab = "profile";
     editingPersonaId = p.id;
     personaFormName = p.name || "";
     personaFormTitle = p.title || "";
@@ -2868,6 +2875,7 @@
     personaFormAvatarPreview = p.avatar || "";
     personaFormCivitaiAccount = p.civitai_account || "";
     personaFormVoiceEngine = p.voice_prefs?.engine || "direct_chatterbox";
+    personaFormVoiceLanguage = p.voice_prefs?.language || "auto";
     personaFormChatterboxVoice = p.voice_prefs?.chatterbox_voice || "default";
     personaFormKokoroVoice = p.voice_prefs?.kokoro_voice || "june";
     personaFormVoicePrompt = p.voice_prefs?.voice_prompt || "NATF2.pt";
@@ -3179,6 +3187,7 @@
       const voicePrefsObj = isNodeOwner
         ? {
             engine: personaFormVoiceEngine || "direct_chatterbox",
+            language: personaFormVoiceLanguage || "auto",
             chatterbox_voice: personaFormChatterboxVoice || "default",
             kokoro_voice: personaFormKokoroVoice || "june",
             voice_prompt: personaFormVoicePrompt || "NATF2.pt"
@@ -11572,73 +11581,181 @@
       <div class="persona-modal-card" on:click|stopPropagation>
         <div class="modal-header">
           <h3>{editingPersonaId ? $_("krea_edit_persona", {}, "Редактировать персону") : $_("krea_new_persona", {}, "Новая персона")}</h3>
-          <button class="modal-close-btn" on:click={() => (showPersonaModal = false)}>✕</button>
+          <button class="modal-close-btn" on:click={() => { stopVoicePreview(); showPersonaModal = false; }}>✕</button>
+        </div>
+
+        <div class="persona-modal-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="persona-modal-tab"
+            class:active={personaModalTab === "profile"}
+            aria-selected={personaModalTab === "profile"}
+            on:click={() => (personaModalTab = "profile")}
+          >
+            👤 {$_("krea_persona_tab_profile", {}, "Профиль")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="persona-modal-tab"
+            class:active={personaModalTab === "render"}
+            aria-selected={personaModalTab === "render"}
+            on:click={() => (personaModalTab = "render")}
+          >
+            🎨 {$_("krea_persona_tab_render", {}, "Стиль и LoRA")}
+            {#if personaFormPresetEnabled}
+              <span class="persona-tab-dot"></span>
+            {/if}
+          </button>
+          {#if isNodeOwner}
+            <button
+              type="button"
+              role="tab"
+              class="persona-modal-tab"
+              class:active={personaModalTab === "voice"}
+              aria-selected={personaModalTab === "voice"}
+              on:click={() => (personaModalTab = "voice")}
+            >
+              🎙️ {$_("krea_persona_tab_voice", {}, "Голос")}
+            </button>
+          {/if}
         </div>
 
         <div class="modal-body">
-          <div class="modal-field">
-            <label for="p-name">{$_("krea_persona_name", {}, "Имя персоны:")}</label>
-            <input
-              id="p-name"
-              type="text"
-              placeholder={$_("krea_persona_name_placeholder", {}, "например: Кира, Alex, June...")}
-              bind:value={personaFormName}
-              class="modal-input"
-            />
-          </div>
+          {#if personaModalTab === "profile"}
+            <div class="persona-modal-row-2">
+              <div class="modal-field">
+                <label for="p-name">{$_("krea_persona_name", {}, "Имя персоны:")}</label>
+                <input
+                  id="p-name"
+                  type="text"
+                  placeholder={$_("krea_persona_name_placeholder", {}, "например: Кира, Alex, June...")}
+                  bind:value={personaFormName}
+                  class="modal-input"
+                />
+              </div>
 
-          <div class="modal-field">
-            <label for="p-title">{$_("krea_persona_role", {}, "Амплуа / Роль:")}</label>
-            <input
-              id="p-title"
-              type="text"
-              placeholder={$_("krea_persona_role_placeholder", {}, "например: Alt Girl, Tech Lead, Фотомодель...")}
-              bind:value={personaFormTitle}
-              class="modal-input"
-            />
-          </div>
-
-          <div class="modal-field">
-            <div class="modal-label-row">
-              <label for="p-prompt">{$_("krea_verbal_passport", {}, "Словесный паспорт (черты лица, прическа, особенности):")}</label>
-              {#if personaFormAvatarPreview}
-                <button
-                  type="button"
-                  class="vision-inline-link"
-                  disabled={isAnalyzingFace}
-                  on:click={() => analyzeFaceForPassport(personaFormAvatarData || personaFormAvatarPreview)}
-                >
-                  {#if isAnalyzingFace}
-                    ⏳ {$_("krea_analyzing_face", {}, "Анализируем лицо...")}
-                  {:else}
-                    🔍 {$_("krea_autofill_photo", {}, "Заполнить по фото")}
-                  {/if}
-                </button>
-              {/if}
+              <div class="modal-field">
+                <label for="p-title">{$_("krea_persona_role", {}, "Амплуа / Роль:")}</label>
+                <input
+                  id="p-title"
+                  type="text"
+                  placeholder={$_("krea_persona_role_placeholder", {}, "например: Alt Girl, Tech Lead, Фотомодель...")}
+                  bind:value={personaFormTitle}
+                  class="modal-input"
+                />
+              </div>
             </div>
-            <textarea
-              id="p-prompt"
-              rows="4"
-              placeholder={$_("krea_persona_prompt_placeholder", {}, "детальное словесное описание внешности для фиксации лица во всех генерациях...")}
-              bind:value={personaFormPrompt}
-              class="modal-textarea"
-            ></textarea>
-            <span class="field-hint">{$_("krea_passport_hint", {}, "Фиксирует внешность персонажа во всех генерациях. Фотография лица анализируется Vision-нейросетью для извлечения черт.")}</span>
-          </div>
 
-          <div class="modal-field">
-            <label for="p-personality">{$_("krea_persona_personality", {}, "Характер, биография и манера речи (Lore & Voice):")}</label>
-            <textarea
-              id="p-personality"
-              rows="3"
-              placeholder={$_("krea_persona_personality_placeholder", {}, "например: 23 года, графический дизайнер, самоирония, любит утренний чёрный кофе, винтаж и плёночное зерно, пишет просто и тепло от первого лица...")}
-              bind:value={personaFormPersonality}
-              class="modal-textarea"
-            ></textarea>
-            <span class="field-hint">{$_("krea_personality_hint", {}, "Инжектится в контекст LLM для Режиссёра, реплик в раскадровке, постов от лица персоны и будущих диалогов в чате.")}</span>
-          </div>
+            <div class="modal-field">
+              <label for="p-avatar">{$_("krea_avatar_face_ref", {}, "Аватар / Референс лица:")}</label>
+              <div class="avatar-generator-card">
+                <div class="avatar-preview-container">
+                  {#if isGeneratingAvatar}
+                    <div class="avatar-loading-box">
+                      <span class="avatar-spinner">⏳</span>
+                      <span>{canShowStudioTab && !isSdxlModel(sliders.base_model) ? "Krea 2..." : $_("krea_creating", {}, "Создание...")}</span>
+                    </div>
+                  {:else if personaFormAvatarPreview}
+                    <img src={personaFormAvatarPreview} alt="Avatar" class="avatar-preview-box" />
+                  {:else}
+                    <div class="avatar-empty-box">👤</div>
+                  {/if}
+                </div>
 
-          {#if isNodeOwner}
+                <div class="avatar-actions-col">
+                  <div class="avatar-controls-row">
+                    <select bind:value={avatarGenArchetype} class="select-styled archetype-select" disabled={isGeneratingAvatar}>
+                      <option value="prompt">{$_("krea_from_passport", {}, "По словесному паспорту")}</option>
+                      {#each aiArchetypes as arch}
+                        <option value={arch.id}>{arch.name}</option>
+                      {/each}
+                    </select>
+
+                    <button
+                      type="button"
+                      class="generate-avatar-btn"
+                      disabled={isGeneratingAvatar || (!personaFormPrompt.trim() && avatarGenArchetype === "prompt")}
+                      on:click={generateAvatarForPersona}
+                    >
+                      {#if isGeneratingAvatar}
+                        🎨 {$_("krea_creating", {}, "Создание...")}
+                      {:else}
+                        ✨ {$_("krea_generate_btn", {}, "Сгенерировать")}
+                      {/if}
+                    </button>
+                  </div>
+
+                  <div class="avatar-manual-upload">
+                    <span class="upload-hint">{$_("krea_upload_photo_ref", {}, "Или загрузите фото лица (референс):")}</span>
+                    <input
+                      id="p-avatar"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      on:change={handleAvatarUpload}
+                      class="file-input"
+                      disabled={isGeneratingAvatar || isAnalyzingFace}
+                    />
+                    {#if personaFormAvatarPreview}
+                      <button
+                        type="button"
+                        class="vision-analyze-btn"
+                        disabled={isAnalyzingFace}
+                        on:click={() => analyzeFaceForPassport(personaFormAvatarData || personaFormAvatarPreview)}
+                      >
+                        {#if isAnalyzingFace}
+                          ⏳ {$_("krea_analyzing_face", {}, "Распознавание лица через Vision...")}
+                        {:else}
+                          ✨ {$_("krea_recognize_features", {}, "Распознать черты лица с фото (Vision)")}
+                        {/if}
+                      </button>
+                    {/if}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-field">
+              <div class="modal-label-row">
+                <label for="p-prompt">{$_("krea_verbal_passport", {}, "Словесный паспорт (черты лица, прическа, особенности):")}</label>
+                {#if personaFormAvatarPreview}
+                  <button
+                    type="button"
+                    class="vision-inline-link"
+                    disabled={isAnalyzingFace}
+                    on:click={() => analyzeFaceForPassport(personaFormAvatarData || personaFormAvatarPreview)}
+                  >
+                    {#if isAnalyzingFace}
+                      ⏳ {$_("krea_analyzing_face", {}, "Анализируем лицо...")}
+                    {:else}
+                      🔍 {$_("krea_autofill_photo", {}, "Заполнить по фото")}
+                    {/if}
+                  </button>
+                {/if}
+              </div>
+              <textarea
+                id="p-prompt"
+                rows="3"
+                placeholder={$_("krea_persona_prompt_placeholder", {}, "детальное словесное описание внешности для фиксации лица во всех генерациях...")}
+                bind:value={personaFormPrompt}
+                class="modal-textarea"
+              ></textarea>
+              <span class="field-hint">{$_("krea_passport_hint", {}, "Фиксирует внешность персонажа во всех генерациях. Фотография лица анализируется Vision-нейросетью для извлечения черт.")}</span>
+            </div>
+
+            <div class="modal-field">
+              <label for="p-personality">{$_("krea_persona_personality", {}, "Характер, биография и манера речи (Lore & Voice):")}</label>
+              <textarea
+                id="p-personality"
+                rows="3"
+                placeholder={$_("krea_persona_personality_placeholder", {}, "например: 23 года, графический дизайнер, самоирония, любит утренний чёрный кофе, винтаж и плёночное зерно, пишет просто и тепло от первого лица...")}
+                bind:value={personaFormPersonality}
+                class="modal-textarea"
+              ></textarea>
+              <span class="field-hint">{$_("krea_personality_hint", {}, "Инжектится в контекст LLM для Режиссёра, реплик в раскадровке, постов от лица персоны и будущих диалогов в чате.")}</span>
+            </div>
+          {:else if personaModalTab === "voice" && isNodeOwner}
             <div class="modal-field persona-voice-section">
               <div class="persona-voice-header">
                 <span class="persona-voice-title">🎙️ {$_("krea_persona_voice_section", {}, "Голос персоны (звонки и озвучка)")}</span>
@@ -11647,36 +11764,53 @@
                 {/if}
               </div>
 
+              <div class="persona-voice-field">
+                <label for="p-voice-engine" class="persona-voice-sublabel">{$_("krea_persona_voice_engine", {}, "Движок речи:")}</label>
+                <select
+                  id="p-voice-engine"
+                  bind:value={personaFormVoiceEngine}
+                  on:change={() => { voiceDeleteConfirm = false; stopVoicePreview(); }}
+                  class="select-styled modal-input persona-voice-select-full"
+                >
+                  <option value="direct_chatterbox">Ollama + Chatterbox Turbo (EN · laughs/sighs)</option>
+                  <option value="direct_chatterbox_ml">Ollama + Chatterbox Multilingual (RU / 23 langs)</option>
+                  <option value="direct">Ollama + Kokoro 82M (ultra-fast)</option>
+                  <option value="personaplex">PersonaPlex 4-bit</option>
+                </select>
+              </div>
+
               <div class="persona-voice-grid">
-                <div>
-                  <label for="p-voice-engine" class="persona-voice-sublabel">{$_("krea_persona_voice_engine", {}, "Движок речи:")}</label>
+                <div class="persona-voice-col">
+                  <label for="p-voice-lang" class="persona-voice-sublabel">{$_("krea_persona_voice_lang", {}, "Язык речи:")}</label>
                   <select
-                    id="p-voice-engine"
-                    bind:value={personaFormVoiceEngine}
-                    on:change={() => { voiceDeleteConfirm = false; stopVoicePreview(); }}
-                    class="select-styled modal-input"
+                    id="p-voice-lang"
+                    bind:value={personaFormVoiceLanguage}
+                    class="select-styled modal-input persona-voice-select-full"
                   >
-                    <option value="direct_chatterbox">Ollama + Chatterbox Turbo</option>
-                    <option value="direct_chatterbox_ml">Ollama + Chatterbox Multilingual (RU / 23 langs)</option>
-                    <option value="direct">Ollama + Kokoro 82M</option>
-                    <option value="personaplex">PersonaPlex 4-bit</option>
+                    <option value="auto">Auto-detect</option>
+                    <option value="ru">Русский (RU)</option>
+                    <option value="en">English (EN)</option>
+                    <option value="de">Deutsch (DE)</option>
+                    <option value="it">Italiano (IT)</option>
+                    <option value="fr">Français (FR)</option>
+                    <option value="es">Español (ES)</option>
                   </select>
                 </div>
 
-                <div>
+                <div class="persona-voice-col">
                   <label for="p-voice-select" class="persona-voice-sublabel">{$_("krea_persona_voice_select", {}, "Голос:")}</label>
                   <div class="persona-voice-select-row">
                     <select
                       id="p-voice-select"
                       value={activePersonaVoiceId}
                       on:change={(e) => handleActivePersonaVoiceChange(e.currentTarget.value)}
-                      class="select-styled modal-input"
+                      class="select-styled modal-input persona-voice-select-full"
                     >
                       {#if personaVoiceOptionsForEngine.length === 0}
                         <option value={activePersonaVoiceId}>{activePersonaVoiceId || "default"}</option>
                       {:else}
                         {#each personaVoiceOptionsForEngine as v (v.id)}
-                          <option value={v.id}>{v.name}{v.desc ? ` — ${v.desc}` : ""}</option>
+                          <option value={v.id}>{v.name}</option>
                         {/each}
                       {/if}
                     </select>
@@ -11748,209 +11882,142 @@
               {#if voiceStatusMsg}
                 <div class="persona-voice-status {voiceStatusType}">{voiceStatusMsg}</div>
               {/if}
-              <span class="field-hint">{$_("krea_persona_voice_upload_hint", {}, "Загрузите чистую запись голоса (5–15 сек, WAV/MP3/OGG/M4A) для zero-shot клонирования в Chatterbox Turbo. Доступно только владельцу ноды.")}</span>
+              <span class="field-hint">{$_("krea_persona_voice_upload_hint", {}, "Загрузите чистую запись голоса (5–15 сек, WAV/MP3/OGG/M4A) для zero-shot клонирования в Chatterbox. Доступно только владельцу ноды.")}</span>
             </div>
-          {/if}
-
-          <div class="modal-field" style="background: rgba(120, 140, 255, 0.05); border: 1px solid rgba(120, 140, 255, 0.18); border-radius: 10px; padding: 10px 12px;">
-            <div class="modal-label-row" style="align-items: center; justify-content: space-between; display: flex; gap: 8px; flex-wrap: wrap;">
-              <label style="display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer;">
-                <input type="checkbox" bind:checked={personaFormPresetEnabled} />
-                <span>🎛️ {$_("krea_persona_native_preset", {}, "Закрепить родную модель и веса LoRA за персоной")}</span>
-              </label>
-              <button
-                type="button"
-                class="vision-inline-link"
-                on:click={captureStudioSettingsIntoPersonaForm}
-              >
-                📥 {$_("krea_capture_studio_settings", {}, "Взять текущие из Студии")}
-              </button>
-            </div>
-            {#if personaFormPresetEnabled}
-              <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 9px;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center;">
-                  <div>
-                    <label for="p-base-model" style="font-size: 11.5px; opacity: 0.85;">{$_("krea_base_engine", {}, "Базовая модель:")}</label>
-                    <select id="p-base-model" bind:value={personaFormBaseModel} class="select-styled modal-input">
-                      <option value="sdxl_realistic">⚡ Express · Realistic</option>
-                      <option value="sdxl_perfect">⚡ Express · Perfect</option>
-                      <option value="sdxl_fantasy">⚡ Express · Fantasy</option>
-                      <option value="sdxl_tooned">⚡ Express · Tooned</option>
-                      {#if canShowStudioTab && studioEngineMode !== "sdxl"}
-                        <option value="realism">🎬 Studio · Krea 2 Realism</option>
-                        <option value="semi_realism">🎬 Studio · Muse Semi-Realism</option>
-                        <option value="anima">🎬 Studio · Anima Aesthetic 2D</option>
-                      {/if}
-                    </select>
-                  </div>
-                  <div style="padding-top: 14px;">
-                    <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer;">
-                      <input type="checkbox" bind:checked={personaFormUseFaceRef} />
-                      <span>📸 {$_("krea_persona_face_lock", {}, "Face Lock from avatar")}</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div>
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                    <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_archetypes", {}, "Characters (LoRA):")}</span>
-                    {#if canImportCivitaiLoras}
-                      <button
-                        type="button"
-                        class="civitai-add-inline-btn"
-                        on:click={() => openCivitaiLoraModal("character", "persona_form")}
-                      >
-                        {$_("krea_civitai_add_char_btn", {}, "+ Add Character from CivitAI")}
-                      </button>
-                    {/if}
-                  </div>
-                  <div class="persona-lora-chip-grid">
-                    {#each personaModalArchetypes as arch}
-                      <button
-                        type="button"
-                        class="persona-lora-chip-btn"
-                        class:active={personaFormArchetypes.includes(arch.id)}
-                        on:click={() => togglePersonaFormArchetype(arch.id)}
-                      >
-                        {#if arch.image_url}
-                          <img src={arch.image_url} alt="" class="persona-chip-thumb" loading="lazy" />
-                        {:else if arch.icon}
-                          <span>{arch.icon}</span>
+          {:else if personaModalTab === "render"}
+            <div class="modal-field persona-render-section">
+              <div class="modal-label-row" style="align-items: center; justify-content: space-between; display: flex; gap: 8px; flex-wrap: wrap;">
+                <label style="display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer;">
+                  <input type="checkbox" bind:checked={personaFormPresetEnabled} />
+                  <span>🎛️ {$_("krea_persona_native_preset", {}, "Закрепить родную модель и веса LoRA за персоной")}</span>
+                </label>
+                <button
+                  type="button"
+                  class="vision-inline-link"
+                  on:click={captureStudioSettingsIntoPersonaForm}
+                >
+                  📥 {$_("krea_capture_studio_settings", {}, "Взять текущие из Студии")}
+                </button>
+              </div>
+              {#if personaFormPresetEnabled}
+                <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 9px;">
+                  <div class="persona-modal-row-2" style="align-items: center;">
+                    <div style="min-width: 0;">
+                      <label for="p-base-model" style="font-size: 11.5px; opacity: 0.85;">{$_("krea_base_engine", {}, "Базовая модель:")}</label>
+                      <select id="p-base-model" bind:value={personaFormBaseModel} class="select-styled modal-input persona-voice-select-full">
+                        <option value="sdxl_realistic">⚡ Express · Realistic</option>
+                        <option value="sdxl_perfect">⚡ Express · Perfect</option>
+                        <option value="sdxl_fantasy">⚡ Express · Fantasy</option>
+                        <option value="sdxl_tooned">⚡ Express · Tooned</option>
+                        {#if canShowStudioTab && studioEngineMode !== "sdxl"}
+                          <option value="realism">🎬 Studio · Krea 2 Realism</option>
+                          <option value="semi_realism">🎬 Studio · Muse Semi-Realism</option>
+                          <option value="anima">🎬 Studio · Anima Aesthetic 2D</option>
                         {/if}
-                        <span>{arch.name}</span>
-                      </button>
-                    {/each}
-                  </div>
-                  {#each personaFormArchetypes as aid}
-                    <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px;">
-                      <span style="min-width: 90px; opacity: 0.85;">{$_("krea_persona_lora_weight", { id: aid }, `Weight ${aid}:`)}</span>
-                      <input
-                        type="range"
-                        min="0.1"
-                        max="1.4"
-                        step="0.05"
-                        value={personaFormArchetypeWeights[aid] ?? 0.8}
-                        on:input={(ev) => { personaFormArchetypeWeights = { ...personaFormArchetypeWeights, [aid]: parseFloat(ev.target.value) }; }}
-                        style="flex: 1;"
-                      />
-                      <span style="min-width: 34px; text-align: right;">{(personaFormArchetypeWeights[aid] ?? 0.8).toFixed(2)}</span>
+                      </select>
                     </div>
-                  {/each}
-                </div>
-
-                <div>
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                    <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_styles", {}, "Style / Concept LoRAs (optional):")}</span>
-                    {#if canImportCivitaiLoras}
-                      <button
-                        type="button"
-                        class="civitai-add-inline-btn"
-                        on:click={() => openCivitaiLoraModal("style", "persona_form")}
-                      >
-                        {$_("krea_civitai_add_style_short", {}, "+ Add Style from CivitAI")}
-                      </button>
-                    {/if}
+                    <div style="padding-top: 14px;">
+                      <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer;">
+                        <input type="checkbox" bind:checked={personaFormUseFaceRef} />
+                        <span>📸 {$_("krea_persona_face_lock", {}, "Face Lock from avatar")}</span>
+                      </label>
+                    </div>
                   </div>
-                  <div class="persona-lora-chip-grid">
-                    {#each personaModalStyles as st}
-                      <button
-                        type="button"
-                        class="persona-lora-chip-btn"
-                        class:active={personaFormStyles.includes(st.id)}
-                        on:click={() => togglePersonaFormStyle(st.id)}
-                      >
-                        {#if st.image_url}
-                          <img src={st.image_url} alt="" class="persona-chip-thumb" loading="lazy" />
-                        {:else if st.icon}
-                          <span>{st.icon}</span>
-                        {/if}
-                        <span>{st.name}</span>
-                      </button>
+
+                  <div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                      <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_archetypes", {}, "Characters (LoRA):")}</span>
+                      {#if canImportCivitaiLoras}
+                        <button
+                          type="button"
+                          class="civitai-add-inline-btn"
+                          on:click={() => openCivitaiLoraModal("character", "persona_form")}
+                        >
+                          {$_("krea_civitai_add_char_btn", {}, "+ Add Character from CivitAI")}
+                        </button>
+                      {/if}
+                    </div>
+                    <div class="persona-lora-chip-grid">
+                      {#each personaModalArchetypes as arch}
+                        <button
+                          type="button"
+                          class="persona-lora-chip-btn"
+                          class:active={personaFormArchetypes.includes(arch.id)}
+                          on:click={() => togglePersonaFormArchetype(arch.id)}
+                        >
+                          {#if arch.image_url}
+                            <img src={arch.image_url} alt="" class="persona-chip-thumb" loading="lazy" />
+                          {:else if arch.icon}
+                            <span>{arch.icon}</span>
+                          {/if}
+                          <span>{arch.name}</span>
+                        </button>
+                      {/each}
+                    </div>
+                    {#each personaFormArchetypes as aid}
+                      <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px;">
+                        <span style="min-width: 90px; opacity: 0.85;">{$_("krea_persona_lora_weight", { id: aid }, `Weight ${aid}:`)}</span>
+                        <input
+                          type="range"
+                          min="0.1"
+                          max="1.4"
+                          step="0.05"
+                          value={personaFormArchetypeWeights[aid] ?? 0.8}
+                          on:input={(ev) => { personaFormArchetypeWeights = { ...personaFormArchetypeWeights, [aid]: parseFloat(ev.target.value) }; }}
+                          style="flex: 1;"
+                        />
+                        <span style="min-width: 34px; text-align: right;">{(personaFormArchetypeWeights[aid] ?? 0.8).toFixed(2)}</span>
+                      </div>
                     {/each}
                   </div>
+
+                  <div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                      <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_styles", {}, "Style / Concept LoRAs (optional):")}</span>
+                      {#if canImportCivitaiLoras}
+                        <button
+                          type="button"
+                          class="civitai-add-inline-btn"
+                          on:click={() => openCivitaiLoraModal("style", "persona_form")}
+                        >
+                          {$_("krea_civitai_add_style_short", {}, "+ Add Style from CivitAI")}
+                        </button>
+                      {/if}
+                    </div>
+                    <div class="persona-lora-chip-grid">
+                      {#each personaModalStyles as st}
+                        <button
+                          type="button"
+                          class="persona-lora-chip-btn"
+                          class:active={personaFormStyles.includes(st.id)}
+                          on:click={() => togglePersonaFormStyle(st.id)}
+                        >
+                          {#if st.image_url}
+                            <img src={st.image_url} alt="" class="persona-chip-thumb" loading="lazy" />
+                          {:else if st.icon}
+                            <span>{st.icon}</span>
+                          {/if}
+                          <span>{st.name}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  <span class="field-hint">{$_("krea_persona_native_preset_hint", {}, "When this persona is selected, Studio automatically applies her model and LoRA weights. For a dedicated character LoRA (e.g. Domi), disable Face Lock.")}</span>
                 </div>
-                <span class="field-hint">{$_("krea_persona_native_preset_hint", {}, "When this persona is selected, Studio automatically applies her model and LoRA weights. For a dedicated character LoRA (e.g. Domi), disable Face Lock.")}</span>
+              {/if}
+            </div>
+
+            {#if effectiveCivitaiAccounts.length > 0}
+              <div class="modal-field">
+                <label for="p-civitai-acc">{$_("civitai_persona_acc_label", {}, "CivitAI publishing account (MCP):")}</label>
+                <select id="p-civitai-acc" bind:value={personaFormCivitaiAccount} class="select-styled modal-input persona-voice-select-full">
+                  <option value="">{$_("civitai_default_acc", {}, "Default")}</option>
+                  {#each effectiveCivitaiAccounts as acc}
+                    <option value={acc.id}>{acc.label}</option>
+                  {/each}
+                </select>
               </div>
             {/if}
-          </div>
-
-          <div class="modal-field">
-            <label for="p-avatar">{$_("krea_avatar_face_ref", {}, "Аватар / Референс лица:")}</label>
-            <div class="avatar-generator-card">
-              <div class="avatar-preview-container">
-                {#if isGeneratingAvatar}
-                  <div class="avatar-loading-box">
-                    <span class="avatar-spinner">⏳</span>
-                    <span>{canShowStudioTab && !isSdxlModel(sliders.base_model) ? "Krea 2..." : $_("krea_creating", {}, "Создание...")}</span>
-                  </div>
-                {:else if personaFormAvatarPreview}
-                  <img src={personaFormAvatarPreview} alt="Avatar" class="avatar-preview-box" />
-                {:else}
-                  <div class="avatar-empty-box">👤</div>
-                {/if}
-              </div>
-
-              <div class="avatar-actions-col">
-                <div class="avatar-controls-row">
-                  <select bind:value={avatarGenArchetype} class="select-styled archetype-select" disabled={isGeneratingAvatar}>
-                    <option value="prompt">{$_("krea_from_passport", {}, "По словесному паспорту")}</option>
-                    {#each aiArchetypes as arch}
-                      <option value={arch.id}>{arch.name}</option>
-                    {/each}
-                  </select>
-
-                  <button
-                    type="button"
-                    class="generate-avatar-btn"
-                    disabled={isGeneratingAvatar || (!personaFormPrompt.trim() && avatarGenArchetype === "prompt")}
-                    on:click={generateAvatarForPersona}
-                  >
-                    {#if isGeneratingAvatar}
-                      🎨 {$_("krea_creating", {}, "Создание...")}
-                    {:else}
-                      ✨ {$_("krea_generate_btn", {}, "Сгенерировать")}
-                    {/if}
-                  </button>
-                </div>
-
-                <div class="avatar-manual-upload">
-                  <span class="upload-hint">{$_("krea_upload_photo_ref", {}, "Или загрузите фото лица (референс):")}</span>
-                  <input
-                    id="p-avatar"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    on:change={handleAvatarUpload}
-                    class="file-input"
-                    disabled={isGeneratingAvatar || isAnalyzingFace}
-                  />
-                  {#if personaFormAvatarPreview}
-                    <button
-                      type="button"
-                      class="vision-analyze-btn"
-                      disabled={isAnalyzingFace}
-                      on:click={() => analyzeFaceForPassport(personaFormAvatarData || personaFormAvatarPreview)}
-                    >
-                      {#if isAnalyzingFace}
-                        ⏳ {$_("krea_analyzing_face", {}, "Распознавание лица через Vision...")}
-                      {:else}
-                        ✨ {$_("krea_recognize_features", {}, "Распознать черты лица с фото (Vision)")}
-                      {/if}
-                    </button>
-                  {/if}
-                </div>
-              </div>
-            </div>
-          </div>
-          {#if effectiveCivitaiAccounts.length > 0}
-            <div class="modal-field">
-              <label for="p-civitai-acc">{$_("civitai_persona_acc_label", {}, "CivitAI publishing account (MCP):")}</label>
-              <select id="p-civitai-acc" bind:value={personaFormCivitaiAccount} class="select-styled modal-input">
-                <option value="">{$_("civitai_default_acc", {}, "Default")}</option>
-                {#each effectiveCivitaiAccounts as acc}
-                  <option value={acc.id}>{acc.label}</option>
-                {/each}
-              </select>
-            </div>
           {/if}
         </div>
 
@@ -12990,14 +13057,90 @@
     color: #ffffff;
   }
 
+  .persona-modal-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 20px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+  }
+
+  .persona-modal-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    background: transparent;
+    color: rgba(242, 229, 237, 0.7);
+    transition: all 0.15s;
+  }
+
+  .persona-modal-tab:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #F2E5ED;
+  }
+
+  .persona-modal-tab.active {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(167, 139, 250, 0.36);
+    color: #ffffff;
+  }
+
+  .persona-tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #a78bfa;
+  }
+
+  .persona-modal-row-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .persona-modal-row-2 > * {
+    min-width: 0;
+  }
+
+  .persona-render-section {
+    background: rgba(120, 140, 255, 0.05);
+    border: 1px solid rgba(120, 140, 255, 0.18);
+    border-radius: 10px;
+    padding: 12px;
+  }
+
   .persona-voice-section {
     background: rgba(16, 185, 129, 0.06);
     border: 1px solid rgba(52, 211, 153, 0.22);
     border-radius: 10px;
-    padding: 10px 12px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .persona-voice-field,
+  .persona-voice-col {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .persona-voice-select-full {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .persona-voice-header {
@@ -13021,14 +13164,19 @@
 
   .persona-voice-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
     align-items: end;
   }
 
   @media (max-width: 600px) {
-    .persona-voice-grid {
-      grid-template-columns: 1fr;
+    .persona-voice-grid,
+    .persona-modal-row-2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .persona-modal-tabs {
+      padding: 0 14px 10px;
+      overflow-x: auto;
     }
   }
 
@@ -15696,6 +15844,25 @@
     background: #059669;
     border-color: #047857;
     color: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-modal-tabs {
+    border-bottom-color: #e5e7eb;
+  }
+  .krea-studio-root.light-theme .persona-modal-tab {
+    color: #4b5563;
+  }
+  .krea-studio-root.light-theme .persona-modal-tab:hover {
+    background: #f3f4f6;
+    color: #111827;
+  }
+  .krea-studio-root.light-theme .persona-modal-tab.active {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .persona-render-section {
+    background: #f5f3ff;
+    border-color: #ddd6fe;
   }
   .krea-studio-root.light-theme .persona-voice-section {
     background: #ecfdf5;

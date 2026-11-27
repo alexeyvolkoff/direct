@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Önizleme başarısız: {error}",
   "krea_persona_voice_delete": "Özel sesi sil",
   "krea_persona_voice_deleted": "Özel ses silindi",
-  "krea_persona_voice_personaplex_hint": "PersonaPlex sesleri doğrudan canlı sesli aramalarda çalınır."
+  "krea_persona_voice_personaplex_hint": "PersonaPlex sesleri doğrudan canlı sesli aramalarda çalınır.",
+  "krea_persona_tab_profile": "Profil",
+  "krea_persona_tab_render": "Stil ve LoRA",
+  "krea_persona_tab_voice": "Ses",
+  "krea_persona_voice_lang": "Konuşma Dili:"
 }

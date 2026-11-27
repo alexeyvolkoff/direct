@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "ההשמעה נכשלה: {error}",
   "krea_persona_voice_delete": "מחק קול מותאם אישית",
   "krea_persona_voice_deleted": "הקול המותאם אישית נמחק",
-  "krea_persona_voice_personaplex_hint": "קולות PersonaPlex מושמעים ישירות במהלך שיחת קול חיה."
+  "krea_persona_voice_personaplex_hint": "קולות PersonaPlex מושמעים ישירות במהלך שיחת קול חיה.",
+  "krea_persona_tab_profile": "פרופיל",
+  "krea_persona_tab_render": "סגנון ו-LoRA",
+  "krea_persona_tab_voice": "קול",
+  "krea_persona_voice_lang": "שפת דיבור:"
 }

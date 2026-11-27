@@ -2122,5 +2122,9 @@
   "krea_persona_voice_preview_err": "Preview failed: {error}",
   "krea_persona_voice_delete": "Delete custom voice",
   "krea_persona_voice_deleted": "Custom voice deleted",
-  "krea_persona_voice_personaplex_hint": "PersonaPlex voices play directly during live voice calls."
+  "krea_persona_voice_personaplex_hint": "PersonaPlex voices play directly during live voice calls.",
+  "krea_persona_tab_profile": "Profile",
+  "krea_persona_tab_render": "Style & LoRA",
+  "krea_persona_tab_voice": "Voice",
+  "krea_persona_voice_lang": "Speech Language:"
 }

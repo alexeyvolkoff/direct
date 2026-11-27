@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Échec de l'aperçu : {error}",
   "krea_persona_voice_delete": "Supprimer la voix personnalisée",
   "krea_persona_voice_deleted": "Voix personnalisée supprimée",
-  "krea_persona_voice_personaplex_hint": "Les voix PersonaPlex sont lues directement pendant les appels en direct."
+  "krea_persona_voice_personaplex_hint": "Les voix PersonaPlex sont lues directement pendant les appels en direct.",
+  "krea_persona_tab_profile": "Profil",
+  "krea_persona_tab_render": "Style & LoRA",
+  "krea_persona_tab_voice": "Voix",
+  "krea_persona_voice_lang": "Langue :"
 }

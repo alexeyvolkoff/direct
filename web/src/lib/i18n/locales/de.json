@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Vorschau fehlgeschlagen: {error}",
   "krea_persona_voice_delete": "Eigene Stimme löschen",
   "krea_persona_voice_deleted": "Eigene Stimme gelöscht",
-  "krea_persona_voice_personaplex_hint": "PersonaPlex-Stimmen sind direkt während eines Live-Anrufs hörbar."
+  "krea_persona_voice_personaplex_hint": "PersonaPlex-Stimmen sind direkt während eines Live-Anrufs hörbar.",
+  "krea_persona_tab_profile": "Profil",
+  "krea_persona_tab_render": "Stil & LoRA",
+  "krea_persona_tab_voice": "Stimme",
+  "krea_persona_voice_lang": "Sprache:"
 }

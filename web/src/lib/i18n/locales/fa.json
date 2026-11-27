@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "خطا در پخش نمونه: {error}",
   "krea_persona_voice_delete": "حذف صدای سفارشی",
   "krea_persona_voice_deleted": "صدای سفارشی حذف شد",
-  "krea_persona_voice_personaplex_hint": "صداهای PersonaPlex مستقیماً هنگام تماس زنده پخش می‌شوند."
+  "krea_persona_voice_personaplex_hint": "صداهای PersonaPlex مستقیماً هنگام تماس زنده پخش می‌شوند.",
+  "krea_persona_tab_profile": "پروفایل",
+  "krea_persona_tab_render": "سبک و LoRA",
+  "krea_persona_tab_voice": "صدا",
+  "krea_persona_voice_lang": "زبان گفتار:"
 }

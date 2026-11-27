@@ -2122,5 +2122,9 @@
   "krea_persona_voice_preview_err": "Не удалось воспроизвести пример: {error}",
   "krea_persona_voice_delete": "Удалить пользовательский голос",
   "krea_persona_voice_deleted": "Пользовательский голос удалён",
-  "krea_persona_voice_personaplex_hint": "Голоса PersonaPlex звучат непосредственно во время звонка."
+  "krea_persona_voice_personaplex_hint": "Голоса PersonaPlex звучат непосредственно во время звонка.",
+  "krea_persona_tab_profile": "Профиль",
+  "krea_persona_tab_render": "Стиль и LoRA",
+  "krea_persona_tab_voice": "Голос",
+  "krea_persona_voice_lang": "Язык речи:"
 }

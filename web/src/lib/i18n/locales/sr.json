@@ -2116,5 +2116,9 @@
   "krea_persona_voice_preview_err": "Reprodukcija nije uspela: {error}",
   "krea_persona_voice_delete": "Obriši prilagođeni glas",
   "krea_persona_voice_deleted": "Prilagođeni glas obrisan",
-  "krea_persona_voice_personaplex_hint": "PersonaPlex glasovi se reprodukuju direktno tokom glasovnog poziva."
+  "krea_persona_voice_personaplex_hint": "PersonaPlex glasovi se reprodukuju direktno tokom glasovnog poziva.",
+  "krea_persona_tab_profile": "Profil",
+  "krea_persona_tab_render": "Stil i LoRA",
+  "krea_persona_tab_voice": "Glas",
+  "krea_persona_voice_lang": "Jezik govora:"
 }
