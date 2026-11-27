@@ -799,65 +799,74 @@ class DirectBrainEngine:
 
                     full_reply = ""
                     sent_buf = ""
-                    first_audio_sent = False
+                    sentence_q: "queue.Queue[Optional[str]]" = queue.Queue()
+                    first_audio_sent = threading.Event()
 
-                    with urllib.request.urlopen(req, timeout=45) as resp:
-                        for raw_line in resp:
+                    def _tts_worker() -> None:
+                        while not cancel_ev.is_set() and not stop_event.is_set():
+                            try:
+                                item = sentence_q.get(timeout=0.05)
+                            except queue.Empty:
+                                continue
+                            if item is None:
+                                break
                             if cancel_ev.is_set() or stop_event.is_set():
                                 break
-                            line = raw_line.decode("utf-8", errors="ignore").strip()
-                            if not line:
-                                continue
-                            try:
-                                obj = json.loads(line)
-                            except Exception:
-                                continue
-                            delta = (obj.get("message") or {}).get("content") or ""
-                            if delta:
-                                full_reply += delta
-                                sent_buf += delta
-                                on_event({"type": "transcript", "role": "assistant", "text": delta})
+                            self._synthesize_sentence_to_queue(
+                                item, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
+                            )
+                            if not first_audio_sent.is_set() and not cancel_ev.is_set():
+                                first_audio_sent.set()
+                                ttfa_ms = int((time.perf_counter() - t_start) * 1000)
+                                on_event({"type": "level", "step_ms": ttfa_ms})
 
-                                # Flush complete sentences straight to TTS
-                                # For Chatterbox, merge tiny lead-ins (<28 chars like "Hey!") with the next sentence
-                                # so prosody stays smooth instead of choppy 1-word bursts.
-                                parts = _SENTENCE_SPLIT_RE.split(sent_buf)
-                                min_chunk = 28 if is_cb else 1
-                                if len(parts) > 1:
-                                    merged = ""
-                                    for finished in parts[:-1]:
-                                        merged = (merged + " " + finished).strip() if merged else finished
-                                        if len(merged) < min_chunk:
-                                            continue
-                                        if not first_audio_sent:
-                                            first_audio_sent = True
-                                            ttfa_ms = int((time.perf_counter() - t_start) * 1000)
-                                            on_event({"type": "level", "step_ms": ttfa_ms})
-                                        self._synthesize_sentence_to_queue(
-                                            merged, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
-                                        )
+                    tts_thread = threading.Thread(target=_tts_worker, daemon=True)
+                    tts_thread.start()
+
+                    try:
+                        with urllib.request.urlopen(req, timeout=45) as resp:
+                            for raw_line in resp:
+                                if cancel_ev.is_set() or stop_event.is_set():
+                                    break
+                                line = raw_line.decode("utf-8", errors="ignore").strip()
+                                if not line:
+                                    continue
+                                try:
+                                    obj = json.loads(line)
+                                except Exception:
+                                    continue
+                                delta = (obj.get("message") or {}).get("content") or ""
+                                if delta:
+                                    full_reply += delta
+                                    sent_buf += delta
+                                    on_event({"type": "transcript", "role": "assistant", "text": delta})
+
+                                    # Enqueue complete sentences immediately without blocking Ollama streaming.
+                                    # For Chatterbox, merge tiny lead-ins (<28 chars like "Hey!") with the next sentence
+                                    # so prosody stays smooth instead of choppy 1-word bursts.
+                                    parts = _SENTENCE_SPLIT_RE.split(sent_buf)
+                                    min_chunk = 28 if is_cb else 1
+                                    if len(parts) > 1:
                                         merged = ""
-                                    sent_buf = (merged + " " + parts[-1]).strip() if merged else parts[-1]
-                                elif not is_cb and len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
-                                    if not first_audio_sent:
-                                        first_audio_sent = True
-                                        ttfa_ms = int((time.perf_counter() - t_start) * 1000)
-                                        on_event({"type": "level", "step_ms": ttfa_ms})
-                                    self._synthesize_sentence_to_queue(
-                                        sent_buf, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
-                                    )
-                                    sent_buf = ""
+                                        for finished in parts[:-1]:
+                                            merged = (merged + " " + finished).strip() if merged else finished
+                                            if len(merged) < min_chunk:
+                                                continue
+                                            sentence_q.put(merged)
+                                            merged = ""
+                                        sent_buf = (merged + " " + parts[-1]).strip() if merged else parts[-1]
+                                    elif not is_cb and len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
+                                        sentence_q.put(sent_buf)
+                                        sent_buf = ""
 
-                            if obj.get("done"):
-                                break
+                                if obj.get("done"):
+                                    break
 
-                    if sent_buf.strip() and not cancel_ev.is_set() and not stop_event.is_set():
-                        if not first_audio_sent:
-                            ttfa_ms = int((time.perf_counter() - t_start) * 1000)
-                            on_event({"type": "level", "step_ms": ttfa_ms})
-                        self._synthesize_sentence_to_queue(
-                            sent_buf, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
-                        )
+                        if sent_buf.strip() and not cancel_ev.is_set() and not stop_event.is_set():
+                            sentence_q.put(sent_buf.strip())
+                    finally:
+                        sentence_q.put(None)
+                        tts_thread.join(timeout=60.0)
 
                     if full_reply.strip():
                         history.append({"role": "assistant", "content": full_reply.strip()})
