@@ -2581,7 +2581,7 @@
 
   function captureStudioSettingsIntoPersonaForm() {
     personaFormPresetEnabled = true;
-    personaFormBaseModel = (canShowStudioTab && studioEngineMode !== "sdxl") ? (sliders.base_model || "realism") : normalizeSdxlModel(sliders.base_model);
+    personaFormBaseModel = canShowStudioTab ? (sliders.base_model || "realism") : normalizeSdxlModel(sliders.base_model);
     personaFormArchetypes = Array.isArray(sliders.archetypes) ? [...sliders.archetypes.filter(Boolean)] : [];
     personaFormArchetypeWeights = { ...(sliders.archetype_weights || {}) };
     for (const aid of personaFormArchetypes) {
@@ -2850,7 +2850,7 @@
     voiceStatusMsg = "";
     voiceDeleteConfirm = false;
     personaFormPresetEnabled = false;
-    personaFormBaseModel = (canShowStudioTab && studioEngineMode !== "sdxl") ? (sliders.base_model || "realism") : normalizeSdxlModel(sliders.base_model);
+    personaFormBaseModel = canShowStudioTab ? (sliders.base_model || "realism") : normalizeSdxlModel(sliders.base_model);
     personaFormArchetypes = [];
     personaFormArchetypeWeights = {};
     personaFormStyles = [];
@@ -2887,7 +2887,7 @@
     const rp = p.render_preset;
     if (rp && typeof rp === "object") {
       personaFormPresetEnabled = rp.enabled !== false;
-      personaFormBaseModel = (canShowStudioTab && studioEngineMode !== "sdxl") ? (rp.base_model || "realism") : normalizeSdxlModel(rp.base_model || sliders.base_model);
+      personaFormBaseModel = canShowStudioTab ? (rp.base_model || "realism") : normalizeSdxlModel(rp.base_model || sliders.base_model);
       personaFormArchetypes = Array.isArray(rp.archetypes) ? [...rp.archetypes] : (p.archetype ? [p.archetype] : []);
       personaFormArchetypeWeights = { ...(rp.archetype_weights || {}) };
       personaFormStyles = Array.isArray(rp.styles) ? [...rp.styles] : [];
@@ -2895,7 +2895,7 @@
       personaFormUseFaceRef = rp.use_face_ref !== undefined ? Boolean(rp.use_face_ref) : (personaFormArchetypes.length === 0);
     } else if (p.archetype) {
       personaFormPresetEnabled = true;
-      personaFormBaseModel = (canShowStudioTab && studioEngineMode !== "sdxl") ? "realism" : normalizeSdxlModel(sliders.base_model);
+      personaFormBaseModel = canShowStudioTab ? "realism" : normalizeSdxlModel(sliders.base_model);
       personaFormArchetypes = [p.archetype];
       personaFormArchetypeWeights = { [p.archetype]: 0.8 };
       personaFormStyles = [];
@@ -2903,7 +2903,7 @@
       personaFormUseFaceRef = false;
     } else {
       personaFormPresetEnabled = false;
-      personaFormBaseModel = (canShowStudioTab && studioEngineMode !== "sdxl") ? (sliders.base_model || "realism") : normalizeSdxlModel(sliders.base_model);
+      personaFormBaseModel = canShowStudioTab ? (sliders.base_model || "realism") : normalizeSdxlModel(sliders.base_model);
       personaFormArchetypes = [];
       personaFormArchetypeWeights = {};
       personaFormStyles = [];
@@ -3159,14 +3159,14 @@
       const relevantCustomLoras = personaFormPresetEnabled
         ? customCivitaiLoras.filter((cl) => personaFormArchetypes.includes(cl.id) || personaFormStyles.includes(cl.id))
         : [];
-      const resolvedFormBase = (canShowStudioTab && studioEngineMode !== "sdxl")
+      const resolvedFormBase = canShowStudioTab
         ? (personaFormBaseModel || "realism")
         : normalizeSdxlModel(personaFormBaseModel);
       const resolvedPersonaEngine = personaFormPresetEnabled
         ? (isSdxlModel(resolvedFormBase) ? "sdxl" : (resolvedFormBase === "anima" ? "anima" : "krea2"))
         : (editingPersonaId && existingPersona.engine
             ? existingPersona.engine
-            : ((canShowStudioTab && studioEngineMode !== "sdxl") ? "krea2" : "sdxl"));
+            : (canShowStudioTab ? "krea2" : "sdxl"));
       const renderPresetObj = personaFormPresetEnabled
         ? {
             enabled: true,
@@ -11912,7 +11912,7 @@
                         <option value="sdxl_perfect">⚡ Express · Perfect</option>
                         <option value="sdxl_fantasy">⚡ Express · Fantasy</option>
                         <option value="sdxl_tooned">⚡ Express · Tooned</option>
-                        {#if canShowStudioTab && studioEngineMode !== "sdxl"}
+                        {#if canShowStudioTab}
                           <option value="realism">🎬 Studio · Krea 2 Realism</option>
                           <option value="semi_realism">🎬 Studio · Muse Semi-Realism</option>
                           <option value="anima">🎬 Studio · Anima Aesthetic 2D</option>
