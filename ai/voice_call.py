@@ -2187,7 +2187,7 @@ async def voice_persona_get_prefs_endpoint(request: Request, persona_id: str):
             "engine": entry.get("engine") or DEFAULT_ENGINE,
             "kokoro_voice": entry.get("kokoro_voice") or DEFAULT_KOKORO_VOICE,
             "chatterbox_voice": entry.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE,
-            "voice_prompt": entry.get("voice_prompt") or DEFAULT_VOICE_PROMPT,
+            "voice_prompt": entry.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE,
             "language": entry.get("language") or "auto",
             "ollama_model": entry.get("ollama_model") or "",
             "voice_system_prompt": entry.get("voice_system_prompt") or "",
@@ -2349,7 +2349,7 @@ async def voice_delete_endpoint(request: Request, filename: str):
                 entry["chatterbox_voice"] = DEFAULT_CHATTERBOX_VOICE
                 changed = True
             if entry.get("voice_prompt") == custom_id:
-                entry["voice_prompt"] = DEFAULT_VOICE_PROMPT
+                entry["voice_prompt"] = DEFAULT_PERSONAPLEX_VOICE
                 changed = True
     if changed:
         _save_voice_prefs(prefs)
