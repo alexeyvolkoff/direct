@@ -476,6 +476,15 @@ class DirectBrainEngine:
             from chatterbox.tts_turbo import ChatterboxTurboTTS
 
             gpu = _query_gpu_info()
+            # Evict idle PersonaPlex if it is hogging VRAM when Chatterbox wants CUDA
+            if torch.cuda.is_available() and gpu.get("free_mb", 0) < 3100:
+                try:
+                    if _manager.personaplex_engine._lm is not None and _manager.personaplex_engine.state != "in_call":
+                        logger.info("[VoiceCall] Unloading idle PersonaPlex from VRAM before loading Chatterbox")
+                        _manager.personaplex_engine.unload_sync()
+                        gpu = _query_gpu_info()
+                except Exception:
+                    pass
             # t3=fp16 + s3gen=fp32 + inference activations need ~2.9-3.1 GiB VRAM
             use_cuda = torch.cuda.is_available() and gpu.get("free_mb", 0) >= 3100
             model = ChatterboxTurboTTS.from_pretrained(device="cpu")
@@ -1033,8 +1042,24 @@ class PersonaPlexEngine:
             gpu = _query_gpu_info()
             if gpu.get("available") and gpu.get("free_mb", 0) < 9500:
                 if status_cb:
-                    status_cb("Freeing Ollama VRAM for PersonaPlex...")
+                    status_cb("Freeing GPU VRAM (Chatterbox / Ollama / ComfyUI) for PersonaPlex...")
+                try:
+                    _manager.direct_engine.unload_chatterbox_sync()
+                except Exception:
+                    pass
                 _unload_ollama_models_sync()
+                for comfy_url in ("http://127.0.0.1:8190/free", "http://127.0.0.1:8188/free"):
+                    try:
+                        req = urllib.request.Request(
+                            comfy_url,
+                            data=json.dumps({"unload_models": True, "free_memory": True}).encode(),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req, timeout=4):
+                            pass
+                    except Exception:
+                        pass
 
             try:
                 import torch
