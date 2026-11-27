@@ -7338,6 +7338,9 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
                     if p_eng == "direct":
                         eff_engine = "kokoro"
                         eff_voice = (p_prefs.get("kokoro_voice") or "june").strip()
+                    elif p_eng == "direct_chatterbox_ml":
+                        eff_engine = "chatterbox_ml"
+                        eff_voice = (p_prefs.get("chatterbox_voice") or "default").strip()
                     else:
                         eff_engine = "chatterbox"
                         eff_voice = (p_prefs.get("chatterbox_voice") or "default").strip()
@@ -7345,7 +7348,19 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
                 pass
 
         use_kokoro = eff_engine in ("kokoro", "direct")
-        if not use_kokoro:
+        use_cb_ml = eff_engine in ("chatterbox_ml", "direct_chatterbox_ml")
+        if use_cb_ml:
+            import voice_call
+            from multilingual_tts import get_chatterbox_ml_tts
+            det_lang = voice_call._detect_speech_lang(data.text, "ru")
+            wav_bytes, _ = await asyncio.to_thread(
+                get_chatterbox_ml_tts().synthesize,
+                data.text,
+                lang=det_lang,
+                voice=(eff_voice or "default"),
+                out_format="wav",
+            )
+        elif not use_kokoro:
             try:
                 import voice_call
                 wav_bytes = await asyncio.to_thread(

@@ -3845,7 +3845,9 @@ function lastFreshTitle(messages) {
 
       if ($ttsState.voiceStreamEnabled) {
         const vp = activeChatPersona?.voice_prefs || {};
-        const eng = vp.engine === "direct" ? "kokoro" : (vp.engine === "direct_chatterbox" ? "chatterbox" : "");
+        const eng = vp.engine === "direct"
+          ? "kokoro"
+          : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : ""));
         const voice = eng === "kokoro" ? (vp.kokoro_voice || "") : (vp.chatterbox_voice || "");
         ttsPlayer.startStreamingSession("live-" + Date.now(), httpDrive, {
           personaId: activeChatPersona?.id || undefined,
@@ -6310,7 +6312,9 @@ function lastFreshTitle(messages) {
                         on:click={() => {
                           const fullText = (m.parts || []).filter((p) => p.type === "text").map((p) => p.text || "").join("\n");
                           const vp = activeChatPersona?.voice_prefs || {};
-                          const eng = vp.engine === "direct" ? "kokoro" : (vp.engine === "direct_chatterbox" ? "chatterbox" : "");
+                          const eng = vp.engine === "direct"
+                            ? "kokoro"
+                            : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : ""));
                           const voice = eng === "kokoro" ? (vp.kokoro_voice || "") : (vp.chatterbox_voice || "");
                           ttsPlayer.playMessage(m.id, fullText, httpDrive, {
                             personaId: activeChatPersona?.id || undefined,

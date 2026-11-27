@@ -2787,8 +2787,13 @@
     voiceStatusMsg = "";
     try {
       const pName = (personaFormName || "Companion").trim();
-      const sampleText = `Hey! It's ${pName}. Nice to hear your voice — ready whenever you are.`;
-      const ttsEngine = personaFormVoiceEngine === "direct" ? "kokoro" : "chatterbox";
+      const isMl = personaFormVoiceEngine === "direct_chatterbox_ml";
+      const sampleText = isMl
+        ? `Привет! Это ${pName}. Рада слышать твой голос — я на связи, когда будешь готов.`
+        : `Hey! It's ${pName}. Nice to hear your voice — ready whenever you are.`;
+      const ttsEngine = personaFormVoiceEngine === "direct"
+        ? "kokoro"
+        : (isMl ? "chatterbox_ml" : "chatterbox");
       const ttsVoice = personaFormVoiceEngine === "direct"
         ? (personaFormKokoroVoice || "june")
         : (personaFormVoiceEngine === "personaplex" ? personaFormVoicePrompt : (personaFormChatterboxVoice || "default"));
@@ -11652,6 +11657,7 @@
                     class="select-styled modal-input"
                   >
                     <option value="direct_chatterbox">Ollama + Chatterbox Turbo</option>
+                    <option value="direct_chatterbox_ml">Ollama + Chatterbox Multilingual (RU / 23 langs)</option>
                     <option value="direct">Ollama + Kokoro 82M</option>
                     <option value="personaplex">PersonaPlex 4-bit</option>
                   </select>

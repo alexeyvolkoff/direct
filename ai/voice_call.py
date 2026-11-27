@@ -61,6 +61,7 @@ DEFAULT_CHATTERBOX_VOICE = "default"
 
 CHATTERBOX_VOICES: list[dict[str, str]] = [
     {"id": "default", "name": "Chatterbox Default", "group": "Chatterbox Turbo", "desc": "Built-in expressive voice", "engine": "direct_chatterbox"},
+    {"id": "default", "name": "Chatterbox Multilingual Default", "group": "Chatterbox Multilingual (23 langs)", "desc": "Built-in multilingual voice (RU/DE/IT/EN/...)", "engine": "direct_chatterbox_ml"},
 ]
 
 # Official PersonaPlex 18 voice presets
@@ -148,6 +149,30 @@ _BACKCHANNEL_PHRASES_KOKORO: dict[str, list[str]] = {
     "curious": ["Ooh, nice...", "Oh, interesting...", "Ooh, yeah..."],
     "warm": ["Aww...", "Aww, hey...", "Oh, thanks..."],
 }
+
+_BACKCHANNEL_PHRASES_RU: dict[str, list[str]] = {
+    "amused": ["Хаха, погоди...", "Ой, правда?", "Хаха, ну ты даёшь..."],
+    "surprised": ["Ого, серьёзно?", "Ничего себе...", "Вау, правда?"],
+    "thoughtful": ["Хм, дай подумать...", "Хороший вопрос...", "Хм, ну смотри..."],
+    "empathy": ["Ох, понимаю...", "Да уж, бывает...", "Ой, держись..."],
+    "curious": ["О, интересно...", "Ого, круто...", "Хм, класс..."],
+    "warm": ["Ой, спасибо...", "Мило...", "Эй, приятно..."],
+}
+
+_CB_ML_LANGS = {
+    "ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi",
+    "it", "ja", "ko", "ms", "nl", "no", "pl", "pt", "ru", "sv", "sw", "tr", "zh",
+}
+
+
+def _detect_speech_lang(text: str, fallback: str = "en") -> str:
+    if text:
+        if re.search(r"[а-яА-ЯёЁ]", text):
+            return "ru"
+        if re.search(r"[äöüßÄÖÜ]", text):
+            return "de"
+    fb = (fallback or "en").strip().lower()[:2]
+    return fb if fb in _CB_ML_LANGS else "en"
 
 
 def _classify_backchannel_l1(user_text: str, ollama_url: str, router_model: str) -> str:
@@ -481,6 +506,13 @@ def _list_all_voices() -> list[dict[str, str]]:
                         "desc": f"Zero-shot clone ({f.name})",
                         "engine": "direct_chatterbox",
                     })
+                    voices.append({
+                        "id": f"custom:{f.name}",
+                        "name": f.stem,
+                        "group": "Custom Voice Clones (.wav)",
+                        "desc": f"Multilingual clone ({f.name})",
+                        "engine": "direct_chatterbox_ml",
+                    })
                 voices.append({
                     "id": f"custom:{f.name}",
                     "name": f.stem,
@@ -742,11 +774,11 @@ class DirectBrainEngine:
             return ""
         return text
 
-    def _transcribe_24k(self, pcm_24k: np.ndarray) -> str:
+    def _transcribe_24k_with_lang(self, pcm_24k: np.ndarray) -> tuple[str, str]:
         from scipy.signal import resample_poly
         pcm_16k = resample_poly(pcm_24k.astype(np.float32), 2, 3).astype(np.float32)
         model = self._get_whisper()
-        segments, _ = model.transcribe(
+        segments, info = model.transcribe(
             pcm_16k,
             beam_size=1,
             best_of=1,
@@ -759,7 +791,12 @@ class DirectBrainEngine:
         # Filter common Whisper silence hallucinations
         low = text.lower().strip(".!?, ")
         if low in ("", "thank you", "thanks for watching", "you", "bye", "mbc", "subtitles by"):
-            return ""
+            return "", "en"
+        lang = str(getattr(info, "language", "en") or "en").strip().lower()[:2]
+        return text, lang
+
+    def _transcribe_24k(self, pcm_24k: np.ndarray) -> str:
+        text, _ = self._transcribe_24k_with_lang(pcm_24k)
         return text
 
     def _push_pcm_to_queue(
@@ -788,12 +825,31 @@ class DirectBrainEngine:
         sentence: str,
         voice_id: str,
         tts_backend: str,
+        lang_id: str = "en",
     ) -> np.ndarray:
         """Synthesize a short utterance to 24 kHz float32 PCM (used for backchannel caching)."""
         is_cb = tts_backend == "chatterbox"
+        is_cb_ml = tts_backend == "chatterbox_ml"
         clean = _clean_for_speech(sentence, keep_chatterbox_tags=is_cb)
         if not clean:
             return np.zeros(0, dtype=np.float32)
+
+        if is_cb_ml:
+            import io
+            import soundfile as sf
+            from multilingual_tts import get_chatterbox_ml_tts
+            if self._chatterbox is not None:
+                self.unload_chatterbox_sync()
+            eff_lang = _detect_speech_lang(clean, lang_id)
+            wav_bytes, _ = get_chatterbox_ml_tts().synthesize(clean, lang=eff_lang, voice=voice_id, out_format="wav")
+            arr, sr = sf.read(io.BytesIO(wav_bytes), dtype="float32")
+            arr = np.asarray(arr, dtype=np.float32).reshape(-1)
+            if sr != 24000 and arr.size > 0:
+                from scipy.signal import resample_poly
+                from math import gcd
+                g = gcd(24000, int(sr))
+                arr = resample_poly(arr, 24000 // g, int(sr) // g).astype(np.float32)
+            return arr
 
         if is_cb:
             import torch
@@ -834,10 +890,19 @@ class DirectBrainEngine:
         cancel_ev: threading.Event,
         stop_ev: threading.Event,
         on_event: Callable[[dict[str, Any]], None],
+        lang_id: str = "en",
     ) -> None:
         is_cb = tts_backend == "chatterbox"
+        is_cb_ml = tts_backend == "chatterbox_ml"
         clean = _clean_for_speech(sentence, keep_chatterbox_tags=is_cb)
         if not clean or cancel_ev.is_set() or stop_ev.is_set():
+            return
+
+        if is_cb_ml:
+            arr = self._synthesize_to_pcm_24k(clean, voice_id, "chatterbox_ml", lang_id=lang_id)
+            if cancel_ev.is_set() or stop_ev.is_set() or arr.size == 0:
+                return
+            self._push_pcm_to_queue(arr, out_queue, cancel_ev, stop_ev, on_event)
             return
 
         if is_cb:
@@ -894,14 +959,26 @@ class DirectBrainEngine:
             self.state = "loading"
             self.error_message = ""
             is_cb = tts_backend == "chatterbox"
+            is_cb_ml = tts_backend == "chatterbox_ml"
             on_event({
                 "type": "status",
                 "state": "loading",
-                "message": "Warming up Whisper + Chatterbox Turbo..." if is_cb else "Warming up Whisper + Kokoro...",
+                "message": (
+                    "Warming up Whisper + Chatterbox Multilingual..."
+                    if is_cb_ml
+                    else "Warming up Whisper + Chatterbox Turbo..."
+                    if is_cb
+                    else "Warming up Whisper + Kokoro..."
+                ),
             })
             try:
                 self._get_whisper()
-                if is_cb:
+                if is_cb_ml:
+                    if self._chatterbox is not None:
+                        self.unload_chatterbox_sync()
+                    from multilingual_tts import get_chatterbox_ml_tts
+                    get_chatterbox_ml_tts()._ensure_loaded()
+                elif is_cb:
                     model = self._get_chatterbox()
                     self._apply_chatterbox_voice(model, voice_id)
                 else:
@@ -932,11 +1009,19 @@ class DirectBrainEngine:
 
             history: list[dict[str, str]] = []
             eff_sys = system_prompt or ""
-            eff_sys = (
-                eff_sys
-                + " IMPORTANT: Always reply in natural spoken English (even if the user speaks Russian or another language, "
-                "understand them completely and respond in English, because your voice synthesizer only speaks English)."
-            ).strip()
+            if is_cb_ml:
+                eff_sys = (
+                    eff_sys
+                    + " IMPORTANT: Always reply naturally in the SAME language the user speaks to you "
+                    "(e.g. Russian if they speak Russian, English if English, German if German, Italian if Italian). "
+                    "Keep replies concise, warm, and conversational."
+                ).strip()
+            else:
+                eff_sys = (
+                    eff_sys
+                    + " IMPORTANT: Always reply in natural spoken English (even if the user speaks Russian or another language, "
+                    "understand them completely and respond in English, because your voice synthesizer only speaks English)."
+                ).strip()
             if is_cb:
                 eff_sys = (
                     eff_sys
@@ -959,10 +1044,11 @@ class DirectBrainEngine:
                         break
                 on_barge_in()
 
-            def _run_llm_and_tts(user_text: str, cancel_ev: threading.Event) -> None:
+            def _run_llm_and_tts(user_text: str, cancel_ev: threading.Event, user_lang: str = "en") -> None:
                 t_start = time.perf_counter()
                 ai_speaking.set()
                 try:
+                    turn_lang = _detect_speech_lang(user_text, user_lang) if is_cb_ml else "en"
                     history.append({"role": "user", "content": user_text})
                     if len(history) > 25:
                         history[:] = [history[0]] + history[-24:]
@@ -1009,7 +1095,7 @@ class DirectBrainEngine:
                                     )
                             elif isinstance(item, tuple) and item[0] == "__bc_synth__":
                                 phrase = item[1]
-                                pcm_arr = self._synthesize_to_pcm_24k(phrase, voice_id, tts_backend)
+                                pcm_arr = self._synthesize_to_pcm_24k(phrase, voice_id, tts_backend, lang_id=turn_lang)
                                 if pcm_arr.size > 0:
                                     self._backchannel_pcm[(tts_backend, voice_id, phrase)] = pcm_arr
                                     self._push_pcm_to_queue(pcm_arr, out_queue, cancel_ev, stop_event, on_event)
@@ -1020,7 +1106,7 @@ class DirectBrainEngine:
                                         )
                             else:
                                 self._synthesize_sentence_to_queue(
-                                    item, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
+                                    item, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event, lang_id=turn_lang
                                 )
                             if not first_audio_sent.is_set() and not cancel_ev.is_set():
                                 first_audio_sent.set()
@@ -1038,7 +1124,11 @@ class DirectBrainEngine:
                         mood = _classify_backchannel_l1(user_text, ollama_url, bc_router_model)
                         if mood == "none" or cancel_ev.is_set() or stop_event.is_set() or first_l2_enqueued.is_set():
                             return
-                        bank = _BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO
+                        bank = (
+                            _BACKCHANNEL_PHRASES_RU
+                            if (is_cb_ml and turn_lang == "ru")
+                            else (_BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO)
+                        )
                         cands = bank.get(mood) or []
                         if not cands:
                             return
@@ -1083,7 +1173,7 @@ class DirectBrainEngine:
                                     # For Chatterbox, merge tiny lead-ins (<28 chars like "Hey!") with the next sentence
                                     # so prosody stays smooth instead of choppy 1-word bursts.
                                     parts = _SENTENCE_SPLIT_RE.split(sent_buf)
-                                    min_chunk = 28 if is_cb else 1
+                                    min_chunk = 28 if (is_cb or is_cb_ml) else 1
                                     if len(parts) > 1:
                                         merged = ""
                                         for finished in parts[:-1]:
@@ -1234,7 +1324,7 @@ class DirectBrainEngine:
                             if len(speech_chunks) >= 5:  # >= 400ms
                                 utt = np.concatenate(speech_chunks)
                                 speech_chunks = []
-                                text = self._transcribe_24k(utt)
+                                text, detected_lang = self._transcribe_24k_with_lang(utt)
                                 if text:
                                     on_event({"type": "transcript", "role": "user", "text": text})
                                     turn_cancel.set()
@@ -1244,7 +1334,7 @@ class DirectBrainEngine:
                                     turn_cancel = threading.Event()
                                     turn_thread = threading.Thread(
                                         target=_run_llm_and_tts,
-                                        args=(text, turn_cancel),
+                                        args=(text, turn_cancel, detected_lang),
                                         daemon=True,
                                     )
                                     turn_thread.start()
@@ -1833,7 +1923,11 @@ class VoiceCallSession:
             # Free PersonaPlex VRAM if previously loaded so Ollama (Gemma4-12B) + TTS have full GPU
             if personaplex_engine._lm is not None:
                 await asyncio.to_thread(personaplex_engine.unload_sync)
-            tts_backend = "chatterbox" if self.engine_name == "direct_chatterbox" else "kokoro"
+            tts_backend = (
+                "chatterbox_ml"
+                if self.engine_name == "direct_chatterbox_ml"
+                else ("chatterbox" if self.engine_name == "direct_chatterbox" else "kokoro")
+            )
             self._worker_thread = direct_engine.create_session_runner(
                 system_prompt=self.system_prompt,
                 voice_id=self.voice_prompt,
@@ -1909,10 +2003,14 @@ class VoiceCallManager:
             if persona is None:
                 persona = personas[0] if personas else {"id": "june", "name": "June", "voice_system_prompt": "You are June."}
 
-            eff_engine = engine if engine in ("direct", "direct_chatterbox", "personaplex") else (persona.get("engine") or DEFAULT_ENGINE)
+            eff_engine = (
+                engine
+                if engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "personaplex")
+                else (persona.get("engine") or DEFAULT_ENGINE)
+            )
             if eff_engine == "personaplex":
                 eff_voice = (voice_prompt or persona.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE).strip()
-            elif eff_engine == "direct_chatterbox":
+            elif eff_engine in ("direct_chatterbox", "direct_chatterbox_ml"):
                 eff_voice = (voice_prompt or persona.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE).strip()
             else:
                 eff_voice = (voice_prompt or persona.get("kokoro_voice") or DEFAULT_KOKORO_VOICE).strip()
@@ -2078,7 +2176,7 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         raise HTTPException(status_code=400, detail="Invalid persona_id")
     prefs = _load_voice_prefs()
     entry = dict(prefs.get(persona_id) or {})
-    if data.engine in ("direct", "direct_chatterbox", "personaplex"):
+    if data.engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "personaplex"):
         entry["engine"] = data.engine
     if data.kokoro_voice:
         entry["kokoro_voice"] = data.kokoro_voice.strip()
@@ -2253,6 +2351,11 @@ async def voice_unload_endpoint(request: Request):
     await _manager.hangup()
     await asyncio.to_thread(_manager.direct_engine.unload_chatterbox_sync)
     await asyncio.to_thread(_manager.direct_engine.unload_whisper_sync)
+    try:
+        from multilingual_tts import get_chatterbox_ml_tts
+        await asyncio.to_thread(get_chatterbox_ml_tts()._unload_locked)
+    except Exception:
+        pass
     await asyncio.to_thread(_manager.personaplex_engine.unload_sync)
     await asyncio.to_thread(_unload_ollama_models_sync)
     return {"status": "ok", "state": "idle", "gpu": _query_gpu_info()}
