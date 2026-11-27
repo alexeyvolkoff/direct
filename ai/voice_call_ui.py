@@ -715,9 +715,23 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div id="ollamaRow" style="display:none;">
-          <div class="field-label"><span>Ollama Model</span></div>
-          <select id="ollamaSelect"></select>
+        <div id="langRow" class="row-2">
+          <div>
+            <div class="field-label"><span>Speech Language</span></div>
+            <select id="langSelect">
+              <option value="auto">Auto-detect</option>
+              <option value="ru">Русский (RU)</option>
+              <option value="en">English (EN)</option>
+              <option value="de">Deutsch (DE)</option>
+              <option value="it">Italiano (IT)</option>
+              <option value="fr">Français (FR)</option>
+              <option value="es">Español (ES)</option>
+            </select>
+          </div>
+          <div id="ollamaRow" style="display:none;">
+            <div class="field-label"><span>Ollama Model</span></div>
+            <select id="ollamaSelect"></select>
+          </div>
         </div>
 
         <div>
@@ -990,6 +1004,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       img.removeAttribute("src");
     }
     $("engineSelect").value = p.engine || "direct";
+    $("langSelect").value = p.language || "auto";
     updateEngineUI();
     renderOllamaModels();
     $("promptInput").value = p.voice_system_prompt || p.default_system_prompt || "";
@@ -1004,16 +1019,18 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       try {
         const eng = $("engineSelect").value;
         const vVal = $("voiceSelect").value;
+        const lVal = $("langSelect").value || "auto";
         const mVal = $("ollamaSelect").value;
         const sp = $("promptInput").value.trim();
         selectedPersona.engine = eng;
+        selectedPersona.language = lVal;
         if (eng === "direct") selectedPersona.kokoro_voice = vVal;
         else if (eng === "direct_chatterbox" || eng === "direct_chatterbox_ml") selectedPersona.chatterbox_voice = vVal;
         else selectedPersona.voice_prompt = vVal;
         selectedPersona.ollama_model = mVal;
         selectedPersona.voice_system_prompt = sp;
 
-        const body = { engine: eng, ollama_model: mVal, voice_system_prompt: sp };
+        const body = { engine: eng, language: lVal, ollama_model: mVal, voice_system_prompt: sp };
         if (eng === "direct") body.kokoro_voice = vVal;
         else if (eng === "direct_chatterbox" || eng === "direct_chatterbox_ml") body.chatterbox_voice = vVal;
         else body.voice_prompt = vVal;
@@ -1033,6 +1050,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
   $("engineSelect").addEventListener("change", () => { updateEngineUI(); scheduleSavePrefs(); });
   $("voiceSelect").addEventListener("change", scheduleSavePrefs);
+  $("langSelect").addEventListener("change", scheduleSavePrefs);
   $("ollamaSelect").addEventListener("change", scheduleSavePrefs);
   $("promptInput").addEventListener("input", scheduleSavePrefs);
   $("resetPromptBtn").addEventListener("click", () => {
@@ -1260,6 +1278,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           persona_id: selectedPersona.id,
           engine: $("engineSelect").value,
           voice_prompt: $("voiceSelect").value,
+          language: $("langSelect").value || "auto",
           ollama_model: $("ollamaSelect").value,
           system_prompt: $("promptInput").value.trim(),
           demo_echo: demoEchoMode,

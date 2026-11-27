@@ -486,6 +486,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
             "kokoro_voice": str(pref.get("kokoro_voice") or DEFAULT_KOKORO_VOICE),
             "chatterbox_voice": str(pref.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE),
             "voice_prompt": str(pref.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE),
+            "language": str(pref.get("language") or "auto"),
             "ollama_model": str(pref.get("ollama_model") or ""),
             "voice_system_prompt": str(pref.get("voice_system_prompt") or default_sys),
             "default_system_prompt": default_sys,
@@ -774,13 +775,16 @@ class DirectBrainEngine:
             return ""
         return text
 
-    def _transcribe_24k_with_lang(self, pcm_24k: np.ndarray) -> tuple[str, str]:
+    def _transcribe_24k_with_lang(self, pcm_24k: np.ndarray, forced_language: str = "auto") -> tuple[str, str]:
         from scipy.signal import resample_poly
         pcm_16k = resample_poly(pcm_24k.astype(np.float32), 2, 3).astype(np.float32)
         model = self._get_whisper()
+        eff_forced = (forced_language or "auto").strip().lower()[:2]
+        whisper_lang = eff_forced if (eff_forced and eff_forced != "au") else None
         segments, info = model.transcribe(
             pcm_16k,
-            beam_size=1,
+            language=whisper_lang,
+            beam_size=2,
             best_of=1,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 300},
@@ -790,9 +794,9 @@ class DirectBrainEngine:
         text = " ".join(parts).strip()
         # Filter common Whisper silence hallucinations
         low = text.lower().strip(".!?, ")
-        if low in ("", "thank you", "thanks for watching", "you", "bye", "mbc", "subtitles by"):
-            return "", "en"
-        lang = str(getattr(info, "language", "en") or "en").strip().lower()[:2]
+        if low in ("", "thank you", "thanks for watching", "you", "bye", "mbc", "subtitles by", "субтитры сделал", "продолжение следует"):
+            return "", whisper_lang or "en"
+        lang = whisper_lang or str(getattr(info, "language", "en") or "en").strip().lower()[:2]
         return text, lang
 
     def _transcribe_24k(self, pcm_24k: np.ndarray) -> str:
@@ -949,6 +953,7 @@ class DirectBrainEngine:
         voice_id: str,
         tts_backend: str,
         ollama_model: str,
+        language: str = "auto",
         in_queue: "queue.Queue[Optional[np.ndarray]]",
         out_queue: "queue.Queue[np.ndarray]",
         on_barge_in: Callable[[], None],
@@ -1009,13 +1014,25 @@ class DirectBrainEngine:
 
             history: list[dict[str, str]] = []
             eff_sys = system_prompt or ""
+            forced_lang = (language or "auto").strip().lower()
+            _LANG_NAMES = {
+                "ru": "Russian", "en": "English", "de": "German",
+                "it": "Italian", "fr": "French", "es": "Spanish", "sl": "Slovenian",
+            }
             if is_cb_ml:
-                eff_sys = (
-                    eff_sys
-                    + " IMPORTANT: Always reply naturally in the SAME language the user speaks to you "
-                    "(e.g. Russian if they speak Russian, English if English, German if German, Italian if Italian). "
-                    "Keep replies concise, warm, and conversational."
-                ).strip()
+                if forced_lang in _LANG_NAMES:
+                    eff_sys = (
+                        eff_sys
+                        + f" IMPORTANT: Always reply naturally in spoken {_LANG_NAMES[forced_lang]}. "
+                        "Keep replies concise, warm, and conversational."
+                    ).strip()
+                else:
+                    eff_sys = (
+                        eff_sys
+                        + " IMPORTANT: Always reply naturally in the SAME language the user speaks to you "
+                        "(e.g. Russian if they speak Russian, English if English, German if German, Italian if Italian). "
+                        "Keep replies concise, warm, and conversational."
+                    ).strip()
             else:
                 eff_sys = (
                     eff_sys
@@ -1324,7 +1341,7 @@ class DirectBrainEngine:
                             if len(speech_chunks) >= 5:  # >= 400ms
                                 utt = np.concatenate(speech_chunks)
                                 speech_chunks = []
-                                text, detected_lang = self._transcribe_24k_with_lang(utt)
+                                text, detected_lang = self._transcribe_24k_with_lang(utt, forced_language=forced_lang)
                                 if text:
                                     on_event({"type": "transcript", "role": "user", "text": text})
                                     turn_cancel.set()
@@ -1766,6 +1783,7 @@ class VoiceCallSession:
         voice_prompt: str,
         ollama_model: str,
         system_prompt: str,
+        language: str = "auto",
         demo_echo: bool = False,
     ) -> None:
         self.call_id = call_id
@@ -1774,6 +1792,7 @@ class VoiceCallSession:
         self.voice_prompt = voice_prompt
         self.ollama_model = ollama_model
         self.system_prompt = system_prompt
+        self.language = (language or "auto").strip().lower()
         self.demo_echo = demo_echo
         self.started_at = time.time()
 
@@ -1933,6 +1952,7 @@ class VoiceCallSession:
                 voice_id=self.voice_prompt,
                 tts_backend=tts_backend,
                 ollama_model=self.ollama_model,
+                language=self.language,
                 in_queue=self.in_queue,
                 out_queue=self.out_queue,
                 on_barge_in=lambda: self.outbound_track.clear_buffer() if self.outbound_track else None,
@@ -1991,6 +2011,7 @@ class VoiceCallManager:
         voice_prompt: str,
         ollama_model: str,
         custom_prompt: str,
+        language: str = "auto",
         demo_echo: bool = False,
     ) -> dict[str, Any]:
         async with self._call_lock:
@@ -2016,6 +2037,7 @@ class VoiceCallManager:
                 eff_voice = (voice_prompt or persona.get("kokoro_voice") or DEFAULT_KOKORO_VOICE).strip()
             eff_prompt = (custom_prompt or persona.get("voice_system_prompt") or "").strip()
             eff_model = (ollama_model or persona.get("ollama_model") or "").strip()
+            eff_lang = (language or persona.get("language") or "auto").strip().lower()
 
             session = VoiceCallSession(
                 call_id=uuid.uuid4().hex[:12],
@@ -2024,6 +2046,7 @@ class VoiceCallManager:
                 voice_prompt=eff_voice,
                 ollama_model=eff_model,
                 system_prompt=eff_prompt,
+                language=eff_lang,
                 demo_echo=demo_echo,
             )
             self.active_session = session
@@ -2091,6 +2114,7 @@ class OfferInput(BaseModel):
     voice_prompt: str = ""
     ollama_model: str = ""
     system_prompt: str = ""
+    language: str = "auto"
     demo_echo: bool = False
 
 
@@ -2103,6 +2127,7 @@ class PersonaPrefsInput(BaseModel):
     kokoro_voice: str = ""
     chatterbox_voice: str = ""
     voice_prompt: str = ""
+    language: str = ""
     ollama_model: str = ""
     voice_system_prompt: Optional[str] = None
 
@@ -2163,6 +2188,7 @@ async def voice_persona_get_prefs_endpoint(request: Request, persona_id: str):
             "kokoro_voice": entry.get("kokoro_voice") or DEFAULT_KOKORO_VOICE,
             "chatterbox_voice": entry.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE,
             "voice_prompt": entry.get("voice_prompt") or DEFAULT_VOICE_PROMPT,
+            "language": entry.get("language") or "auto",
             "ollama_model": entry.get("ollama_model") or "",
             "voice_system_prompt": entry.get("voice_system_prompt") or "",
         },
@@ -2184,6 +2210,8 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         entry["chatterbox_voice"] = data.chatterbox_voice.strip()
     if data.voice_prompt:
         entry["voice_prompt"] = data.voice_prompt.strip()
+    if data.language:
+        entry["language"] = data.language.strip().lower()
     if data.ollama_model is not None:
         entry["ollama_model"] = data.ollama_model.strip()
     if data.voice_system_prompt is not None:
@@ -2373,6 +2401,7 @@ async def voice_offer_endpoint(request: Request, data: OfferInput):
             voice_prompt=data.voice_prompt,
             ollama_model=data.ollama_model,
             custom_prompt=data.system_prompt,
+            language=data.language,
             demo_echo=data.demo_echo,
         )
     except Exception as e:
