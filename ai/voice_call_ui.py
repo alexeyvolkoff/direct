@@ -785,9 +785,13 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
   async function initLam3dAvatar(forceReload = false) {
     if (!is3dMode) return;
-    const pid = (selectedPersona && (selectedPersona.id || selectedPersona.name)) || "default";
-    const assetUrl = `/ai/voice/avatars/${encodeURIComponent(pid)}`;
-    if (!forceReload && lamRenderer && lamLoadedUrl === assetUrl) return;
+    const rawPid = (selectedPersona && (selectedPersona.id || selectedPersona.name)) || "default";
+    const safePid = String(rawPid).replace(/[^a-zA-Z0-9._-]/g, "") || "default";
+    const assetUrl = new URL(`/ai/voice/avatars/${encodeURIComponent(safePid)}.zip`, window.location.origin).href;
+    if (!forceReload && lamRenderer) {
+      $("avatar3dStatus").classList.add("hidden");
+      return;
+    }
 
     const statusEl = $("avatar3dStatus");
     const canvasEl = $("avatar3dCanvas");
@@ -798,10 +802,6 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       if (!lamModule) {
         lamModule = await import("/ai/voice/static/lam_renderer.mjs");
       }
-      if (lamRenderer && typeof lamRenderer.dispose === "function") {
-        try { lamRenderer.dispose(); } catch (_) {}
-      }
-      canvasEl.innerHTML = "";
       lamRenderer = await lamModule.GaussianSplatRenderer.getInstance(
         canvasEl,
         assetUrl,
