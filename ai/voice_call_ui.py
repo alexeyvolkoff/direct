@@ -280,6 +280,70 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     align-items: center;
     justify-content: center;
     margin: 4px 0;
+    transition: width 0.28s ease, height 0.28s ease;
+  }
+  .avatar-stage.mode-3d {
+    width: 280px;
+    height: 300px;
+  }
+  .avatar-stage.mode-3d .main-avatar,
+  .avatar-stage.mode-3d .pulse-ring {
+    display: none;
+  }
+  .avatar-3d-wrap {
+    display: none;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 22px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: radial-gradient(circle at 50% 35%, rgba(99, 102, 241, 0.16), var(--bg-elev) 75%);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+  }
+  .avatar-stage.mode-3d .avatar-3d-wrap {
+    display: block;
+  }
+  #avatar3dCanvas {
+    width: 100%;
+    height: 100%;
+  }
+  .avatar-3d-status {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    background: rgba(11, 15, 23, 0.45);
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .avatar-3d-status.hidden { opacity: 0; }
+  .top-right-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mode-toggle-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .mode-toggle-btn:hover { background: var(--card-hover); }
+  .mode-toggle-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .pulse-ring {
     position: absolute;
@@ -516,15 +580,22 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           </svg>
           WebRTC · Barge-in
         </span>
-        <span id="latencyBadge">—</span>
+        <div class="top-right-group">
+          <button id="toggle3dBtn" class="mode-toggle-btn" type="button" title="Toggle 3D Gaussian Splatting Avatar">3D Avatar</button>
+          <span id="latencyBadge">—</span>
+        </div>
       </div>
 
       <div id="setupBanner" class="banner"></div>
 
-      <div class="avatar-stage">
+      <div id="avatarStage" class="avatar-stage">
         <div id="aiRing" class="pulse-ring ai-ring"></div>
         <div id="userRing" class="pulse-ring"></div>
         <img id="callerAvatar" class="main-avatar" alt="Persona avatar" src="">
+        <div id="avatar3dWrap" class="avatar-3d-wrap">
+          <div id="avatar3dCanvas"></div>
+          <div id="avatar3dStatus" class="avatar-3d-status">Loading 3DGS avatar...</div>
+        </div>
       </div>
 
       <div class="caller-info">
@@ -618,6 +689,145 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   let demoEchoMode = false;
   let callTimer = null;
   let callStartMs = 0;
+
+  // --- 3D Gaussian Splatting Avatar (Alibaba LAM WebGL Renderer + Audio-driven ARKit lipsync) ---
+  let is3dMode = false;
+  let lamModule = null;
+  let lamRenderer = null;
+  let lamLoadedUrl = "";
+  let lamChatState = "Idle"; // "Idle" | "Listening" | "Thinking" | "Responding"
+  let remoteAudioCtx = null;
+  let remoteAnalyser = null;
+  let remoteFreqBuf = null;
+  let lastAiLevel = 0;
+  let lastUserLevel = 0;
+  let smJaw = 0, smFunnel = 0, smSmile = 0, smClose = 0, smBrow = 0;
+  let nextBlinkAt = performance.now() + 2800;
+
+  function attachAudioAnalyser(stream) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || !stream) return;
+      if (!remoteAudioCtx) remoteAudioCtx = new AC();
+      if (remoteAudioCtx.state === "suspended") remoteAudioCtx.resume().catch(() => {});
+      const src = remoteAudioCtx.createMediaStreamSource(stream);
+      remoteAnalyser = remoteAudioCtx.createAnalyser();
+      remoteAnalyser.fftSize = 256;
+      remoteAnalyser.smoothingTimeConstant = 0.55;
+      src.connect(remoteAnalyser);
+      remoteFreqBuf = new Uint8Array(remoteAnalyser.frequencyBinCount);
+    } catch (e) {
+      console.warn("[3DGS] AudioAnalyser init skipped:", e);
+    }
+  }
+
+  function computeArkitExpression() {
+    let low = 0, mid = 0, high = 0;
+    if (remoteAnalyser && remoteFreqBuf) {
+      remoteAnalyser.getByteFrequencyData(remoteFreqBuf);
+      // Sample rate ~48kHz, fftSize=256 -> ~187Hz/bin
+      for (let i = 1; i <= 4; i++) low += remoteFreqBuf[i];
+      for (let i = 5; i <= 14; i++) mid += remoteFreqBuf[i];
+      for (let i = 15; i <= 32; i++) high += remoteFreqBuf[i];
+      low = Math.min(1, low / (4 * 170));
+      mid = Math.min(1, mid / (10 * 145));
+      high = Math.min(1, high / (18 * 110));
+    }
+    const lvl = Math.max(lastAiLevel, low * 0.75 + mid * 0.45);
+    const speaking = lvl > 0.045;
+
+    const targetJaw = speaking ? Math.min(0.85, low * 0.95 + lastAiLevel * 0.55) : 0;
+    const targetFunnel = speaking ? Math.min(0.55, mid * 0.7) : 0;
+    const targetSmile = speaking ? Math.min(0.45, 0.12 + mid * 0.32) : (lamChatState === "Listening" ? 0.16 : 0.08);
+    const targetClose = speaking ? Math.min(0.35, high * 0.65) : 0;
+    const targetBrow = speaking ? Math.min(0.35, (low + high) * 0.35) : (lamChatState === "Thinking" ? 0.18 : 0.03);
+
+    const a = (cur, tgt, atk, rel) => cur + (tgt - cur) * (tgt > cur ? atk : rel);
+    smJaw = a(smJaw, targetJaw, 0.42, 0.22);
+    smFunnel = a(smFunnel, targetFunnel, 0.35, 0.2);
+    smSmile = a(smSmile, targetSmile, 0.18, 0.12);
+    smClose = a(smClose, targetClose, 0.35, 0.25);
+    smBrow = a(smBrow, targetBrow, 0.15, 0.1);
+
+    const now = performance.now();
+    let blink = 0;
+    if (now >= nextBlinkAt) {
+      const dt = now - nextBlinkAt;
+      if (dt < 160) {
+        blink = Math.sin((dt / 160) * Math.PI);
+      } else {
+        nextBlinkAt = now + 2600 + Math.random() * 2800;
+      }
+    }
+
+    return {
+      jawOpen: smJaw,
+      mouthLowerDownLeft: smJaw * 0.55,
+      mouthLowerDownRight: smJaw * 0.55,
+      mouthFunnel: smFunnel,
+      mouthPucker: smFunnel * 0.55,
+      mouthSmileLeft: smSmile,
+      mouthSmileRight: smSmile,
+      mouthStretchLeft: smSmile * 0.35,
+      mouthStretchRight: smSmile * 0.35,
+      mouthClose: smClose,
+      mouthPressLeft: smClose * 0.4,
+      mouthPressRight: smClose * 0.4,
+      mouthUpperUpLeft: smClose * 0.3,
+      mouthUpperUpRight: smClose * 0.3,
+      cheekSquintLeft: smSmile * 0.45,
+      cheekSquintRight: smSmile * 0.45,
+      browInnerUp: smBrow,
+      eyeBlinkLeft: blink,
+      eyeBlinkRight: blink,
+    };
+  }
+
+  async function initLam3dAvatar(forceReload = false) {
+    if (!is3dMode) return;
+    const pid = (selectedPersona && (selectedPersona.id || selectedPersona.name)) || "default";
+    const assetUrl = `/ai/voice/avatars/${encodeURIComponent(pid)}`;
+    if (!forceReload && lamRenderer && lamLoadedUrl === assetUrl) return;
+
+    const statusEl = $("avatar3dStatus");
+    const canvasEl = $("avatar3dCanvas");
+    statusEl.textContent = "Loading 3DGS avatar...";
+    statusEl.classList.remove("hidden");
+
+    try {
+      if (!lamModule) {
+        lamModule = await import("/ai/voice/static/lam_renderer.mjs");
+      }
+      if (lamRenderer && typeof lamRenderer.dispose === "function") {
+        try { lamRenderer.dispose(); } catch (_) {}
+      }
+      canvasEl.innerHTML = "";
+      lamRenderer = await lamModule.GaussianSplatRenderer.getInstance(
+        canvasEl,
+        assetUrl,
+        {
+          getChatState: () => lamChatState,
+          getExpressionData: computeArkitExpression,
+          backgroundColor: "0x0b0f17",
+          alpha: 0.0,
+        }
+      );
+      lamLoadedUrl = assetUrl;
+      statusEl.classList.add("hidden");
+    } catch (err) {
+      console.error("[3DGS] Failed to init LAM renderer:", err);
+      statusEl.textContent = "3DGS error: " + (err.message || err);
+    }
+  }
+
+  $("toggle3dBtn").addEventListener("click", () => {
+    is3dMode = !is3dMode;
+    $("toggle3dBtn").classList.toggle("active", is3dMode);
+    $("avatarStage").classList.toggle("mode-3d", is3dMode);
+    if (is3dMode) {
+      initLam3dAvatar(false);
+    }
+  });
   let saveTimer = null;
   let activeAssistantBubble = null;
 
@@ -945,8 +1155,10 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
       pc.ontrack = (ev) => {
         const audio = $("remoteAudio");
-        audio.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+        const stream = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+        audio.srcObject = stream;
         audio.play().catch(() => {});
+        attachAudioAnalyser(stream);
       };
 
       dc = pc.createDataChannel("events");
@@ -975,14 +1187,21 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
             appendTranscript(msg.role || "assistant", msg.text);
           } else if (msg.type === "level") {
             if (typeof msg.ai === "number") {
+              lastAiLevel = msg.ai;
               const s = 0.94 + msg.ai * 0.25;
               $("aiRing").style.opacity = msg.ai > 0.04 ? String(Math.min(0.95, msg.ai * 1.4)) : "0";
               $("aiRing").style.transform = `scale(${s.toFixed(3)})`;
             }
             if (typeof msg.user === "number") {
+              lastUserLevel = msg.user;
               const s = 0.94 + msg.user * 0.22;
               $("userRing").style.opacity = msg.user > 0.04 ? String(Math.min(0.9, msg.user * 1.3)) : "0";
               $("userRing").style.transform = `scale(${s.toFixed(3)})`;
+            }
+            if (inCall) {
+              if (lastAiLevel > 0.04) lamChatState = "Responding";
+              else if (lastUserLevel > 0.06) lamChatState = "Listening";
+              else lamChatState = "Idle";
             }
             if (typeof msg.step_ms === "number") {
               $("latencyBadge").textContent = `${msg.step_ms} ms`;

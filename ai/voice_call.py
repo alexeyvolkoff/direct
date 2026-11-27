@@ -1789,6 +1789,38 @@ async def voice_hangup_endpoint(request: Request, data: HangupInput | None = Non
     return {"status": "ok", "closed": closed}
 
 
+@router.get("/ai/voice/static/lam_renderer.mjs")
+async def voice_lam_renderer_js(request: Request):
+    _require_owner_or_404(request)
+    p = Path(__file__).resolve().parent / "static" / "lam_renderer.mjs"
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail="LAM WebGL renderer bundle not installed")
+    return FileResponse(
+        str(p),
+        media_type="application/javascript",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@router.get("/ai/voice/avatars/{avatar_id}")
+async def voice_lam_avatar_zip(request: Request, avatar_id: str):
+    """Serves a LAM 3D Gaussian Splatting avatar .zip for `avatar_id` (or falls back to default.zip)."""
+    _require_owner_or_404(request)
+    base_dir = Path(__file__).resolve().parent / "data" / "lam_avatars"
+    safe = re.sub(r"[^a-zA-Z0-9._-]", "", (avatar_id or "default")).strip(".")
+    if safe.endswith(".zip"):
+        safe = safe[:-4]
+    candidates = [base_dir / f"{safe}.zip", base_dir / f"{safe.lower()}.zip", base_dir / "default.zip"]
+    for c in candidates:
+        if c.is_file():
+            return FileResponse(
+                str(c),
+                media_type="application/zip",
+                headers={"Cache-Control": "public, max-age=3600"},
+            )
+    raise HTTPException(status_code=404, detail="No 3D Gaussian avatar asset found in ai/data/lam_avatars/")
+
+
 def mount_voice_call(app) -> None:
     app.include_router(router)
-    logger.info("[VoiceCall] Mounted voice call applet at /ai/voice (Direct Brain + PersonaPlex)")
+    logger.info("[VoiceCall] Mounted voice call applet at /ai/voice (Direct Brain + PersonaPlex + 3DGS LAM)")
