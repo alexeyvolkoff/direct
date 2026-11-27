@@ -547,9 +547,42 @@ class DirectBrainEngine:
                 return self._whisper
             from faster_whisper import WhisperModel
             model_size = _get_setting("VOICE_WHISPER_MODEL", "small")
+            pref_dev = str(_get_setting("VOICE_WHISPER_DEVICE", "auto")).strip().lower()
+            use_cuda = False
+            if pref_dev != "cpu":
+                try:
+                    import torch
+                    gpu = _query_gpu_info()
+                    use_cuda = bool(torch.cuda.is_available() and (pref_dev == "cuda" or gpu.get("free_mb", 0) >= 900))
+                except Exception:
+                    use_cuda = False
+
+            if use_cuda:
+                for ctype in ("int8_float16", "float16"):
+                    try:
+                        self._whisper = WhisperModel(model_size, device="cuda", compute_type=ctype)
+                        logger.info(f"[VoiceCall] Loaded faster-whisper '{model_size}' on CUDA ({ctype})")
+                        return self._whisper
+                    except Exception as cuda_err:
+                        logger.warning(f"[VoiceCall] faster-whisper CUDA ({ctype}) failed: {cuda_err}")
+
             self._whisper = WhisperModel(model_size, device="cpu", compute_type="int8")
             logger.info(f"[VoiceCall] Loaded faster-whisper '{model_size}' on CPU (int8)")
             return self._whisper
+
+    def unload_whisper_sync(self) -> None:
+        with self._lock:
+            if self._whisper is None:
+                return
+            self._whisper = None
+            try:
+                import gc
+                import torch
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            except Exception:
+                pass
 
     def _get_chatterbox(self):
         with self._lock:
@@ -1129,7 +1162,7 @@ class DirectBrainEngine:
             START_RMS = 0.022
             BARGE_IN_RMS = 0.042  # Slightly higher threshold while AI speaks to ignore mic bleed
             STOP_RMS = 0.015
-            END_SILENCE_CHUNKS = 8  # 8 * 80ms = 640ms pause -> end of turn
+            END_SILENCE_CHUNKS = 6  # 6 * 80ms = 480ms pause -> end of turn
 
             try:
                 while not stop_event.is_set():
@@ -1275,6 +1308,7 @@ class PersonaPlexEngine:
                     status_cb("Freeing GPU VRAM (Chatterbox / Ollama / ComfyUI) for PersonaPlex...")
                 try:
                     _manager.direct_engine.unload_chatterbox_sync()
+                    _manager.direct_engine.unload_whisper_sync()
                 except Exception:
                     pass
                 _unload_ollama_models_sync()
@@ -2192,6 +2226,7 @@ async def voice_unload_endpoint(request: Request):
     _require_owner_or_404(request)
     await _manager.hangup()
     await asyncio.to_thread(_manager.direct_engine.unload_chatterbox_sync)
+    await asyncio.to_thread(_manager.direct_engine.unload_whisper_sync)
     await asyncio.to_thread(_manager.personaplex_engine.unload_sync)
     await asyncio.to_thread(_unload_ollama_models_sync)
     return {"status": "ok", "state": "idle", "gpu": _query_gpu_info()}
