@@ -69,22 +69,27 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     --shadow: 0 18px 45px rgba(15, 23, 42, 0.12);
   }
 
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0;
     padding: 0;
     height: 100%;
+    height: 100dvh;
     background: var(--bg);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
   }
+  button { touch-action: manipulation; }
 
   .app {
     display: grid;
     grid-template-columns: 310px 1fr;
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
+    position: relative;
   }
 
   .sidebar {
@@ -159,15 +164,33 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     background: var(--accent-soft);
     border-color: rgba(99, 102, 241, 0.45);
   }
-  .contact-avatar {
+  .contact-avatar-wrap {
+    position: relative;
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    object-fit: cover;
-    background: var(--card);
-    border: 2px solid var(--border);
     flex-shrink: 0;
+    background: linear-gradient(135deg, var(--accent), #ec4899);
+    border: 2px solid var(--border);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-weight: 700;
+    font-size: 16px;
+    user-select: none;
   }
+  .contact-avatar {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  .contact-avatar.loaded { opacity: 1; }
   .contact-meta { min-width: 0; flex: 1; }
   .contact-name {
     font-weight: 600;
@@ -295,16 +318,55 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     border-color: var(--green);
     inset: -18px;
   }
-  .main-avatar {
+  .main-avatar-wrap {
+    position: relative;
     width: 124px;
     height: 124px;
     border-radius: 50%;
-    object-fit: cover;
     border: 3px solid var(--border);
-    background: var(--bg-elev);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.85), rgba(236, 72, 153, 0.8));
     box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    overflow: hidden;
     z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
+  .main-avatar-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    user-select: none;
+  }
+  .main-avatar-wrap.loading::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.22) 50%, transparent 75%);
+    background-size: 220% 100%;
+    animation: avatarShimmer 1.3s infinite linear;
+    pointer-events: none;
+  }
+  @keyframes avatarShimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .main-avatar {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  .main-avatar.loaded { opacity: 1; }
 
   .caller-info { text-align: center; }
   .caller-name { font-size: 23px; font-weight: 700; letter-spacing: -0.02em; }
@@ -466,31 +528,118 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     50% { opacity: 0.35; }
   }
 
+  .mobile-drawer-btn,
+  .sidebar-close-btn {
+    display: none;
+  }
+  .sidebar-backdrop {
+    display: none;
+  }
+
   @media (max-width: 760px) {
-    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-    .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: 185px; }
-    .contacts { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 8px 10px; }
-    .contact-card { width: auto; min-width: 155px; flex-shrink: 0; }
-    .gpu-footer { display: none; }
-    .stage { padding: 12px; }
-    .phone-card { padding: 18px 16px; }
+    .app {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+    }
+    .sidebar {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: min(86vw, 320px);
+      z-index: 50;
+      transform: translateX(-105%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .sidebar.open {
+      transform: translateX(0);
+    }
+    .sidebar-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.52);
+      backdrop-filter: blur(3px);
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      display: block;
+    }
+    .sidebar-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .mobile-drawer-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mobile-drawer-btn:hover { background: var(--card-hover); }
+    .sidebar-close-btn {
+      display: inline-flex;
+    }
+    .stage {
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(14px + env(safe-area-inset-bottom, 0px));
+      justify-content: flex-start;
+    }
+    .phone-card {
+      max-width: 100%;
+      min-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      border-radius: 22px;
+      padding: 16px 14px 18px;
+      gap: 12px;
+      justify-content: space-between;
+    }
+    .avatar-stage {
+      width: 122px;
+      height: 122px;
+    }
+    .main-avatar-wrap {
+      width: 112px;
+      height: 112px;
+    }
+    .caller-name { font-size: 21px; }
     .row-2 { grid-template-columns: 1fr; }
+    select, textarea { font-size: 16px; }
+    .transcript-box { max-height: 28dvh; flex: 1; }
+    .controls-row { gap: 24px; padding-bottom: 4px; }
+    .round-btn { width: 54px; height: 54px; }
+    .call-btn { width: 72px; height: 72px; }
   }
 </style>
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar">
+  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+  <aside id="sidebar" class="sidebar">
     <div class="sidebar-header">
       <div class="brand">
         <span>Voice Call</span>
         <span id="brandBadge" class="brand-badge">Ollama + Kokoro</span>
       </div>
-      <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
-        <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
-          <path d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278"/>
-        </svg>
-      </button>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
+            <path d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278"/>
+          </svg>
+        </button>
+        <button id="sidebarCloseBtn" class="icon-btn sidebar-close-btn" type="button" title="Close contacts" aria-label="Close contacts">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
+            <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <div id="contactsList" class="contacts"></div>
@@ -510,6 +659,12 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   <main class="stage">
     <div class="phone-card">
       <div class="call-top-bar">
+        <button id="mobileDrawerBtn" class="mobile-drawer-btn" type="button" aria-label="Open contacts">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+            <path d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5"/>
+          </svg>
+          <span>Contacts</span>
+        </button>
         <span id="modePill" class="duplex-pill">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
             <path d="M8 3a5 5 0 0 0-5 5v1h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a6 6 0 1 1 12 0v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1V8a5 5 0 0 0-5-5"/>
@@ -524,7 +679,14 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       <div class="avatar-stage">
         <div id="aiRing" class="pulse-ring ai-ring"></div>
         <div id="userRing" class="pulse-ring"></div>
-        <img id="callerAvatar" class="main-avatar" alt="Persona avatar" src="">
+        <div id="callerAvatarWrap" class="main-avatar-wrap loading">
+          <div id="callerAvatarPlaceholder" class="main-avatar-placeholder">
+            <svg viewBox="0 0 16 16" width="44" height="44" fill="currentColor" opacity="0.85">
+              <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0m4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4"/>
+            </svg>
+          </div>
+          <img id="callerAvatar" class="main-avatar" alt="">
+        </div>
       </div>
 
       <div class="caller-info">
@@ -618,6 +780,33 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   let demoEchoMode = false;
   let callTimer = null;
   let callStartMs = 0;
+  let wakeLock = null;
+
+  function setDrawerOpen(open) {
+    $("sidebar").classList.toggle("open", open);
+    $("sidebarBackdrop").classList.toggle("open", open);
+  }
+  $("mobileDrawerBtn").addEventListener("click", () => setDrawerOpen(true));
+  $("sidebarCloseBtn").addEventListener("click", () => setDrawerOpen(false));
+  $("sidebarBackdrop").addEventListener("click", () => setDrawerOpen(false));
+
+  async function requestWakeLock() {
+    try {
+      if ("wakeLock" in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+      }
+    } catch (_) {}
+  }
+  function releaseWakeLock() {
+    if (wakeLock) {
+      try { wakeLock.release(); } catch (_) {}
+      wakeLock = null;
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && inCall) requestWakeLock();
+  });
   let saveTimer = null;
   let activeAssistantBubble = null;
 
@@ -719,6 +908,11 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     }
   }
 
+  function getInitial(name) {
+    const s = String(name || "").trim();
+    return s ? s[0].toUpperCase() : "?";
+  }
+
   function renderContacts() {
     const list = $("contactsList");
     list.innerHTML = "";
@@ -727,21 +921,32 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
       btn.type = "button";
       btn.className = "contact-card" + (selectedPersona && selectedPersona.id === p.id ? " selected" : "");
       btn.innerHTML = `
-        <img class="contact-avatar" src="${p.avatar_url}" alt="">
+        <div class="contact-avatar-wrap">
+          <span class="contact-initial"></span>
+          <img class="contact-avatar" alt="">
+        </div>
         <div class="contact-meta">
           <div class="contact-name"></div>
           <div class="contact-title"></div>
         </div>
       `;
+      btn.querySelector(".contact-initial").textContent = getInitial(p.name);
       btn.querySelector(".contact-name").textContent = p.name;
       btn.querySelector(".contact-title").textContent = p.title || (p.is_default ? "AI Companion" : "Persona");
-      btn.querySelector("img").onerror = (ev) => {
-        ev.target.style.background = "linear-gradient(135deg,#6366f1,#ec4899)";
-        ev.target.removeAttribute("src");
+      const img = btn.querySelector("img");
+      img.onload = () => img.classList.add("loaded");
+      img.onerror = () => {
+        img.classList.remove("loaded");
+        img.removeAttribute("src");
       };
+      if (p.avatar_url) {
+        img.src = p.avatar_url;
+        if (img.complete && img.naturalWidth > 0) img.classList.add("loaded");
+      }
       btn.addEventListener("click", () => {
         if (inCall) return;
         selectPersona(p);
+        setDrawerOpen(false);
       });
       list.appendChild(btn);
     }
@@ -751,12 +956,31 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     selectedPersona = p;
     $("callerName").textContent = p.name;
     $("callerSub").textContent = p.title || "AI Companion";
+    const wrap = $("callerAvatarWrap");
+    const ph = $("callerAvatarPlaceholder");
     const img = $("callerAvatar");
-    img.src = p.avatar_url;
-    img.onerror = () => {
-      img.removeAttribute("src");
-      img.style.background = "linear-gradient(135deg,#6366f1,#ec4899)";
+    ph.textContent = getInitial(p.name);
+    img.classList.remove("loaded");
+    wrap.classList.add("loading");
+    img.onload = () => {
+      wrap.classList.remove("loading");
+      img.classList.add("loaded");
     };
+    img.onerror = () => {
+      wrap.classList.remove("loading");
+      img.classList.remove("loaded");
+      img.removeAttribute("src");
+    };
+    if (p.avatar_url) {
+      img.src = p.avatar_url;
+      if (img.complete && img.naturalWidth > 0) {
+        wrap.classList.remove("loading");
+        img.classList.add("loaded");
+      }
+    } else {
+      wrap.classList.remove("loading");
+      img.removeAttribute("src");
+    }
     $("engineSelect").value = p.engine || "direct";
     updateEngineUI();
     renderOllamaModels();
@@ -1044,6 +1268,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
       inCall = true;
       isMuted = false;
+      requestWakeLock();
       $("muteBtn").classList.remove("active");
       updateCallButtonUI();
       refreshStatus();
@@ -1056,6 +1281,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   }
 
   async function endCall(skipRemote = false) {
+    releaseWakeLock();
     if (callTimer) { clearInterval(callTimer); callTimer = null; }
     const cid = activeCallId;
     activeCallId = "";
