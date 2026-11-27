@@ -4804,8 +4804,8 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                 yield f"data: {json.dumps({'status': 'generating'})}\n\n"
                 await asyncio.sleep(0.05)
 
-                # 2️⃣ Generate title from raw prompt
-                img_title = await core_service.generate_title_from_prompt(ctx, img_prompt)
+                # 2️⃣ Fast local title prefix (full Title/Description/Sensitive is generated in parallel during synthesis)
+                img_title = core_service._clean_fallback_title(img_prompt, max_words=4) or "AI Creation"
                 
                 # Format prompt with title for generate_image to parse
                 formatted_prompt = f"Title: {img_title}\nImage: {img_prompt}"

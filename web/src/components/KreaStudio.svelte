@@ -7477,7 +7477,9 @@
     _studioRuntime.initialMounted = true;
     await loadPersonas();
     await loadCreations();
-    loadSavedStories().catch(() => {});
+    if (canShowDirectorStoryboard) {
+      loadSavedStories().catch(() => {});
+    }
     scrollDirectorFeedToBottom();
     tick().then(() => {
       resizeTextarea();
