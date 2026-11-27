@@ -972,6 +972,7 @@ class DirectBrainEngine:
                         "messages": history,
                         "stream": True,
                         "think": False,
+                        "keep_alive": "15m",
                         "options": {"temperature": 0.85, "num_predict": 180},
                     }).encode("utf-8")
                     req = urllib.request.Request(
@@ -1120,6 +1121,31 @@ class DirectBrainEngine:
 
             self.state = "in_call"
             on_event({"type": "status", "state": "live", "message": f"Live · {model_name}"})
+
+            # Background zero-token warm-up of L2 Ollama model into VRAM so the 1st turn has no cold load delay
+            if model_name:
+                def _warmup_ollama_l2() -> None:
+                    try:
+                        t0 = time.perf_counter()
+                        warm_payload = json.dumps({
+                            "model": model_name,
+                            "messages": [],
+                            "keep_alive": "15m",
+                        }).encode("utf-8")
+                        warm_req = urllib.request.Request(
+                            f"{ollama_url}/api/chat",
+                            data=warm_payload,
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(warm_req, timeout=30) as r:
+                            r.read()
+                        logger.info(
+                            f"[VoiceCall] Warmed up L2 Ollama '{model_name}' in {int((time.perf_counter() - t0) * 1000)}ms"
+                        )
+                    except Exception as we:
+                        logger.debug(f"[VoiceCall] L2 Ollama warm-up skipped: {we}")
+                threading.Thread(target=_warmup_ollama_l2, daemon=True).start()
 
             # Background warm-up of L1 subcortex + 1 cached backchannel clip per mood (never blocks call start)
             if bc_router_model:
