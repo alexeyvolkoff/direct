@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import queue
+import random
 import re
 import subprocess
 import tempfile
@@ -100,6 +101,84 @@ KOKORO_VOICES: list[dict[str, str]] = [
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…\n])\s+")
+
+# ── L1 Subcortex Backchannel Reactions (CPU 0 MB VRAM, ~250ms) ───────────────
+
+_BACKCHANNEL_SYS_PROMPT = (
+    "Pick ONE reaction tag for the user's remark:\n"
+    "- empathy: tired, sad, stressed, bad day, problem\n"
+    "- surprised: crazy news, shock, unbelievable\n"
+    "- amused: joke, teasing, funny, laughing\n"
+    "- thoughtful: question, explain, how/why, advice\n"
+    "- warm: compliment, sweet, affectionate\n"
+    "- curious: interesting topic, story, idea\n"
+    "- none: tiny acknowledgement like ok/yes/no\n"
+    "Output ONLY the single tag word."
+)
+
+_BACKCHANNEL_ALIAS_MAP: dict[str, str] = {
+    "empathy": "empathy", "tired": "empathy", "sad": "empathy", "stressed": "empathy",
+    "problem": "empathy", "exhausted": "empathy", "sorry": "empathy", "bad": "empathy",
+    "surprised": "surprised", "shock": "surprised", "shocked": "surprised",
+    "crazy": "surprised", "wow": "surprised", "unbelievable": "surprised",
+    "amused": "amused", "funny": "amused", "joke": "amused", "teasing": "amused",
+    "laugh": "amused", "laughing": "amused", "playful": "amused",
+    "thoughtful": "thoughtful", "question": "thoughtful", "explain": "thoughtful",
+    "advice": "thoughtful", "think": "thoughtful", "thinking": "thoughtful",
+    "warm": "warm", "compliment": "warm", "sweet": "warm", "affectionate": "warm",
+    "flirt": "warm", "friendly": "warm",
+    "curious": "curious", "interesting": "curious", "story": "curious", "idea": "curious",
+    "none": "none", "ok": "none", "okay": "none", "yes": "none", "no": "none",
+}
+
+_BACKCHANNEL_PHRASES_CB: dict[str, list[str]] = {
+    "amused": ["[chuckle] Oh, wait...", "[chuckle] Haha, okay...", "[chuckle] Really?"],
+    "surprised": ["[gasp] Wait, really?", "Whoa, no way...", "Oh, wow..."],
+    "thoughtful": ["Hmm, let me think...", "Ooh, good question...", "Hmm, well..."],
+    "empathy": ["[sigh] Oh, man...", "[sigh] Aww, yeah...", "[sigh] Oh, no..."],
+    "curious": ["Ooh, nice...", "Oh, interesting...", "Ooh, yeah..."],
+    "warm": ["[chuckle] Aww...", "Aww, hey...", "[chuckle] Oh, stop..."],
+}
+
+_BACKCHANNEL_PHRASES_KOKORO: dict[str, list[str]] = {
+    "amused": ["Haha, wait...", "Oh, haha...", "Really?"],
+    "surprised": ["Wait, really?", "Whoa, no way...", "Oh, wow..."],
+    "thoughtful": ["Hmm, let me think...", "Ooh, good question...", "Well..."],
+    "empathy": ["Oh, man...", "Aww, yeah...", "Oh, no..."],
+    "curious": ["Ooh, nice...", "Oh, interesting...", "Ooh, yeah..."],
+    "warm": ["Aww...", "Aww, hey...", "Oh, thanks..."],
+}
+
+
+def _classify_backchannel_l1(user_text: str, ollama_url: str, router_model: str) -> str:
+    """Fast CPU-only L1 subcortex mood classifier (~240ms, 0 MB VRAM)."""
+    if not router_model or not user_text or len(user_text.strip()) < 10:
+        return "none"
+    try:
+        payload = json.dumps({
+            "model": router_model,
+            "stream": False,
+            "think": False,
+            "keep_alive": "15m",
+            "options": {"num_gpu": 0, "num_predict": 4, "temperature": 0.0},
+            "messages": [
+                {"role": "system", "content": _BACKCHANNEL_SYS_PROMPT},
+                {"role": "user", "content": user_text[:240]},
+            ],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"{ollama_url}/api/chat",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        raw = ((data.get("message") or {}).get("content") or "").strip().lower()
+        tok = re.sub(r"[^a-z]", "", raw.split()[0]) if raw else ""
+        return _BACKCHANNEL_ALIAS_MAP.get(tok, "none")
+    except Exception:
+        return "none"
 
 
 # ── Owner Auth & Helpers ─────────────────────────────────────────────────────
@@ -456,6 +535,7 @@ class DirectBrainEngine:
         self._chatterbox: Any = None
         self._chatterbox_cond_path: Optional[str] = None
         self._chatterbox_default_conds: Any = None
+        self._backchannel_pcm: dict[tuple[str, str, str], np.ndarray] = {}
         self.state: str = "idle"
         self.error_message: str = ""
         self.sample_rate: int = 24000
@@ -670,6 +750,48 @@ class DirectBrainEngine:
                 except queue.Full:
                     continue
 
+    def _synthesize_to_pcm_24k(
+        self,
+        sentence: str,
+        voice_id: str,
+        tts_backend: str,
+    ) -> np.ndarray:
+        """Synthesize a short utterance to 24 kHz float32 PCM (used for backchannel caching)."""
+        is_cb = tts_backend == "chatterbox"
+        clean = _clean_for_speech(sentence, keep_chatterbox_tags=is_cb)
+        if not clean:
+            return np.zeros(0, dtype=np.float32)
+
+        if is_cb:
+            import torch
+            model = self._get_chatterbox()
+            with self._gen_lock:
+                self._apply_chatterbox_voice(model, voice_id)
+                with torch.inference_mode():
+                    wav = model.generate(clean, audio_prompt_path=None, temperature=0.75)
+            if hasattr(wav, "detach"):
+                wav = wav.detach().cpu().float().numpy()
+            arr = np.asarray(wav, dtype=np.float32).reshape(-1)
+            if getattr(model, "sr", 24000) != 24000 and arr.size > 0:
+                from scipy.signal import resample_poly
+                from math import gcd
+                g = gcd(24000, int(model.sr))
+                arr = resample_poly(arr, 24000 // g, int(model.sr) // g).astype(np.float32)
+            return arr
+
+        from tts_service import tts_service
+        pipeline = tts_service._get_pipeline()
+        voice_obj = tts_service._resolve_voice(voice_id or DEFAULT_KOKORO_VOICE)
+        speed = float(getattr(tts_service, "default_speed", 0.98) or 0.98)
+        parts: list[np.ndarray] = []
+        for _, _, audio in pipeline(clean, voice=voice_obj, speed=speed):
+            if audio is None or len(audio) == 0:
+                continue
+            if hasattr(audio, "detach"):
+                audio = audio.detach().cpu().numpy()
+            parts.append(np.asarray(audio, dtype=np.float32).reshape(-1))
+        return np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+
     def _synthesize_sentence_to_queue(
         self,
         sentence: str,
@@ -762,6 +884,19 @@ class DirectBrainEngine:
             models = _list_ollama_models_sync()
             model_name = ollama_model or _pick_default_ollama_model(models)
             ollama_url = _get_ollama_url()
+
+            # Detect L1 subcortex model (CPU-only, 0 MB VRAM) for 300-500ms backchannel reactions
+            bc_enabled = str(_get_setting("VOICE_BACKCHANNEL_ENABLED", "1")).strip().lower() not in ("0", "false", "no", "off")
+            bc_pref = str(_get_setting("VOICE_BACKCHANNEL_MODEL", "direct-intent-router:latest")).strip()
+            bc_router_model = ""
+            if bc_enabled and bc_pref:
+                if bc_pref in models:
+                    bc_router_model = bc_pref
+                else:
+                    base = bc_pref.split(":")[0]
+                    bc_router_model = next((m for m in models if m.split(":")[0] == base), "")
+            last_bc_phrase = ""
+
             history: list[dict[str, str]] = []
             eff_sys = system_prompt or ""
             eff_sys = (
@@ -815,8 +950,9 @@ class DirectBrainEngine:
 
                     full_reply = ""
                     sent_buf = ""
-                    sentence_q: "queue.Queue[Optional[str]]" = queue.Queue()
+                    sentence_q: "queue.Queue[Any]" = queue.Queue()
                     first_audio_sent = threading.Event()
+                    first_l2_enqueued = threading.Event()
 
                     def _tts_worker() -> None:
                         while not cancel_ev.is_set() and not stop_event.is_set():
@@ -828,9 +964,30 @@ class DirectBrainEngine:
                                 break
                             if cancel_ev.is_set() or stop_event.is_set():
                                 break
-                            self._synthesize_sentence_to_queue(
-                                item, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
-                            )
+                            if isinstance(item, tuple) and item[0] == "__pcm__":
+                                pcm_arr = item[1]
+                                self._push_pcm_to_queue(pcm_arr, out_queue, cancel_ev, stop_event, on_event)
+                                # Natural 80ms breath gap before L2 main sentence
+                                if not cancel_ev.is_set() and not stop_event.is_set():
+                                    self._push_pcm_to_queue(
+                                        np.zeros(self.frame_size, dtype=np.float32),
+                                        out_queue, cancel_ev, stop_event, on_event,
+                                    )
+                            elif isinstance(item, tuple) and item[0] == "__bc_synth__":
+                                phrase = item[1]
+                                pcm_arr = self._synthesize_to_pcm_24k(phrase, voice_id, tts_backend)
+                                if pcm_arr.size > 0:
+                                    self._backchannel_pcm[(tts_backend, voice_id, phrase)] = pcm_arr
+                                    self._push_pcm_to_queue(pcm_arr, out_queue, cancel_ev, stop_event, on_event)
+                                    if not cancel_ev.is_set() and not stop_event.is_set():
+                                        self._push_pcm_to_queue(
+                                            np.zeros(self.frame_size, dtype=np.float32),
+                                            out_queue, cancel_ev, stop_event, on_event,
+                                        )
+                            else:
+                                self._synthesize_sentence_to_queue(
+                                    item, voice_id, tts_backend, out_queue, cancel_ev, stop_event, on_event
+                                )
                             if not first_audio_sent.is_set() and not cancel_ev.is_set():
                                 first_audio_sent.set()
                                 ttfa_ms = int((time.perf_counter() - t_start) * 1000)
@@ -838,6 +995,37 @@ class DirectBrainEngine:
 
                     tts_thread = threading.Thread(target=_tts_worker, daemon=True)
                     tts_thread.start()
+
+                    # Launch L1 subcortex micro-reaction in parallel with L2 Ollama (CPU 0 MB VRAM)
+                    def _backchannel_worker() -> None:
+                        nonlocal last_bc_phrase
+                        if not bc_router_model or cancel_ev.is_set() or stop_event.is_set():
+                            return
+                        mood = _classify_backchannel_l1(user_text, ollama_url, bc_router_model)
+                        if mood == "none" or cancel_ev.is_set() or stop_event.is_set() or first_l2_enqueued.is_set():
+                            return
+                        bank = _BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO
+                        cands = bank.get(mood) or []
+                        if not cands:
+                            return
+                        # Prefer an already-cached clip (0ms TTS, 0% GPU) if available and not repeating last
+                        cached_cands = [p for p in cands if (tts_backend, voice_id, p) in self._backchannel_pcm and p != last_bc_phrase]
+                        if cached_cands:
+                            phrase = random.choice(cached_cands)
+                        else:
+                            non_repeat = [p for p in cands if p != last_bc_phrase] or cands
+                            phrase = random.choice(non_repeat)
+                        last_bc_phrase = phrase
+                        if cancel_ev.is_set() or stop_event.is_set() or first_l2_enqueued.is_set():
+                            return
+                        cached_pcm = self._backchannel_pcm.get((tts_backend, voice_id, phrase))
+                        if cached_pcm is not None and cached_pcm.size > 0:
+                            sentence_q.put(("__pcm__", cached_pcm))
+                        else:
+                            sentence_q.put(("__bc_synth__", phrase))
+
+                    if bc_router_model and len(user_text.strip()) >= 10:
+                        threading.Thread(target=_backchannel_worker, daemon=True).start()
 
                     try:
                         with urllib.request.urlopen(req, timeout=45) as resp:
@@ -868,10 +1056,12 @@ class DirectBrainEngine:
                                             merged = (merged + " " + finished).strip() if merged else finished
                                             if len(merged) < min_chunk:
                                                 continue
+                                            first_l2_enqueued.set()
                                             sentence_q.put(merged)
                                             merged = ""
                                         sent_buf = (merged + " " + parts[-1]).strip() if merged else parts[-1]
                                     elif not is_cb and len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
+                                        first_l2_enqueued.set()
                                         sentence_q.put(sent_buf)
                                         sent_buf = ""
 
@@ -879,6 +1069,7 @@ class DirectBrainEngine:
                                     break
 
                         if sent_buf.strip() and not cancel_ev.is_set() and not stop_event.is_set():
+                            first_l2_enqueued.set()
                             sentence_q.put(sent_buf.strip())
                     finally:
                         sentence_q.put(None)
@@ -896,6 +1087,38 @@ class DirectBrainEngine:
 
             self.state = "in_call"
             on_event({"type": "status", "state": "live", "message": f"Live · {model_name}"})
+
+            # Background warm-up of L1 subcortex + 1 cached backchannel clip per mood (never blocks call start)
+            if bc_router_model:
+                def _warmup_subcortex() -> None:
+                    try:
+                        _classify_backchannel_l1("Warmup check for voice subcortex.", ollama_url, bc_router_model)
+                    except Exception:
+                        pass
+                    bank = _BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO
+                    for mood_phrases in bank.values():
+                        if stop_event.is_set():
+                            return
+                        if not mood_phrases:
+                            continue
+                        phrase = mood_phrases[0]
+                        key = (tts_backend, voice_id, phrase)
+                        if key in self._backchannel_pcm:
+                            continue
+                        # Wait politely if a live turn is speaking so we never contend for GPU/TTS
+                        waited = 0
+                        while ai_speaking.is_set() and not stop_event.is_set() and waited < 40:
+                            time.sleep(0.15)
+                            waited += 1
+                        if stop_event.is_set():
+                            return
+                        try:
+                            pcm_arr = self._synthesize_to_pcm_24k(phrase, voice_id, tts_backend)
+                            if pcm_arr.size > 0:
+                                self._backchannel_pcm[key] = pcm_arr
+                        except Exception:
+                            break
+                threading.Thread(target=_warmup_subcortex, daemon=True).start()
 
             # VAD state (80ms chunks @ 24kHz)
             speech_chunks: list[np.ndarray] = []
@@ -1882,11 +2105,12 @@ async def voice_upload_endpoint(
         logger.error(f"[VoiceCall] Voice upload conversion failed: {exc}")
         raise HTTPException(status_code=400, detail=f"Audio conversion failed: {exc}")
 
-    # Invalidate cached Chatterbox conditioning if overwriting an existing sample
+    # Invalidate cached Chatterbox conditioning & backchannel PCM if overwriting an existing sample
     if _manager.direct_engine._chatterbox_cond_path == str(out_path):
         _manager.direct_engine._chatterbox_cond_path = None
-
     voice_id = f"custom:{fname}"
+    for k in [k for k in list(_manager.direct_engine._backchannel_pcm) if k[1] == voice_id]:
+        _manager.direct_engine._backchannel_pcm.pop(k, None)
     pid = (persona_id or "").strip()
     if pid and _SAFE_ID_RE.fullmatch(pid) and ".." not in pid:
         prefs = _load_voice_prefs()
@@ -1927,8 +2151,10 @@ async def voice_delete_endpoint(request: Request, filename: str):
     if _manager.direct_engine._chatterbox_cond_path == str(target):
         _manager.direct_engine._chatterbox_cond_path = None
 
-    # Clean up any persona prefs pointing to the deleted voice
+    # Clean up any persona prefs & cached backchannel PCM pointing to the deleted voice
     custom_id = f"custom:{fname}"
+    for k in [k for k in list(_manager.direct_engine._backchannel_pcm) if k[1] == custom_id]:
+        _manager.direct_engine._backchannel_pcm.pop(k, None)
     prefs = _load_voice_prefs()
     changed = False
     for pid, entry in prefs.items():
