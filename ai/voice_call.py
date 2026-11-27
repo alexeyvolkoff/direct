@@ -625,7 +625,16 @@ class DirectBrainEngine:
             from chatterbox.tts_turbo import ChatterboxTurboTTS
 
             gpu = _query_gpu_info()
-            # Evict idle PersonaPlex if it is hogging VRAM when Chatterbox wants CUDA
+            # Evict idle Chatterbox Multilingual or PersonaPlex if they are hogging VRAM when Chatterbox Turbo wants CUDA
+            if torch.cuda.is_available() and gpu.get("free_mb", 0) < 3100:
+                try:
+                    from multilingual_tts import get_chatterbox_ml_tts
+                    if get_chatterbox_ml_tts()._model is not None:
+                        logger.info("[VoiceCall] Unloading idle Chatterbox Multilingual from VRAM before loading Chatterbox Turbo")
+                        get_chatterbox_ml_tts()._unload_locked()
+                        gpu = _query_gpu_info()
+                except Exception:
+                    pass
             if torch.cuda.is_available() and gpu.get("free_mb", 0) < 3100:
                 try:
                     if _manager.personaplex_engine._lm is not None and _manager.personaplex_engine.state != "in_call":
@@ -1261,6 +1270,11 @@ class DirectBrainEngine:
                         _classify_backchannel_l1("Warmup check for voice subcortex.", ollama_url, bc_router_model)
                     except Exception:
                         pass
+                    # Only pre-synthesize backchannel clips when TTS is fast (Kokoro or GPU Chatterbox)
+                    if is_cb and getattr(self._chatterbox, "device", "cpu") != "cuda":
+                        return
+                    if is_cb_ml:
+                        return
                     bank = _BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO
                     for mood_phrases in bank.values():
                         if stop_event.is_set():
