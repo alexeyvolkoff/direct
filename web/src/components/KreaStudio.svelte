@@ -11904,9 +11904,9 @@
               </div>
               {#if personaFormPresetEnabled}
                 <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 9px;">
-                  <div class="persona-modal-row-2" style="align-items: center;">
+                  <div class="persona-modal-row-2" style="align-items: end;">
                     <div style="min-width: 0;">
-                      <label for="p-base-model" style="font-size: 11.5px; opacity: 0.85;">{$_("krea_base_engine", {}, "Базовая модель:")}</label>
+                      <label for="p-base-model" style="display: block; font-size: 11.5px; opacity: 0.85; margin-bottom: 4px;">{$_("krea_base_engine", {}, "Базовая модель:")}</label>
                       <select id="p-base-model" bind:value={personaFormBaseModel} class="select-styled modal-input persona-voice-select-full">
                         <option value="sdxl_realistic">⚡ Express · Realistic</option>
                         <option value="sdxl_perfect">⚡ Express · Perfect</option>
@@ -11919,9 +11919,9 @@
                         {/if}
                       </select>
                     </div>
-                    <div style="padding-top: 14px;">
-                      <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer;">
-                        <input type="checkbox" bind:checked={personaFormUseFaceRef} />
+                    <div style="display: flex; align-items: center; min-height: 38px;">
+                      <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; margin: 0;">
+                        <input type="checkbox" bind:checked={personaFormUseFaceRef} style="margin: 0;" />
                         <span>📸 {$_("krea_persona_face_lock", {}, "Face Lock from avatar")}</span>
                       </label>
                     </div>
