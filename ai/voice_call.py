@@ -811,6 +811,8 @@ class DirectBrainEngine:
             "VOICE_QWEN3_INSTRUCT",
             "Speak in a calm, natural, grounded adult conversational tone. Sincere and relaxed, never theatrical or overly excited.",
         )).strip()
+        # Cap generation tokens proportionally to text length (12Hz codec -> ~12 tokens/sec) to prevent infinite hangs
+        max_new_tokens = max(120, min(480, len(clean) * 2 + 80))
         with self._gen_lock:
             wavs, sr = model.generate_custom_voice(
                 text=clean,
@@ -819,6 +821,8 @@ class DirectBrainEngine:
                 instruct=instruct,
                 temperature=0.55,
                 top_p=0.82,
+                repetition_penalty=1.1,
+                max_new_tokens=max_new_tokens,
             )
         if not wavs:
             return np.zeros(0, dtype=np.float32)
@@ -833,11 +837,33 @@ class DirectBrainEngine:
     def synthesize_qwen3_wav_bytes(self, text: str, speaker: str = DEFAULT_QWEN3_VOICE, lang_id: str = "ru") -> bytes:
         import io
         import soundfile as sf
-        arr = self._synthesize_qwen3_pcm_24k(text, speaker=speaker, lang_id=lang_id)
-        if arr.size == 0:
+        clean = _clean_for_speech(text, keep_chatterbox_tags=False)
+        if not clean:
             return b""
+        # Split long chat messages into <=220 char sentence chunks so Qwen3-TTS never hangs on multi-paragraph input
+        parts = [p.strip() for p in _SENTENCE_SPLIT_RE.split(clean) if p.strip()]
+        chunks: list[str] = []
+        buf_txt = ""
+        for p in parts:
+            if buf_txt and len(buf_txt) + 1 + len(p) > 220:
+                chunks.append(buf_txt)
+                buf_txt = p
+            else:
+                buf_txt = f"{buf_txt} {p}".strip() if buf_txt else p
+        if buf_txt:
+            chunks.append(buf_txt)
+
+        waves: list[np.ndarray] = []
+        pause = np.zeros(int(24000 * 0.18), dtype=np.float32)
+        for ch in chunks:
+            arr = self._synthesize_qwen3_pcm_24k(ch, speaker=speaker, lang_id=lang_id)
+            if arr.size > 0:
+                waves.extend([arr, pause])
+        if not waves:
+            return b""
+        full = np.concatenate(waves[:-1]) if len(waves) > 1 else waves[0]
         buf = io.BytesIO()
-        sf.write(buf, arr, 24000, format="WAV")
+        sf.write(buf, full, 24000, format="WAV")
         return buf.getvalue()
 
     def unload_whisper_sync(self) -> None:
