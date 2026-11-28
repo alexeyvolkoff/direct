@@ -702,6 +702,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
             <select id="engineSelect">
               <option value="direct_chatterbox">Ollama + Chatterbox Turbo (laughs/sighs)</option>
               <option value="direct_silero_ru">Ollama + Silero v5 (RU · ultra-fast)</option>
+              <option value="direct_qwen3_tts">Ollama + Qwen3-TTS 0.6B (RU / 10 langs)</option>
               <option value="direct_chatterbox_ml">Ollama + Chatterbox Multilingual (RU / 23 langs)</option>
               <option value="direct">Ollama + Kokoro (ultra-fast)</option>
               <option value="personaplex">NVIDIA PersonaPlex 4-bit</option>
@@ -854,15 +855,17 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   function updateEngineUI() {
     const eng = $("engineSelect").value;
     $("brandBadge").textContent =
-      eng === "direct_silero_ru"
-        ? "Ollama + Silero v5 RU"
-        : eng === "direct_chatterbox_ml"
-          ? "Ollama + Chatterbox ML"
-          : eng === "direct_chatterbox"
-            ? "Ollama + Chatterbox"
-            : eng === "direct"
-              ? "Ollama + Kokoro"
-              : "PersonaPlex 4-bit";
+      eng === "direct_qwen3_tts"
+        ? "Ollama + Qwen3-TTS"
+        : eng === "direct_silero_ru"
+          ? "Ollama + Silero v5 RU"
+          : eng === "direct_chatterbox_ml"
+            ? "Ollama + Chatterbox ML"
+            : eng === "direct_chatterbox"
+              ? "Ollama + Chatterbox"
+              : eng === "direct"
+                ? "Ollama + Kokoro"
+                : "PersonaPlex 4-bit";
     renderVoicesForEngine(eng);
   }
 
@@ -889,11 +892,13 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     if (selectedPersona) {
       const prefVal = eng === "direct"
         ? (selectedPersona.kokoro_voice || "june")
-        : eng === "direct_silero_ru"
-          ? (selectedPersona.silero_ru_voice || "xenia")
-          : (eng === "direct_chatterbox" || eng === "direct_chatterbox_ml")
-            ? (selectedPersona.chatterbox_voice || "default")
-            : (selectedPersona.voice_prompt || "NATF2.pt");
+        : eng === "direct_qwen3_tts"
+          ? (selectedPersona.qwen3_voice || "vivian")
+          : eng === "direct_silero_ru"
+            ? (selectedPersona.silero_ru_voice || "xenia")
+            : (eng === "direct_chatterbox" || eng === "direct_chatterbox_ml")
+              ? (selectedPersona.chatterbox_voice || "default")
+              : (selectedPersona.voice_prompt || "NATF2.pt");
       if (Array.from(sel.options).some((o) => o.value === prefVal)) {
         sel.value = prefVal;
       }
@@ -1030,6 +1035,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
         selectedPersona.engine = eng;
         selectedPersona.language = lVal;
         if (eng === "direct") selectedPersona.kokoro_voice = vVal;
+        else if (eng === "direct_qwen3_tts") selectedPersona.qwen3_voice = vVal;
         else if (eng === "direct_silero_ru") selectedPersona.silero_ru_voice = vVal;
         else if (eng === "direct_chatterbox" || eng === "direct_chatterbox_ml") selectedPersona.chatterbox_voice = vVal;
         else selectedPersona.voice_prompt = vVal;
@@ -1038,6 +1044,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
 
         const body = { engine: eng, language: lVal, ollama_model: mVal, voice_system_prompt: sp };
         if (eng === "direct") body.kokoro_voice = vVal;
+        else if (eng === "direct_qwen3_tts") body.qwen3_voice = vVal;
         else if (eng === "direct_silero_ru") body.silero_ru_voice = vVal;
         else if (eng === "direct_chatterbox" || eng === "direct_chatterbox_ml") body.chatterbox_voice = vVal;
         else body.voice_prompt = vVal;

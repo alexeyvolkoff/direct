@@ -7341,6 +7341,9 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
                     elif p_eng == "direct_silero_ru":
                         eff_engine = "silero_ru"
                         eff_voice = (p_prefs.get("silero_ru_voice") or "xenia").strip()
+                    elif p_eng == "direct_qwen3_tts":
+                        eff_engine = "qwen3_tts"
+                        eff_voice = (p_prefs.get("qwen3_voice") or "vivian").strip()
                     elif p_eng == "direct_chatterbox_ml":
                         eff_engine = "chatterbox_ml"
                         eff_voice = (p_prefs.get("chatterbox_voice") or "default").strip()
@@ -7352,8 +7355,16 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
 
         use_kokoro = eff_engine in ("kokoro", "direct")
         use_silero_ru = eff_engine in ("silero_ru", "direct_silero_ru")
+        use_qwen3 = eff_engine in ("qwen3_tts", "direct_qwen3_tts")
         use_cb_ml = eff_engine in ("chatterbox_ml", "direct_chatterbox_ml")
-        if use_silero_ru:
+        if use_qwen3:
+            import voice_call
+            wav_bytes = await asyncio.to_thread(
+                voice_call._manager.direct_engine.synthesize_qwen3_wav_bytes,
+                data.text,
+                eff_voice or "vivian",
+            )
+        elif use_silero_ru:
             import voice_call
             wav_bytes = await asyncio.to_thread(
                 voice_call._manager.direct_engine.synthesize_silero_ru_wav_bytes,

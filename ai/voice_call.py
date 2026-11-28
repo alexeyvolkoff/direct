@@ -59,6 +59,19 @@ DEFAULT_PERSONAPLEX_VOICE = "NATF2.pt"
 DEFAULT_KOKORO_VOICE = "june"
 DEFAULT_CHATTERBOX_VOICE = "default"
 DEFAULT_SILERO_RU_VOICE = "xenia"
+DEFAULT_QWEN3_VOICE = "vivian"
+
+QWEN3_TTS_VOICES: list[dict[str, str]] = [
+    {"id": "vivian", "name": "Vivian", "group": "Qwen3-TTS Female (10 langs)", "desc": "Bright & natural", "engine": "direct_qwen3_tts"},
+    {"id": "serena", "name": "Serena", "group": "Qwen3-TTS Female (10 langs)", "desc": "Warm & gentle", "engine": "direct_qwen3_tts"},
+    {"id": "sohee", "name": "Sohee", "group": "Qwen3-TTS Female (10 langs)", "desc": "Warm & expressive", "engine": "direct_qwen3_tts"},
+    {"id": "ono_anna", "name": "Ono Anna", "group": "Qwen3-TTS Female (10 langs)", "desc": "Playful & light", "engine": "direct_qwen3_tts"},
+    {"id": "ryan", "name": "Ryan", "group": "Qwen3-TTS Male (10 langs)", "desc": "Dynamic & clear", "engine": "direct_qwen3_tts"},
+    {"id": "aiden", "name": "Aiden", "group": "Qwen3-TTS Male (10 langs)", "desc": "Sunny & friendly", "engine": "direct_qwen3_tts"},
+    {"id": "dylan", "name": "Dylan", "group": "Qwen3-TTS Male (10 langs)", "desc": "Youthful & casual", "engine": "direct_qwen3_tts"},
+    {"id": "eric", "name": "Eric", "group": "Qwen3-TTS Male (10 langs)", "desc": "Lively & crisp", "engine": "direct_qwen3_tts"},
+    {"id": "uncle_fu", "name": "Uncle Fu", "group": "Qwen3-TTS Male (10 langs)", "desc": "Deep & mellow", "engine": "direct_qwen3_tts"},
+]
 
 SILERO_RU_VOICES: list[dict[str, str]] = [
     {"id": "xenia", "name": "Xenia (Ксения)", "group": "Silero v5 Russian Female", "desc": "Мягкий, живой (как Алиса)", "engine": "direct_silero_ru"},
@@ -495,6 +508,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
             "kokoro_voice": str(pref.get("kokoro_voice") or DEFAULT_KOKORO_VOICE),
             "chatterbox_voice": str(pref.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE),
             "silero_ru_voice": str(pref.get("silero_ru_voice") or DEFAULT_SILERO_RU_VOICE),
+            "qwen3_voice": str(pref.get("qwen3_voice") or DEFAULT_QWEN3_VOICE),
             "voice_prompt": str(pref.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE),
             "language": str(pref.get("language") or "auto"),
             "ollama_model": str(pref.get("ollama_model") or ""),
@@ -505,7 +519,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
 
 
 def _list_all_voices() -> list[dict[str, str]]:
-    voices = list(KOKORO_VOICES) + list(CHATTERBOX_VOICES) + list(SILERO_RU_VOICES) + list(PERSONAPLEX_VOICES)
+    voices = list(KOKORO_VOICES) + list(CHATTERBOX_VOICES) + list(SILERO_RU_VOICES) + list(QWEN3_TTS_VOICES) + list(PERSONAPLEX_VOICES)
     if VOICES_DIR.is_dir():
         for f in sorted(VOICES_DIR.iterdir()):
             if f.is_file() and f.suffix.lower() in (".wav", ".pt"):
@@ -577,6 +591,7 @@ class DirectBrainEngine:
         self._whisper: Any = None
         self._chatterbox: Any = None
         self._silero_ru: Any = None
+        self._qwen3_tts: Any = None
         self._chatterbox_cond_path: Optional[str] = None
         self._chatterbox_default_conds: Any = None
         self._backchannel_pcm: dict[tuple[str, str, str], np.ndarray] = {}
@@ -694,6 +709,108 @@ class DirectBrainEngine:
         full = np.concatenate(waves[:-1]) if len(waves) > 1 else waves[0]
         buf = io.BytesIO()
         sf.write(buf, full, 48000, format="WAV")
+        return buf.getvalue()
+
+    def _get_qwen3_tts(self):
+        with self._lock:
+            if self._qwen3_tts is not None:
+                return self._qwen3_tts
+            import torch
+            from qwen_tts import Qwen3TTSModel
+
+            gpu = _query_gpu_info()
+            if torch.cuda.is_available() and gpu.get("free_mb", 0) < 2600:
+                try:
+                    if self._chatterbox is not None:
+                        self._chatterbox = None
+                        self._chatterbox_cond_path = None
+                    from multilingual_tts import get_chatterbox_ml_tts
+                    if get_chatterbox_ml_tts()._model is not None:
+                        get_chatterbox_ml_tts()._unload_locked()
+                    if _manager.personaplex_engine._lm is not None and _manager.personaplex_engine.state != "in_call":
+                        _manager.personaplex_engine.unload_sync()
+                    import gc
+                    gc.collect()
+                    torch.cuda.empty_cache()
+                    gpu = _query_gpu_info()
+                except Exception:
+                    pass
+
+            use_cuda = bool(torch.cuda.is_available() and gpu.get("free_mb", 0) >= 2400)
+            repo = str(_get_setting("VOICE_QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice")).strip()
+            t0 = time.perf_counter()
+            if use_cuda:
+                try:
+                    self._qwen3_tts = Qwen3TTSModel.from_pretrained(
+                        repo,
+                        device_map="cuda:0",
+                        dtype=torch.bfloat16,
+                        attn_implementation="sdpa",
+                    )
+                except Exception:
+                    self._qwen3_tts = Qwen3TTSModel.from_pretrained(
+                        repo,
+                        device_map="cuda:0",
+                        dtype=torch.bfloat16,
+                    )
+                logger.info(
+                    f"[VoiceCall] Loaded Qwen3-TTS '{repo}' on CUDA in {time.perf_counter() - t0:.1f}s "
+                    f"(vram={torch.cuda.memory_allocated() // (1024 * 1024)} MiB)"
+                )
+            else:
+                self._qwen3_tts = Qwen3TTSModel.from_pretrained(repo, device_map="cpu", dtype=torch.float32)
+                logger.info(f"[VoiceCall] Loaded Qwen3-TTS '{repo}' on CPU in {time.perf_counter() - t0:.1f}s")
+            return self._qwen3_tts
+
+    def unload_qwen3_tts_sync(self) -> None:
+        with self._lock:
+            if self._qwen3_tts is None:
+                return
+            self._qwen3_tts = None
+            try:
+                import gc
+                import torch
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            except Exception:
+                pass
+
+    def _qwen3_lang_name(self, text: str, fallback: str = "ru") -> str:
+        code = _detect_speech_lang(text, fallback)
+        return {
+            "ru": "Russian", "en": "English", "de": "German", "it": "Italian",
+            "fr": "French", "es": "Spanish", "pt": "Portuguese",
+            "zh": "Chinese", "ja": "Japanese", "ko": "Korean",
+        }.get(code, "Auto")
+
+    def _synthesize_qwen3_pcm_24k(self, text: str, speaker: str = DEFAULT_QWEN3_VOICE, lang_id: str = "ru") -> np.ndarray:
+        clean = _clean_for_speech(text, keep_chatterbox_tags=False)
+        if not clean:
+            return np.zeros(0, dtype=np.float32)
+        model = self._get_qwen3_tts()
+        spk = (speaker or DEFAULT_QWEN3_VOICE).strip().lower()
+        q_lang = self._qwen3_lang_name(clean, lang_id)
+        with self._gen_lock:
+            wavs, sr = model.generate_custom_voice(text=clean, language=q_lang, speaker=spk)
+        if not wavs:
+            return np.zeros(0, dtype=np.float32)
+        arr = np.asarray(wavs[0], dtype=np.float32).reshape(-1)
+        if int(sr) != 24000 and arr.size > 0:
+            from scipy.signal import resample_poly
+            from math import gcd
+            g = gcd(24000, int(sr))
+            arr = resample_poly(arr, 24000 // g, int(sr) // g).astype(np.float32)
+        return arr
+
+    def synthesize_qwen3_wav_bytes(self, text: str, speaker: str = DEFAULT_QWEN3_VOICE, lang_id: str = "ru") -> bytes:
+        import io
+        import soundfile as sf
+        arr = self._synthesize_qwen3_pcm_24k(text, speaker=speaker, lang_id=lang_id)
+        if arr.size == 0:
+            return b""
+        buf = io.BytesIO()
+        sf.write(buf, arr, 24000, format="WAV")
         return buf.getvalue()
 
     def unload_whisper_sync(self) -> None:
@@ -937,8 +1054,11 @@ class DirectBrainEngine:
         is_cb = tts_backend == "chatterbox"
         is_cb_ml = tts_backend == "chatterbox_ml"
         is_silero_ru = tts_backend == "silero_ru"
+        is_qwen3 = tts_backend == "qwen3_tts"
         if is_silero_ru:
             return self._synthesize_silero_ru_pcm_24k(sentence, voice_id or DEFAULT_SILERO_RU_VOICE)
+        if is_qwen3:
+            return self._synthesize_qwen3_pcm_24k(sentence, voice_id or DEFAULT_QWEN3_VOICE, lang_id=lang_id)
         clean = _clean_for_speech(sentence, keep_chatterbox_tags=is_cb)
         if not clean:
             return np.zeros(0, dtype=np.float32)
@@ -1004,8 +1124,15 @@ class DirectBrainEngine:
         is_cb = tts_backend == "chatterbox"
         is_cb_ml = tts_backend == "chatterbox_ml"
         is_silero_ru = tts_backend == "silero_ru"
+        is_qwen3 = tts_backend == "qwen3_tts"
         if is_silero_ru:
             arr = self._synthesize_silero_ru_pcm_24k(sentence, voice_id or DEFAULT_SILERO_RU_VOICE)
+            if cancel_ev.is_set() or stop_ev.is_set() or arr.size == 0:
+                return
+            self._push_pcm_to_queue(arr, out_queue, cancel_ev, stop_ev, on_event)
+            return
+        if is_qwen3:
+            arr = self._synthesize_qwen3_pcm_24k(sentence, voice_id or DEFAULT_QWEN3_VOICE, lang_id=lang_id)
             if cancel_ev.is_set() or stop_ev.is_set() or arr.size == 0:
                 return
             self._push_pcm_to_queue(arr, out_queue, cancel_ev, stop_ev, on_event)
@@ -1078,11 +1205,14 @@ class DirectBrainEngine:
             is_cb = tts_backend == "chatterbox"
             is_cb_ml = tts_backend == "chatterbox_ml"
             is_silero_ru = tts_backend == "silero_ru"
+            is_qwen3 = tts_backend == "qwen3_tts"
             on_event({
                 "type": "status",
                 "state": "loading",
                 "message": (
-                    "Warming up Whisper + Silero v5 Russian..."
+                    "Warming up Whisper + Qwen3-TTS 0.6B..."
+                    if is_qwen3
+                    else "Warming up Whisper + Silero v5 Russian..."
                     if is_silero_ru
                     else "Warming up Whisper + Chatterbox Multilingual..."
                     if is_cb_ml
@@ -1093,7 +1223,9 @@ class DirectBrainEngine:
             })
             try:
                 self._get_whisper()
-                if is_silero_ru:
+                if is_qwen3:
+                    self._get_qwen3_tts()
+                elif is_silero_ru:
                     self._get_silero_ru()
                 elif is_cb_ml:
                     if self._chatterbox is not None:
@@ -1144,7 +1276,7 @@ class DirectBrainEngine:
                     + " IMPORTANT: Always reply naturally in spoken Russian using Cyrillic script only "
                     "(avoid English words, markdown, asterisks, or emojis). Keep replies concise, warm, and conversational."
                 ).strip()
-            elif is_cb_ml:
+            elif is_cb_ml or is_qwen3:
                 if forced_lang in _LANG_NAMES:
                     eff_sys = (
                         eff_sys
@@ -1190,7 +1322,7 @@ class DirectBrainEngine:
                 t_start = time.perf_counter()
                 ai_speaking.set()
                 try:
-                    turn_lang = _detect_speech_lang(user_text, user_lang) if is_cb_ml else "en"
+                    turn_lang = _detect_speech_lang(user_text, user_lang) if (is_cb_ml or is_qwen3) else ("ru" if is_silero_ru else "en")
                     history.append({"role": "user", "content": user_text})
                     if len(history) > 25:
                         history[:] = [history[0]] + history[-24:]
@@ -1268,7 +1400,7 @@ class DirectBrainEngine:
                             return
                         bank = (
                             _BACKCHANNEL_PHRASES_RU
-                            if (is_silero_ru or (is_cb_ml and turn_lang == "ru"))
+                            if (is_silero_ru or ((is_cb_ml or is_qwen3) and turn_lang == "ru"))
                             else (_BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO)
                         )
                         cands = bank.get(mood) or []
@@ -1389,7 +1521,7 @@ class DirectBrainEngine:
                     # Only pre-synthesize backchannel clips when TTS is fast (Kokoro or GPU Chatterbox)
                     if is_cb and getattr(self._chatterbox, "device", "cpu") != "cuda":
                         return
-                    if is_cb_ml:
+                    if is_cb_ml or is_qwen3:
                         return
                     bank = _BACKCHANNEL_PHRASES_RU if is_silero_ru else (_BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO)
                     for mood_phrases in bank.values():
@@ -2073,12 +2205,16 @@ class VoiceCallSession:
             if personaplex_engine._lm is not None:
                 await asyncio.to_thread(personaplex_engine.unload_sync)
             tts_backend = (
-                "silero_ru"
-                if self.engine_name == "direct_silero_ru"
+                "qwen3_tts"
+                if self.engine_name == "direct_qwen3_tts"
                 else (
-                    "chatterbox_ml"
-                    if self.engine_name == "direct_chatterbox_ml"
-                    else ("chatterbox" if self.engine_name == "direct_chatterbox" else "kokoro")
+                    "silero_ru"
+                    if self.engine_name == "direct_silero_ru"
+                    else (
+                        "chatterbox_ml"
+                        if self.engine_name == "direct_chatterbox_ml"
+                        else ("chatterbox" if self.engine_name == "direct_chatterbox" else "kokoro")
+                    )
                 )
             )
             self._worker_thread = direct_engine.create_session_runner(
@@ -2160,11 +2296,13 @@ class VoiceCallManager:
 
             eff_engine = (
                 engine
-                if engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "direct_silero_ru", "personaplex")
+                if engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "direct_silero_ru", "direct_qwen3_tts", "personaplex")
                 else (persona.get("engine") or DEFAULT_ENGINE)
             )
             if eff_engine == "personaplex":
                 eff_voice = (voice_prompt or persona.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE).strip()
+            elif eff_engine == "direct_qwen3_tts":
+                eff_voice = (voice_prompt or persona.get("qwen3_voice") or DEFAULT_QWEN3_VOICE).strip()
             elif eff_engine == "direct_silero_ru":
                 eff_voice = (voice_prompt or persona.get("silero_ru_voice") or DEFAULT_SILERO_RU_VOICE).strip()
             elif eff_engine in ("direct_chatterbox", "direct_chatterbox_ml"):
@@ -2263,6 +2401,7 @@ class PersonaPrefsInput(BaseModel):
     kokoro_voice: str = ""
     chatterbox_voice: str = ""
     silero_ru_voice: str = ""
+    qwen3_voice: str = ""
     voice_prompt: str = ""
     language: str = ""
     ollama_model: str = ""
@@ -2325,6 +2464,7 @@ async def voice_persona_get_prefs_endpoint(request: Request, persona_id: str):
             "kokoro_voice": entry.get("kokoro_voice") or DEFAULT_KOKORO_VOICE,
             "chatterbox_voice": entry.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE,
             "silero_ru_voice": entry.get("silero_ru_voice") or DEFAULT_SILERO_RU_VOICE,
+            "qwen3_voice": entry.get("qwen3_voice") or DEFAULT_QWEN3_VOICE,
             "voice_prompt": entry.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE,
             "language": entry.get("language") or "auto",
             "ollama_model": entry.get("ollama_model") or "",
@@ -2340,7 +2480,7 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         raise HTTPException(status_code=400, detail="Invalid persona_id")
     prefs = _load_voice_prefs()
     entry = dict(prefs.get(persona_id) or {})
-    if data.engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "direct_silero_ru", "personaplex"):
+    if data.engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "direct_silero_ru", "direct_qwen3_tts", "personaplex"):
         entry["engine"] = data.engine
     if data.kokoro_voice:
         entry["kokoro_voice"] = data.kokoro_voice.strip()
@@ -2348,6 +2488,8 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         entry["chatterbox_voice"] = data.chatterbox_voice.strip()
     if data.silero_ru_voice:
         entry["silero_ru_voice"] = data.silero_ru_voice.strip()
+    if data.qwen3_voice:
+        entry["qwen3_voice"] = data.qwen3_voice.strip()
     if data.voice_prompt:
         entry["voice_prompt"] = data.voice_prompt.strip()
     if data.language:
@@ -2518,6 +2660,7 @@ async def voice_unload_endpoint(request: Request):
     _require_owner_or_404(request)
     await _manager.hangup()
     await asyncio.to_thread(_manager.direct_engine.unload_chatterbox_sync)
+    await asyncio.to_thread(_manager.direct_engine.unload_qwen3_tts_sync)
     await asyncio.to_thread(_manager.direct_engine.unload_whisper_sync)
     try:
         from multilingual_tts import get_chatterbox_ml_tts
