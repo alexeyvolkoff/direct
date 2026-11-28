@@ -738,27 +738,41 @@ class DirectBrainEngine:
 
             use_cuda = bool(torch.cuda.is_available() and gpu.get("free_mb", 0) >= 2400)
             repo = str(_get_setting("VOICE_QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice")).strip()
+            load_target = repo
+            local_only = False
+            try:
+                from huggingface_hub import snapshot_download
+                cached_dir = snapshot_download(repo_id=repo, local_files_only=True)
+                if cached_dir and os.path.isdir(cached_dir):
+                    load_target = cached_dir
+                    local_only = True
+            except Exception:
+                pass
             t0 = time.perf_counter()
             if use_cuda:
                 try:
                     self._qwen3_tts = Qwen3TTSModel.from_pretrained(
-                        repo,
+                        load_target,
                         device_map="cuda:0",
                         dtype=torch.bfloat16,
                         attn_implementation="sdpa",
+                        local_files_only=local_only,
                     )
                 except Exception:
                     self._qwen3_tts = Qwen3TTSModel.from_pretrained(
-                        repo,
+                        load_target,
                         device_map="cuda:0",
                         dtype=torch.bfloat16,
+                        local_files_only=local_only,
                     )
                 logger.info(
                     f"[VoiceCall] Loaded Qwen3-TTS '{repo}' on CUDA in {time.perf_counter() - t0:.1f}s "
                     f"(vram={torch.cuda.memory_allocated() // (1024 * 1024)} MiB)"
                 )
             else:
-                self._qwen3_tts = Qwen3TTSModel.from_pretrained(repo, device_map="cpu", dtype=torch.float32)
+                self._qwen3_tts = Qwen3TTSModel.from_pretrained(
+                    load_target, device_map="cpu", dtype=torch.float32, local_files_only=local_only
+                )
                 logger.info(f"[VoiceCall] Loaded Qwen3-TTS '{repo}' on CPU in {time.perf_counter() - t0:.1f}s")
             return self._qwen3_tts
 
