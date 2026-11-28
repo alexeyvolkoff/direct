@@ -3847,8 +3847,12 @@ function lastFreshTitle(messages) {
         const vp = activeChatPersona?.voice_prefs || {};
         const eng = vp.engine === "direct"
           ? "kokoro"
-          : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : ""));
-        const voice = eng === "kokoro" ? (vp.kokoro_voice || "") : (vp.chatterbox_voice || "");
+          : (vp.engine === "direct_silero_ru"
+            ? "silero_ru"
+            : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : "")));
+        const voice = eng === "kokoro"
+          ? (vp.kokoro_voice || "")
+          : (eng === "silero_ru" ? (vp.silero_ru_voice || "xenia") : (vp.chatterbox_voice || ""));
         ttsPlayer.startStreamingSession("live-" + Date.now(), httpDrive, {
           personaId: activeChatPersona?.id || undefined,
           engine: eng || undefined,
@@ -6314,8 +6318,12 @@ function lastFreshTitle(messages) {
                           const vp = activeChatPersona?.voice_prefs || {};
                           const eng = vp.engine === "direct"
                             ? "kokoro"
-                            : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : ""));
-                          const voice = eng === "kokoro" ? (vp.kokoro_voice || "") : (vp.chatterbox_voice || "");
+                            : (vp.engine === "direct_silero_ru"
+                              ? "silero_ru"
+                              : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : "")));
+                          const voice = eng === "kokoro"
+                            ? (vp.kokoro_voice || "")
+                            : (eng === "silero_ru" ? (vp.silero_ru_voice || "xenia") : (vp.chatterbox_voice || ""));
                           ttsPlayer.playMessage(m.id, fullText, httpDrive, {
                             personaId: activeChatPersona?.id || undefined,
                             engine: eng || undefined,

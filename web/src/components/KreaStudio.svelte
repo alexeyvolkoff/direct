@@ -1731,6 +1731,7 @@
   let personaFormVoiceLanguage = "auto";
   let personaFormChatterboxVoice = "default";
   let personaFormKokoroVoice = "june";
+  let personaFormSileroRuVoice = "xenia";
   let personaFormVoicePrompt = "NATF2.pt";
   let availableNodeVoices = [];
   let isLoadingNodeVoices = false;
@@ -1746,7 +1747,9 @@
   $: personaVoiceOptionsForEngine = availableNodeVoices.filter((v) => v && v.engine === personaFormVoiceEngine);
   $: activePersonaVoiceId = personaFormVoiceEngine === "direct"
     ? personaFormKokoroVoice
-    : (personaFormVoiceEngine === "personaplex" ? personaFormVoicePrompt : personaFormChatterboxVoice);
+    : (personaFormVoiceEngine === "direct_silero_ru"
+      ? personaFormSileroRuVoice
+      : (personaFormVoiceEngine === "personaplex" ? personaFormVoicePrompt : personaFormChatterboxVoice));
   $: canDeleteSelectedVoice = Boolean(activePersonaVoiceId && activePersonaVoiceId.startsWith("custom:"));
 
   $: if (!canShowStudioTab && !isSdxlModel(personaFormBaseModel)) {
@@ -2661,6 +2664,7 @@
       if (existingVoicePrefs.language) personaFormVoiceLanguage = existingVoicePrefs.language;
       if (existingVoicePrefs.chatterbox_voice) personaFormChatterboxVoice = existingVoicePrefs.chatterbox_voice;
       if (existingVoicePrefs.kokoro_voice) personaFormKokoroVoice = existingVoicePrefs.kokoro_voice;
+      if (existingVoicePrefs.silero_ru_voice) personaFormSileroRuVoice = existingVoicePrefs.silero_ru_voice;
       if (existingVoicePrefs.voice_prompt) personaFormVoicePrompt = existingVoicePrefs.voice_prompt;
     }
     try {
@@ -2683,6 +2687,7 @@
           if (pr.language) personaFormVoiceLanguage = pr.language;
           if (pr.chatterbox_voice) personaFormChatterboxVoice = pr.chatterbox_voice;
           if (pr.kokoro_voice) personaFormKokoroVoice = pr.kokoro_voice;
+          if (pr.silero_ru_voice) personaFormSileroRuVoice = pr.silero_ru_voice;
           if (pr.voice_prompt) personaFormVoicePrompt = pr.voice_prompt;
         }
       }
@@ -2698,6 +2703,8 @@
     stopVoicePreview();
     if (personaFormVoiceEngine === "direct") {
       personaFormKokoroVoice = newVal;
+    } else if (personaFormVoiceEngine === "direct_silero_ru") {
+      personaFormSileroRuVoice = newVal;
     } else if (personaFormVoiceEngine === "personaplex") {
       personaFormVoicePrompt = newVal;
     } else {
@@ -2793,15 +2800,18 @@
     try {
       const pName = (personaFormName || "Companion").trim();
       const isMl = personaFormVoiceEngine === "direct_chatterbox_ml";
-      const sampleText = isMl
+      const isSileroRu = personaFormVoiceEngine === "direct_silero_ru";
+      const sampleText = (isMl || isSileroRu)
         ? `Привет! Это ${pName}. Рада слышать твой голос — я на связи, когда будешь готов.`
         : `Hey! It's ${pName}. Nice to hear your voice — ready whenever you are.`;
       const ttsEngine = personaFormVoiceEngine === "direct"
         ? "kokoro"
-        : (isMl ? "chatterbox_ml" : "chatterbox");
+        : (isSileroRu ? "silero_ru" : (isMl ? "chatterbox_ml" : "chatterbox"));
       const ttsVoice = personaFormVoiceEngine === "direct"
         ? (personaFormKokoroVoice || "june")
-        : (personaFormVoiceEngine === "personaplex" ? personaFormVoicePrompt : (personaFormChatterboxVoice || "default"));
+        : (isSileroRu
+          ? (personaFormSileroRuVoice || "xenia")
+          : (personaFormVoiceEngine === "personaplex" ? personaFormVoicePrompt : (personaFormChatterboxVoice || "default")));
 
       const res = await nodeVoiceFetch("/api/tts", {
         method: "POST",
@@ -3193,6 +3203,7 @@
             language: personaFormVoiceLanguage || "auto",
             chatterbox_voice: personaFormChatterboxVoice || "default",
             kokoro_voice: personaFormKokoroVoice || "june",
+            silero_ru_voice: personaFormSileroRuVoice || "xenia",
             voice_prompt: personaFormVoicePrompt || "NATF2.pt"
           }
         : (existingPersona.voice_prefs || undefined);
@@ -11776,6 +11787,7 @@
                   class="select-styled modal-input persona-voice-select-full"
                 >
                   <option value="direct_chatterbox">Ollama + Chatterbox Turbo (EN · laughs/sighs)</option>
+                  <option value="direct_silero_ru">Ollama + Silero v5 (RU · ultra-fast)</option>
                   <option value="direct_chatterbox_ml">Ollama + Chatterbox Multilingual (RU / 23 langs)</option>
                   <option value="direct">Ollama + Kokoro 82M (ultra-fast)</option>
                   <option value="personaplex">PersonaPlex 4-bit</option>

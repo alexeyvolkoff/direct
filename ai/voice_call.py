@@ -53,11 +53,20 @@ DATA_DIR = AI_DIR / "data"
 VOICES_DIR = DATA_DIR / "voices"
 VOICE_PREFS_PATH = DATA_DIR / "voice_prefs.json"
 
-DEFAULT_ENGINE = "direct"  # "direct" (Kokoro) | "direct_chatterbox" (Chatterbox Turbo) | "personaplex"
+DEFAULT_ENGINE = "direct"  # "direct" (Kokoro) | "direct_chatterbox" | "direct_chatterbox_ml" | "direct_silero_ru" | "personaplex"
 DEFAULT_HF_REPO = "brianmatzelle/personaplex-7b-v1-bnb-4bit"
 DEFAULT_PERSONAPLEX_VOICE = "NATF2.pt"
 DEFAULT_KOKORO_VOICE = "june"
 DEFAULT_CHATTERBOX_VOICE = "default"
+DEFAULT_SILERO_RU_VOICE = "xenia"
+
+SILERO_RU_VOICES: list[dict[str, str]] = [
+    {"id": "xenia", "name": "Xenia (Ксения)", "group": "Silero v5 Russian Female", "desc": "Мягкий, живой (как Алиса)", "engine": "direct_silero_ru"},
+    {"id": "baya", "name": "Baya (Бая)", "group": "Silero v5 Russian Female", "desc": "Тёплый, выразительный", "engine": "direct_silero_ru"},
+    {"id": "kseniya", "name": "Kseniya (Ксения-2)", "group": "Silero v5 Russian Female", "desc": "Спокойный, ровный", "engine": "direct_silero_ru"},
+    {"id": "aidar", "name": "Aidar (Айдар)", "group": "Silero v5 Russian Male", "desc": "Энергичный мужской", "engine": "direct_silero_ru"},
+    {"id": "eugene", "name": "Eugene (Евгений)", "group": "Silero v5 Russian Male", "desc": "Глубокий спокойный мужской", "engine": "direct_silero_ru"},
+]
 
 CHATTERBOX_VOICES: list[dict[str, str]] = [
     {"id": "default", "name": "Chatterbox Default", "group": "Chatterbox Turbo", "desc": "Built-in expressive voice", "engine": "direct_chatterbox"},
@@ -485,6 +494,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
             "engine": str(pref.get("engine") or DEFAULT_ENGINE),
             "kokoro_voice": str(pref.get("kokoro_voice") or DEFAULT_KOKORO_VOICE),
             "chatterbox_voice": str(pref.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE),
+            "silero_ru_voice": str(pref.get("silero_ru_voice") or DEFAULT_SILERO_RU_VOICE),
             "voice_prompt": str(pref.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE),
             "language": str(pref.get("language") or "auto"),
             "ollama_model": str(pref.get("ollama_model") or ""),
@@ -495,7 +505,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
 
 
 def _list_all_voices() -> list[dict[str, str]]:
-    voices = list(KOKORO_VOICES) + list(CHATTERBOX_VOICES) + list(PERSONAPLEX_VOICES)
+    voices = list(KOKORO_VOICES) + list(CHATTERBOX_VOICES) + list(SILERO_RU_VOICES) + list(PERSONAPLEX_VOICES)
     if VOICES_DIR.is_dir():
         for f in sorted(VOICES_DIR.iterdir()):
             if f.is_file() and f.suffix.lower() in (".wav", ".pt"):
@@ -566,6 +576,7 @@ class DirectBrainEngine:
         self._gen_lock = threading.Lock()
         self._whisper: Any = None
         self._chatterbox: Any = None
+        self._silero_ru: Any = None
         self._chatterbox_cond_path: Optional[str] = None
         self._chatterbox_default_conds: Any = None
         self._backchannel_pcm: dict[tuple[str, str, str], np.ndarray] = {}
@@ -602,6 +613,88 @@ class DirectBrainEngine:
             self._whisper = WhisperModel(model_size, device="cpu", compute_type="int8")
             logger.info(f"[VoiceCall] Loaded faster-whisper '{model_size}' on CPU (int8)")
             return self._whisper
+
+    def _get_silero_ru(self):
+        with self._lock:
+            if self._silero_ru is not None:
+                return self._silero_ru
+            import torch
+            cache_dir = Path.home() / ".cache" / "silero_tts"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            model_path = cache_dir / "v5_ru.pt"
+            if not model_path.is_file() or model_path.stat().st_size < 1_000_000:
+                logger.info("[VoiceCall] Downloading Silero v5_ru.pt...")
+                tmp_path = model_path.with_suffix(".pt.tmp")
+                urllib.request.urlretrieve("https://models.silero.ai/models/tts/ru/v5_ru.pt", str(tmp_path))
+                tmp_path.replace(model_path)
+            t0 = time.perf_counter()
+            model = torch.package.PackageImporter(str(model_path)).load_pickle("tts_models", "model")
+            model.to(torch.device("cpu"))
+            self._silero_ru = model
+            logger.info(f"[VoiceCall] Loaded Silero v5_ru on CPU in {time.perf_counter() - t0:.2f}s (0 MB VRAM)")
+            return self._silero_ru
+
+    def _clean_for_silero_ru(self, text: str) -> str:
+        clean = _clean_for_speech(text, keep_chatterbox_tags=False)
+        # Keep Cyrillic, spaces, digits, and standard punctuation; strip stray Latin/emojis that Silero RU rejects
+        clean = re.sub(r"[^А-Яа-яЁё0-9\s.,!?;:\-—–…()\"«»+]", " ", clean)
+        clean = re.sub(r"\s+", " ", clean).strip()
+        if not re.search(r"[А-Яа-яЁё]", clean):
+            return ""
+        return clean
+
+    def _synthesize_silero_ru_pcm_24k(self, text: str, speaker: str = DEFAULT_SILERO_RU_VOICE) -> np.ndarray:
+        clean = self._clean_for_silero_ru(text)
+        if not clean:
+            return np.zeros(0, dtype=np.float32)
+        model = self._get_silero_ru()
+        avail = list(getattr(model, "speakers", []) or ["xenia", "baya", "kseniya", "aidar", "eugene"])
+        eff_spk = speaker if speaker in avail else DEFAULT_SILERO_RU_VOICE
+        with self._gen_lock:
+            wav = model.apply_tts(
+                text=clean[:900],
+                speaker=eff_spk,
+                sample_rate=48000,
+                put_accent=True,
+                put_yo=True,
+            )
+        if hasattr(wav, "detach"):
+            wav = wav.detach().cpu().float().numpy()
+        arr_48k = np.asarray(wav, dtype=np.float32).reshape(-1)
+        if arr_48k.size == 0:
+            return arr_48k
+        from scipy.signal import resample_poly
+        return resample_poly(arr_48k, 1, 2).astype(np.float32)
+
+    def synthesize_silero_ru_wav_bytes(self, text: str, speaker: str = DEFAULT_SILERO_RU_VOICE) -> bytes:
+        import io
+        import soundfile as sf
+        clean = self._clean_for_silero_ru(text)
+        if not clean:
+            return b""
+        model = self._get_silero_ru()
+        avail = list(getattr(model, "speakers", []) or ["xenia", "baya", "kseniya", "aidar", "eugene"])
+        eff_spk = speaker if speaker in avail else DEFAULT_SILERO_RU_VOICE
+        parts = _SENTENCE_SPLIT_RE.split(clean)
+        waves: list[np.ndarray] = []
+        pause = np.zeros(int(48000 * 0.18), dtype=np.float32)
+        with self._gen_lock:
+            for p in parts:
+                p = p.strip()
+                if not p or not re.search(r"[А-Яа-яЁё]", p):
+                    continue
+                wav = model.apply_tts(text=p[:900], speaker=eff_spk, sample_rate=48000, put_accent=True, put_yo=True)
+                if hasattr(wav, "detach"):
+                    wav = wav.detach().cpu().float().numpy()
+                arr = np.asarray(wav, dtype=np.float32).reshape(-1)
+                if arr.size > 0:
+                    waves.extend([arr, pause])
+        if not waves:
+            return b""
+        full = np.concatenate(waves[:-1]) if len(waves) > 1 else waves[0]
+        buf = io.BytesIO()
+        sf.write(buf, full, 48000, format="WAV")
+        return buf.getvalue()
 
     def unload_whisper_sync(self) -> None:
         with self._lock:
@@ -843,6 +936,9 @@ class DirectBrainEngine:
         """Synthesize a short utterance to 24 kHz float32 PCM (used for backchannel caching)."""
         is_cb = tts_backend == "chatterbox"
         is_cb_ml = tts_backend == "chatterbox_ml"
+        is_silero_ru = tts_backend == "silero_ru"
+        if is_silero_ru:
+            return self._synthesize_silero_ru_pcm_24k(sentence, voice_id or DEFAULT_SILERO_RU_VOICE)
         clean = _clean_for_speech(sentence, keep_chatterbox_tags=is_cb)
         if not clean:
             return np.zeros(0, dtype=np.float32)
@@ -907,6 +1003,13 @@ class DirectBrainEngine:
     ) -> None:
         is_cb = tts_backend == "chatterbox"
         is_cb_ml = tts_backend == "chatterbox_ml"
+        is_silero_ru = tts_backend == "silero_ru"
+        if is_silero_ru:
+            arr = self._synthesize_silero_ru_pcm_24k(sentence, voice_id or DEFAULT_SILERO_RU_VOICE)
+            if cancel_ev.is_set() or stop_ev.is_set() or arr.size == 0:
+                return
+            self._push_pcm_to_queue(arr, out_queue, cancel_ev, stop_ev, on_event)
+            return
         clean = _clean_for_speech(sentence, keep_chatterbox_tags=is_cb)
         if not clean or cancel_ev.is_set() or stop_ev.is_set():
             return
@@ -974,11 +1077,14 @@ class DirectBrainEngine:
             self.error_message = ""
             is_cb = tts_backend == "chatterbox"
             is_cb_ml = tts_backend == "chatterbox_ml"
+            is_silero_ru = tts_backend == "silero_ru"
             on_event({
                 "type": "status",
                 "state": "loading",
                 "message": (
-                    "Warming up Whisper + Chatterbox Multilingual..."
+                    "Warming up Whisper + Silero v5 Russian..."
+                    if is_silero_ru
+                    else "Warming up Whisper + Chatterbox Multilingual..."
                     if is_cb_ml
                     else "Warming up Whisper + Chatterbox Turbo..."
                     if is_cb
@@ -987,7 +1093,9 @@ class DirectBrainEngine:
             })
             try:
                 self._get_whisper()
-                if is_cb_ml:
+                if is_silero_ru:
+                    self._get_silero_ru()
+                elif is_cb_ml:
                     if self._chatterbox is not None:
                         self.unload_chatterbox_sync()
                     from multilingual_tts import get_chatterbox_ml_tts
@@ -1024,11 +1132,19 @@ class DirectBrainEngine:
             history: list[dict[str, str]] = []
             eff_sys = system_prompt or ""
             forced_lang = (language or "auto").strip().lower()
+            if is_silero_ru and forced_lang == "auto":
+                forced_lang = "ru"
             _LANG_NAMES = {
                 "ru": "Russian", "en": "English", "de": "German",
                 "it": "Italian", "fr": "French", "es": "Spanish", "sl": "Slovenian",
             }
-            if is_cb_ml:
+            if is_silero_ru:
+                eff_sys = (
+                    eff_sys
+                    + " IMPORTANT: Always reply naturally in spoken Russian using Cyrillic script only "
+                    "(avoid English words, markdown, asterisks, or emojis). Keep replies concise, warm, and conversational."
+                ).strip()
+            elif is_cb_ml:
                 if forced_lang in _LANG_NAMES:
                     eff_sys = (
                         eff_sys
@@ -1152,7 +1268,7 @@ class DirectBrainEngine:
                             return
                         bank = (
                             _BACKCHANNEL_PHRASES_RU
-                            if (is_cb_ml and turn_lang == "ru")
+                            if (is_silero_ru or (is_cb_ml and turn_lang == "ru"))
                             else (_BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO)
                         )
                         cands = bank.get(mood) or []
@@ -1275,7 +1391,7 @@ class DirectBrainEngine:
                         return
                     if is_cb_ml:
                         return
-                    bank = _BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO
+                    bank = _BACKCHANNEL_PHRASES_RU if is_silero_ru else (_BACKCHANNEL_PHRASES_CB if is_cb else _BACKCHANNEL_PHRASES_KOKORO)
                     for mood_phrases in bank.values():
                         if stop_event.is_set():
                             return
@@ -1957,9 +2073,13 @@ class VoiceCallSession:
             if personaplex_engine._lm is not None:
                 await asyncio.to_thread(personaplex_engine.unload_sync)
             tts_backend = (
-                "chatterbox_ml"
-                if self.engine_name == "direct_chatterbox_ml"
-                else ("chatterbox" if self.engine_name == "direct_chatterbox" else "kokoro")
+                "silero_ru"
+                if self.engine_name == "direct_silero_ru"
+                else (
+                    "chatterbox_ml"
+                    if self.engine_name == "direct_chatterbox_ml"
+                    else ("chatterbox" if self.engine_name == "direct_chatterbox" else "kokoro")
+                )
             )
             self._worker_thread = direct_engine.create_session_runner(
                 system_prompt=self.system_prompt,
@@ -2040,11 +2160,13 @@ class VoiceCallManager:
 
             eff_engine = (
                 engine
-                if engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "personaplex")
+                if engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "direct_silero_ru", "personaplex")
                 else (persona.get("engine") or DEFAULT_ENGINE)
             )
             if eff_engine == "personaplex":
                 eff_voice = (voice_prompt or persona.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE).strip()
+            elif eff_engine == "direct_silero_ru":
+                eff_voice = (voice_prompt or persona.get("silero_ru_voice") or DEFAULT_SILERO_RU_VOICE).strip()
             elif eff_engine in ("direct_chatterbox", "direct_chatterbox_ml"):
                 eff_voice = (voice_prompt or persona.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE).strip()
             else:
@@ -2140,6 +2262,7 @@ class PersonaPrefsInput(BaseModel):
     engine: str = ""
     kokoro_voice: str = ""
     chatterbox_voice: str = ""
+    silero_ru_voice: str = ""
     voice_prompt: str = ""
     language: str = ""
     ollama_model: str = ""
@@ -2201,6 +2324,7 @@ async def voice_persona_get_prefs_endpoint(request: Request, persona_id: str):
             "engine": entry.get("engine") or DEFAULT_ENGINE,
             "kokoro_voice": entry.get("kokoro_voice") or DEFAULT_KOKORO_VOICE,
             "chatterbox_voice": entry.get("chatterbox_voice") or DEFAULT_CHATTERBOX_VOICE,
+            "silero_ru_voice": entry.get("silero_ru_voice") or DEFAULT_SILERO_RU_VOICE,
             "voice_prompt": entry.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE,
             "language": entry.get("language") or "auto",
             "ollama_model": entry.get("ollama_model") or "",
@@ -2216,12 +2340,14 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         raise HTTPException(status_code=400, detail="Invalid persona_id")
     prefs = _load_voice_prefs()
     entry = dict(prefs.get(persona_id) or {})
-    if data.engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "personaplex"):
+    if data.engine in ("direct", "direct_chatterbox", "direct_chatterbox_ml", "direct_silero_ru", "personaplex"):
         entry["engine"] = data.engine
     if data.kokoro_voice:
         entry["kokoro_voice"] = data.kokoro_voice.strip()
     if data.chatterbox_voice:
         entry["chatterbox_voice"] = data.chatterbox_voice.strip()
+    if data.silero_ru_voice:
+        entry["silero_ru_voice"] = data.silero_ru_voice.strip()
     if data.voice_prompt:
         entry["voice_prompt"] = data.voice_prompt.strip()
     if data.language:

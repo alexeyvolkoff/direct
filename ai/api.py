@@ -7338,6 +7338,9 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
                     if p_eng == "direct":
                         eff_engine = "kokoro"
                         eff_voice = (p_prefs.get("kokoro_voice") or "june").strip()
+                    elif p_eng == "direct_silero_ru":
+                        eff_engine = "silero_ru"
+                        eff_voice = (p_prefs.get("silero_ru_voice") or "xenia").strip()
                     elif p_eng == "direct_chatterbox_ml":
                         eff_engine = "chatterbox_ml"
                         eff_voice = (p_prefs.get("chatterbox_voice") or "default").strip()
@@ -7348,8 +7351,16 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
                 pass
 
         use_kokoro = eff_engine in ("kokoro", "direct")
+        use_silero_ru = eff_engine in ("silero_ru", "direct_silero_ru")
         use_cb_ml = eff_engine in ("chatterbox_ml", "direct_chatterbox_ml")
-        if use_cb_ml:
+        if use_silero_ru:
+            import voice_call
+            wav_bytes = await asyncio.to_thread(
+                voice_call._manager.direct_engine.synthesize_silero_ru_wav_bytes,
+                data.text,
+                eff_voice or "xenia",
+            )
+        elif use_cb_ml:
             import voice_call
             from multilingual_tts import get_chatterbox_ml_tts
             det_lang = voice_call._detect_speech_lang(data.text, "ru")
