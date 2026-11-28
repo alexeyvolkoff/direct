@@ -802,11 +802,24 @@ class DirectBrainEngine:
         clean = _clean_for_speech(text, keep_chatterbox_tags=False)
         if not clean:
             return np.zeros(0, dtype=np.float32)
+        # Soften exclamation chains that trigger overly theatrical/anime-like prosody in Qwen3-TTS
+        clean = re.sub(r"!{2,}", ".", clean)
         model = self._get_qwen3_tts()
         spk = (speaker or DEFAULT_QWEN3_VOICE).strip().lower()
         q_lang = self._qwen3_lang_name(clean, lang_id)
+        instruct = str(_get_setting(
+            "VOICE_QWEN3_INSTRUCT",
+            "Speak in a calm, natural, grounded adult conversational tone. Sincere and relaxed, never theatrical or overly excited.",
+        )).strip()
         with self._gen_lock:
-            wavs, sr = model.generate_custom_voice(text=clean, language=q_lang, speaker=spk)
+            wavs, sr = model.generate_custom_voice(
+                text=clean,
+                language=q_lang,
+                speaker=spk,
+                instruct=instruct,
+                temperature=0.55,
+                top_p=0.82,
+            )
         if not wavs:
             return np.zeros(0, dtype=np.float32)
         arr = np.asarray(wavs[0], dtype=np.float32).reshape(-1)
@@ -1291,18 +1304,19 @@ class DirectBrainEngine:
                     "(avoid English words, markdown, asterisks, or emojis). Keep replies concise, warm, and conversational."
                 ).strip()
             elif is_cb_ml or is_qwen3:
+                calm_hint = " Use calm, grounded phrasing and avoid exclamation marks." if is_qwen3 else ""
                 if forced_lang in _LANG_NAMES:
                     eff_sys = (
                         eff_sys
                         + f" IMPORTANT: Always reply naturally in spoken {_LANG_NAMES[forced_lang]}. "
-                        "Keep replies concise, warm, and conversational."
+                        f"Keep replies concise, warm, and conversational.{calm_hint}"
                     ).strip()
                 else:
                     eff_sys = (
                         eff_sys
                         + " IMPORTANT: Always reply naturally in the SAME language the user speaks to you "
                         "(e.g. Russian if they speak Russian, English if English, German if German, Italian if Italian). "
-                        "Keep replies concise, warm, and conversational."
+                        f"Keep replies concise, warm, and conversational.{calm_hint}"
                     ).strip()
             else:
                 eff_sys = (
