@@ -174,6 +174,7 @@
   let kreaSupported = false;
   let pendingStorySeed = null;
   let pendingEditPersona = null;
+  let returnToChatAfterPersonaEdit = false;
   let kreaActive = typeof localStorage !== "undefined" ? localStorage.getItem("omd_krea_active") === "1" : false;
 
   function setKreaActive(val) {
@@ -1708,6 +1709,12 @@
           on:story-seed-consumed={() => (pendingStorySeed = null)}
           initialEditPersona={pendingEditPersona}
           on:edit-persona-consumed={() => (pendingEditPersona = null)}
+          on:persona-modal-close={() => {
+            if (returnToChatAfterPersonaEdit) {
+              returnToChatAfterPersonaEdit = false;
+              activeView = "chat";
+            }
+          }}
           on:count-change={(e) => (creationsCount = e.detail)}
           on:personas-change={handleStudioPersonasChange}
           on:start-persona-chat={handleStartPersonaChat}
@@ -1798,7 +1805,10 @@
           on:select-persona={handleSelectChatPersona}
           on:edit-persona={(e) => {
             pendingEditPersona = e.detail?.persona || activeChatPersona || null;
-            if (pendingEditPersona) activeView = "creations";
+            if (pendingEditPersona) {
+              returnToChatAfterPersonaEdit = true;
+              activeView = "creations";
+            }
           }}
           on:open-personas={() => (activeView = "creations")}
           on:start-story-from-image={(e) => {

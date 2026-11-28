@@ -1512,7 +1512,7 @@ class DirectBrainEngine:
                     on_event({"type": "level", "ai": 0.0})
 
             self.state = "in_call"
-            on_event({"type": "status", "state": "live", "message": f"Live · {model_name}"})
+            on_event({"type": "status", "state": "live", "message": f"Live · Speak now · {model_name}"})
 
             # Background zero-token warm-up of L2 Ollama model into VRAM so the 1st turn has no cold load delay
             if model_name:
@@ -2095,9 +2095,12 @@ class VoiceCallSession:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._inbound_task: Optional[asyncio.Task] = None
         self._worker_thread: Optional[threading.Thread] = None
+        self._last_status_event: Optional[dict[str, Any]] = None
         self._closed = False
 
     def emit_event(self, payload: dict[str, Any]) -> None:
+        if payload.get("type") == "status":
+            self._last_status_event = dict(payload)
         if self._closed or self.dc is None or self._loop is None:
             return
         if getattr(self.dc, "readyState", "") != "open":
@@ -2145,12 +2148,22 @@ class VoiceCallSession:
         def on_datachannel(channel):
             if channel.label == "events":
                 self.dc = channel
-                self.emit_event({
-                    "type": "status",
-                    "state": "connecting",
-                    "message": "Audio channel open",
-                    "call_id": self.call_id,
-                })
+
+                def _flush_latest_status():
+                    ev = self._last_status_event or {
+                        "type": "status",
+                        "state": "connecting",
+                        "message": "Audio channel open",
+                        "call_id": self.call_id,
+                    }
+                    self.emit_event(ev)
+
+                @channel.on("open")
+                def on_dc_open():
+                    _flush_latest_status()
+
+                if getattr(channel, "readyState", "") == "open":
+                    _flush_latest_status()
 
         @self.pc.on("connectionstatechange")
         async def on_conn_state():

@@ -2847,6 +2847,13 @@
     }
   }
 
+  function closePersonaModal(saved = false) {
+    stopVoicePreview();
+    personaLoraDropdownOpen = null;
+    showPersonaModal = false;
+    dispatch("persona-modal-close", { saved: Boolean(saved) });
+  }
+
   function openCreatePersonaModal() {
     if (userCivitaiMcpApps.length > 0 && civitaiAccounts.length !== userCivitaiMcpApps.length) {
       refreshCivitaiAccounts();
@@ -3308,7 +3315,13 @@
       }
 
       dispatch("personas-change", { personas });
-      showPersonaModal = false;
+      if (shouldStartChat) {
+        stopVoicePreview();
+        personaLoraDropdownOpen = null;
+        showPersonaModal = false;
+      } else {
+        closePersonaModal(true);
+      }
       if (shouldStartChat) {
         dispatch("start-persona-chat", { persona: pObj });
       }
@@ -11600,13 +11613,13 @@
 
   <!-- Modal: Manual Create/Edit Persona -->
   {#if showPersonaModal}
-    <div class="modal-backdrop" on:click={() => (showPersonaModal = false)}>
+    <div class="modal-backdrop" on:click={() => closePersonaModal(false)}>
       <!-- svelte-ignore a11y-click-events-have-key-events -->
       <!-- svelte-ignore a11y-no-static-element-interactions -->
       <div class="persona-modal-card" on:click|stopPropagation>
         <div class="modal-header">
           <h3>{editingPersonaId ? $_("krea_edit_persona", {}, "Редактировать персону") : $_("krea_new_persona", {}, "Новая персона")}</h3>
-          <button class="modal-close-btn" on:click={() => { stopVoicePreview(); showPersonaModal = false; }}>✕</button>
+          <button class="modal-close-btn" on:click={() => closePersonaModal(false)}>✕</button>
         </div>
 
         <div class="persona-modal-tabs" role="tablist">
@@ -12136,7 +12149,7 @@
         </div>
 
         <div class="modal-footer">
-          <button class="cancel-btn" on:click={() => (showPersonaModal = false)}>{$_("krea_cancel", {}, "Cancel")}</button>
+          <button class="cancel-btn" on:click={() => closePersonaModal(false)}>{$_("krea_cancel", {}, "Cancel")}</button>
           <div class="modal-footer-actions">
             <button
               class="chat-save-btn"
