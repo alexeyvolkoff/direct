@@ -12384,9 +12384,75 @@ async def extract_civitai_image_preset(ctx: UserContext | None, text: str) -> tu
         raise ValueError(
             f"Не удалось получить данные кадра CivitAI #{image_id}. Проверьте ссылку или добавьте токен CivitAI в настройках ключей."
         )
+    vision_reconstructed = False
+    if not raw_prompt:
+        civitai_img_url = str((v1_item or {}).get("url") or "").strip()
+        if not civitai_img_url:
+            try:
+                async with aiohttp.ClientSession(timeout=timeout) as session:
+                    img_get_in = urllib.parse.quote(json.dumps({"json": {"id": int(image_id)}}))
+                    img_get_resp = await _fetch_json(session, [
+                        f"https://civitai.com/api/trpc/image.get?input={img_get_in}",
+                        f"https://civitai.red/api/trpc/image.get?input={img_get_in}",
+                    ])
+                    ig_json = (((img_get_resp or {}).get("result") or {}).get("data") or {}).get("json") or {}
+                    raw_u = str(ig_json.get("url") or "").strip()
+                    if raw_u.startswith("http"):
+                        civitai_img_url = raw_u
+                    elif raw_u:
+                        civitai_img_url = f"https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/{raw_u}/width=1024/{raw_u}.jpeg"
+            except Exception as e:
+                logging.debug(f"[CivitAI Import] image.get fallback note for #{image_id}: {e}")
+
+        if civitai_img_url:
+            try:
+                import base64
+                import io
+                from PIL import Image
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25)) as session:
+                    async with session.get(civitai_img_url, headers={"User-Agent": headers["User-Agent"]}) as resp:
+                        if resp.status == 200:
+                            img_bytes = await resp.read()
+                            im = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                            im.thumbnail((1024, 1024), Image.LANCZOS)
+                            buf = io.BytesIO()
+                            im.save(buf, format="JPEG", quality=88)
+                            img_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                            v_model = _get_director_model() or VISION_MODEL or DEFAULT_MODEL
+                            v_payload = {
+                                "model": v_model,
+                                "stream": False,
+                                "think": False,
+                                "options": {"temperature": 0.35, "num_predict": 320},
+                                "messages": [
+                                    {
+                                        "role": "user",
+                                        "content": (
+                                            "Analyze this reference image and write a rich, concrete English image-generation prompt (75 to 150 words) "
+                                            "that faithfully reproduces its exact subject, pose, expression, clothing, setting, foreground/background details, "
+                                            "lighting direction, color palette, lens/camera angle, and atmosphere. "
+                                            "Output ONLY the raw English prompt text — no intro, no bullet points, no quotes, no commentary."
+                                        ),
+                                        "images": [img_b64],
+                                    }
+                                ],
+                            }
+                            v_resp = await llm_request(v_payload)
+                            v_txt = str(
+                                ((v_resp.get("message") or {}).get("content") if isinstance(v_resp, dict) else "")
+                                or (v_resp.get("content") if isinstance(v_resp, dict) else "")
+                                or ""
+                            ).strip().strip('"').strip("'")
+                            if len(v_txt) >= 20:
+                                raw_prompt = v_txt
+                                vision_reconstructed = True
+                                logging.info(f"[CivitAI Import] No Generation Data for #{image_id} — reconstructed prompt via Vision ({v_model}): {raw_prompt[:140]}...")
+            except Exception as ve:
+                logging.warning(f"[CivitAI Import] Vision fallback failed for #{image_id}: {ve}")
+
     if not raw_prompt:
         raise ValueError(
-            f"У кадра CivitAI #{image_id} автор скрыл промпт и метаданные генерации (Generation Data отсутствует)."
+            f"У кадра CivitAI #{image_id} автор скрыл промпт и метаданные генерации (Generation Data отсутствует), и не удалось проанализировать изображение."
         )
 
     inline_loras = re.findall(r"<lora:([^:>]+)(?::([\-0-9.]+))?>", raw_prompt, flags=re.IGNORECASE)
