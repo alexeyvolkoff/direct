@@ -5555,11 +5555,9 @@ function lastFreshTitle(messages) {
       case "processing":
       case "sending":
       case "submitted":
-        return { icon: "✨", text: $_("processing", {}, "Just a moment…"), cls: "processing" };
       case "typing":
-        return { icon: "✨", text: $_("typing", {}, "Typing…"), cls: "typing" };
       default:
-        return { icon: "✨", text: $_("processing", {}, "Just a moment…"), cls: "processing" };
+        return { icon: "", text: "", cls: "processing dots-only" };
     }
   }
 </script>
@@ -6277,8 +6275,12 @@ function lastFreshTitle(messages) {
                         {/if}
                       {:else}
                         <div class="active-stream-status {badge.cls}">
-                          <span class="status-icon-bubble">{badge.icon}</span>
-                          <span class="stream-status-text">{badge.text}</span>
+                          {#if badge.icon}
+                            <span class="status-icon-bubble">{badge.icon}</span>
+                          {/if}
+                          {#if badge.text}
+                            <span class="stream-status-text">{badge.text}</span>
+                          {/if}
                           <span class="typing-dots">
                             <span></span><span></span><span></span>
                           </span>
@@ -9605,6 +9607,21 @@ function lastFreshTitle(messages) {
     background: color-mix(in srgb, var(--accent) 12%, transparent);
     border-color: color-mix(in srgb, var(--accent) 30%, transparent);
     color: var(--accent-blue);
+  }
+
+  .active-stream-status.dots-only {
+    padding: 10px 14px;
+    gap: 0;
+  }
+
+  .active-stream-status.dots-only .typing-dots {
+    margin-left: 0;
+    gap: 5px;
+  }
+
+  .active-stream-status.dots-only .typing-dots span {
+    width: 6px;
+    height: 6px;
   }
 
   .active-stream-status.thinking {
