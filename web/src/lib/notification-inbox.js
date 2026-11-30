@@ -160,7 +160,9 @@ export async function markAllNotificationsRead(fetchFn = null, omdKey = "") {
   }
 }
 
-export async function fetchUnreadNotificationsFromNode(fetchFn, omdKey = "") {
+let _toastedIds = new Set();
+
+export async function fetchUnreadNotificationsFromNode(fetchFn, omdKey = "", { silent = false } = {}) {
   if (typeof fetchFn !== "function") return [];
   try {
     const qs = omdKey ? `?omd_key=${encodeURIComponent(omdKey)}` : "";
@@ -173,23 +175,35 @@ export async function fetchUnreadNotificationsFromNode(fetchFn, omdKey = "") {
       .map(normalizeInboxNotification)
       .filter((it) => !dismissed.has(it.id) && (!it.inboxId || !dismissed.has(it.inboxId)));
 
-    if (normalized.length > 0) {
-      unreadNotifications.update((prev) => {
-        const byId = new Map();
-        for (const it of [...normalized, ...prev]) {
-          if (!byId.has(it.id)) byId.set(it.id, it);
-        }
-        const merged = Array.from(byId.values())
-          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-          .slice(0, MAX_ITEMS);
-        saveStoredItems(merged);
-        return merged;
-      });
-      showNotificationToast(normalized[0]);
-    } else {
-      const existing = get(unreadNotifications);
-      if (existing.length > 0 && !get(activeNotificationToast)) {
-        showNotificationToast(existing[0]);
+    const prevList = get(unreadNotifications);
+    const prevIds = new Set(prevList.map((x) => x.id));
+    const serverIds = new Set(normalized.map((x) => x.id));
+
+    // Keep local-only items (without server inboxId) and sync server-backed items with authoritative unread list
+    const localOnly = prevList.filter((x) => !x.inboxId && !serverIds.has(x.id));
+    const byId = new Map();
+    for (const it of [...normalized, ...localOnly]) {
+      if (!byId.has(it.id)) byId.set(it.id, it);
+    }
+    const merged = Array.from(byId.values())
+      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+      .slice(0, MAX_ITEMS);
+
+    unreadNotifications.set(merged);
+    saveStoredItems(merged);
+
+    // Clear active toast if it was read on another device
+    const active = get(activeNotificationToast);
+    if (active && active.inboxId && !serverIds.has(active.id)) {
+      dismissNotificationToast();
+    }
+
+    if (!silent && normalized.length > 0) {
+      const freshItem = normalized.find((it) => !prevIds.has(it.id) && !_toastedIds.has(it.id));
+      const candidate = freshItem || (!get(activeNotificationToast) && !_toastedIds.has(normalized[0].id) ? normalized[0] : null);
+      if (candidate) {
+        _toastedIds.add(candidate.id);
+        showNotificationToast(candidate);
       }
     }
     return normalized;

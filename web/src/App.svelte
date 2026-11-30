@@ -1121,6 +1121,7 @@
       window.removeEventListener("hashchange", applyStateFromHash);
     }
     if (sleepCheckTimer) clearInterval(sleepCheckTimer);
+    if (notifPollTimer) clearInterval(notifPollTimer);
     if (hideToastTimer) clearTimeout(hideToastTimer);
     if (lgInstance) {
       lgInstance.destroy(true);
@@ -1429,10 +1430,12 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         handleAppWakeup("visibilitychange");
+        pollNotificationInboxIfDue();
       } else if (document.visibilityState === "hidden") {
         flushIdentityOnBackground();
       }
     });
+    window.addEventListener("focus", () => pollNotificationInboxIfDue());
     window.addEventListener("pagehide", flushIdentityOnBackground);
     window.addEventListener("online", () => handleAppWakeup("online"));
     window.addEventListener("pageshow", () => handleAppWakeup("pageshow"));
@@ -4820,25 +4823,43 @@
 
   let notifFetchFn = null;
   let notifOmdKey = "";
+  let notifPollTimer = null;
+  let lastNotifPollAt = 0;
 
-  $: if (!pushSubscriptionSyncedOnce && chatTargetDevice && chatTargetDevice.linkId) {
+  function pollNotificationInboxIfDue(force = false) {
+    if (typeof notifFetchFn !== "function") return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    const now = Date.now();
+    if (!force && now - lastNotifPollAt < 10000) return;
+    lastNotifPollAt = now;
+    fetchUnreadNotificationsFromNode(notifFetchFn, notifOmdKey);
+  }
+
+  $: if (chatTargetDevice && chatTargetDevice.linkId) {
     const drv = getHttpDriveForDevice(chatTargetDevice);
     if (drv) {
-      pushSubscriptionSyncedOnce = true;
-      const curSt =
-        (typeof localStorage !== "undefined" ? localStorage.getItem("omd_default_storage") : "") ||
-        currentProfileData?.defaultStorage ||
-        identity?.profile?.defaultStorage ||
-        DEFAULT_STORAGE_PATH;
       const key = (identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || "";
       notifFetchFn = (p, opts) => drv.fetch(p, opts);
       notifOmdKey = key;
-      syncExistingWebPushSubscription({
-        fetchFn: notifFetchFn,
-        omdKey: key,
-        defaultStorage: curSt
-      });
-      fetchUnreadNotificationsFromNode(notifFetchFn, key);
+      if (!pushSubscriptionSyncedOnce) {
+        pushSubscriptionSyncedOnce = true;
+        const curSt =
+          (typeof localStorage !== "undefined" ? localStorage.getItem("omd_default_storage") : "") ||
+          currentProfileData?.defaultStorage ||
+          identity?.profile?.defaultStorage ||
+          DEFAULT_STORAGE_PATH;
+        syncExistingWebPushSubscription({
+          fetchFn: notifFetchFn,
+          omdKey: key,
+          defaultStorage: curSt
+        });
+        pollNotificationInboxIfDue(true);
+        // Retry once after initial P2P handshake settles, then poll every 45s while tab is visible
+        setTimeout(() => pollNotificationInboxIfDue(true), 6000);
+        if (!notifPollTimer) {
+          notifPollTimer = setInterval(() => pollNotificationInboxIfDue(false), 45000);
+        }
+      }
     }
   }
 
