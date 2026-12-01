@@ -2872,11 +2872,13 @@ def serve_file(filepath: str, request: Request, size: int = None) -> Response:
                     pass
                 img.thumbnail((size, size), Image.Resampling.LANCZOS)
                 buf = io.BytesIO()
-                fmt = img.format if img.format else "JPEG"
-                if fmt.upper() in ("JPEG", "JPG"):
+                fmt = (img.format or "JPEG").upper()
+                # For gallery thumbnails (size <= 640) without alpha transparency, JPEG is ~10-15x smaller & faster than PNG
+                use_jpeg = fmt in ("JPEG", "JPG") or (size <= 640 and img.mode in ("RGB", "L"))
+                if use_jpeg:
                     if img.mode in ("RGBA", "LA", "P"):
                         img = img.convert("RGB")
-                    img.save(buf, format="JPEG", quality=90, optimize=True)
+                    img.save(buf, format="JPEG", quality=84 if size <= 640 else 90, optimize=True)
                     mime_type = "image/jpeg"
                 else:
                     img.save(buf, format=fmt)

@@ -4463,7 +4463,27 @@
       return;
     }
 
-    // 1b. Full-res WebRTC fallback if thumbnail query wasn't supported
+    // 1b. Fast resized thumbnail from AI node (/chat/image/{name}?size=480 -> ~25KB JPEG in 1 request)
+    // Much faster than downloading full 2-3MB PNGs via WebRTC/homeRead/206 chunks!
+    try {
+      const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
+        ? (p, opts) => httpDrive.fetch(p, opts)
+        : (p, opts) => fetch(p, opts);
+      const thumbResp = await fetchFn(`/chat/image/${encodeURIComponent(item.name)}?size=480`);
+      if (thumbResp && thumbResp.ok) {
+        const thumbBlob = await thumbResp.blob();
+        if (thumbBlob && thumbBlob.size > 0) {
+          const thumbUrl = URL.createObjectURL(thumbBlob);
+          item.thumbBlobUrl = thumbUrl;
+          thumbBlobCache[item.path] = thumbUrl;
+          thumbBlobCache[item.name] = thumbUrl;
+          if (e && e.target) e.target.src = thumbUrl;
+          return;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Full-res WebRTC fallback if thumbnail endpoints were unavailable
     const webrtcFullUrl = await fetchImageBlobViaWebRTC(item.path, "");
     if (webrtcFullUrl) {
       item.blobUrl = webrtcFullUrl;
@@ -4473,7 +4493,7 @@
       return;
     }
 
-    // 2. Try reading via drive homeRead
+    // 3. Try reading via drive homeRead
     const drive = getTargetDrive();
     if (drive) {
       try {
@@ -4490,12 +4510,12 @@
       } catch (_) {}
     }
 
-    // 3. Try fetching from ephemeral /chat/image/{filename} via safe chunks
+    // 4. Last-resort full-res chunked fallback
     try {
       const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
         ? (p, opts) => httpDrive.fetch(p, opts)
         : (p, opts) => fetch(p, opts);
-      const blob = await fetchLargeImageBlob(fetchFn, `/chat/image/${item.name}`);
+      const blob = await fetchLargeImageBlob(fetchFn, `/chat/image/${encodeURIComponent(item.name)}`);
       if (blob && blob.size > 0) {
         item.blobUrl = URL.createObjectURL(blob);
         imageBlobCache[item.path] = item.blobUrl;
@@ -4562,7 +4582,7 @@
       const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
         ? (p, opts) => httpDrive.fetch(p, opts)
         : (p, opts) => fetch(p, opts);
-      const blob = await fetchLargeImageBlob(fetchFn, `/chat/image/${coverName}`, "image/jpeg");
+      const blob = await fetchLargeImageBlob(fetchFn, `/chat/image/${encodeURIComponent(coverName)}?size=480`, "image/jpeg");
       if (blob && blob.size > 0 && String(blob.type || "").startsWith("image/")) {
         applyPoster(URL.createObjectURL(blob));
         return;
