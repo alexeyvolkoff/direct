@@ -79,7 +79,15 @@ def get_model() -> SentenceTransformer:
         )
         device = "cuda" if use_gpu else "cpu"
         logger.info(f"[unified] Loading SentenceTransformer {EMBEDDING_MODEL} on {device}...")
-        _model = SentenceTransformer(EMBEDDING_MODEL, device=device)
+        model_path_or_id = EMBEDDING_MODEL
+        if not os.path.isdir(model_path_or_id):
+            try:
+                from huggingface_hub import snapshot_download
+                repo_id = model_path_or_id if "/" in model_path_or_id else f"sentence-transformers/{model_path_or_id}"
+                model_path_or_id = snapshot_download(repo_id, local_files_only=True)
+            except Exception:
+                pass
+        _model = SentenceTransformer(model_path_or_id, device=device)
     return _model
 
 
