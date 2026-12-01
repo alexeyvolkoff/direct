@@ -1950,8 +1950,8 @@
       if (curDrive) {
         const onStatus = (st) => {
           if (st === "connected" && !_studioRuntime.isDestroyed) {
-            loadCreations();
-            loadPersonas();
+            if (!items || items.length === 0) loadCreations();
+            if (!personas || personas.length === 0) loadPersonas();
           }
         };
         if (typeof curDrive.addStatusListener === "function") {
@@ -4301,7 +4301,7 @@
           try { observer.unobserve(node); } catch (_) {}
         }
       }
-    }, { root, rootMargin: "400px 0px", threshold: 0.01 });
+    }, { root, rootMargin: "150px 0px", threshold: 0.01 });
     observer.observe(node);
     return {
       update(newSrc) {
@@ -4445,6 +4445,34 @@
     return new Blob(chunks, { type: finalMime });
   }
 
+  // Concurrency limiter for thumbnail fallback fetches so we NEVER flood WebRTC DataChannels
+  // with 50-100 simultaneous requests (which causes SCTP abort & reconnect loops).
+  const MAX_THUMB_FALLBACK_CONCURRENCY = 4;
+  let _activeThumbFallbacks = 0;
+  const _thumbFallbackQueue = [];
+  function enqueueThumbFallback(taskFn) {
+    return new Promise((resolve) => {
+      const run = async () => {
+        if (_studioRuntime.isDestroyed) { resolve(); return; }
+        _activeThumbFallbacks++;
+        try {
+          await taskFn();
+        } catch (_) {
+        } finally {
+          _activeThumbFallbacks--;
+          const next = _thumbFallbackQueue.shift();
+          if (next) next();
+          resolve();
+        }
+      };
+      if (_activeThumbFallbacks < MAX_THUMB_FALLBACK_CONCURRENCY) {
+        run();
+      } else {
+        _thumbFallbackQueue.push(run);
+      }
+    });
+  }
+
   async function handleImageError(item, e) {
     if (!item || item._fallbackTried) {
       e?.target?.parentElement?.classList.remove("thumb-loading");
@@ -4452,81 +4480,86 @@
     }
     if (!e || !e.target || !e.target.src || e.target.src === window.location.href) return;
     item._fallbackTried = true;
+    const imgEl = e.target;
 
-    // 1. Try reading thumbnail via WebRTC getFileContent (keep separate from full-res blobUrl!)
-    const webrtcThumbUrl = await fetchImageBlobViaWebRTC(item.path, "resize=true&width=480&height=480");
-    if (webrtcThumbUrl) {
-      item.thumbBlobUrl = webrtcThumbUrl;
-      thumbBlobCache[item.path] = webrtcThumbUrl;
-      thumbBlobCache[item.name] = webrtcThumbUrl;
-      if (e && e.target) e.target.src = webrtcThumbUrl;
-      return;
-    }
+    await enqueueThumbFallback(async () => {
+      if (_studioRuntime.isDestroyed || (imgEl && !document.body.contains(imgEl))) return;
 
-    // 1b. Fast resized thumbnail from AI node (/chat/image/{name}?size=480 -> ~25KB JPEG in 1 request)
-    // Much faster than downloading full 2-3MB PNGs via WebRTC/homeRead/206 chunks!
-    try {
-      const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
-        ? (p, opts) => httpDrive.fetch(p, opts)
-        : (p, opts) => fetch(p, opts);
-      const thumbResp = await fetchFn(`/chat/image/${encodeURIComponent(item.name)}?size=480`);
-      if (thumbResp && thumbResp.ok) {
-        const thumbBlob = await thumbResp.blob();
-        if (thumbBlob && thumbBlob.size > 0) {
-          const thumbUrl = URL.createObjectURL(thumbBlob);
-          item.thumbBlobUrl = thumbUrl;
-          thumbBlobCache[item.path] = thumbUrl;
-          thumbBlobCache[item.name] = thumbUrl;
-          if (e && e.target) e.target.src = thumbUrl;
-          return;
-        }
+      // 1. Try reading thumbnail via WebRTC getFileContent (keep separate from full-res blobUrl!)
+      const webrtcThumbUrl = await fetchImageBlobViaWebRTC(item.path, "resize=true&width=480&height=480");
+      if (webrtcThumbUrl) {
+        item.thumbBlobUrl = webrtcThumbUrl;
+        thumbBlobCache[item.path] = webrtcThumbUrl;
+        thumbBlobCache[item.name] = webrtcThumbUrl;
+        if (imgEl) imgEl.src = webrtcThumbUrl;
+        return;
       }
-    } catch (_) {}
 
-    // 2. Full-res WebRTC fallback if thumbnail endpoints were unavailable
-    const webrtcFullUrl = await fetchImageBlobViaWebRTC(item.path, "");
-    if (webrtcFullUrl) {
-      item.blobUrl = webrtcFullUrl;
-      imageBlobCache[item.path] = webrtcFullUrl;
-      imageBlobCache[item.name] = webrtcFullUrl;
-      if (e && e.target) e.target.src = webrtcFullUrl;
-      return;
-    }
-
-    // 3. Try reading via drive homeRead
-    const drive = getTargetDrive();
-    if (drive) {
+      // 1b. Fast resized thumbnail from AI node (/chat/image/{name}?size=480 -> ~25KB JPEG in 1 request)
+      // Much faster than downloading full 2-3MB PNGs via WebRTC/homeRead/206 chunks!
       try {
-        if (typeof drive.homeRead === "function") {
-          const b64 = await drive.homeRead(item.path);
-          if (b64) {
-            item.blobUrl = `data:image/png;base64,${b64}`;
-            imageBlobCache[item.path] = item.blobUrl;
-            imageBlobCache[item.name] = item.blobUrl;
-            if (e && e.target) e.target.src = item.blobUrl;
+        const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
+          ? (p, opts) => httpDrive.fetch(p, opts)
+          : (p, opts) => fetch(p, opts);
+        const thumbResp = await fetchFn(`/chat/image/${encodeURIComponent(item.name)}?size=480`);
+        if (thumbResp && thumbResp.ok) {
+          const thumbBlob = await thumbResp.blob();
+          if (thumbBlob && thumbBlob.size > 0) {
+            const thumbUrl = URL.createObjectURL(thumbBlob);
+            item.thumbBlobUrl = thumbUrl;
+            thumbBlobCache[item.path] = thumbUrl;
+            thumbBlobCache[item.name] = thumbUrl;
+            if (imgEl) imgEl.src = thumbUrl;
             return;
           }
         }
       } catch (_) {}
-    }
 
-    // 4. Last-resort full-res chunked fallback
-    try {
-      const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
-        ? (p, opts) => httpDrive.fetch(p, opts)
-        : (p, opts) => fetch(p, opts);
-      const blob = await fetchLargeImageBlob(fetchFn, `/chat/image/${encodeURIComponent(item.name)}`);
-      if (blob && blob.size > 0) {
-        item.blobUrl = URL.createObjectURL(blob);
-        imageBlobCache[item.path] = item.blobUrl;
-        imageBlobCache[item.name] = item.blobUrl;
-        if (e && e.target) e.target.src = item.blobUrl;
+      // 2. Full-res WebRTC fallback if thumbnail endpoints were unavailable
+      const webrtcFullUrl = await fetchImageBlobViaWebRTC(item.path, "");
+      if (webrtcFullUrl) {
+        item.blobUrl = webrtcFullUrl;
+        imageBlobCache[item.path] = webrtcFullUrl;
+        imageBlobCache[item.name] = webrtcFullUrl;
+        if (imgEl) imgEl.src = webrtcFullUrl;
         return;
       }
-    } catch (_) {}
 
-    // All fallbacks failed — stop spinner so broken/missing cards stay idle at 0% CPU
-    e?.target?.parentElement?.classList.remove("thumb-loading");
+      // 3. Try reading via drive homeRead
+      const drive = getTargetDrive();
+      if (drive) {
+        try {
+          if (typeof drive.homeRead === "function") {
+            const b64 = await drive.homeRead(item.path);
+            if (b64) {
+              item.blobUrl = `data:image/png;base64,${b64}`;
+              imageBlobCache[item.path] = item.blobUrl;
+              imageBlobCache[item.name] = item.blobUrl;
+              if (imgEl) imgEl.src = item.blobUrl;
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 4. Last-resort full-res chunked fallback
+      try {
+        const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
+          ? (p, opts) => httpDrive.fetch(p, opts)
+          : (p, opts) => fetch(p, opts);
+        const blob = await fetchLargeImageBlob(fetchFn, `/chat/image/${encodeURIComponent(item.name)}`);
+        if (blob && blob.size > 0) {
+          item.blobUrl = URL.createObjectURL(blob);
+          imageBlobCache[item.path] = item.blobUrl;
+          imageBlobCache[item.name] = item.blobUrl;
+          if (imgEl) imgEl.src = item.blobUrl;
+          return;
+        }
+      } catch (_) {}
+
+      // All fallbacks failed — stop spinner so broken/missing cards stay idle at 0% CPU
+      imgEl?.parentElement?.classList.remove("thumb-loading");
+    });
   }
 
   async function handleVideoPosterError(item, e) {
