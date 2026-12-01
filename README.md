@@ -11,7 +11,7 @@
 [![Svelte](https://img.shields.io/badge/Web%20PWA-Svelte%205-orange.svg)](web/)
 [![Python](https://img.shields.io/badge/AI%20Node-FastAPI%20%2B%20Ollama-3776AB.svg)](ai/)
 
-![Direct Web Client](docs/screenshot.png)
+![Direct Live Demo — P2P WebRTC, Local Gemma 4 + RAG, and Krea 2 Turbo on 12GB VRAM](docs/demo.gif)
 
 > **⚡ Live Entry Points:**
 > - 📂 **Disk Direct:** [**disk.direct**](https://disk.direct) — P2P file manager, WordCraft / GridCraft / DeckCraft office editors, media streaming, and remote WebRTC SSH terminal.
