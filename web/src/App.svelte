@@ -4842,7 +4842,7 @@
       const key = (identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || "";
       notifFetchFn = (p, opts) => drv.fetch(p, opts);
       notifOmdKey = key;
-      notifCanPoll = Boolean(drv.isPrivateMode);
+      notifCanPoll = Boolean(drv.isPrivateMode || (identity && identity.type === "persistent"));
       if (notifCanPoll && !pushSubscriptionSyncedOnce) {
         pushSubscriptionSyncedOnce = true;
         const curSt =
