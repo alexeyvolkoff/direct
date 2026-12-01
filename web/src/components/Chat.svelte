@@ -4790,6 +4790,16 @@ function lastFreshTitle(messages) {
     }
 
     if (dev) {
+      // Strip leading device segment if already present (prevents /p2p/beelink/beelink/...)
+      const dp = (dev.prefix ? dev.prefix.replace(/^\/+/, "") : "").toLowerCase();
+      const dn = (dev.name || "").toLowerCase();
+      const dl = (dev.linkId || "").toLowerCase();
+      if (segments.length > 1) {
+        const s0 = segments[0].toLowerCase();
+        if (s0 === dp || s0 === dn || s0 === dl) {
+          segments.shift();
+        }
+      }
       devPrefix = dev.prefix || ("/" + (dev.linkId || dev.name || ""));
     } else if (segments.length > 1) {
       const firstSeg = segments.shift();
@@ -4901,6 +4911,24 @@ function lastFreshTitle(messages) {
       }
     }
     if (!path.startsWith("/")) path = "/" + path;
+    // If the inline chip only has a bare filename (e.g. /IMG_20260914_141341.jpg),
+    // resolve the full path from this message's RAG sources by basename!
+    const segCount = path.split("/").filter(Boolean).length;
+    if (segCount === 1 && msg) {
+      const baseLower = path.replace(/^\/+/, "").toLowerCase();
+      const matched = (getMessageSources(msg) || []).find((s) => {
+        const sp = String(typeof s === "string" ? s : (s.fullPath || s.path || s.realPath || s.document_id || ""));
+        const sb = sp.split("/").pop()?.split("?")[0]?.toLowerCase() || "";
+        return sb && sb === baseLower;
+      });
+      if (matched) {
+        const mp = String(typeof matched === "string" ? matched : (matched.fullPath || matched.path || matched.realPath || matched.document_id || ""));
+        if (mp) {
+          path = mp.startsWith("/") ? mp : "/" + mp;
+          if (typeof matched === "object") src = { ...matched, path, fullPath: path };
+        }
+      }
+    }
     const cleanSrc = typeof src === "object"
       ? { ...src, path, fullPath: path }
       : { path, fullPath: path, document_id: path, title: path.split("/").pop() };
