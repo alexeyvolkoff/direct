@@ -335,11 +335,14 @@ deploy_docs:
 
 deploy_github:
   stage: deploy
+  variables:
+    GIT_DEPTH: "0"
   only:
     variables:
       - $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "direct"
   dependencies: []
   script:
+    - git fetch --unshallow 2>/dev/null || true
     - git push git@github.com:alexeyvolkoff/direct.git "${CI_COMMIT_SHA}:refs/heads/main"
   tags:
     - linux
