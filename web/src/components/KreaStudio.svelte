@@ -548,10 +548,39 @@
     });
   })();
 
-  $: kreaTimelineGroups = buildTimelineDayGroups(filteredKreaItems, {
+  let kreaVisibleLimit = 36;
+  let _lastKreaFilterSig = "";
+  $: {
+    const sig = `${activeKreaAlbum?.id || ""}|${activeStorySubfolder || ""}|${sortOrder}`;
+    if (sig !== _lastKreaFilterSig) {
+      _lastKreaFilterSig = sig;
+      kreaVisibleLimit = 36;
+    }
+  }
+
+  $: visibleKreaItems = filteredKreaItems.slice(0, kreaVisibleLimit);
+
+  $: kreaTimelineGroups = buildTimelineDayGroups(visibleKreaItems, {
     localeStr: $locale || undefined,
     undatedLabel: $_("media_undated", {}, "Undated"),
   });
+
+  function kreaLoadMoreSentinel(node) {
+    if (typeof IntersectionObserver === "undefined") return {};
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && kreaVisibleLimit < filteredKreaItems.length) {
+          kreaVisibleLimit = Math.min(filteredKreaItems.length, kreaVisibleLimit + 36);
+        }
+      }
+    }, { rootMargin: "300px 0px" });
+    io.observe(node);
+    return {
+      destroy() {
+        try { io.disconnect(); } catch (_) {}
+      }
+    };
+  }
 
   $: kreaMonthScrubber = buildMonthScrubberMarkers(filteredKreaItems, $locale || undefined);
   let kreaStreamWidth = 0;
@@ -563,10 +592,20 @@
     (items.length > 0 || isGenerating) &&
     kreaMonthScrubber.length >= 2;
 
-  function jumpToKreaMonth(sc) {
+  async function jumpToKreaMonth(sc) {
     if (!sc) return;
     activeKreaScrubberKey = sc.key;
     kreaScrubberOpen = false;
+    // If target month is beyond current paginated window, expand window to include it
+    const idx = filteredKreaItems.findIndex((it) => {
+      const d = new Date(it.takenMs || it.mtimeMs || it.mtime || 0);
+      const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      return k === sc.key;
+    });
+    if (idx >= 0 && idx + 36 > kreaVisibleLimit) {
+      kreaVisibleLimit = Math.min(filteredKreaItems.length, idx + 36);
+      await tick();
+    }
     const scroller = studioMainEl || scrollContainerEl;
     if (scroller) {
       const targetEl = scroller.querySelector(`[data-krea-month="${sc.key}"]`);
@@ -9184,6 +9223,13 @@
                 </div>
               </div>
             {/each}
+            {#if filteredKreaItems.length > kreaVisibleLimit}
+              <div
+                class="krea-load-more-sentinel"
+                style="grid-column: 1 / -1; height: 48px;"
+                use:kreaLoadMoreSentinel
+              ></div>
+            {/if}
           </div>
         {/if}
       </section>
