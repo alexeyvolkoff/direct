@@ -2320,7 +2320,8 @@ def trusted_private_access(request: Request, ctx: user_context.UserContext | Non
     pm = request.headers.get("X-OMD-Private-Mode")
     caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     did_paired = is_did_paired(caller_did) if caller_did else False
-    logging.info(f"[trusted_private_access] path={request.url.path} role={role!r} pm={pm!r} did={caller_did[:16] if caller_did else 'none'} paired={did_paired} ctx_user={getattr(ctx, 'user_id', None)!r}")
+    _log_fn = logging.debug if request.url.path == "/push/inbox" else logging.info
+    _log_fn(f"[trusted_private_access] path={request.url.path} role={role!r} pm={pm!r} did={caller_did[:16] if caller_did else 'none'} paired={did_paired} ctx_user={getattr(ctx, 'user_id', None)!r}")
 
     # 1. Если роль owner (от ноды) или DID спарен на самой ноде — прямой доступ владельца
     if role == "owner" or did_paired:

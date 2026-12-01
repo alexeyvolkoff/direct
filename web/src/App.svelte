@@ -4823,11 +4823,12 @@
 
   let notifFetchFn = null;
   let notifOmdKey = "";
+  let notifCanPoll = false;
   let notifPollTimer = null;
   let lastNotifPollAt = 0;
 
   function pollNotificationInboxIfDue(force = false) {
-    if (typeof notifFetchFn !== "function") return;
+    if (!notifCanPoll || typeof notifFetchFn !== "function") return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     const now = Date.now();
     if (!force && now - lastNotifPollAt < 10000) return;
@@ -4841,7 +4842,8 @@
       const key = (identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || "";
       notifFetchFn = (p, opts) => drv.fetch(p, opts);
       notifOmdKey = key;
-      if (!pushSubscriptionSyncedOnce) {
+      notifCanPoll = Boolean(drv.isPrivateMode || key);
+      if (notifCanPoll && !pushSubscriptionSyncedOnce) {
         pushSubscriptionSyncedOnce = true;
         const curSt =
           (typeof localStorage !== "undefined" ? localStorage.getItem("omd_default_storage") : "") ||
