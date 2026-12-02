@@ -8594,6 +8594,7 @@ async def generate_krea_video(
 
     max_refs = 3 if use_ref2va else 2
     comfy_ref_names: list[str] = []
+    comfy_ref_bytes_list: list[bytes] = []
     first_ref_raw_bytes: bytes | None = None
     for idx_r, ref_item in enumerate(raw_refs[:max_refs]):
         ref_bytes = await resolve_reference_image_bytes(ctx, ref_item)
@@ -8604,6 +8605,7 @@ async def generate_krea_video(
             c_name = await upload_reference_image_to_comfy(upload_bytes)
             if c_name:
                 comfy_ref_names.append(c_name)
+                comfy_ref_bytes_list.append(upload_bytes)
 
     if use_ref2va and not comfy_ref_names:
         use_ref2va = False
@@ -8713,12 +8715,12 @@ async def generate_krea_video(
                 ref_b64_list: list[str] = []
                 ref_lines: list[str] = []
                 for idx_r, c_name in enumerate(comfy_ref_names[:3]):
-                    r_path = os.path.join(COMFY_INPUT_DIR, c_name)
-                    if os.path.isfile(r_path):
+                    r_bytes = comfy_ref_bytes_list[idx_r] if idx_r < len(comfy_ref_bytes_list) else None
+                    if r_bytes:
                         try:
                             from PIL import Image as _PILImg
                             from io import BytesIO as _BIO
-                            im = _PILImg.open(r_path).convert("RGB")
+                            im = _PILImg.open(_BIO(r_bytes)).convert("RGB")
                             im.thumbnail((768, 768))
                             buf = _BIO()
                             im.save(buf, format="JPEG", quality=85)
