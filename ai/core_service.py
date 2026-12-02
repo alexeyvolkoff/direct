@@ -8327,6 +8327,15 @@ async def _generate_video_via_local_freevideo(
             ef.write(last_jpg)
         media_obj["first"] = ext_fn
         refs_ext: list[dict] = [{"file": fn} for fn in comfy_ref_names[:2]]
+        # Auto-anchor original opening frame (0.0s) as an identity/style reference when user didn't attach manual refs
+        # so multi-cut continuations (e.g. after a cutaway shot) never lose the main character from Segment 1.
+        if not refs_ext:
+            first_jpg = await asyncio.to_thread(_extract_frame_from_mp4, ext_source_bytes, last=False)
+            if first_jpg:
+                first_fn = f"fv_ext_first_{ts_ms}.jpg"
+                with open(os.path.join(input_dir, first_fn), "wb") as ff:
+                    ff.write(first_jpg)
+                refs_ext.append({"file": first_fn})
         ext_wav = await asyncio.to_thread(_extract_audio_from_mp4, ext_source_bytes, 10.0)
         if ext_wav:
             aud_fn = f"fv_ext_aud_{ts_ms}.wav"
