@@ -8692,12 +8692,12 @@ async def generate_krea_video(
         or "overall_soundscape:" in clean_prompt.lower()
         or ("subject_definitions:" in clean_prompt.lower() and "detailed_description:" in clean_prompt.lower())
     )
-    if VIDEO_PROMPT_MODEL and extend_payload is None and not already_h3_pe:
+    if VIDEO_PROMPT_MODEL and not already_h3_pe:
         try:
             pe_prompt_file = "h3_pe_ref2va.txt" if (use_ref2va and comfy_ref_names) else "h3_pe_fl2va.txt"
             pe_sys = get_prompt(pe_prompt_file)
             if pe_sys:
-                eff_dur_sec = round(seg1_frames / 24.0, 2)
+                eff_dur_sec = round((extension_frames if extend_payload is not None else seg1_frames) / 24.0, 2)
                 ratio = float(width or 1344) / max(1.0, float(height or 768))
                 if ratio > 2.04:
                     ar_str = "21:9"
@@ -8734,11 +8734,42 @@ async def generate_krea_video(
                     else:
                         ref_lines.append(f"Picture {idx_r + 1}: supplied as image {idx_r + 1} above; exact first frame at 0.00 seconds.")
 
+                if extend_payload is not None and ext_source_bytes and not ref_b64_list:
+                    _tmp_ext_mp4 = None
+                    try:
+                        import subprocess as _sp, tempfile as _tf
+                        from PIL import Image as _PILImg
+                        from io import BytesIO as _BIO
+                        with _tf.NamedTemporaryFile(suffix=".mp4", delete=False) as _f:
+                            _f.write(ext_source_bytes)
+                            _tmp_ext_mp4 = _f.name
+                        _proc = _sp.run(
+                            ["ffmpeg", "-y", "-sseof", "-0.12", "-i", _tmp_ext_mp4, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
+                            stdout=_sp.PIPE, stderr=_sp.DEVNULL, timeout=10,
+                        )
+                        if _proc.returncode == 0 and _proc.stdout:
+                            im = _PILImg.open(_BIO(_proc.stdout)).convert("RGB")
+                            im.thumbnail((768, 768))
+                            buf = _BIO()
+                            im.save(buf, format="JPEG", quality=85)
+                            ref_b64_list.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+                            ref_lines.append(
+                                "Picture 1: supplied as image 1 above; exact final anchor frame from the end of the preceding video clip at 0.00 seconds. Continue seamlessly from this exact visual style, lighting, framing, and character pose."
+                            )
+                    except Exception as _ext_frame_err:
+                        logging.warning(f"[MiniMax-H3 PE] Could not extract tail frame for Extend: {_ext_frame_err}")
+                    finally:
+                        if _tmp_ext_mp4 and os.path.exists(_tmp_ext_mp4):
+                            try:
+                                os.unlink(_tmp_ext_mp4)
+                            except Exception:
+                                pass
+
                 if use_ref2va and comfy_ref_names:
                     task_name = "REF2AV"
                 elif len(comfy_ref_names) >= 2 and num_segments == 1:
                     task_name = "FL2AV"
-                elif len(comfy_ref_names) >= 1:
+                elif len(comfy_ref_names) >= 1 or (extend_payload is not None and len(ref_b64_list) >= 1):
                     task_name = "I2AV"
                 else:
                     task_name = "T2AV"
