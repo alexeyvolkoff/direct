@@ -1039,10 +1039,12 @@
 
       // 3. Reconnect devices confirmed online by gateway (including probing half-open zombie channels after sleep)
       const reconnectPromises = [];
+      let needsVisibleReconnect = false;
       for (const dev of deviceRegistry.list()) {
         if (!dev || !dev.drive || dev.local || dev.linkId === getOrCreateLocalLinkId()) continue;
         if (onlineLinkIds.has(dev.linkId)) {
           if (!dev.drive.isConnected || dev.drive.pc?.iceConnectionState === "disconnected" || dev.drive.pc?.iceConnectionState === "failed" || dev.drive.dc?.readyState !== "open") {
+            needsVisibleReconnect = true;
             console.log("[App] Queuing auto-reconnect for confirmed online device:", dev.name, dev.linkId);
             reconnectPromises.push(
               typeof dev.drive.forceReconnect === "function"
@@ -1050,7 +1052,7 @@
                 : (typeof dev.drive.reconnect === "function" ? dev.drive.reconnect() : dev.drive.connect())
             );
           } else if (typeof dev.drive.probeAndReconnect === "function") {
-            reconnectPromises.push(dev.drive.probeAndReconnect(3000));
+            reconnectPromises.push(dev.drive.probeAndReconnect(5000));
           }
         }
       }
@@ -1058,6 +1060,7 @@
       if (isSharedRoute && window.__omdSharedDrive) {
         const sDrive = window.__omdSharedDrive;
         if (!sDrive.isConnected || sDrive.pc?.iceConnectionState === "disconnected" || sDrive.pc?.iceConnectionState === "failed" || sDrive.dc?.readyState !== "open") {
+          needsVisibleReconnect = true;
           console.log("[App] Queuing auto-reconnect for P2P shared drive");
           reconnectPromises.push(
             typeof sDrive.forceReconnect === "function"
@@ -1065,17 +1068,19 @@
               : (typeof sDrive.reconnect === "function" ? sDrive.reconnect() : sDrive.connect())
           );
         } else if (typeof sDrive.probeAndReconnect === "function") {
-          reconnectPromises.push(sDrive.probeAndReconnect(3000));
+          reconnectPromises.push(sDrive.probeAndReconnect(5000));
         }
       }
 
       if (reconnectPromises.length > 0) {
-        p2pReconnectingStatus = 'reconnecting';
+        if (needsVisibleReconnect) {
+          p2pReconnectingStatus = 'reconnecting';
+        }
         const results = await Promise.all(reconnectPromises);
-        const anySucceeded = results.some(r => r === true);
-        console.log(`[App] Reconnect results: ${results} — anySucceeded: ${anySucceeded}`);
+        const anyReconnected = results.some(r => r === true);
+        console.log(`[App] Reconnect results: ${results} — anyReconnected: ${anyReconnected}`);
 
-        if (anySucceeded) {
+        if (anyReconnected) {
           p2pReconnectingStatus = 'connected';
           window.dispatchEvent(new CustomEvent("omd-p2p-reconnected"));
           if (hideToastTimer) clearTimeout(hideToastTimer);

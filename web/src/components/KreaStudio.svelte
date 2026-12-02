@@ -2019,23 +2019,32 @@
 
     const isConn = !!(curDrive && (curDrive.isConnected || curDrive.status === "connected"));
     const curStorage = curStorageRaw || "";
-    if (
-      curDrive !== _studioRuntime.lastDriveInstance ||
-      isConn !== _studioRuntime.lastDriveConnected ||
-      curStorage !== _studioRuntime.lastStoragePath
-    ) {
+    const driveChanged = curDrive !== _studioRuntime.lastDriveInstance;
+    const storageChanged = curStorage !== _studioRuntime.lastStoragePath;
+    const connChanged = isConn !== _studioRuntime.lastDriveConnected;
+    if (driveChanged || connChanged || storageChanged) {
       const wasInitialized = _studioRuntime.initialMounted;
       _studioRuntime.lastDriveInstance = curDrive;
       _studioRuntime.lastDriveConnected = isConn;
       _studioRuntime.lastStoragePath = curStorage;
       if (wasInitialized) {
-        foundDevice = null;
-        items = [];
-        imageBlobCache = {};
-        thumbBlobCache = {};
-        if (isConn || privMode || curStorage) {
-          loadCreations();
-          loadPersonas();
+        if (driveChanged || storageChanged) {
+          foundDevice = null;
+          items = [];
+          imageBlobCache = {};
+          thumbBlobCache = {};
+          if (isConn || privMode || curStorage) {
+            loadCreations();
+            loadPersonas();
+          }
+        } else if (connChanged && isConn) {
+          // Same drive reconnected after a transient flicker: keep already-loaded gallery & blob cache intact!
+          if ((!items || items.length === 0) && !isLoadingFiles) {
+            loadCreations();
+          }
+          if (!personas || personas.length === 0) {
+            loadPersonas();
+          }
         }
       }
     }
@@ -3716,7 +3725,12 @@
               break;
             }
           } catch (e) {
-            if (!retriedReconnect && !isLocalOpfsDrive && typeof activeDrive.forceReconnect === "function") {
+            const errMsg = String(e?.message || e || "").toLowerCase();
+            const isConnErr =
+              !activeDrive.isConnected ||
+              (activeDrive.dc && activeDrive.dc.readyState !== "open") ||
+              /disconnect|closed|timeout|not connected|ice|sctp|channel/.test(errMsg);
+            if (isConnErr && !retriedReconnect && !isLocalOpfsDrive && typeof activeDrive.forceReconnect === "function") {
               retriedReconnect = true;
               const ok = await activeDrive.forceReconnect().catch(() => false);
               if (ok) {
@@ -7849,9 +7863,13 @@
 
   const handleP2pReconnected = () => {
     if (_studioRuntime.isDestroyed) return;
-    foundDevice = null;
-    loadCreations();
-    loadPersonas();
+    if ((!items || items.length === 0) && !isLoadingFiles) {
+      foundDevice = null;
+      loadCreations();
+    }
+    if (!personas || personas.length === 0) {
+      loadPersonas();
+    }
     checkKreaStatus().catch(() => {});
   };
 

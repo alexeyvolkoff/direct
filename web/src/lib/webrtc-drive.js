@@ -343,15 +343,21 @@ export class WebRTCDataChannelDrive {
         return await this.reconnect();
     }
 
-    async probeAndReconnect(timeoutMs = 3000) {
+    async probeAndReconnect(timeoutMs = 5000) {
         const ice = this.pc?.iceConnectionState;
         if (!this.isConnected || !this.dc || this.dc.readyState !== "open" || ice === "disconnected" || ice === "failed" || ice === "closed") {
             return await this.forceReconnect();
         }
+        const isBusy = (this.dc.bufferedAmount > 32768) || (this.pendingRequests && this.pendingRequests.size > 0);
+        const effectiveTimeout = Math.max(timeoutMs, isBusy ? 8000 : 5000);
         try {
-            await this.sendRPC("FileInfo", { path: "/" }, timeoutMs);
-            return true;
+            await this.sendRPC("FileInfo", { path: "/" }, effectiveTimeout);
+            return "healthy";
         } catch (err) {
+            if (this.dc && this.dc.readyState === "open" && this.pc?.iceConnectionState === "connected" && this.dc.bufferedAmount > 32768) {
+                console.warn("[WebRTC] Probe timed out while channel actively transferring, keeping live connection:", this.targetLinkId);
+                return "healthy";
+            }
             console.warn("[WebRTC] Probe failed after wakeup, forcing reconnect:", this.targetLinkId, err?.message || err);
             return await this.forceReconnect();
         }
