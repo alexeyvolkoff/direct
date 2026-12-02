@@ -8246,7 +8246,7 @@ async def _generate_video_via_local_freevideo(
     fv_h = max(256, min(1920, int(round(height / 32.0)) * 32))
     fv_sec = max(2.0, min(60.0, float(duration or 5.0)))
     q_low = str(quality or "light").strip().lower()
-    fv_quality = "medium" if q_low in ("medium", "high", "max", "ultra") else "light"
+    fv_quality = "medium" if q_low in ("hd", "medium", "high", "max", "ultra") else "light"
 
     input_dir = os.path.join(fv_dir, "ComfyUI", "input")
     os.makedirs(input_dir, exist_ok=True)
