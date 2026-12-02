@@ -8029,6 +8029,7 @@ def _extract_audio_from_mp4(mp4_bytes: bytes, max_tail_sec: float = 10.0) -> byt
     """Extracts the audio track (or its last max_tail_sec seconds) from MP4 bytes as stereo 48kHz WAV for FreeVideo audio continuity."""
     if not mp4_bytes:
         return None
+    import tempfile
     tmp_in = tmp_out = None
     try:
         with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f_in:
