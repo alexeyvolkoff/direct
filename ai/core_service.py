@@ -8770,9 +8770,9 @@ async def generate_krea_video(
                         pe_user_msg,
                     ],
                     "stream": False,
-                    "think": True,
+                    "think": False,
                     "keep_alive": "0",
-                    "options": {"temperature": 0.8, "top_p": 0.95, "top_k": 64, "num_predict": 1600},
+                    "options": {"temperature": 0.7, "top_p": 0.95, "top_k": 64, "num_ctx": 4096, "num_predict": 900},
                 })
                 pe_raw = (
                     (pe_resp.get("message", {}) or {}).get("content", "") or pe_resp.get("content", "")
