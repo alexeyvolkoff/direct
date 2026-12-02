@@ -60,6 +60,7 @@ DEFAULT_MODEL = SETTINGS["DEFAULT_MODEL"]
 WORK_MODEL = SETTINGS.get("WORK_MODEL", DEFAULT_MODEL)
 FUN_MODEL = SETTINGS.get("FUN_MODEL", DEFAULT_MODEL)
 VISION_MODEL = SETTINGS.get("VISION_MODEL", "gemma4:latest")
+VIDEO_PROMPT_MODEL = SETTINGS.get("VIDEO_PROMPT_MODEL", "").strip()
 IMAGE_TAG_MODEL = SETTINGS.get("IMAGE_TAG_MODEL", WORK_MODEL)
 FAST_MODEL = SETTINGS.get("FAST_MODEL", DEFAULT_MODEL)
 MCP_MODEL = DEFAULT_MODEL
@@ -8682,6 +8683,113 @@ async def generate_krea_video(
             )
         return p_txt
 
+    # Optional native MiniMax-H3 Prompt Extender (e.g. Wuli-art Gemma4-12B-H3-PE via Ollama)
+    pe_extended_prompt = ""
+    already_h3_pe = (
+        "integrated_multimodal_description:" in clean_prompt.lower()
+        or "overall_soundscape:" in clean_prompt.lower()
+        or ("subject_definitions:" in clean_prompt.lower() and "detailed_description:" in clean_prompt.lower())
+    )
+    if VIDEO_PROMPT_MODEL and extend_payload is None and not already_h3_pe:
+        try:
+            pe_prompt_file = "h3_pe_ref2va.txt" if (use_ref2va and comfy_ref_names) else "h3_pe_fl2va.txt"
+            pe_sys = get_prompt(pe_prompt_file)
+            if pe_sys:
+                eff_dur_sec = round(seg1_frames / 24.0, 2)
+                ratio = float(width or 1344) / max(1.0, float(height or 768))
+                if ratio > 2.04:
+                    ar_str = "21:9"
+                elif ratio > 1.54:
+                    ar_str = "16:9"
+                elif ratio > 1.17:
+                    ar_str = "4:3"
+                elif ratio > 0.85:
+                    ar_str = "1:1"
+                elif ratio > 0.66:
+                    ar_str = "3:4"
+                else:
+                    ar_str = "9:16"
+
+                ref_b64_list: list[str] = []
+                ref_lines: list[str] = []
+                for idx_r, c_name in enumerate(comfy_ref_names[:3]):
+                    r_path = os.path.join(COMFY_INPUT_DIR, c_name)
+                    if os.path.isfile(r_path):
+                        try:
+                            from PIL import Image as _PILImg
+                            from io import BytesIO as _BIO
+                            im = _PILImg.open(r_path).convert("RGB")
+                            im.thumbnail((768, 768))
+                            buf = _BIO()
+                            im.save(buf, format="JPEG", quality=85)
+                            ref_b64_list.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+                        except Exception:
+                            pass
+                    if use_ref2va:
+                        ref_lines.append(f"<Picture {idx_r + 1}>: supplied as image {idx_r + 1} above.")
+                    elif len(comfy_ref_names) >= 2 and idx_r == 1:
+                        ref_lines.append(f"Picture 2: supplied as image 2 above; exact final frame at {eff_dur_sec:.2f} seconds.")
+                    else:
+                        ref_lines.append(f"Picture {idx_r + 1}: supplied as image {idx_r + 1} above; exact first frame at 0.00 seconds.")
+
+                if use_ref2va and comfy_ref_names:
+                    task_name = "REF2AV"
+                elif len(comfy_ref_names) >= 2 and num_segments == 1:
+                    task_name = "FL2AV"
+                elif len(comfy_ref_names) >= 1:
+                    task_name = "I2AV"
+                else:
+                    task_name = "T2AV"
+
+                raw_req_text = clean_prompt or (
+                    "Subtle natural cinematic live-action motion with realistic breathing, micro-expressions, and synchronized ambient sound."
+                )
+                if persona_name or cleaned_persona:
+                    p_hint = f"{persona_name}: {cleaned_persona[:180]}" if cleaned_persona else persona_name
+                    if p_hint.lower() not in raw_req_text.lower():
+                        raw_req_text = f"{raw_req_text} (Main subject: {p_hint})"
+
+                ref_header = ("Ordered MiniMax-H3 references:\n" + "\n".join(ref_lines) + "\n\n") if ref_lines else ""
+                pe_user_text = (
+                    f"{ref_header}Rewrite request:\n"
+                    f"task: {task_name}\n"
+                    f"resolution: 768P\n"
+                    f"aspect_ratio: {ar_str}\n"
+                    f"effective_duration: {eff_dur_sec:.2f}s\n"
+                    f"raw_prompt: {raw_req_text}"
+                )
+                pe_user_msg: dict = {"role": "user", "content": pe_user_text}
+                if ref_b64_list:
+                    pe_user_msg["images"] = ref_b64_list
+
+                logging.info(f"[MiniMax-H3 PE] Rewriting {task_name} prompt via {VIDEO_PROMPT_MODEL} (refs={len(ref_b64_list)}, dur={eff_dur_sec}s, ar={ar_str})...")
+                pe_resp = await llm_request({
+                    "model": VIDEO_PROMPT_MODEL,
+                    "messages": [
+                        {"role": "system", "content": pe_sys},
+                        pe_user_msg,
+                    ],
+                    "stream": False,
+                    "think": True,
+                    "keep_alive": "0",
+                    "options": {"temperature": 0.8, "top_p": 0.95, "top_k": 64, "num_predict": 1600},
+                })
+                pe_raw = (
+                    (pe_resp.get("message", {}) or {}).get("content", "") or pe_resp.get("content", "")
+                    if isinstance(pe_resp, dict) else ""
+                ).strip()
+                if pe_raw and (
+                    "integrated_multimodal_description:" in pe_raw.lower()
+                    or "subject_definitions:" in pe_raw.lower()
+                    or "detailed_description:" in pe_raw.lower()
+                ):
+                    pe_extended_prompt = pe_raw
+                    logging.info(f"[MiniMax-H3 PE] Extended {task_name} prompt ready ({len(pe_extended_prompt)} chars)")
+                else:
+                    logging.warning(f"[MiniMax-H3 PE] Output did not match H3 schema, falling back to standard builder: {pe_raw[:160]!r}")
+        except Exception as pe_err:
+            logging.warning(f"[MiniMax-H3 PE] Prompt extender skipped (fallback to standard builder): {pe_err}")
+
     # Build Segment 1 prompt
     prompt_blocks: list[str] = []
     subj_def_header = ""
@@ -8745,7 +8853,7 @@ async def generate_krea_video(
         if cleaned_persona:
             prompt_blocks.append(cleaned_persona)
 
-    final_video_prompt = _ensure_audio_block("\n\n".join(prompt_blocks).strip())
+    final_video_prompt = pe_extended_prompt if pe_extended_prompt else _ensure_audio_block("\n\n".join(prompt_blocks).strip())
 
     extra_nodes: dict = {}
     ref_image_inputs: dict = {}
