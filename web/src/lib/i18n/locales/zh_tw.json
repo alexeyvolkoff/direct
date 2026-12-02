@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "資料",
   "krea_persona_tab_render": "風格與 LoRA",
   "krea_persona_tab_voice": "聲音",
-  "krea_persona_voice_lang": "語音語言："
+  "krea_persona_voice_lang": "語音語言：",
+  "krea_dir_auto_storyboard": "自動分鏡",
+  "krea_dir_auto_storyboard_hint": "將影片構想拆分為含關鍵影格與影片片段的多鏡頭分鏡腳本",
+  "krea_story_pipeline_label": "製作階段",
+  "krea_story_stage_shots": "鏡頭 ({count})",
+  "krea_story_stage_shots_hint": "編輯故事設定或重新規劃分鏡",
+  "krea_story_stage_keyframes": "影格 {done}/{total}",
+  "krea_story_stage_keyframes_hint": "拍攝所有剩餘關鍵影格靜幀",
+  "krea_story_stage_clips": "片段 {done}/{total}",
+  "krea_story_stage_clips_hint": "將剩餘鏡頭生成 MiniMax H3 影片片段",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "預估成片總時長",
+  "krea_story_shot_duration_hint": "此鏡頭的影片片段時長"
 }

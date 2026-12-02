@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "Профіль",
   "krea_persona_tab_render": "Стиль і LoRA",
   "krea_persona_tab_voice": "Голос",
-  "krea_persona_voice_lang": "Мова мовлення:"
+  "krea_persona_voice_lang": "Мова мовлення:",
+  "krea_dir_auto_storyboard": "Авто-розкадровка",
+  "krea_dir_auto_storyboard_hint": "Розбити ідею відео на сцени у Сторіборді з опорними кадрами та кліпами",
+  "krea_story_pipeline_label": "Етапи виробництва",
+  "krea_story_stage_shots": "Сцени ({count})",
+  "krea_story_stage_shots_hint": "Змінити сетинг або перепланувати розкадровку",
+  "krea_story_stage_keyframes": "Кадри {done}/{total}",
+  "krea_story_stage_keyframes_hint": "Зняти всі решту опорних кадрів",
+  "krea_story_stage_clips": "Кліпи {done}/{total}",
+  "krea_story_stage_clips_hint": "Анімувати решту сцен у відеокліпи MiniMax H3",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "Орієнтовна тривалість фільму",
+  "krea_story_shot_duration_hint": "Тривалість відеокліпу для цієї сцени"
 }

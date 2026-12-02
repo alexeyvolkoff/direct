@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "Profil",
   "krea_persona_tab_render": "Stil ve LoRA",
   "krea_persona_tab_voice": "Ses",
-  "krea_persona_voice_lang": "Konuşma Dili:"
+  "krea_persona_voice_lang": "Konuşma Dili:",
+  "krea_dir_auto_storyboard": "Oto-Storyboard",
+  "krea_dir_auto_storyboard_hint": "Video fikrinizi anahtar kareler ve kliplerle çok sahneli Storyboard'a dönüştürün",
+  "krea_story_pipeline_label": "Prodüksiyon aşamaları",
+  "krea_story_stage_shots": "Sahneler ({count})",
+  "krea_story_stage_shots_hint": "Hikaye kurgusunu düzenle veya sahneleri yeniden planla",
+  "krea_story_stage_keyframes": "Kareler {done}/{total}",
+  "krea_story_stage_keyframes_hint": "Kalan tüm anahtar kareleri oluştur",
+  "krea_story_stage_clips": "Klipler {done}/{total}",
+  "krea_story_stage_clips_hint": "Kalan sahneleri MiniMax H3 kliplerine dönüştür",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "Tahmini toplam film süresi",
+  "krea_story_shot_duration_hint": "Bu sahne için klip süresi"
 }

@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "Perfil",
   "krea_persona_tab_render": "Estilo y LoRA",
   "krea_persona_tab_voice": "Voz",
-  "krea_persona_voice_lang": "Idioma:"
+  "krea_persona_voice_lang": "Idioma:",
+  "krea_dir_auto_storyboard": "Auto-Storyboard",
+  "krea_dir_auto_storyboard_hint": "Convierte tu idea de vídeo en un Storyboard con fotogramas clave y clips",
+  "krea_story_pipeline_label": "Fases de producción",
+  "krea_story_stage_shots": "Tomas ({count})",
+  "krea_story_stage_shots_hint": "Editar el planteamiento o replanificar las escenas",
+  "krea_story_stage_keyframes": "Fotogramas {done}/{total}",
+  "krea_story_stage_keyframes_hint": "Generar todos los fotogramas clave restantes",
+  "krea_story_stage_clips": "Clips {done}/{total}",
+  "krea_story_stage_clips_hint": "Animar las escenas restantes en clips MiniMax H3",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "Duración total estimada del vídeo",
+  "krea_story_shot_duration_hint": "Duración del clip para esta escena"
 }

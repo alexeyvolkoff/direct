@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "پروفایل",
   "krea_persona_tab_render": "سبک و LoRA",
   "krea_persona_tab_voice": "صدا",
-  "krea_persona_voice_lang": "زبان گفتار:"
+  "krea_persona_voice_lang": "زبان گفتار:",
+  "krea_dir_auto_storyboard": "استوری‌بورد خودکار",
+  "krea_dir_auto_storyboard_hint": "ایده ویدیویی خود را به یک استوری‌بورد چندصحنه‌ای با فریم‌های کلیدی و کلیپ‌ها تبدیل کنید",
+  "krea_story_pipeline_label": "مراحل تولید",
+  "krea_story_stage_shots": "صحنه‌ها ({count})",
+  "krea_story_stage_shots_hint": "ویرایش تنظیمات داستان یا برنامه‌ریزی مجدد صحنه‌ها",
+  "krea_story_stage_keyframes": "فریم‌ها {done}/{total}",
+  "krea_story_stage_keyframes_hint": "ساخت تمام فریم‌های کلیدی باقی‌مانده",
+  "krea_story_stage_clips": "کلیپ‌ها {done}/{total}",
+  "krea_story_stage_clips_hint": "تبدیل صحنه‌های باقی‌مانده به کلیپ‌های MiniMax H3",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "مدت‌زمان تقریبی کل فیلم",
+  "krea_story_shot_duration_hint": "مدت‌زمان کلیپ برای این صحنه"
 }

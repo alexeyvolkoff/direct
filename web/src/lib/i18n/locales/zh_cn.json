@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "资料",
   "krea_persona_tab_render": "风格与 LoRA",
   "krea_persona_tab_voice": "声音",
-  "krea_persona_voice_lang": "语音语言："
+  "krea_persona_voice_lang": "语音语言：",
+  "krea_dir_auto_storyboard": "自动分镜",
+  "krea_dir_auto_storyboard_hint": "将视频创意拆分为含关键帧与视频片段的多镜头分镜脚本",
+  "krea_story_pipeline_label": "制作阶段",
+  "krea_story_stage_shots": "镜头 ({count})",
+  "krea_story_stage_shots_hint": "编辑故事设定或重新规划分镜",
+  "krea_story_stage_keyframes": "关键帧 {done}/{total}",
+  "krea_story_stage_keyframes_hint": "拍摄所有剩余关键帧静帧",
+  "krea_story_stage_clips": "片段 {done}/{total}",
+  "krea_story_stage_clips_hint": "将剩余镜头生成 MiniMax H3 视频片段",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "预计成片总时长",
+  "krea_story_shot_duration_hint": "此镜头的视频片段时长"
 }

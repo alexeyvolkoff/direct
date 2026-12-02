@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "Profil",
   "krea_persona_tab_render": "Stil i LoRA",
   "krea_persona_tab_voice": "Glas",
-  "krea_persona_voice_lang": "Jezik govora:"
+  "krea_persona_voice_lang": "Jezik govora:",
+  "krea_dir_auto_storyboard": "Ауто-сториборд",
+  "krea_dir_auto_storyboard_hint": "Претворите идеју за видео у сториборд са кључним кадровима и клиповима",
+  "krea_story_pipeline_label": "Фазе продукције",
+  "krea_story_stage_shots": "Кадрови ({count})",
+  "krea_story_stage_shots_hint": "Уреди подешавање приче или поново испланирај сцене",
+  "krea_story_stage_keyframes": "Слике {done}/{total}",
+  "krea_story_stage_keyframes_hint": "Сними све преостале кључне кадрове",
+  "krea_story_stage_clips": "Клипови {done}/{total}",
+  "krea_story_stage_clips_hint": "Анимирај преостале сцене у MiniMax H3 клипове",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "Процењено укупно трајање филма",
+  "krea_story_shot_duration_hint": "Трајање клипа за ову сцену"
 }

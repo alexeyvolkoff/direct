@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "Profil",
   "krea_persona_tab_render": "Štýl a LoRA",
   "krea_persona_tab_voice": "Hlas",
-  "krea_persona_voice_lang": "Jazyk reči:"
+  "krea_persona_voice_lang": "Jazyk reči:",
+  "krea_dir_auto_storyboard": "Auto-Storyboard",
+  "krea_dir_auto_storyboard_hint": "Premeňte nápad na video na Storyboard s kľúčovými snímkami a klipmi",
+  "krea_story_pipeline_label": "Fázy produkcie",
+  "krea_story_stage_shots": "Zábery ({count})",
+  "krea_story_stage_shots_hint": "Upraviť nastavenie príbehu alebo preplánovať zábery",
+  "krea_story_stage_keyframes": "Snímky {done}/{total}",
+  "krea_story_stage_keyframes_hint": "Vygenerovať všetky zostávajúce kľúčové snímky",
+  "krea_story_stage_clips": "Klipy {done}/{total}",
+  "krea_story_stage_clips_hint": "Animovať zostávajúce scény na klipy MiniMax H3",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "Odhadovaná celková dĺžka filmu",
+  "krea_story_shot_duration_hint": "Dĺžka klipu pre túto scénu"
 }

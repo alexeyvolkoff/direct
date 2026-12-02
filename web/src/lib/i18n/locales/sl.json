@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "Profil",
   "krea_persona_tab_render": "Slog in LoRA",
   "krea_persona_tab_voice": "Glas",
-  "krea_persona_voice_lang": "Jezik govora:"
+  "krea_persona_voice_lang": "Jezik govora:",
+  "krea_dir_auto_storyboard": "Samodejna zgodboris",
+  "krea_dir_auto_storyboard_hint": "Pretvori video idejo v zgodboris s ključnimi kadri in posnetki",
+  "krea_story_pipeline_label": "Faze produkcije",
+  "krea_story_stage_shots": "Kadri ({count})",
+  "krea_story_stage_shots_hint": "Uredi nastavitev zgodbe ali znova načrtuj prizore",
+  "krea_story_stage_keyframes": "Slike {done}/{total}",
+  "krea_story_stage_keyframes_hint": "Posnemi vse preostale ključne kadre",
+  "krea_story_stage_clips": "Posnetki {done}/{total}",
+  "krea_story_stage_clips_hint": "Animiraj preostale prizore v posnetke MiniMax H3",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "Ocenjeno skupno trajanje filma",
+  "krea_story_shot_duration_hint": "Trajanje posnetka za ta prizor"
 }

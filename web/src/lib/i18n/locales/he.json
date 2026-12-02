@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "פרופיל",
   "krea_persona_tab_render": "סגנון ו-LoRA",
   "krea_persona_tab_voice": "קול",
-  "krea_persona_voice_lang": "שפת דיבור:"
+  "krea_persona_voice_lang": "שפת דיבור:",
+  "krea_dir_auto_storyboard": "סטוריבורד אוטומטי",
+  "krea_dir_auto_storyboard_hint": "הפוך את רעיון הווידאו לסטוריבורד מרובה שוטים עם פריימי מפתח וקליפים",
+  "krea_story_pipeline_label": "שלבי הפקה",
+  "krea_story_stage_shots": "שוטים ({count})",
+  "krea_story_stage_shots_hint": "ערוך את הגדרות הסיפור או תכנן מחדש את השוטים",
+  "krea_story_stage_keyframes": "פריימים {done}/{total}",
+  "krea_story_stage_keyframes_hint": "צלם את כל פריימי המפתח הנותרים",
+  "krea_story_stage_clips": "קליפים {done}/{total}",
+  "krea_story_stage_clips_hint": "הנפש את הסצנות הנותרות לקליפים של MiniMax H3",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "משך סרט כולל משוער",
+  "krea_story_shot_duration_hint": "משך הקליפ עבור סצנה זו"
 }

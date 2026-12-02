@@ -914,6 +914,10 @@
       setBaseModel(lastTurboModel || "turbo_zit");
     } else if (mode === "video") {
       setBaseModel("minimax_h3");
+      if (showDirectorPanel && canShowDirectorStoryboard && storyScenes.length > 0) {
+        directorTab = "storyboard";
+        loadSavedStories().catch(() => {});
+      }
     } else {
       setBaseModel(lastDitModel || "realism");
     }
@@ -6886,6 +6890,29 @@
     } catch (_) {}
   }
 
+  $: storyTotalShots = storyScenes.length;
+  $: storyKeyframesCount = storyScenes.filter((s) => s.image_name || s.blobUrl || s.image_path).length;
+  $: storyClipsCount = storyScenes.filter((s) => s.video_name || s.video_path).length;
+  $: storyTotalDurationSec = storyScenes.reduce((acc, s) => acc + (Number(s.duration) || Number(videoDuration) || 5), 0);
+
+  async function planVideoStoryboardFromPrompt(seedOverride = "") {
+    if (!canShowDirectorStoryboard) return;
+    const seedText = (seedOverride || directorInput || promptText || "").trim();
+    showDirectorPanel = true;
+    directorTab = "storyboard";
+    loadSavedStories().catch(() => {});
+    if (seedText) {
+      storyIdea = seedText;
+      if (storyScenes.length === 0) {
+        storySceneCount = Math.min(Math.max(Number(storySceneCount) || 4, 3), 4);
+      }
+      saveActiveDraftStoryToLocal();
+      await planOrContinueStory("plan");
+    } else {
+      isSetupCollapsed = false;
+    }
+  }
+
   async function planOrContinueStory(mode = "plan") {
     if (isPlanningStory) return;
     if (mode === "plan" && !storySetting.trim() && !storyIdea.trim()) {
@@ -6955,6 +6982,7 @@
         narrative: sc.narrative || "",
         visual_prompt: sc.visual_prompt || "",
         aspect: sc.aspect || sliders.aspect || "896x1152",
+        duration: VALID_VIDEO_DURATIONS.includes(Number(sc.duration)) ? Number(sc.duration) : (videoDuration || 5),
         status: "draft",
         image_name: "",
         image_path: "",
@@ -7051,6 +7079,7 @@
         narrative: "",
         visual_prompt: "",
         aspect: sliders.aspect || "896x1152",
+        duration: videoDuration || 5,
         status: "draft",
         image_name: "",
         image_path: "",
@@ -7588,18 +7617,19 @@
     const nextVisualDesc = (nextScForPrompt?.visual_prompt || "").trim();
     const nextMoodDesc = (nextScForPrompt?.narrative || "").trim();
     const motionPrompt = extendSource
-      ? `Continue the action seamlessly from the end of the previous shot, keeping exact outfit, setting, lighting, and identity.${visualDesc ? ` ${visualDesc}` : ""}${moodDesc ? `\nAction and mood: ${moodDesc}` : ""}\nAudio: Natural ambient environmental atmosphere and realistic foley in crisp stereo.`
+      ? `Continue the action seamlessly from the end of the previous shot, keeping exact outfit, setting, lighting, and identity.${visualDesc ? ` ${visualDesc}` : ""}${moodDesc ? `\nAction and mood: ${moodDesc}` : ""}`
       : (refs.length >= 2
-        ? `Continuous uninterrupted single-take shot from <Picture 1> to <Picture 2>. Starting from <Picture 1>${visualDesc ? ` (${visualDesc})` : ""}, the subject performs a natural, physically plausible continuous motion${moodDesc ? ` — ${moodDesc}` : ""} — and arrives seamlessly at <Picture 2>${nextVisualDesc ? ` (${nextVisualDesc})` : ""}${nextMoodDesc ? ` (${nextMoodDesc})` : ""}, maintaining consistent identity, anatomy, wardrobe, and lighting with smooth cinematic camera motion.\nAudio: Natural ambient environmental atmosphere and realistic foley in crisp stereo.`
-        : `<Picture 1> comes alive with natural, expressive physical movement and fluid cinematic camera motion, preserving exact identity, wardrobe, and lighting.${visualDesc ? ` ${visualDesc}` : ""}${moodDesc ? `\nAction and mood: ${moodDesc}` : ""}\nAudio: Natural ambient environmental atmosphere and realistic foley in crisp stereo.`);
+        ? `Continuous uninterrupted single-take shot from <Picture 1> to <Picture 2>. Starting from <Picture 1>${visualDesc ? ` (${visualDesc})` : ""}, the subject performs a natural, physically plausible continuous motion${moodDesc ? ` — ${moodDesc}` : ""} — and arrives seamlessly at <Picture 2>${nextVisualDesc ? ` (${nextVisualDesc})` : ""}${nextMoodDesc ? ` (${nextMoodDesc})` : ""}, maintaining consistent identity, anatomy, wardrobe, and lighting with smooth cinematic camera motion.`
+        : `<Picture 1> comes alive with natural, expressive physical movement and fluid cinematic camera motion, preserving exact identity, wardrobe, and lighting.${visualDesc ? ` ${visualDesc}` : ""}${moodDesc ? `\nAction and mood: ${moodDesc}` : ""}`);
 
+    const shotDuration = VALID_VIDEO_DURATIONS.includes(Number(sc.duration)) ? Number(sc.duration) : (videoDuration || 5);
     const item = await runGeneration({
       prompt: motionPrompt,
       base_model: "minimax_h3",
       reference_images: refs,
       video_ref_mode: extendSource ? "auto" : "keyframe",
       extend_video: extendSource,
-      duration: videoDuration || 5,
+      duration: shotDuration,
       quality: videoQuality || "hd",
       aspect: sc.aspect || sliders.aspect || "896x1152",
       subfolder: storySlug,
@@ -11105,6 +11135,17 @@
         </div>
 
         <div class="director-quick-chips">
+          {#if studioEngineMode === "video" && canShowDirectorStoryboard}
+            <button
+              type="button"
+              class="quick-chip video-story-chip"
+              disabled={isPlanningStory}
+              title={$_("krea_dir_auto_storyboard_hint", {}, "Turn your video idea into a multi-shot Storyboard with keyframes and clips")}
+              on:click={() => planVideoStoryboardFromPrompt()}
+            >
+              🎞️ {$_("krea_dir_auto_storyboard", {}, "Auto-Storyboard")}
+            </button>
+          {/if}
           <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_plot", {}, "Invent an atmospheric storyline and detailed scene tailored to the active model, style, and persona: "))}>✨ {$_("krea_dir_chip_plot", {}, "Invent plot")}</button>
           <button type="button" class="quick-chip" title={$_("krea_dir_chip_civitai_hint", {}, "Paste a CivitAI image link (.com / .red) + optional edit — model, LoRAs, and prompt will be imported automatically!")} on:click={() => applyDirectorQuickHint("https://civitai.red/images/ — ")}>🔗 {$_("krea_dir_chip_civitai", {}, "CivitAI link")}</button>
           <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_pose", {}, "Change pose and camera angle: make "))}>🧍‍♀️ {$_("krea_dir_chip_pose", {}, "Pose / angle")}</button>
@@ -11233,6 +11274,17 @@
             >
               ✍️ {$_("krea_dir_update_prompt", {}, "Update prompt")}
             </button>
+            {#if studioEngineMode === "video" && canShowDirectorStoryboard}
+              <button
+                type="button"
+                class="dir-storyboard-btn"
+                disabled={isPlanningStory || isDirectorThinking}
+                on:click={() => planVideoStoryboardFromPrompt()}
+                title={$_("krea_dir_auto_storyboard_hint", {}, "Turn your video idea into a multi-shot Storyboard with keyframes and clips")}
+              >
+                🎞️ {$_("krea_storyboard_tab", {}, "Storyboard")}
+              </button>
+            {/if}
             <button
               type="button"
               class="dir-shoot-now-btn"
@@ -11303,6 +11355,65 @@
               </button>
             {/if}
           </div>
+
+          <!-- NLE Production Pipeline Stepper -->
+          {#if storyTotalShots > 0}
+            <div class="story-pipeline-bar" role="navigation" aria-label={$_("krea_story_pipeline_label", {}, "Production stages")}>
+              <button
+                type="button"
+                class="pipeline-step"
+                class:done={storyTotalShots > 0}
+                class:active={!isSetupCollapsed}
+                title={$_("krea_story_stage_shots_hint", {}, "Edit story setup or replan shot list")}
+                on:click={() => (isSetupCollapsed = !isSetupCollapsed)}
+              >
+                <span class="pipe-num">1</span>
+                <span class="pipe-lbl">{$_("krea_story_stage_shots", { count: storyTotalShots }, `Shots (${storyTotalShots})`)}</span>
+              </button>
+              <span class="pipe-arrow" aria-hidden="true">›</span>
+              <button
+                type="button"
+                class="pipeline-step"
+                class:done={storyKeyframesCount >= storyTotalShots}
+                class:active={isShootingSeries || (storyKeyframesCount < storyTotalShots && storyTotalShots > 0)}
+                disabled={isGenerating || storyKeyframesCount >= storyTotalShots}
+                title={$_("krea_story_stage_keyframes_hint", {}, "Shoot all remaining keyframe stills")}
+                on:click={shootAllRemainingScenes}
+              >
+                <span class="pipe-num">2</span>
+                <span class="pipe-lbl">{$_("krea_story_stage_keyframes", { done: storyKeyframesCount, total: storyTotalShots }, `Frames ${storyKeyframesCount}/${storyTotalShots}`)}</span>
+              </button>
+              {#if canShowVideoTab}
+                <span class="pipe-arrow" aria-hidden="true">›</span>
+                <button
+                  type="button"
+                  class="pipeline-step"
+                  class:done={storyClipsCount >= storyTotalShots}
+                  class:active={isAnimatingSeries || (storyKeyframesCount > 0 && storyClipsCount < storyTotalShots)}
+                  disabled={isGenerating || storyKeyframesCount === 0 || storyClipsCount >= storyTotalShots}
+                  title={$_("krea_story_stage_clips_hint", {}, "Animate remaining shots into MiniMax H3 clips")}
+                  on:click={animateAllRemainingScenes}
+                >
+                  <span class="pipe-num">3</span>
+                  <span class="pipe-lbl">{$_("krea_story_stage_clips", { done: storyClipsCount, total: storyTotalShots }, `Clips ${storyClipsCount}/${storyTotalShots}`)}</span>
+                </button>
+                <span class="pipe-arrow" aria-hidden="true">›</span>
+                <button
+                  type="button"
+                  class="pipeline-step"
+                  class:done={!!stitchedMovieItem}
+                  class:active={storyClipsCount >= 2 && !stitchedMovieItem}
+                  disabled={isStitchingStory || isAnimatingSeries || isGenerating || storyClipsCount < 2}
+                  title={$_("krea_story_stitch_hint", {}, "Stitch generated scene video clips into one MP4 movie via FFmpeg")}
+                  on:click={() => stitchStoryMovie(0)}
+                >
+                  <span class="pipe-num">4</span>
+                  <span class="pipe-lbl">{$_("krea_story_stage_stitch", {}, "MP4")}</span>
+                </button>
+                <span class="pipeline-runtime" title={$_("krea_story_runtime_hint", {}, "Estimated total movie duration")}>~{storyTotalDurationSec}s</span>
+              {/if}
+            </div>
+          {/if}
 
           <!-- Collapsible Setting & Plot Card -->
           <div class="story-setup-card">
@@ -11424,6 +11535,22 @@
                       bind:value={sc.title}
                       on:change={saveActiveDraftStoryToLocal}
                     />
+                    {#if canShowVideoTab}
+                      <select
+                        class="scene-duration-select"
+                        value={VALID_VIDEO_DURATIONS.includes(Number(sc.duration)) ? Number(sc.duration) : (videoDuration || 5)}
+                        on:change={(e) => {
+                          sc.duration = Number(e.target.value) || 5;
+                          storyScenes = [...storyScenes];
+                          saveActiveDraftStoryToLocal();
+                        }}
+                        title={$_("krea_story_shot_duration_hint", {}, "Clip duration for this shot")}
+                      >
+                        {#each VALID_VIDEO_DURATIONS as dSec}
+                          <option value={dSec}>{dSec}s</option>
+                        {/each}
+                      </select>
+                    {/if}
                     <select
                       class="scene-aspect-select"
                       bind:value={sc.aspect}
@@ -18383,6 +18510,141 @@
     cursor: pointer;
   }
 
+  .dir-storyboard-btn {
+    background: rgba(139, 92, 246, 0.16);
+    border: 1px solid rgba(139, 92, 246, 0.45);
+    color: #ddd6fe;
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .dir-storyboard-btn:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.28);
+    color: #fff;
+  }
+
+  .dir-storyboard-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .quick-chip.video-story-chip {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(139, 92, 246, 0.48);
+    color: #e9d5ff;
+    font-weight: 600;
+  }
+
+  .quick-chip.video-story-chip:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.32);
+    color: #fff;
+  }
+
+  .story-pipeline-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(139, 92, 246, 0.06);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .story-pipeline-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pipeline-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #bfa6b8;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .pipeline-step:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(139, 92, 246, 0.45);
+    color: #fff;
+  }
+
+  .pipeline-step.active {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.55);
+    color: #f3e8ff;
+    font-weight: 600;
+  }
+
+  .pipeline-step.done {
+    background: rgba(16, 185, 129, 0.15);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+  }
+
+  .pipeline-step:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .pipe-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+
+  .pipeline-step.done .pipe-num {
+    background: rgba(16, 185, 129, 0.35);
+    color: #ecfdf5;
+  }
+
+  .pipe-arrow {
+    color: rgba(255, 255, 255, 0.28);
+    font-size: 11px;
+    user-select: none;
+  }
+
+  .pipeline-runtime {
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: 6px;
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+
+  .scene-duration-select {
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    border-radius: 5px;
+    color: #ddd6fe;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 4px;
+    cursor: pointer;
+  }
+
   .dir-shoot-now-btn {
     background: var(--accent-gradient);
     border: none;
@@ -19187,6 +19449,59 @@
   .krea-studio-root.light-theme .story-seed-cancel-btn {
     border-color: #ddd6fe;
     color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .dir-storyboard-btn,
+  .krea-studio-root.light-theme .quick-chip.video-story-chip {
+    background: #f5f3ff;
+    border-color: #8b5cf6;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .dir-storyboard-btn:hover:not(:disabled),
+  .krea-studio-root.light-theme .quick-chip.video-story-chip:hover:not(:disabled) {
+    background: #7c3aed;
+    border-color: #7c3aed;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .story-pipeline-bar {
+    background: #faf5ff;
+    border-bottom-color: #e9d5ff;
+  }
+  .krea-studio-root.light-theme .pipeline-step {
+    background: #ffffff;
+    border-color: #d8c6d4;
+    color: #5c4658;
+  }
+  .krea-studio-root.light-theme .pipeline-step:hover:not(:disabled) {
+    background: #f5f3ff;
+    border-color: #8b5cf6;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .pipeline-step.active {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .pipeline-step.done {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .pipe-num {
+    background: rgba(91, 33, 182, 0.12);
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .pipeline-step.done .pipe-num {
+    background: #10b981;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .pipe-arrow {
+    color: #998094;
+  }
+  .krea-studio-root.light-theme .pipeline-runtime,
+  .krea-studio-root.light-theme .scene-duration-select {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: #5b21b6;
   }
   .krea-studio-root.light-theme .scene-sub-link.active-ref {
     background: #ecfdf5;

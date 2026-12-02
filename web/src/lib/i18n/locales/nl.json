@@ -2120,5 +2120,17 @@
   "krea_persona_tab_profile": "Profiel",
   "krea_persona_tab_render": "Stijl & LoRA",
   "krea_persona_tab_voice": "Stem",
-  "krea_persona_voice_lang": "Taal:"
+  "krea_persona_voice_lang": "Taal:",
+  "krea_dir_auto_storyboard": "Auto-Storyboard",
+  "krea_dir_auto_storyboard_hint": "Zet je video-idee om in een Storyboard met keyframes en clips",
+  "krea_story_pipeline_label": "Productiefasen",
+  "krea_story_stage_shots": "Scènes ({count})",
+  "krea_story_stage_shots_hint": "Verhaalinstellingen bewerken of scènes opnieuw plannen",
+  "krea_story_stage_keyframes": "Frames {done}/{total}",
+  "krea_story_stage_keyframes_hint": "Alle resterende keyframe-beelden opnemen",
+  "krea_story_stage_clips": "Clips {done}/{total}",
+  "krea_story_stage_clips_hint": "Resterende scènes animeren naar MiniMax H3-clips",
+  "krea_story_stage_stitch": "MP4",
+  "krea_story_runtime_hint": "Geschatte totale filmduur",
+  "krea_story_shot_duration_hint": "Clipduur voor deze scène"
 }
