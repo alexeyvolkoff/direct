@@ -8797,17 +8797,30 @@ async def generate_krea_video(
                     pe_user_msg["images"] = ref_b64_list
 
                 logging.info(f"[MiniMax-H3 PE] Rewriting {task_name} prompt via {VIDEO_PROMPT_MODEL} (refs={len(ref_b64_list)}, dur={eff_dur_sec}s, ar={ar_str})...")
-                pe_resp = await llm_request({
-                    "model": VIDEO_PROMPT_MODEL,
-                    "messages": [
-                        {"role": "system", "content": pe_sys},
-                        pe_user_msg,
-                    ],
-                    "stream": False,
-                    "think": False,
-                    "keep_alive": "0",
-                    "options": {"temperature": 0.7, "top_p": 0.95, "top_k": 64, "num_ctx": 4096, "num_predict": 900},
-                })
+                await emit_generation_progress("generating", phase="prompt_extend", step=0)
+                async def _pe_heartbeat():
+                    while True:
+                        await asyncio.sleep(5.0)
+                        await emit_generation_progress("generating", phase="prompt_extend", step=0)
+                _hb_task = asyncio.create_task(_pe_heartbeat())
+                try:
+                    pe_resp = await llm_request({
+                        "model": VIDEO_PROMPT_MODEL,
+                        "messages": [
+                            {"role": "system", "content": pe_sys},
+                            pe_user_msg,
+                        ],
+                        "stream": False,
+                        "think": False,
+                        "keep_alive": "0",
+                        "options": {"temperature": 0.7, "top_p": 0.95, "top_k": 64, "num_ctx": 4096, "num_predict": 900},
+                    })
+                finally:
+                    _hb_task.cancel()
+                    try:
+                        await _hb_task
+                    except asyncio.CancelledError:
+                        pass
                 pe_raw = (
                     (pe_resp.get("message", {}) or {}).get("content", "") or pe_resp.get("content", "")
                     if isinstance(pe_resp, dict) else ""
