@@ -4032,18 +4032,23 @@ void OnMyDiskLinkClient::socketDisconnected()
             //Clear workers
             //Legacy file workers are gone in 3.0
             m_connectedDataSockets = 0;
-            //Close tunnel sockets
-            Q_FOREACH(QTcpSocket* tcpSocket, m_tunnels)
-            {
-                tcpSocket->disconnectFromHost();
-                tcpSocket->deleteLater();
-            }
-            m_tunnels.clear();
-
-            // Keep already-established direct P2P WebRTC tunnels alive across transient
+            // Keep already-established direct P2P WebRTC tunnels AND their paired
+            // local TCP backend sockets (e.g. 127.0.0.1:4000) alive across transient
             // gateway command-socket reconnects: once ICE/DataChannel is open, traffic
             // flows peer-to-peer over UDP and does not depend on the signaling gateway.
-            // Only reap half-open tunnels still awaiting signaling.
+            // Only close legacy gateway-relayed TCP tunnels and half-open P2P tunnels.
+            const QStringList tcpIds = m_tunnels.keys();
+            Q_FOREACH(const QString &tID, tcpIds) {
+                P2PTunnel *p2p = m_p2pTunnels.value(tID, nullptr);
+                if (p2p && p2p->isOpen())
+                    continue;
+                QTcpSocket *tcpSocket = m_tunnels.take(tID);
+                if (tcpSocket) {
+                    tcpSocket->disconnectFromHost();
+                    tcpSocket->deleteLater();
+                }
+            }
+
             const QStringList p2pIds = m_p2pTunnels.keys();
             Q_FOREACH(const QString &p2pID, p2pIds) {
                 P2PTunnel *p2p = m_p2pTunnels.value(p2pID, nullptr);
