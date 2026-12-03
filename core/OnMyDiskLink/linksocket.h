@@ -44,7 +44,7 @@ private:
     QList<LinkMessage> m_responseList;
     LinkMessage m_msg;
     QRecursiveMutex m_mutex;
-    QMutex m_readMutex; // serializes dataReady() (may run in main thread via readyRead or in caller threads via sendMessage)
+    QRecursiveMutex m_readMutex; // serializes buffer framing in dataReady() without self-deadlocking on re-entrant readyRead() from QSslSocket::flush()
     //LinkMessage m_response;
     LinkMessage::LinkMessageType m_type;
     LinkMessage::LinkMessageType m_responseType;

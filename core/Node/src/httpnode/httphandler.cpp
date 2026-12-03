@@ -3795,6 +3795,34 @@ void HttpHandler::bridgeGetUserInfo(QJsonObject request)
 // Nodes proxy the same APIs to their own server.
 bool HttpHandler::callUpstream(const QJsonObject &request, QJsonObject &response)
 {
+    if (m_req && m_req->headers().contains("x-omd-proxied")) {
+        qCritical() << "Upstream proxy loop detected (x-omd-proxied already set), aborting:" << m_req->url().toString();
+        return false;
+    }
+
+#ifdef SERVER
+    QString upstreamHost = m_Settings->value(QStringLiteral("Network/legacyServer"), QString("onmydisk.net")).toString().trimmed();
+    QString selfHost = m_Settings->value(QStringLiteral("Server")).toString().trimmed();
+    QString reqHost = m_req ? m_req->url().host().trimmed() : QString();
+    if (upstreamHost.isEmpty()
+        || (!selfHost.isEmpty() && upstreamHost.compare(selfHost, Qt::CaseInsensitive) == 0)
+        || (!reqHost.isEmpty() && upstreamHost.compare(reqHost, Qt::CaseInsensitive) == 0)) {
+        qCritical() << "Refusing self-proxy in callUpstream:" << upstreamHost << "self:" << selfHost << "reqHost:" << reqHost;
+        return false;
+    }
+    QString apiUrl = QString("https://%1/signin").arg(upstreamHost);
+#else
+    #ifdef QT_DEBUG
+    QString apiUrl = QString("http://localhost:8080/signin");
+    #else
+    #ifdef INNBOX
+    QString apiUrl = QString("https://%1/signin").arg(m_Settings->value(QStringLiteral("Network/server"), QString("storage.innbox.app")).toString());
+    #else
+    QString apiUrl = QString("https://%1/signin").arg(m_Settings->value(QStringLiteral("Network/server"), QString("disk.direct")).toString());
+    #endif
+    #endif
+#endif
+
     QEventLoop loop;
     bool ok = false;
 
@@ -3820,24 +3848,21 @@ bool HttpHandler::callUpstream(const QJsonObject &request, QJsonObject &response
         loop.exit(0);
     });
 
-#ifdef SERVER
-    QString apiUrl = QString("https://%1/signin").arg(m_Settings->value(QStringLiteral("Network/legacyServer"), QString("disk.direct")).toString());
-#else
-    #ifdef QT_DEBUG
-    QString apiUrl = QString("http://localhost:8080/signin");
-    #else
-    #ifdef INNBOX
-    QString apiUrl = QString("https://%1/signin").arg(m_Settings->value(QStringLiteral("Network/server"), QString("storage.innbox.app")).toString());
-    #else
-    QString apiUrl = QString("https://%1/signin").arg(m_Settings->value(QStringLiteral("Network/server"), QString("disk.direct")).toString());
-    #endif
-    #endif
-#endif
     QNetworkRequest apiRequest(apiUrl);
     apiRequest.setRawHeader("content-type", "application/json");
     apiRequest.setRawHeader("authorization", m_req->headers()["authorization"]);
+    apiRequest.setRawHeader("x-omd-proxied", "1");
 
-    m_externalAccessManager->post(apiRequest, QJsonDocument(request).toJson(QJsonDocument::Compact));
+    QPointer<QNetworkReply> reply = m_externalAccessManager->post(apiRequest, QJsonDocument(request).toJson(QJsonDocument::Compact));
+    QTimer timeoutTimer;
+    timeoutTimer.setSingleShot(true);
+    connect(&timeoutTimer, &QTimer::timeout, &loop, [reply, &loop]() {
+        qCritical() << "Upstream API call timed out";
+        if (reply)
+            reply->abort();
+        loop.exit(0);
+    });
+    timeoutTimer.start(15000);
     loop.exec();
     return ok;
 }
@@ -3923,41 +3948,25 @@ void HttpHandler::bridgeSignIn(QJsonObject request)
         }
 
         if (!ok) {
-            QEventLoop loop;
-
-            m_externalAccessManager = new QNetworkAccessManager(this);
-
-            connect(m_externalAccessManager, &QNetworkAccessManager::sslErrors, this, [this] (QNetworkReply *reply, const QList<QSslError> &errors) {
-                Q_FOREACH(QSslError error, errors)
-                {
-                    qWarning() << "SSL notice:" << error.errorString();
-                }
-                reply->ignoreSslErrors();
-            });
-
-            connect(m_externalAccessManager, &QNetworkAccessManager::finished, this, [this, &loop, &ok, &profile, &username, &sessionID, &pkey] (QNetworkReply *reply) {
-                //API response
-                if (reply->error() == QNetworkReply::NoError) {
-                    QJsonObject data = QJsonDocument::fromJson(reply->readAll()).object();
-                    profile = data["profile"].toObject();
-                    sessionID = data["session_id"].toString();
-                    pkey = data["token"].toString();
-                    username = profile["user"].toString();
-
-                    // Fetch rights from Console and update profile
-                    updateProfileWithRights(profile, username, pkey);
-                    ok = true;
-                } else {
-                    qCritical() << "Sign in error:" <<  reply->errorString();
-                }
-                reply->deleteLater();
-                loop.exit(0);
-            });
+            bool canProxy = true;
+            if (m_req && m_req->headers().contains("x-omd-proxied")) {
+                qCritical() << "Sign in proxy loop detected (x-omd-proxied already set), aborting:" << m_req->url().toString();
+                canProxy = false;
+            }
 
             //Sign in to OMD via API
             #ifdef SERVER
             //legacy gateway keeps the user database during migration
-            QString signinAPI = QString("https://%1/signin").arg(m_Settings->value(QStringLiteral("Network/legacyServer"), QString("disk.direct")).toString());
+            QString upstreamHost = m_Settings->value(QStringLiteral("Network/legacyServer"), QString("onmydisk.net")).toString().trimmed();
+            QString selfHost = m_Settings->value(QStringLiteral("Server")).toString().trimmed();
+            QString reqHost = m_req ? m_req->url().host().trimmed() : QString();
+            if (upstreamHost.isEmpty()
+                || (!selfHost.isEmpty() && upstreamHost.compare(selfHost, Qt::CaseInsensitive) == 0)
+                || (!reqHost.isEmpty() && upstreamHost.compare(reqHost, Qt::CaseInsensitive) == 0)) {
+                qCritical() << "Refusing self-proxy in bridgeSignIn:" << upstreamHost << "self:" << selfHost << "reqHost:" << reqHost;
+                canProxy = false;
+            }
+            QString signinAPI = QString("https://%1/signin").arg(upstreamHost);
             #else
             #ifdef STAGING
             QString signinAPI = QString("https://%1/signin").arg(m_Settings->value(QStringLiteral("Network/server"), QString("disk.direct")).toString());
@@ -3973,13 +3982,57 @@ void HttpHandler::bridgeSignIn(QJsonObject request)
             #endif
             #endif
             #endif
-            QNetworkRequest signinRequest(signinAPI);
-            signinRequest.setRawHeader("content-type", "application/json");
 
-            QJsonDocument requestData(request);
+            if (canProxy) {
+                QEventLoop loop;
 
-            m_externalAccessManager->post(signinRequest, requestData.toJson(QJsonDocument::Compact));
-            loop.exec();
+                m_externalAccessManager = new QNetworkAccessManager(this);
+
+                connect(m_externalAccessManager, &QNetworkAccessManager::sslErrors, this, [this] (QNetworkReply *reply, const QList<QSslError> &errors) {
+                    Q_FOREACH(QSslError error, errors)
+                    {
+                        qWarning() << "SSL notice:" << error.errorString();
+                    }
+                    reply->ignoreSslErrors();
+                });
+
+                connect(m_externalAccessManager, &QNetworkAccessManager::finished, this, [this, &loop, &ok, &profile, &username, &sessionID, &pkey] (QNetworkReply *reply) {
+                    //API response
+                    if (reply->error() == QNetworkReply::NoError) {
+                        QJsonObject data = QJsonDocument::fromJson(reply->readAll()).object();
+                        profile = data["profile"].toObject();
+                        sessionID = data["session_id"].toString();
+                        pkey = data["token"].toString();
+                        username = profile["user"].toString();
+
+                        // Fetch rights from Console and update profile
+                        updateProfileWithRights(profile, username, pkey);
+                        ok = true;
+                    } else {
+                        qCritical() << "Sign in error:" <<  reply->errorString();
+                    }
+                    reply->deleteLater();
+                    loop.exit(0);
+                });
+
+                QNetworkRequest signinRequest(signinAPI);
+                signinRequest.setRawHeader("content-type", "application/json");
+                signinRequest.setRawHeader("x-omd-proxied", "1");
+
+                QJsonDocument requestData(request);
+
+                QPointer<QNetworkReply> reply = m_externalAccessManager->post(signinRequest, requestData.toJson(QJsonDocument::Compact));
+                QTimer timeoutTimer;
+                timeoutTimer.setSingleShot(true);
+                connect(&timeoutTimer, &QTimer::timeout, &loop, [reply, &loop]() {
+                    qCritical() << "Sign in upstream call timed out";
+                    if (reply)
+                        reply->abort();
+                    loop.exit(0);
+                });
+                timeoutTimer.start(15000);
+                loop.exec();
+            }
         }
     }
 

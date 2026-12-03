@@ -5,6 +5,7 @@
 #include <QMutexLocker>
 #include <QElapsedTimer>
 #include <QCoreApplication>
+#include <QPointer>
 
 #ifdef Q_OS_LINUX
 #include <sys/types.h>
@@ -122,65 +123,78 @@ bool LinkSocket::writeMessage(const LinkMessage &message)
 
 void LinkSocket::dataReady()
 {
-    // Serialize the whole receive path: this slot runs in the socket's owner
-    // thread via readyRead, but is also invoked directly from other threads
-    // (sendMessage) that deliberately do not hold m_mutex. Concurrent entry on
-    // the single command socket races on m_buffer/m_msg and corrupts the heap
-    // (double free), which previously surfaced as glibc abort in OpenSSL
-    // BUF_MEM_grow_clean/CRYPTO_clear_realloc.
-    QMutexLocker readLock(&m_readMutex);
-
-    if (m_state == lsError) {
-        readAll();
-        return;
-    }
-
-    m_buffer.append(readAll());
-
-    QDataStream _stream (&m_buffer, QIODevice::ReadOnly);
-    if (m_blockSize == 0 && m_buffer.size() >= (qint64) sizeof(quint64))
+    QList<LinkMessage> emitableMsgs;
     {
-        //read size and avaliable data
-        _stream.device()->seek(0);
-        _stream >> m_blockSize;
-        //qDebug() << "Reading block size: " << m_blockSize;
-    }
-    //qDebug() << "Bytes in buffer: " << buffer.size();
-    while (isOpen() && m_blockSize > 0 &&  (quint64) m_buffer.size() >=  m_blockSize)
-    {
-        _stream.device()->seek(sizeof(quint64));
-        //LinkMessage _response;
-        m_msg.setSenderID(m_ID);
+        // Serialize the whole receive/framing path: this slot runs in the socket's
+        // owner thread via readyRead, and is also invoked directly from sendMessage().
+        // Parse all complete frames under m_readMutex, then release the lock before
+        // emitting newMessage() or replying to Ping: QSslSocket::flush() inside
+        // writeMessage() can synchronously re-enter readyRead() -> dataReady(),
+        // which previously self-deadlocked a non-recursive m_readMutex.
+        QMutexLocker readLock(&m_readMutex);
 
-        _stream >> m_msg;
-
-       // qDebug() << this << "Received: " << m_response.getMessageType() << m_emitMessages;
-        m_buffer.remove(0, m_blockSize) ;
-        m_buffer.squeeze();
-
-        if (m_buffer.size() >= (qint64) sizeof(quint64)) {
-            _stream.device()->seek(0);
-            _stream >> m_blockSize;
-        } else
-            m_blockSize = 0;
-
-        if (m_msg.getMessageType() == LinkMessage::Null) {
-            qCritical() << "Empty response" << this << m_msg.getSenderID() << m_requestCount;
+        if (m_state == lsError) {
+            readAll();
+            return;
         }
 
-        if (m_emitMessages || m_msg.emitable()) {
-            // Keep m_working=true during streaming: writeReply/writeChunk need it.
-            // It will be cleared by releaseSocket() when the stream ends.
-            emit newMessage(this, m_msg);
+        m_buffer.append(readAll());
 
-            if (m_msg.getMessageType() == LinkMessage::Ping) {
-                m_msg.setMessageType(LinkMessage::PingReply);
-                m_msg.setResultCode(LinkMessage::OK);
-                writeMessage(m_msg);
+        QDataStream _stream (&m_buffer, QIODevice::ReadOnly);
+        if (m_blockSize == 0 && m_buffer.size() >= (qint64) sizeof(quint64))
+        {
+            //read size and avaliable data
+            _stream.device()->seek(0);
+            _stream >> m_blockSize;
+            //qDebug() << "Reading block size: " << m_blockSize;
+        }
+        //qDebug() << "Bytes in buffer: " << buffer.size();
+        while (isOpen() && m_blockSize > 0 &&  (quint64) m_buffer.size() >=  m_blockSize)
+        {
+            _stream.device()->seek(sizeof(quint64));
+            LinkMessage msg;
+            msg.setSenderID(m_ID);
+
+            _stream >> msg;
+
+           // qDebug() << this << "Received: " << m_response.getMessageType() << m_emitMessages;
+            m_buffer.remove(0, m_blockSize) ;
+            m_buffer.squeeze();
+
+            if (m_buffer.size() >= (qint64) sizeof(quint64)) {
+                _stream.device()->seek(0);
+                _stream >> m_blockSize;
+            } else
+                m_blockSize = 0;
+
+            if (msg.getMessageType() == LinkMessage::Null) {
+                qCritical() << "Empty response" << this << msg.getSenderID() << m_requestCount;
             }
-            m_msg.clear();
-        } else {
-            m_responseList.append(m_msg);
+
+            if (m_emitMessages || msg.emitable()) {
+                emitableMsgs.append(msg);
+            } else {
+                m_responseList.append(msg);
+            }
+        }
+    }
+
+    QPointer<LinkSocket> self(this);
+    for (LinkMessage &msg : emitableMsgs) {
+        if (!self || !self->isOpen())
+            break;
+
+        // Keep m_working=true during streaming: writeReply/writeChunk need it.
+        // It will be cleared by releaseSocket() when the stream ends.
+        emit newMessage(this, msg);
+
+        if (!self || !self->isOpen())
+            break;
+
+        if (msg.getMessageType() == LinkMessage::Ping) {
+            msg.setMessageType(LinkMessage::PingReply);
+            msg.setResultCode(LinkMessage::OK);
+            writeMessage(msg);
         }
     }
 }
