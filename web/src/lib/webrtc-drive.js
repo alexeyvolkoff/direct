@@ -871,6 +871,14 @@ export class WebRTCDataChannelDrive {
 
     async handleSignalingResponse(kind, payloadB64) {
         if (kind === "tunnel-closed") {
+            // If the direct P2P WebRTC DataChannel is already open, ignore transient
+            // gateway "tunnel-closed" notices (e.g. when the node's signaling socket
+            // briefly reconnects while direct UDP P2P stays alive). Real peer death
+            // is handled by dc.onclose / ICE state change.
+            if (this.isConnected && this.dc && this.dc.readyState === "open") {
+                console.log("[WebRTC] Ignoring gateway tunnel-closed while direct DataChannel is open:", this.tunnelId);
+                return;
+            }
             // The device reported the tunnel dead (ICE failed / closed).
             // Stop waiting and reconnect with a fresh tunnel automatically.
             console.warn("[WebRTC] Tunnel closed by device:", this.tunnelId);
