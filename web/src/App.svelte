@@ -850,7 +850,7 @@
         refreshPublicAiNode().catch(() => {});
         const ownChatDev = deviceRegistry.list().find((d) => isChatCapableDevice(d) && d.drive?.authLevel === "admin");
         const needsPublic = publicAiWanted(st) || (st.choice === AI_NODE_MODE_PUBLIC && !!st.info) || (!ownChatDev && !!st.info && !st.ack);
-        if (needsPublic && !st.ack) {
+        if (needsPublic && !st.ack && authorized && !showOnboardingModal) {
           aiPublicOpenAfterAck = true;
           showAiPublicAgreement = true;
         } else {
@@ -1334,7 +1334,7 @@
         checkForOtaUpdate();
         // restoreIdentity() already restores the local device for persistent sessions;
         // only invoke here when running in ephemeral mode so ClientDeviceServer isn't restarted twice.
-        if (identityType !== "persistent") {
+        if (authorized && identityType !== "persistent") {
           await restoreLocalDeviceIfShares();
         }
       })();
@@ -2315,6 +2315,9 @@
   let publicAiDevice = null;
   let guestAiDevice = null;
   let showAiPublicAgreement = false;
+  $: if ($aiNodeStore.ack && showAiPublicAgreement) {
+    showAiPublicAgreement = false;
+  }
   let aiPublicOpenAfterAck = false;
   let aiPublicOpenViewAfterAck = "chat";
   let pairModalOpenViewAfter = "chat";
@@ -2518,7 +2521,7 @@
     // agreement before any pairing / guest connection happens.
     const ownChatDev = deviceRegistry.list().find((d) => isChatCapableDevice(d) && d.drive?.authLevel === "admin");
     const needsPublic = publicAiWanted(st) || (st.choice === AI_NODE_MODE_PUBLIC && !!st.info) || (!ownChatDev && !!st.info && !st.ack);
-    if (needsPublic && !st.ack) {
+    if (needsPublic && !st.ack && authorized && !showOnboardingModal) {
       aiPublicOpenAfterAck = true;
       aiPublicOpenViewAfterAck = targetView;
       showAiPublicAgreement = true;
@@ -3321,10 +3324,12 @@
         console.warn("[App] publish local device error:", e);
       }
     }
-    try {
-      startClientDeviceServer(device.linkId, "/api/signaling", device.name);
-    } catch (e) {
-      console.warn("[App] Failed to start ClientDeviceServer:", e);
+    if (authorized) {
+      try {
+        startClientDeviceServer(device.linkId, "/api/signaling", device.name);
+      } catch (e) {
+        console.warn("[App] Failed to start ClientDeviceServer:", e);
+      }
     }
   }
 

@@ -162,7 +162,10 @@ export async function persistStoragePath(storagePath, identity = null, key = nul
       const effectiveKey = key || (identity && identity.token) || getStoredOmdKey() || "";
       if (user && user !== "anonymous" && effectiveKey) {
         const base = getGatewayBase();
-        await fetch(`${base}/rest`, {
+        // Best-effort background sync with a short timeout so local/DID onboarding never hangs waiting on /rest
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const tId = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+        fetch(`${base}/rest`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -172,7 +175,16 @@ export async function persistStoragePath(storagePath, identity = null, key = nul
             action: "updateProfileData",
             profile: { user, defaultStorage: storagePath },
           }),
-        });
+          ...(ctrl ? { signal: ctrl.signal } : {}),
+        })
+          .catch((e) => {
+            if (e?.name !== "AbortError") {
+              console.warn("[storage-path] server profile sync notice:", e);
+            }
+          })
+          .finally(() => {
+            if (tId) clearTimeout(tId);
+          });
       }
     } catch (e) {
       console.warn("[storage-path] server profile sync notice:", e);
