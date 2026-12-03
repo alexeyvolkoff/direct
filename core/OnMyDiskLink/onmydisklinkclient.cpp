@@ -4040,10 +4040,16 @@ void OnMyDiskLinkClient::socketDisconnected()
             }
             m_tunnels.clear();
 
-            //Close P2P (libdatachannel) tunnels through the ref-counted teardown
+            // Keep already-established direct P2P WebRTC tunnels alive across transient
+            // gateway command-socket reconnects: once ICE/DataChannel is open, traffic
+            // flows peer-to-peer over UDP and does not depend on the signaling gateway.
+            // Only reap half-open tunnels still awaiting signaling.
             const QStringList p2pIds = m_p2pTunnels.keys();
-            Q_FOREACH(const QString &p2pID, p2pIds)
-                cleanupP2PTunnel(p2pID);
+            Q_FOREACH(const QString &p2pID, p2pIds) {
+                P2PTunnel *p2p = m_p2pTunnels.value(p2pID, nullptr);
+                if (!p2p || !p2p->isOpen())
+                    cleanupP2PTunnel(p2pID);
+            }
 
             emit linkDisconnected();
     }
