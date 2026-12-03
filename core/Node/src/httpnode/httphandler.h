@@ -284,7 +284,6 @@ private:
     void bridgeUnsubscribe(QJsonObject request);
     void bridgeCreateSite(QJsonObject request);
     void bridgeSignInWithGoogle(QJsonObject request);
-    void bridgeProvisionGroup(QJsonObject request);
     void bridgeRelogin(QJsonObject request);
     void bridgeSessionLogin(QJsonObject request);
     void endJsonReply(QByteArray body, qhttp::TStatusCode code);
@@ -308,7 +307,6 @@ private:
     void saveSessionCookie(const QString& sessionID);
     bool saveFile(const QStringList& path, const QByteArray& data);
 
-    void reportTokenUsage(QString action, double units = 1.0);
 
     QString handleAddToQuery(const QString& query, const QString& addToQuery);
     void updateProfileWithRights(QJsonObject &profile, const QString &username, const QString &pkey, ClientSession* session = nullptr);

@@ -118,7 +118,6 @@ HttpServerBackend::HttpServerBackend(QSettings *settings, QObject *parent) : QOb
     TemplateParser::instance().setCondition("DEV", false);
 #endif
     TemplateParser::instance().setStaticVar("SYSTEMURL", serverUrl);
-    TemplateParser::instance().setStaticVar("CONSOLE_URL", m_Settings->value(QStringLiteral("Console"), QString("https://console.onmydisk.net")));
     TemplateParser::instance().setStaticVar("MEETSERVER", m_Settings->value(QStringLiteral("MeetServer"), QString("jitsi.bineon.team")));
 
     CloudResource::m_maxFileSize = m_maxFileSize;

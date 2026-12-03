@@ -1370,60 +1370,7 @@ void HttpHandler::endHandlePost()
 
     QString path = m_req->url().path(QUrl::FullyDecoded);
 
-    if (path.startsWith("/webhooks/") || path.startsWith(SIGNED_WEBHOOK_PREFIX)) {
-
-        // Sync Rights Webhook
-        if (path.endsWith("/sync-rights")) {
-            QString signature = m_req->headers()["X-OmD-Signature"];
-            QString secret = m_sessionAuthProvider->crawlerToken();
-            if (!secret.isEmpty() && !signature.isEmpty()) {
-                 QByteArray signedPayload = QMessageAuthenticationCode::hash(postData.toJson(), secret.toUtf8(), QCryptographicHash::Sha256).toHex();
-                 if (signedPayload == signature) {
-                     QString userOmdId = request["user_omd_id"].toString();
-                     QJsonObject rights = request["rights"].toObject();
-                     // Add extra fields to rights object
-                     rights["status"] = request["status"].toString();
-                     rights["group_name"] = request["group_name"].toString();
-                     rights["is_owner"] = request["is_owner"].toBool();
-                     rights["token_balance"] = request["token_balance"].toDouble();
-
-                     if (!userOmdId.isEmpty()) {
-                         qInfo() << "OMD: Received sync-rights for user:" << userOmdId << "Status:" << rights["status"].toString();
-                         m_sessionAuthProvider->updateUserRights(userOmdId, rights);
-                         // Notify client about rights update
-                         UserEvents::instance().userEvent(userOmdId, "account", rights);
-                         qInfo() << "OMD: Emitted userEvent account for" << userOmdId;
-                         return replyJsonSuccess();
-                     } else {
-                         qWarning() << "OMD: Missing user_omd_id in sync-rights payload";
-                         return replyJsonBadRequest("Missing user_omd_id");
-                     }
-                 } else {
-                     return replyJsonForbidden();
-                 }
-            } else {
-                 return replyJsonForbidden();
-            }
-        }
-        
-        // Collab Provisioning Webhook
-        if (path.endsWith("/provision-group")) {
-            QString signature = m_req->headers()["X-OmD-Signature"];
-            QString secret = m_sessionAuthProvider->crawlerToken();
-            if (!secret.isEmpty() && !signature.isEmpty()) {
-                 QByteArray signedPayload = QMessageAuthenticationCode::hash(postData.toJson(), secret.toUtf8(), QCryptographicHash::Sha256).toHex();
-                 if (signedPayload == signature) {
-                     bridgeProvisionGroup(request);
-                     return replyJsonSuccess();
-                 } else {
-                     return replyJsonForbidden();
-                 }
-            } else {
-                 return replyJsonForbidden();
-            }
-        }
-
-
+    if (path.startsWith(SIGNED_WEBHOOK_PREFIX)) {
         return replyJsonSuccess();
     }
 
@@ -2521,72 +2468,40 @@ void HttpHandler::bridgeTranscodeAbort(QJsonObject request)
 
 void HttpHandler::updateProfileWithRights(QJsonObject &profile, const QString &username, const QString &pkey, ClientSession* session)
 {
-    // Fetch rights from Console or Gateway
-    QJsonObject rightsProfile;
-    QString omdToken;
+    Q_UNUSED(pkey)
     if (!m_isServerNode) {
         m_Settings->beginGroup("Settings");
-        omdToken = m_Settings->value("omdToken").toString();
+        QString omdToken = m_Settings->value("omdToken").toString();
         if (omdToken.isEmpty()) {
             omdToken = m_Settings->value("storageId").toString();
         }
         m_Settings->endGroup();
 
         if (!omdToken.isEmpty()) {
-            rightsProfile = fetchProfileFromGateway(omdToken, m_Settings);
-        }
-    } else {
-#ifdef QT_DEBUG
-        Q_UNUSED(username)
-        Q_UNUSED(pkey)
-        profile["status"] = "Unlimited";
-        profile["token_balance"] = 1000.0;
-        QJsonObject permissions;
-        permissions["collab"] = true;
-        permissions["ai_chat"] = true;
-        permissions["search"] = true;
-        profile["permissions"] = permissions;
-        return;
-#else
-        rightsProfile = m_sessionAuthProvider->fetchRights(username, pkey);
-#endif
-    }
-
-    if (!rightsProfile.isEmpty()) {
-        if (!m_isServerNode) {
-            profile["user"] = rightsProfile["user"].toString();
-            profile["email"] = rightsProfile["email"].toString();
-            profile["displayname"] = rightsProfile["displayname"].toString();
-            profile["profileimage"] = rightsProfile["profileimage"].toString();
-            profile["omd_key"] = omdToken;
-            profile["valid"] = true;
-        }
-
-        if (rightsProfile.contains("rights")) {
-            QJsonObject rights = rightsProfile["rights"].toObject();
-            bool collab = (rightsProfile["token_balance"].toDouble() > 0.0) || (rights["seats_allowed"].toInt() > 1);
-
-            profile["status"] = rightsProfile["status"].toString();
-            profile["token_balance"] = rightsProfile["token_balance"].toDouble();
-            QJsonObject permissions;
-            permissions["collab"] = collab;
-            permissions["ai_chat"] = rights["ai_chat"].toBool();
-            profile["permissions"] = permissions;
-
-            if (collab) {
-                if (username != "anonymous")
-                    profile["group"] = rightsProfile["group_name"].toString();
-                if (rightsProfile["is_owner"].toBool()) {
-                    profile["isGroupAdmin"] = true;
-                }
+            QJsonObject rightsProfile = fetchProfileFromGateway(omdToken, m_Settings);
+            if (!rightsProfile.isEmpty()) {
+                profile["user"] = rightsProfile["user"].toString();
+                profile["email"] = rightsProfile["email"].toString();
+                profile["displayname"] = rightsProfile["displayname"].toString();
+                profile["profileimage"] = rightsProfile["profileimage"].toString();
+                profile["omd_key"] = omdToken;
+                profile["valid"] = true;
             }
         }
+    } else {
+        if (!profile.contains("status") || profile["status"].toString().isEmpty())
+            profile["status"] = "Unlimited";
+        QJsonObject permissions = profile["permissions"].toObject();
+        if (!permissions.contains("collab"))
+            permissions["collab"] = true;
+        if (!permissions.contains("ai_chat"))
+            permissions["ai_chat"] = true;
+        profile["permissions"] = permissions;
     }
 
     if (session) {
         QHash<QString, QVariant> sessionVars = session->getSessionVariables();
         sessionVars["status"] = profile["status"].toString();
-        sessionVars["token_balance"] = profile["token_balance"].toDouble();
         QJsonObject permissions = profile["permissions"].toObject();
         sessionVars["collab"] = permissions["collab"].toBool();
         sessionVars["ai_chat"] = permissions["ai_chat"].toBool();
@@ -6988,7 +6903,6 @@ void HttpHandler::bridgeCreateSite(QJsonObject request)
     //Write response
     QJsonDocument responseData(response);
     endJsonReply(responseData.toJson(QJsonDocument::Compact), qhttp::ESTATUS_OK);
-    reportTokenUsage("workspace", 1.0);
 }
 
 
@@ -7551,44 +7465,6 @@ bool HttpHandler::isNotExpired(CloudResource* cloudResource)
         }
     }
     return false;
-}
-
-void HttpHandler::bridgeProvisionGroup(QJsonObject request)
-{
-    //Groups are provisioned on the legacy gateway during the GunDB migration
-    QJsonObject upstream;
-    if (callUpstream(request, upstream))
-    {
-        QJsonDocument responseData(upstream);
-        endJsonReply(responseData.toJson(QJsonDocument::Compact), qhttp::ESTATUS_OK);
-        return;
-    }
-    replyJsonInternalServerError(tr("Upstream gateway error."));
-}
-
-void HttpHandler::reportTokenUsage(QString action, double units)
-{
-    if (m_userName.isEmpty())
-        return;
-
-    QString consoleUrl = m_Settings->value("ConsoleUrl", "https://console.onmydisk.net").toString();
-    QString url = consoleUrl + "/api/v1/tokens/report-usage";
-    QString secret = m_sessionAuthProvider->crawlerToken();
-
-    QNetworkAccessManager *mgr = new QNetworkAccessManager(this);
-    connect(mgr, &QNetworkAccessManager::finished, mgr, &QNetworkAccessManager::deleteLater);
-
-    QNetworkRequest req(url);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    req.setRawHeader("X-OMD-Secret", secret.toUtf8());
-
-    QJsonObject json;
-    json["omd_core_id"] = m_userName;
-    json["action_type"] = action;
-    json["units"] = (double) units;
-
-    mgr->post(req, QJsonDocument(json).toJson());
-    qInfo() << "Reported usage for" << m_userName << ":" << action << "x" << units;
 }
 
 void HttpHandler::bridgeRelogin(QJsonObject request)

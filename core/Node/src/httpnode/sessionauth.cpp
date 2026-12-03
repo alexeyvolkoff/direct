@@ -105,8 +105,6 @@ SessionAuth::SessionAuth(QString realm, QString crawlerToken)
 {
     m_Realm = realm;
     m_crawlerToken = crawlerToken;
-    QSettings settings("/etc/onmydisk/server.conf", QSettings::IniFormat);
-    m_consoleUrl = settings.value("ConsoleUrl", "https://console.onmydisk.net").toString();
 }
 
 SessionAuth::~SessionAuth()
@@ -185,41 +183,6 @@ void SessionAuth::unsharePathInCall(QString callID)
 }
 
 
-void SessionAuth::updateUserRights(QString userName, QJsonObject rights)
-{
-#ifdef QT_DEBUG
-    rights["status"] = "Unlimited";
-    rights["token_balance"] = 1000.0;
-    rights["ai_chat"] = true;
-    rights["seats_allowed"] = 10;
-#endif
-    QMutexLocker lock(&m_mutex);
-    Q_FOREACH(ClientSession* s, m_Sessions) {
-        if (s->userName() == userName) {
-            QHash<QString, QVariant> sessionVars = s->getSessionVariables();
-            
-            // Update rights
-            if (!rights.isEmpty()) {
-                bool collab = (rights["token_balance"].toDouble() > 0.0) || (rights["seats_allowed"].toInt() > 1);
-
-                sessionVars["collab"] = collab;
-                sessionVars["ai_chat"] = rights["ai_chat"].toBool();
-                sessionVars["token_balance"] = rights["token_balance"].toDouble();
-                sessionVars["status"] = rights["status"].toString();
-
-                if (collab) {
-                    sessionVars["group"] = rights["group_name"].toString();
-                    if (rights["is_owner"].toBool()) {
-                        sessionVars["isGroupAdmin"] = true;
-                    }
-                }
-            
-             s->setSessionVariables(sessionVars);
-        }
-    }
-}
-}
-
 void SessionAuth::closeAll()
 {
     Q_FOREACH(ClientSession* s, m_Sessions)
@@ -235,11 +198,6 @@ AuthResult SessionAuth::validate(QHttpRequest *httpRequest, QHttpResponse *httpR
     
     // Allow OPTIONS pre-flight requests
     if (httpRequest->method() == qhttp::EHTTP_OPTIONS) {
-         return AUTH_OK;
-    }
-
-    // Webhooks bypass normal session auth
-    if (itemPath.startsWith("/webhooks/")) {
          return AUTH_OK;
     }
 
@@ -1105,7 +1063,6 @@ ClientSession *SessionAuth::sessionForToken(const QString &token, quint64 sessio
 
     #endif
     if (ok) {
-        // Logged in to Core. Now Fetch Rights from Console asynchronously.
         QString userName = profile["user"].toString();
         
         session = userSession(userName, sessionLifeTime, token);
@@ -1114,21 +1071,9 @@ ClientSession *SessionAuth::sessionForToken(const QString &token, quint64 sessio
         sessionVars["isGroupAdmin"] = profile["isGroupAdmin"].toBool();
         sessionVars["isGuest"] = false;
         sessionVars["group"] = profile["group"].toString();
-        
-        // Fallback default rights (Free)
-#ifdef QT_DEBUG
         sessionVars["status"] = "Unlimited";
         sessionVars["collab"] = true;
         sessionVars["ai_chat"] = true;
-        sessionVars["token_balance"] = 1000.0;
-#else
-        sessionVars["status"] = "Free";
-        sessionVars["collab"] = false;
-        sessionVars["ai_chat"] = true;
-        sessionVars["token_balance"] = 0.0;
-#endif
-        
-        sessionVars["console_url"] = m_consoleUrl;
         sessionVars["token"] = token;
         
         session->setSessionVariables(sessionVars);
@@ -1291,110 +1236,6 @@ void SessionAuth::sessionTimeout()
     delete session;
     #endif
 }
-
-QJsonObject SessionAuth::fetchRights(QString userName, QString token)
-{
-    QJsonObject rightsProfile;
-#ifdef QT_DEBUG
-    Q_UNUSED(userName)
-    Q_UNUSED(token)
-    rightsProfile["status"] = "Unlimited";
-    rightsProfile["token_balance"] = 1000.0;
-    QJsonObject rights;
-    rights["ai_chat"] = true;
-    rights["seats_allowed"] = 10;
-    rightsProfile["rights"] = rights;
-    return rightsProfile;
-#endif
-    QPointer<QNetworkAccessManager> consoleAccessManager = new QNetworkAccessManager();
-    QPointer<QEventLoop> consoleLoop = new QEventLoop();
-
-    // Prepare Request
-    QString consoleUrl = m_consoleUrl;
-    if (consoleUrl.isEmpty()) {
-        delete consoleLoop;
-        consoleAccessManager->deleteLater();
-        return rightsProfile;
-    }
-    
-    QString identifier = userName;
-    if (userName == "anonymous" && !token.isEmpty())
-        identifier = token;
-
-    QString consoleApi = QString("%1/api/v1/internal/rights/%2").arg(consoleUrl, identifier);
-    QNetworkRequest req(consoleApi);
-    req.setRawHeader("token", m_crawlerToken.toUtf8());
-
-    QPointer<QNetworkReply> reply = consoleAccessManager->get(req);
-
-    // Connect signals
-    connect(reply.data(), &QNetworkReply::sslErrors, reply.data(), [reply] (const QList<QSslError> &errors) {
-        Q_UNUSED(errors);
-        if (reply) reply->ignoreSslErrors();
-    });
-
-    connect(consoleAccessManager.data(), &QNetworkAccessManager::finished, this, [consoleLoop, reply, &rightsProfile] (QNetworkReply *r) {
-        if (r && r->error() == QNetworkReply::NoError) {
-            rightsProfile = QJsonDocument::fromJson(r->readAll()).object();
-        } else if (r) {
-            qWarning() << "Failed to fetch rights from Console:" << r->errorString();
-        }
-        if (r) r->deleteLater();
-        if (consoleLoop) consoleLoop->quit();
-    });
-
-    QTimer::singleShot(1000, consoleLoop.data(), [consoleLoop, reply, userName] () {
-        qWarning() << "Timeout fetching rights from Console:" << userName;
-        if (reply) reply->abort();
-        if (consoleLoop) consoleLoop->quit();
-    });
-
-    consoleLoop->exec();
-    delete consoleLoop;
-    consoleAccessManager->deleteLater();
-    return rightsProfile;
-}
-
-void SessionAuth::applyRights(ClientSession *session, QJsonObject rightsProfile)
-{
-    QHash<QString, QVariant> sessionVars = session->getSessionVariables();
-
-    // Parse Rights
-    if (!rightsProfile.isEmpty() && rightsProfile.contains("rights")) {
-        QJsonObject rights = rightsProfile["rights"].toObject();
-        bool collab = (rightsProfile["token_balance"].toDouble() > 0.0) || (rights["seats_allowed"].toInt() > 1);
-
-        sessionVars["collab"] = collab;
-        sessionVars["ai_chat"] = rights["ai_chat"].toBool();
-        sessionVars["status"] = rightsProfile["status"].toString();
-        sessionVars["token_balance"] = rightsProfile["token_balance"].toDouble();
-
-        if (collab) {
-            sessionVars["group"] = rightsProfile["group_name"].toString();
-            if (rightsProfile["is_owner"].toBool()) {
-                sessionVars["isGroupAdmin"] = true;
-            }
-        }
-    } else {
-            // Fallback default rights (Free)
-#ifdef QT_DEBUG
-            sessionVars["status"] = "Unlimited";
-            sessionVars["collab"] = true;
-            sessionVars["ai_chat"] = true;
-            sessionVars["token_balance"] = 1000.0;
-#else
-            sessionVars["status"] = "Free";
-            sessionVars["collab"] = false;
-            sessionVars["ai_chat"] = true;
-            sessionVars["token_balance"] = 0.0;
-#endif
-    }
-
-    sessionVars["console_url"] = m_consoleUrl;
-    
-    session->setSessionVariables(sessionVars);
-}
-
 
 void SessionAuth::setSafeSessionId(qhttp::server::QHttpRequest *httpRequest, const QString &sessionID)
 {

@@ -59,19 +59,15 @@ public:
     void unsharePathInCall(QString callID);
     void closeAll();
     void setServer(const QString& server){ m_server = server; }
-    void updateUserRights(QString userName, QJsonObject rights);
-    QJsonObject fetchRights(QString userName, QString token = "");
 private:
     QString m_Realm;
     QString m_crawlerToken;
     QString m_server;
-    QString m_consoleUrl;
     QMutex m_mutex;
     QHash<QString, ClientSession*> m_Sessions;
     ClientSession* userSession(QString userName, quint64 sessionLifeTime = 60000, QString sessionID = "");
     ClientSession* session(QString sessionID, quint64 sessionLifeTime = 60000);
     QString readSessionFromCookie(QHttpRequest *httpRequest);
-    void applyRights(ClientSession* session, QJsonObject rightsProfile);
     void setSafeSessionId(qhttp::server::QHttpRequest *httpRequest, const QString &sessionID);
 public slots:
     void removeSession(QString sessionID);
