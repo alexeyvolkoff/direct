@@ -1604,6 +1604,10 @@ async def rag_index_endpoint(request: Request, background_tasks: BackgroundTasks
                 ai_tags = cached.get("tags") or []
                 logging.info(f"[rag/index] content_hash cache hit for {fn}, skipping Gemma 4")
             else:
+                if _ACTIVE_VIDEO_RENDERS > 0:
+                    logging.info(f"[rag/index] Pausing GPU vision for {fn} while video render is active...")
+                    while _ACTIVE_VIDEO_RENDERS > 0:
+                        await asyncio.sleep(3.0)
                 folder_name = os.path.basename(os.path.dirname(full))
                 annotation, geo_place, recognized_people = await core_service.recognize_image_readme(
                     ctx, img_bytes, title=fn, folder_name=folder_name
@@ -5329,6 +5333,9 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+_ACTIVE_VIDEO_RENDERS = 0
+
+
 @app.post("/generate/krea/video")
 async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerateInput):
     agentic_tunnel.note_request(request, omd_key=data.omd_key, settings_payload=data.settings)
@@ -5366,29 +5373,34 @@ async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerate
         ref_imgs = data.reference_images or ([data.reference_image] if data.reference_image else None)
 
         async def _run_video_core() -> dict:
+            global _ACTIVE_VIDEO_RENDERS
+            _ACTIVE_VIDEO_RENDERS += 1
             t_start = time.time()
-            res = await core_service.generate_krea_video(
-                ctx=ctx,
-                prompt=data.prompt,
-                persona_id=data.persona_id,
-                persona_prompt=data.persona_prompt or "",
-                persona_name=data.persona_name,
-                reference_image=ref_imgs[0] if ref_imgs else None,
-                reference_images=ref_imgs,
-                video_ref_mode=data.video_ref_mode or "auto",
-                extend_video=data.extend_video,
-                width=data.width,
-                height=data.height,
-                duration=data.duration,
-                quality=data.quality,
-                steps=data.steps,
-                seed=data.seed,
-                save_local=save_locally,
-                subfolder=data.subfolder,
-                filename_prefix=data.filename_prefix,
-                custom_title=data.custom_title,
-                custom_description=data.custom_description,
-            )
+            try:
+                res = await core_service.generate_krea_video(
+                    ctx=ctx,
+                    prompt=data.prompt,
+                    persona_id=data.persona_id,
+                    persona_prompt=data.persona_prompt or "",
+                    persona_name=data.persona_name,
+                    reference_image=ref_imgs[0] if ref_imgs else None,
+                    reference_images=ref_imgs,
+                    video_ref_mode=data.video_ref_mode or "auto",
+                    extend_video=data.extend_video,
+                    width=data.width,
+                    height=data.height,
+                    duration=data.duration,
+                    quality=data.quality,
+                    steps=data.steps,
+                    seed=data.seed,
+                    save_local=save_locally,
+                    subfolder=data.subfolder,
+                    filename_prefix=data.filename_prefix,
+                    custom_title=data.custom_title,
+                    custom_description=data.custom_description,
+                )
+            finally:
+                _ACTIVE_VIDEO_RENDERS = max(0, _ACTIVE_VIDEO_RENDERS - 1)
             total_time = round(time.time() - t_start, 2)
             gpu_time = None
             try:
