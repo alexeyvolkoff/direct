@@ -2015,7 +2015,7 @@
   "krea_card_keyframe_start": "🎬 #1 Début",
   "krea_download": "Télécharger",
   "krea_err_max_refs_dyn": "Maximum {max} images de référence pour ce modèle.",
-  "krea_err_video_timeout": "Video generation timed out (9 min): network tunnel or GPU worker did not respond in time.",
+  "krea_err_video_timeout": "Video generation timed out (20 min): network tunnel or GPU worker did not respond in time.",
   "krea_extend_submit_btn": "Prolonger +5s",
   "krea_extend_video_btn": "Extend video (+5s with audio continuity)",
   "krea_extend_video_hint": "Video tail and audio seamlessly connect into the next action",
