@@ -5180,7 +5180,9 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
             )
         except Exception:
             is_node_owner = getattr(ctx, "trusted_owner", False)
-        save_locally = bool(is_node_owner and data.save_local)
+        # Always persist completed videos directly on the owner's node so a 5-minute GPU render
+        # is never lost if the browser tab sleeps or the WebRTC stream closes mid-response.
+        save_locally = bool(is_node_owner)
 
         ref_imgs = data.reference_images or ([data.reference_image] if data.reference_image else None)
         is_sdxl_req = core_service.is_horde_only_mode(ctx) or (
@@ -5357,7 +5359,9 @@ async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerate
             )
         except Exception:
             is_node_owner = getattr(ctx, "trusted_owner", False)
-        save_locally = bool(is_node_owner and data.save_local)
+        # Always persist completed videos directly on the owner's node so a 5-minute GPU render
+        # is never lost if the browser tab sleeps or the WebRTC stream closes mid-response.
+        save_locally = bool(is_node_owner)
 
         ref_imgs = data.reference_images or ([data.reference_image] if data.reference_image else None)
 
