@@ -565,6 +565,49 @@
     undatedLabel: $_("media_undated", {}, "Undated"),
   });
 
+  $: kreaDisplayGroups = (() => {
+    if (!isGenerating) return kreaTimelineGroups;
+    const now = new Date();
+    const y = now.getFullYear();
+    const mo = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    const todayKey = `${y}-${mo}-${d}`;
+    const todayMonthKey = `${y}-${mo}`;
+    const loc = $locale || undefined;
+    const todayLabel = now.toLocaleDateString(loc, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      weekday: "short",
+    });
+    const todayMonthShort = now.toLocaleDateString(loc, { month: "short", year: "2-digit" });
+
+    if (kreaTimelineGroups.length > 0) {
+      const targetIdx = (activeStorySubfolder || activeKreaAlbum)
+        ? 0
+        : kreaTimelineGroups.findIndex((g) => g.dayKey === todayKey);
+      if (targetIdx >= 0) {
+        return kreaTimelineGroups.map((g, idx) =>
+          idx === targetIdx ? { ...g, hasPlaceholder: true } : g
+        );
+      }
+    }
+
+    return [
+      {
+        dayKey: todayKey,
+        monthKey: todayMonthKey,
+        monthShort: todayMonthShort,
+        dayLabel: todayLabel,
+        placesCount: new Map(),
+        topPlace: "",
+        items: [],
+        hasPlaceholder: true,
+      },
+      ...kreaTimelineGroups,
+    ];
+  })();
+
   function kreaLoadMoreSentinel(node) {
     if (typeof IntersectionObserver === "undefined") return {};
     const io = new IntersectionObserver((entries) => {
@@ -8844,18 +8887,32 @@
                 />
               </div>
             {/if}
-            {#if isGenerating}
-              <div class="krea-day-group" style={!isMobile ? "grid-column: span 1; min-width: 0;" : ""}>
-                <div class="krea-day-sticky-head">
-                  <span class="krea-day-label">⚡ {$_("krea_stage_generating", {}, "Генерация")}</span>
-                  <span class="krea-day-count">1</span>
-                </div>
-                <div class="gallery-grid" style={!isMobile ? "grid-template-columns: minmax(0, 1fr);" : ""}>
-              <div class="gallery-card placeholder-card">
+            {#each kreaDisplayGroups as kGroup, kgIdx (kGroup.dayKey)}
+              {@const isNewMonth = kgIdx === 0 || kreaDisplayGroups[kgIdx - 1].monthKey !== kGroup.monthKey}
+              {@const groupItemCount = kGroup.items.length + (kGroup.hasPlaceholder ? 1 : 0)}
+              {@const groupSpan = isMobile ? 1 : Math.min(kreaGridCols, Math.max(1, groupItemCount))}
+              <div
+                class="krea-day-group"
+                style={!isMobile ? `${isNewMonth && kgIdx > 0 ? "grid-column-start: 1; " : ""}grid-column-end: span ${groupSpan}; min-width: 0;` : ""}
+                data-krea-month={isNewMonth ? kGroup.monthKey : undefined}
+              >
+                {#if activeStorySubfolder && hasKreaStoryComic && kreaDisplayGroups.length <= 1}
+                  <div class="krea-story-files-footer-head">
+                    <span>📎 {$_("story_files_footer", {}, "Files")} · {groupItemCount}</span>
+                  </div>
+                {:else}
+                  <div class="krea-day-sticky-head" class:is-sticky-head={isMobile || groupItemCount > kreaGridCols}>
+                    <span class="krea-day-label" title={kGroup.dayLabel}>{kGroup.dayLabel}</span>
+                    <span class="krea-day-count">{groupItemCount}</span>
+                  </div>
+                {/if}
                 <div
-                  class="placeholder-preview"
-                  style={`aspect-ratio: ${(studioEngineMode === "video" ? videoAspect : sliders.aspect).replace('x', ' / ')};`}
+                  class="gallery-grid"
+                  style={!isMobile ? `grid-template-columns: repeat(${groupSpan}, minmax(0, 1fr));` : ""}
                 >
+            {#if kGroup.hasPlaceholder}
+              <div class="gallery-card placeholder-card">
+                <div class="placeholder-preview">
                   <div class="shimmer-mesh"></div>
                   <div class="glow-orb"></div>
                   <div class="placeholder-content">
@@ -8909,31 +8966,7 @@
                   {/if}
                 </div>
               </div>
-                </div>
-              </div>
             {/if}
-            {#each kreaTimelineGroups as kGroup, kgIdx (kGroup.dayKey)}
-              {@const isNewMonth = kgIdx === 0 || kreaTimelineGroups[kgIdx - 1].monthKey !== kGroup.monthKey}
-              {@const groupSpan = isMobile ? 1 : Math.min(kreaGridCols, Math.max(1, kGroup.items.length))}
-              <div
-                class="krea-day-group"
-                style={!isMobile ? `${isNewMonth && kgIdx > 0 ? "grid-column-start: 1; " : ""}grid-column-end: span ${groupSpan}; min-width: 0;` : ""}
-                data-krea-month={isNewMonth ? kGroup.monthKey : undefined}
-              >
-                {#if activeStorySubfolder && hasKreaStoryComic && kreaTimelineGroups.length <= 1}
-                  <div class="krea-story-files-footer-head">
-                    <span>📎 {$_("story_files_footer", {}, "Files")} · {kGroup.items.length}</span>
-                  </div>
-                {:else}
-                  <div class="krea-day-sticky-head" class:is-sticky-head={isMobile || kGroup.items.length > kreaGridCols}>
-                    <span class="krea-day-label" title={kGroup.dayLabel}>{kGroup.dayLabel}</span>
-                    <span class="krea-day-count">{kGroup.items.length}</span>
-                  </div>
-                {/if}
-                <div
-                  class="gallery-grid"
-                  style={!isMobile ? `grid-template-columns: repeat(${groupSpan}, minmax(0, 1fr));` : ""}
-                >
             {#each kGroup.items as item (item.id)}
               {@const itemRefIdx = getGalleryItemRefIndex(item, attachedReferences)}
               {@const itemShouldBlur = effectiveContentMode !== "fun" && Boolean(item.sensitive)}
@@ -14175,6 +14208,10 @@
   .krea-studio-root.light-theme .placeholder-prompt {
     color: #1A121D;
     text-shadow: none;
+  }
+
+  .krea-studio-root.light-theme .placeholder-progress-bar {
+    background: rgba(15, 10, 16, 0.12);
   }
 
   .gallery-card:hover {
