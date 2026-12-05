@@ -3,7 +3,7 @@
 ## Project Overview & Domains
 - **Umbrella Platform**: **Direct** (`/home/alexey/projects/direct`)
 - **P2P Cloud & Storage Domain**: **`disk.direct`**
-- **AI Assistant & Creative Studio Domain**: **`aiassistant.direct`** (and `chat.disk.direct`)
+- **AI Assistant & Creative Studio Domain**: **`ai-agent.direct`** (and `chat.disk.direct`)
 - **Repository Structure**:
   - `core/` — C++ / Qt P2P Storage Node (`Node.pro`), Signaling Gateway (`Gateway.pro`), and WebRTC DataChannel library (`OnMyDiskLink/`)
   - `ai/` — Python Local AI Assistant (FastAPI, Ollama orchestration, ChromaDB RAG, MCP tools, ComfyUI Studio, AI Horde client & Dreamer worker)
@@ -23,11 +23,10 @@
    - ALWAYS append `|| echo "NO_OUTPUT_RETURNED"` to any command that might return an empty string.
    - Example: `grep "pattern" file.txt || echo "pattern not found"`
 2. **No Retries on Empty**: If a command returns `"NO_OUTPUT_RETURNED"`, do not loop. Accept it as a valid result and move to the next logical step.
-3. Never try to rebuild or restart Docker containers. It is done by CI.
-4. Never try to restart or investigate nginx proxy. This project runs on staging environment, not locally.
-5. Never rebuild the frontend unless explicitly asked. It is done by CI.
-6. Never try to restart the AI backend directly; ask the user to do it manually.
-7. Never call shell commands that require `sudo`.
+3. Never try to rebuild or restart Docker containers on localhost.
+4. Never try to restart or investigate nginx proxy on localhost. 
+5. AI backend restarts when you push, do not ask me to restart it.
+6. Never call shell commands that require `sudo`.
 
 ## SYSTEM COMPATIBILITY (Ubuntu 24.04)
 - Use standard bash syntax.
