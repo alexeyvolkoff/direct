@@ -10,13 +10,30 @@
 [![Qt](https://img.shields.io/badge/C%2B%2B%2FQt-5.15-green.svg)](core/)
 [![Svelte](https://img.shields.io/badge/Web%20PWA-Svelte%205-orange.svg)](web/)
 [![Python](https://img.shields.io/badge/AI%20Node-FastAPI%20%2B%20Ollama-3776AB.svg)](ai/)
+[![App Store](https://img.shields.io/badge/App%20Store-Disk%20Direct-000000?logo=apple&logoColor=white)](https://apps.apple.com/app/disk-direct/id6812871044)
+[![Google Play](https://img.shields.io/badge/Google%20Play-Disk%20Direct-34A853?logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=net.onmydisk.app)
 
 ![Direct Live Demo — P2P WebRTC, Local Gemma 4 + RAG, and Krea 2 Turbo on 12GB VRAM](docs/demo.gif)
 
 > **⚡ Live Entry Points:**
 > - 📂 **Disk Direct:** [**disk.direct**](https://disk.direct) — P2P file manager, WordCraft / GridCraft / DeckCraft office editors, media streaming, and remote WebRTC SSH terminal.
 > - 🤖 **AI Agent Direct:** [**ai-agent.direct**](https://ai-agent.direct) (also [**aiassistant.direct**](https://aiassistant.direct)) — private RAG over your folders, autonomous MCP agents, ComfyUI Creative Studio, and AI Horde client & `reGen` bridge.
+> - 📱 **Mobile Apps:** [**App Store (iOS)**](https://apps.apple.com/app/disk-direct/id6812871044) · [**Google Play (Android)**](https://play.google.com/store/apps/details?id=net.onmydisk.app) — native P2P client with automatic photo sync, local AI chat, and Creative Studio over WebRTC.
 > - 📚 **Documentation:** [**docs.disk.direct**](https://docs.disk.direct) — installation guides, decentralized identity (DID), personal AI & search node setup, and P2P app proxy.
+
+---
+
+## Mobile Apps (iOS & Android)
+
+Connect to your home storage and AI node directly from your phone over **WebRTC P2P** — no port forwarding, VPN, or third-party cloud storage required.
+
+[![Download on the App Store](https://img.shields.io/badge/Download%20on%20the-App%20Store-000000?style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/app/disk-direct/id6812871044)
+[![Get it on Google Play](https://img.shields.io/badge/Get%20it%20on-Google%20Play-34A853?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=net.onmydisk.app)
+
+- **Automatic Photo & Video Sync:** Back up your camera roll straight to your home PC/NAS over direct WebRTC DataChannels, with on-device timeline and face/smart auto-albums.
+- **Mobile AI Assistant & Studio:** Chat with your local LLM + folder RAG, use hands-free live voice calls, and run image/video generation on your home GPU from anywhere.
+- **Private Files & Office on the Go:** Browse, stream media, share encrypted links, and edit documents on your connected nodes.
+- **Passwordless DID Pairing:** Pair your phone to your nodes using cryptographic GunDB SEA keys (`mobile/` Capacitor source included in this repo).
 
 ---
 
