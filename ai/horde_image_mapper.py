@@ -702,17 +702,26 @@ def is_horde_guest_routing_enabled() -> bool:
     )
 
 
+_privileged_caller_hook = None
+
+
+def set_privileged_caller_hook(fn) -> None:
+    """Registers an optional external predicate for privileged/unlimited callers."""
+    global _privileged_caller_hook
+    _privileged_caller_hook = fn
+
+
 def _is_privileged_caller(ctx: Any) -> bool:
     if ctx is None:
         return False
     if getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False) or getattr(ctx, "is_unlimited", False):
         return True
-    try:
-        from extensions.whop_verifier import is_node_owner, is_muse_pass_user, is_club_member_sync
-        if is_node_owner(ctx) or is_muse_pass_user(ctx) or is_club_member_sync(ctx):
-            return True
-    except Exception:
-        pass
+    if callable(_privileged_caller_hook):
+        try:
+            if _privileged_caller_hook(ctx):
+                return True
+        except Exception:
+            pass
     return False
 
 

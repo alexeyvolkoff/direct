@@ -54,8 +54,8 @@ export function isPrimaryWebGateway() {
   );
 }
 
-const EXTERNAL_CHECKOUT_PATH_RE = /\/(?:checkout|creative-studio-direct|sponsorship-program)(?:\/|$|\?)/i;
-const EXTERNAL_UPSELL_TEXT_RE = /(?:\/checkout\/|creative-studio-direct|sponsorship-program|top[\s-]?up|пополн\S*\s+кредит|join\s+the\s+studio|присоединяйтесь\s+к\s+студии|вступайте\s+в)/i;
+const EXTERNAL_CHECKOUT_PATH_RE = /\/(?:checkout|billing|club\/pass|sponsor)(?:\/|$|\?)/i;
+const EXTERNAL_UPSELL_TEXT_RE = /(?:\/checkout\/|\/billing\/|\/club\/pass|top[\s-]?up|пополн\S*\s+кредит|join\s+the\s+studio|присоединяйтесь\s+к\s+студии|вступайте\s+в)/i;
 
 export function isExternalCheckoutUrl(url) {
   if (!url || typeof url !== "string") return false;

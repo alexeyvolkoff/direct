@@ -91,7 +91,7 @@
   let directorAllowed = false;
   let uncensoredEntitled = false;
   $: effectiveContentMode = $contentModeStore || contentMode || "work";
-  $: canToggleWorkFun = Boolean(isPrivateMode || uncensoredEntitled || canShowStudioTab);
+  $: canToggleWorkFun = Boolean(isPrivateMode || uncensoredEntitled);
   $: canImportCivitaiLoras = Boolean(isPrivateMode || studioTier === "owner");
 
   let _lastSyncedPresetsMode = "";
