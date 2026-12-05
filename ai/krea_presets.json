@@ -67,6 +67,7 @@
     {
       "id": "pinup",
       "name": "Pin-up",
+      "mode": "fun",
       "description": "Vintage 1950s technicolor glamour pin-up art",
       "icon": "🍒",
       "filename": "technicolor_pinup_krea2.safetensors",

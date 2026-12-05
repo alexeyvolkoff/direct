@@ -4355,6 +4355,8 @@ def get_krea_presets(include_fun: bool = False, include_krea: bool = True) -> di
                     })
                     existing_style_ids.add(sid)
             elif ltype == "character":
+                if lmode == "fun" and not include_fun:
+                    continue
                 aid = f"sdxl_{slug}"
                 if aid not in existing_arch_ids:
                     icon, desc = _SDXL_ARCHETYPE_META.get(slug, ("👤", f"SDXL Character LoRA ({raw_name})"))
@@ -7279,6 +7281,12 @@ async def generate_krea2_image(
         clip_model = local_krea_clip
 
     requested_base = (sliders.get("base_model") or sliders.get("model_mode") or "realism").lower() if sliders else "realism"
+    if not is_uncensored_krea and requested_base in (
+        "semi_realism", "muse", "semirealism", "semi-realism", "yogi",
+        "sick_ollie", "raw", "ollie", "candid",
+    ):
+        logging.info(f"[Krea2] Strict SFW caller requested '{requested_base}'; forcing base model to 'realism'.")
+        requested_base = "realism"
     explicit_cfg = sliders.get("cfg") if isinstance(sliders, dict) and sliders.get("cfg") is not None else cfg
     explicit_steps = sliders.get("steps") if isinstance(sliders, dict) and sliders.get("steps") is not None else steps
     clip_type = "krea2"

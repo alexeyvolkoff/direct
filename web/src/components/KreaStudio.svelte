@@ -94,6 +94,10 @@
   $: canToggleWorkFun = Boolean(isPrivateMode || uncensoredEntitled);
   $: canImportCivitaiLoras = Boolean(isPrivateMode || studioTier === "owner");
 
+  $: if (statusLoadedOnce && !canToggleWorkFun && (sliders.base_model === "semi_realism" || sliders.base_model === "sick_ollie")) {
+    setBaseModel("realism");
+  }
+
   let _lastSyncedPresetsMode = "";
   $: if (statusLoadedOnce && effectiveContentMode && effectiveContentMode !== _lastSyncedPresetsMode) {
     _lastSyncedPresetsMode = effectiveContentMode;
@@ -1492,14 +1496,14 @@
       }
     ],
     archetypes: [
-      { id: "sdxl_domi", name: "SLDomi (Domi)", civitai_name: "SLDomi", civitai_version_id: "1377183", base_model: "SDXL 1.0", description: "Charismatic blonde companion LoRA with blue eyes", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/2dd69f45-69f3-4b25-9f02-67c0610765c5/width=256/56075413.jpeg", filename: "XLDomiv2.safetensors", trigger: "<Domi>", strength: 1.0, models: ["sdxl"] },
-      { id: "sdxl_judith", name: "Judith B", civitai_name: "Judith B", civitai_version_id: "2360657", base_model: "Pony", description: "Sleek blonde companion LoRA with green eyes & freckles", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/ac70cb91-ccd3-4601-8754-f1d5ea5b77d3/width=256/108221436.jpeg", filename: "JudithCB_r2-000011.safetensors", trigger: "<Judith>", strength: 1.0, models: ["sdxl"] },
-      { id: "sdxl_lana", name: "Svetlana (Lana)", civitai_name: "svetlana", civitai_version_id: "2599427", base_model: "SDXL 1.0", description: "Radiant Slavic copper-auburn companion LoRA", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/c060b0ae-6f46-4968-a61a-5565df48d27d/width=256/117559750.jpeg", filename: "svetlana.safetensors", trigger: "<Lana>", strength: 1.0, models: ["sdxl"] },
-      { id: "sdxl_oriana", name: "Oriana XL", civitai_name: "ORIANA-XSTAR-XL", civitai_version_id: "2903793", base_model: "SDXL 1.0", description: "Glamorous honey-blonde companion LoRA", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e9f4420d-87a8-4314-937a-063324438379/width=256/129028954.jpeg", filename: "ORIANA-XSTAR-XL-FINAL.safetensors", trigger: "<Oriana>", strength: 1.0, models: ["sdxl"] },
-      { id: "sdxl_vera", name: "Verotika (Vera)", civitai_name: "VEROTIKA-XSTAR-XL", civitai_version_id: "1130986", base_model: "SDXL 1.0", description: "Striking fiery redhead companion LoRA", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/b98edfe9-1294-4c4a-8814-2d3ffb1f068a/width=256/43775214.jpeg", filename: "VEROTIKA-XSTAR-XL-FINAL.safetensors", trigger: "<Vera>", strength: 1.0, models: ["sdxl"] },
-      { id: "sdxl_bianca", name: "Bianca XL", civitai_name: "BIANCA-XSTAR-XL", civitai_version_id: "1198981", base_model: "SDXL 1.0", description: "Edgy short platinum-blonde bob companion LoRA", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/5981dc82-5c87-494d-8bca-a12822a9117a/width=256/47386274.jpeg", filename: "BIANCA-XSTAR-XL.safetensors", trigger: "<Bianca>", strength: 1.0, models: ["sdxl"] },
-      { id: "sdxl_beatrice", name: "Beatrice XL", civitai_name: "BEATRICE-XSTAR-XL", civitai_version_id: "2612904", base_model: "SDXL 1.0", description: "Glamorous golden-blonde European companion LoRA", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/8cce104f-1c65-465d-b609-b4abebcc778b/width=256/118088057.jpeg", filename: "BEATRICE-XSTAR-XL-FINAL.safetensors", trigger: "<Beatrice>", strength: 1.0, models: ["sdxl"] },
-      { id: "sdxl_minerva", name: "Minerva XL", civitai_name: "MINERVA-XSTAR-XL", civitai_version_id: "2807620", base_model: "SDXL 1.0", description: "Icy platinum-blonde freckled companion LoRA", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/c0161468-55af-4384-8cbb-10305f57e099/width=256/125529679.jpeg", filename: "MINERVA-XSTAR-XL-FINAL.safetensors", trigger: "<Minerva>", strength: 1.0, models: ["sdxl"] }
+      { id: "sdxl_domi", name: "SLDomi (Domi)", civitai_name: "SLDomi", civitai_version_id: "1377183", base_model: "SDXL 1.0", description: "Charismatic blonde portrait preset with blue eyes", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/2dd69f45-69f3-4b25-9f02-67c0610765c5/width=256/56075413.jpeg", filename: "XLDomiv2.safetensors", trigger: "<Domi>", strength: 1.0, models: ["sdxl"] },
+      { id: "sdxl_judith", name: "Judith B", civitai_name: "Judith B", civitai_version_id: "2360657", base_model: "Pony", description: "Sleek blonde portrait preset with green eyes & freckles", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/ac70cb91-ccd3-4601-8754-f1d5ea5b77d3/width=256/108221436.jpeg", filename: "JudithCB_r2-000011.safetensors", trigger: "<Judith>", strength: 1.0, models: ["sdxl"] },
+      { id: "sdxl_lana", name: "Svetlana (Lana)", civitai_name: "svetlana", civitai_version_id: "2599427", base_model: "SDXL 1.0", description: "Radiant Slavic copper-auburn portrait preset", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/c060b0ae-6f46-4968-a61a-5565df48d27d/width=256/117559750.jpeg", filename: "svetlana.safetensors", trigger: "<Lana>", strength: 1.0, models: ["sdxl"] },
+      { id: "sdxl_oriana", name: "Oriana XL", civitai_name: "ORIANA-XSTAR-XL", civitai_version_id: "2903793", base_model: "SDXL 1.0", description: "Glamorous honey-blonde portrait preset", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e9f4420d-87a8-4314-937a-063324438379/width=256/129028954.jpeg", filename: "ORIANA-XSTAR-XL-FINAL.safetensors", trigger: "<Oriana>", strength: 1.0, models: ["sdxl"] },
+      { id: "sdxl_vera", name: "Verotika (Vera)", civitai_name: "VEROTIKA-XSTAR-XL", civitai_version_id: "1130986", base_model: "SDXL 1.0", description: "Striking fiery redhead portrait preset", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/b98edfe9-1294-4c4a-8814-2d3ffb1f068a/width=256/43775214.jpeg", filename: "VEROTIKA-XSTAR-XL-FINAL.safetensors", trigger: "<Vera>", strength: 1.0, models: ["sdxl"] },
+      { id: "sdxl_bianca", name: "Bianca XL", civitai_name: "BIANCA-XSTAR-XL", civitai_version_id: "1198981", base_model: "SDXL 1.0", description: "Edgy short platinum-blonde bob portrait preset", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/5981dc82-5c87-494d-8bca-a12822a9117a/width=256/47386274.jpeg", filename: "BIANCA-XSTAR-XL.safetensors", trigger: "<Bianca>", strength: 1.0, models: ["sdxl"] },
+      { id: "sdxl_beatrice", name: "Beatrice XL", civitai_name: "BEATRICE-XSTAR-XL", civitai_version_id: "2612904", base_model: "SDXL 1.0", description: "Glamorous golden-blonde European portrait preset", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/8cce104f-1c65-465d-b609-b4abebcc778b/width=256/118088057.jpeg", filename: "BEATRICE-XSTAR-XL-FINAL.safetensors", trigger: "<Beatrice>", strength: 1.0, models: ["sdxl"] },
+      { id: "sdxl_minerva", name: "Minerva XL", civitai_name: "MINERVA-XSTAR-XL", civitai_version_id: "2807620", base_model: "SDXL 1.0", description: "Icy platinum-blonde freckled portrait preset", icon: "", image_url: "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/c0161468-55af-4384-8cbb-10305f57e099/width=256/125529679.jpeg", filename: "MINERVA-XSTAR-XL-FINAL.safetensors", trigger: "<Minerva>", strength: 1.0, models: ["sdxl"] }
     ]
   };
 
@@ -10005,33 +10009,35 @@
                   class:active={sliders.base_model === "realism"}
                   class:locked-pill={statusLoadedOnce && !kreaAllowed}
                   on:click={() => setBaseModel("realism")}
-                  title={$_("krea_realism_title", {}, "CyberRealistic Krea 2 — бескомпромиссный фотореализм")}
+                  title={$_("krea_realism_title", {}, "Photorealism — high-detail photorealistic visual engine")}
                 >
                   <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "📸"}</span>
                   <span>{$_("krea_realism", {}, "Реализм")}</span>
                 </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  class:active={sliders.base_model === "semi_realism"}
-                  class:locked-pill={statusLoadedOnce && !kreaAllowed}
-                  on:click={() => setBaseModel("semi_realism")}
-                  title={$_("krea_semi_realism_title", {}, "Muse by Stable Yogi — 2.5D / Semi-realism, мягкий киношный свет и комиксы")}
-                >
-                  <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "🎨"}</span>
-                  <span>{$_("krea_semi_realism", {}, "Полуреализм")}</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  class:active={sliders.base_model === "sick_ollie"}
-                  class:locked-pill={statusLoadedOnce && !kreaAllowed}
-                  on:click={() => setBaseModel("sick_ollie")}
-                  title={$_("krea_raw_ollie_title", {}, "Sick Ollie Krea 2 — живой, дерзкий, нефильтрованный фотореализм (NVFP4)")}
-                >
-                  <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "🎞️"}</span>
-                  <span>{$_("krea_raw_ollie", {}, "Raw")}</span>
-                </button>
+                {#if canToggleWorkFun}
+                  <button
+                    type="button"
+                    class="pill-btn"
+                    class:active={sliders.base_model === "semi_realism"}
+                    class:locked-pill={statusLoadedOnce && !kreaAllowed}
+                    on:click={() => setBaseModel("semi_realism")}
+                    title={$_("krea_semi_realism_title", {}, "Muse by Stable Yogi — 2.5D / Semi-realism, мягкий киношный свет и комиксы")}
+                  >
+                    <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "🎨"}</span>
+                    <span>{$_("krea_semi_realism", {}, "Полуреализм")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-btn"
+                    class:active={sliders.base_model === "sick_ollie"}
+                    class:locked-pill={statusLoadedOnce && !kreaAllowed}
+                    on:click={() => setBaseModel("sick_ollie")}
+                    title={$_("krea_raw_ollie_title", {}, "Sick Ollie Krea 2 — живой, дерзкий, нефильтрованный фотореализм (NVFP4)")}
+                  >
+                    <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "🎞️"}</span>
+                    <span>{$_("krea_raw_ollie", {}, "Raw")}</span>
+                  </button>
+                {/if}
               {/if}
             </div>
           </div>
