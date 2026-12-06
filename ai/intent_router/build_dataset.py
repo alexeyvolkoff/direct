@@ -347,6 +347,31 @@ def build_examples() -> list[dict]:
     for txt, lang in view_de_es:
         rows.append(_rec(txt, "view", "none", lang))
 
+    # Contextual / anaphoric scene visualization follow-ups (EN/RU/UK)
+    contextual_visual_samples = [
+        ("Покажи эту сцену, хочу увидеть её", "view", "ru"),
+        ("Покажи мне эту сцену", "view", "ru"),
+        ("Покажи мне это", "view", "ru"),
+        ("Хочу увидеть это", "view", "ru"),
+        ("Покажи как это выглядит", "view", "ru"),
+        ("Нарисуй эту сцену", "view", "ru"),
+        ("Визуализируй этот момент", "view", "ru"),
+        ("Пришли фотку", "show", "ru"),
+        ("Пришли фото", "show", "ru"),
+        ("Хочу увидеть тебя прямо сейчас", "show", "ru"),
+        ("Show me this scene, I want to see it", "view", "en"),
+        ("Show me this scene", "view", "en"),
+        ("Let me see this moment", "view", "en"),
+        ("Show me how this looks", "view", "en"),
+        ("Visualize this scene", "view", "en"),
+        ("Send me a photo", "show", "en"),
+        ("Покажи цю сцену, хочу побачити її", "view", "uk"),
+        ("Намалюй цю сцену", "view", "uk"),
+    ]
+    for _ in range(4):
+        for txt, intent_lbl, lang in contextual_visual_samples:
+            rows.append(_rec(txt, intent_lbl, "none", lang))
+
     # ── 4. EXPLORE (user's own storage, disk, photos, files, RAG memory) ──
     explore_pairs = [
         # EN

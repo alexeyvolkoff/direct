@@ -11342,22 +11342,16 @@ def parse_router_tool_hint(raw_response: str) -> tuple[str, str]:
     return "", ""
 
 
-async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> str | None:
+async def _classify_with_tiny_router(prompt: str, last_messages: list[dict] | None = None) -> str | None:
     """Calls the fine-tuned CPU-only Qwen3-0.6B intent router directly via Ollama (0 MB VRAM, ~350ms).
-    Bypasses _ensure_vram_for_ollama so it never evicts Gemma4, Chatterbox, or ComfyUI."""
+    Bypasses _ensure_vram_for_ollama so it never evicts Gemma4, Chatterbox, or ComfyUI.
+    NOTE: direct-intent-router was fine-tuned strictly on single-turn prompts (zero `Recent history:`
+    examples in training). Do NOT inject chat history into its system prompt — long RP history shifts
+    the 0.6B model out-of-distribution and flips contextual visual requests into 'chat'."""
     router_model = INTENT_ROUTER_MODEL
     if not router_model or not OLLAMA_URL:
         return None
     sys_content = _INTENT_ROUTER_SYSTEM_PROMPT
-    if last_messages:
-        hist_lines = []
-        for msg in last_messages:
-            role = msg.get("role", "unknown")
-            content = (msg.get("content") or "").strip()
-            if content:
-                hist_lines.append(f"{role}: {content[:240]}")
-        if hist_lines:
-            sys_content += "\n\nRecent history:\n" + "\n".join(hist_lines)
 
     payload = {
         "model": router_model,
@@ -11395,6 +11389,72 @@ async def _classify_with_tiny_router(prompt: str, last_messages: list[dict]) -> 
             return content
     except Exception as exc:
         logging.warning(f"[Router L1:{router_model}] unavailable, falling back to L2 LLM: {exc}")
+    return None
+
+
+_VISUAL_NON_IMAGE_CTX_RE = re.compile(
+    r"(?:хранилищ|файл|папк|диск|документ|задач|тикет|таблиц|спис(?:ок|к)|код|график|диаграмм|"
+    r"мои\s+(?:фот|снимк|картинк)|наши\s+(?:фот|снимк)|"
+    r"\b(?:files?|folders?|disks?|storage|documents?|docs|issues?|tickets?|tasks?|code|lists?|tables?|charts?|plane|my\s+photos?|our\s+photos?)\b)",
+    re.IGNORECASE,
+)
+_VISUAL_META_QUESTION_RE = re.compile(
+    r"(?:(?:умеешь|можешь|способн\w*)\s+(?:ли\s+)?(?:рисовать|создавать|генерировать|генерить|делать|присылать)\s+(?:картинк|изображен|фот|селфи|рисунк|арт)|"
+    r"(?:can|could|do|are|will)\s+you\s+(?:actually\s+|really\s+)?(?:create|generate|make|draw|render|paint|send)\s+(?:any\s+|ai\s+)?(?:images?|pictures?|photos?|selfies?|art)\s*\?)",
+    re.IGNORECASE,
+)
+_VISUAL_SHOW_CHAR_RE = re.compile(
+    r"(?:"
+    r"(?:покажи(?:сь)?|пришли|скинь|отправь|сделай|сфоткай|нарисуй)\b[^.?!]{0,40}\b(?:себя|селфи|сво[еёюи]\s+(?:фото|фотк\w*|портрет|образ|наряд)|фотку|фото\b|снимок\b)"
+    r"|(?:хочу|дай|можно)\s+увидеть\s+(?:тебя|себя|твой|твою|твоё)\b"
+    r"|\b(?:show|send|take|give)\s+(?:me\s+)?(?:a\s+)?(?:selfie|pic|picture|photo)\b"
+    r"|\b(?:show|let\s+me\s+see)\s+(?:yourself|what\s+you\s+look\s+like)\b"
+    r")",
+    re.IGNORECASE,
+)
+_VISUAL_ANAPHORIC_SCENE_RE = re.compile(
+    r"(?:"
+    r"(?:покажи|нарисуй|визуализируй|изобрази|сгенерируй|сделай\s+картинк\w*|создай\s+картинк\w*)(?:\s+(?:мне|нам))?\s+(?:эт[уои]\s+)?(?:сцен\w*|момент\w*|кадр\w*|это\b|её\b|его\b|как\s+это\s+выглядит)"
+    r"|(?:хочу|дай|можно)\s+увидеть\s+(?:эт[уои]\s+)?(?:сцен\w*|момент\w*|кадр\w*|это\b|её\b|его\b)"
+    r"|\b(?:show|draw|render|visualize|paint|generate|create)(?:\s+me)?\s+(?:this|that|the)\s+(?:scene|moment|frame|shot|view)\b"
+    r"|\b(?:show\s+me\s+(?:it|this|that|how\s+(?:it|this)\s+looks)|let\s+me\s+see\s+(?:it|this|that|(?:this|that|the)\s+(?:scene|moment|frame)))\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _has_active_persona_in_fun_mode(ctx: UserContext | None) -> bool:
+    if ctx is None or not isinstance(getattr(ctx, "settings", None), dict):
+        return False
+    s = ctx.settings
+    if str(s.get("content_mode", "work")).strip().lower() != "fun":
+        return False
+    return bool(
+        s.get("persona_lora")
+        or s.get("persona_archetype")
+        or s.get("persona_name")
+        or s.get("character_lora")
+        or (isinstance(s.get("persona_render_preset"), dict) and s["persona_render_preset"].get("enabled"))
+    )
+
+
+def _detect_explicit_visual_intent(prompt: str, ctx: UserContext | None = None) -> tuple[str, bool] | None:
+    """Detects explicit character/selfie or contextual scene-visualization commands
+    (e.g. 'покажи эту сцену, хочу увидеть её', 'show me this scene', 'пришли фотку')
+    so L0/L1 CPU routers never drop them into 'chat' or pathless 'recognize'.
+    Returns (intent, is_anaphoric_scene) or None."""
+    p = (prompt or "").strip()
+    if not p or p.startswith("/") or len(p) > 220:
+        return None
+    if re.search(r"(https?://|/\S+)", p):
+        return None
+    if _VISUAL_NON_IMAGE_CTX_RE.search(p) or _VISUAL_META_QUESTION_RE.search(p):
+        return None
+    if _VISUAL_SHOW_CHAR_RE.search(p):
+        return ("show", False)
+    if _VISUAL_ANAPHORIC_SCENE_RE.search(p):
+        target = "show" if _has_active_persona_in_fun_mode(ctx) else "view"
+        return (target, True)
     return None
 
 
@@ -11436,6 +11496,8 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
 
     history = provided_history if provided_history is not None else []
     last_messages = history[-2:] if history else []
+    has_path_or_url = bool(re.search(r"(https?://|/\S+)", prompt or ""))
+    vis_hint = _detect_explicit_visual_intent(prompt, ctx)
 
     # Fast-path 2 (Layer 0): Jev-like CPU ONNX INT8 reflex (~3ms, 0 MB VRAM)
     # Handles high-confidence chat/show/view/simple-tools immediately;
@@ -11445,13 +11507,19 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
         try:
             dec = await asyncio.to_thread(jev.predict, prompt)
             if dec is not None:
-                has_path_or_url = bool(re.search(r"(https?://|/\S+)", prompt))
                 if dec.intent in ("chat", "show", "view") and dec.intent_conf >= 0.90 and not has_path_or_url:
+                    if dec.intent == "chat" and vis_hint is not None:
+                        logging.info(
+                            f"[Router L0:Jev] OVERRIDE chat fast-path (conf={dec.intent_conf:.2f}) -> "
+                            f"visual guard '{vis_hint[0]}'"
+                        )
+                        return f"{vis_hint[0]}\nQuery: none"
+                    chosen = vis_hint[0] if (dec.intent == "view" and vis_hint == ("show", True)) else dec.intent
                     logging.info(
                         f"[Router L0:Jev] FAST-PATH in {dec.latency_ms:.1f}ms (CPU, 0MB VRAM) -> "
-                        f"intent='{dec.intent}' (conf={dec.intent_conf:.2f}) | p_unsafe={dec.p_unsafe:.3f}"
+                        f"intent='{chosen}' (conf={dec.intent_conf:.2f}) | p_unsafe={dec.p_unsafe:.3f}"
                     )
-                    return f"{dec.intent}\nQuery: none"
+                    return f"{chosen}\nQuery: none"
                 if (
                     dec.intent == "tools"
                     and dec.intent_conf >= 0.92
@@ -11471,9 +11539,22 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
         except Exception as exc:
             logging.warning(f"[Router L0:Jev] predict failed -> escalating to L1: {exc}")
 
-    # Fast-path 3 (Layer 1): Dedicated fine-tuned CPU intent router (0 MB VRAM, ~440ms, never evicts GPU models)
-    tiny_out = await _classify_with_tiny_router(prompt, last_messages)
+    # Fast-path 3 (Layer 1): Dedicated fine-tuned CPU intent router (0 MB VRAM, ~350ms, never evicts GPU models)
+    tiny_out = await _classify_with_tiny_router(prompt)
     if tiny_out:
+        l1_first = tiny_out.splitlines()[0].strip().lower().split(":", 1)[0]
+        if l1_first == "recognize" and not has_path_or_url:
+            if vis_hint is not None:
+                logging.info(f"[Router Guard] Promoted pathless L1 'recognize' -> '{vis_hint[0]}'")
+                return f"{vis_hint[0]}\nQuery: none"
+            logging.info("[Router Guard] Downgraded pathless L1 'recognize' (no file/URL) -> 'chat'")
+            return "chat\nQuery: none"
+        if l1_first == "chat" and vis_hint is not None:
+            logging.info(f"[Router Guard] Promoted L1 'chat' -> '{vis_hint[0]}' for explicit visual request")
+            return f"{vis_hint[0]}\nQuery: none"
+        if l1_first == "view" and vis_hint == ("show", True):
+            logging.info("[Router Guard] Upgraded anaphoric scene L1 'view' -> 'show' (active Fun persona)")
+            return "show\nQuery: none"
         return tiny_out
 
     logging.info(f"[Router L2:LLM] Falling back to main LLM ({get_llm_model(ctx)}) for intent classification")
