@@ -3011,9 +3011,12 @@
     voiceStatusMsg = "";
     voiceDeleteConfirm = false;
     const rp = p.render_preset;
+    const isKreaLoraPersona = /krea2|krea_2|krea-2|anima/i.test(String(p.lora || "")) || String(p.engine || "").toLowerCase() === "krea2";
     if (rp && typeof rp === "object") {
       personaFormPresetEnabled = rp.enabled !== false;
-      personaFormBaseModel = canShowStudioTab ? (rp.base_model || "realism") : normalizeSdxlModel(rp.base_model || sliders.base_model);
+      const rawRpBase = rp.base_model || "";
+      const effectiveBase = (isKreaLoraPersona && isSdxlModel(rawRpBase)) ? "realism" : (rawRpBase || (isKreaLoraPersona ? "realism" : "sdxl_realistic"));
+      personaFormBaseModel = (canShowStudioTab || isKreaLoraPersona) ? (effectiveBase || "realism") : normalizeSdxlModel(effectiveBase || sliders.base_model);
       personaFormArchetypes = Array.isArray(rp.archetypes) ? [...rp.archetypes] : (p.archetype ? [p.archetype] : []);
       personaFormArchetypeWeights = { ...(rp.archetype_weights || {}) };
       personaFormStyles = Array.isArray(rp.styles) ? [...rp.styles] : [];
@@ -3021,7 +3024,7 @@
       personaFormUseFaceRef = rp.use_face_ref !== undefined ? Boolean(rp.use_face_ref) : (personaFormArchetypes.length === 0);
     } else if (p.archetype) {
       personaFormPresetEnabled = true;
-      personaFormBaseModel = canShowStudioTab ? "realism" : normalizeSdxlModel(sliders.base_model);
+      personaFormBaseModel = (canShowStudioTab || isKreaLoraPersona) ? "realism" : normalizeSdxlModel(sliders.base_model);
       personaFormArchetypes = [p.archetype];
       personaFormArchetypeWeights = { [p.archetype]: 0.8 };
       personaFormStyles = [];
@@ -3285,8 +3288,9 @@
       const relevantCustomLoras = personaFormPresetEnabled
         ? customCivitaiLoras.filter((cl) => personaFormArchetypes.includes(cl.id) || personaFormStyles.includes(cl.id))
         : [];
-      const resolvedFormBase = canShowStudioTab
-        ? (personaFormBaseModel || "realism")
+      const existingIsKreaLora = /krea2|krea_2|krea-2|anima/i.test(String(existingPersona.lora || ""));
+      const resolvedFormBase = (canShowStudioTab || existingIsKreaLora)
+        ? ((existingIsKreaLora && isSdxlModel(personaFormBaseModel)) ? "realism" : (personaFormBaseModel || "realism"))
         : normalizeSdxlModel(personaFormBaseModel);
       const resolvedPersonaEngine = personaFormPresetEnabled
         ? (isSdxlModel(resolvedFormBase) ? "sdxl" : (resolvedFormBase === "anima" ? "anima" : "krea2"))

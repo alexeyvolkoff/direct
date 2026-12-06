@@ -400,6 +400,43 @@ def is_krea2_persona_chat(ctx: UserContext | None, sliders: dict | None = None) 
     rp = settings.get("persona_render_preset")
     active_rp = rp if (isinstance(rp, dict) and rp.get("enabled", True) is not False) else None
 
+    # Check preset registry for strictly Krea 2 / Anima-only archetypes & LoRAs first.
+    # If a persona carries a Krea 2-only LoRA (e.g. `kate_krea2.safetensors` / `kate`), SDXL
+    # physically cannot load it — auto-heal even if a stale save wrote `engine: "sdxl"`.
+    base_presets = _load_base_krea_presets()
+    krea_arch_ids: set[str] = set()
+    krea_lora_files: set[str] = set()
+    for item in base_presets.get("archetypes") or []:
+        if not isinstance(item, dict):
+            continue
+        mods = [str(m).lower() for m in (item.get("models") or [])]
+        if any(m in ("krea2", "anima") for m in mods) and "sdxl" not in mods:
+            aid = str(item.get("id") or "").strip().lower()
+            fn = str(item.get("filename") or "").strip().lower()
+            if aid:
+                krea_arch_ids.add(aid)
+            if fn:
+                krea_lora_files.add(fn)
+
+    p_lora = str(settings.get("persona_lora") or "").strip().lower()
+    if p_lora and (
+        p_lora in krea_lora_files
+        or any(tok in p_lora for tok in ("krea2", "krea_2", "krea-2", "anima"))
+    ):
+        return True
+
+    p_archs_all: list[str] = []
+    p_arch = str(settings.get("persona_archetype") or "").strip().lower().strip("<> ")
+    if p_arch:
+        p_archs_all.append(p_arch)
+    if active_rp and isinstance(active_rp.get("archetypes"), list):
+        for a in active_rp.get("archetypes") or []:
+            ac = str(a or "").strip().lower().strip("<> ")
+            if ac and ac not in p_archs_all:
+                p_archs_all.append(ac)
+    if any(a and not a.startswith("sdxl_") and a in krea_arch_ids for a in p_archs_all):
+        return True
+
     explicit_engine = (
         str(settings.get("persona_engine") or (active_rp.get("engine") if active_rp else "") or "")
         .strip()
@@ -423,31 +460,6 @@ def is_krea2_persona_chat(ctx: UserContext | None, sliders: dict | None = None) 
                 cl_base = str(cl.get("base_model") or "").lower()
                 if any(m in ("krea2", "anima") for m in cl_models) or "krea" in cl_base or "anima" in cl_base:
                     return True
-
-    # Fallback for older custom personas without render_preset.base_model: check preset registry
-    base_presets = _load_base_krea_presets()
-    krea_arch_ids: set[str] = set()
-    krea_lora_files: set[str] = set()
-    for item in base_presets.get("archetypes") or []:
-        if not isinstance(item, dict):
-            continue
-        mods = [str(m).lower() for m in (item.get("models") or [])]
-        if any(m in ("krea2", "anima") for m in mods) and "sdxl" not in mods:
-            aid = str(item.get("id") or "").strip().lower()
-            fn = str(item.get("filename") or "").strip().lower()
-            if aid:
-                krea_arch_ids.add(aid)
-            if fn:
-                krea_lora_files.add(fn)
-
-    p_arch = str(settings.get("persona_archetype") or "").strip().lower().strip("<> ")
-    if p_arch and not p_arch.startswith("sdxl_") and p_arch in krea_arch_ids:
-        return True
-
-    p_lora = str(settings.get("persona_lora") or "").strip().lower()
-    if p_lora:
-        if p_lora in krea_lora_files or any(tok in p_lora for tok in ("krea2", "krea_2", "krea-2", "anima")):
-            return True
 
     return False
 
@@ -10736,6 +10748,7 @@ async def _perform_prompt_gen(ctx: UserContext,
                     self.enabled = enabled
                     self.hold = ""
                     self.suppressing = False
+                    self.suppressed_any = False
                     self._expect_fence = False
                     self._depth = 0
                     self._in_str = False
@@ -10806,6 +10819,7 @@ async def _perform_prompt_gen(ctx: UserContext,
                         if self._HEADER_RE.match(rem):
                             brace_pos = data.find("{", start)
                             self.suppressing = True
+                            self.suppressed_any = True
                             self._expect_fence = rem.startswith("```")
                             self._depth = 1
                             self._in_str = False
@@ -10881,6 +10895,34 @@ async def _perform_prompt_gen(ctx: UserContext,
                     if not final_content.strip() and accumulated_thinking and not allow_thinking:
                         # Fallback if model put everything in thought tag
                         final_content = accumulated_thinking
+                    if not final_content.strip() and leak_guard.suppressed_any and intent in ("show", "view"):
+                        logging.warning(
+                            f"[stream] Post-image reply was 100% leaked prompt JSON (eval_count={eval_count}); "
+                            "retrying once with explicit plain-text prose cue."
+                        )
+                        try:
+                            retry_msgs = list(main_payload["messages"])
+                            if retry_msgs and retry_msgs[-1].get("role") == "user":
+                                retry_msgs[-1] = {
+                                    "role": "user",
+                                    "content": (
+                                        "The image is already displayed. Reply directly to me in 2-3 natural, "
+                                        "expressive sentences in my language. Plain text only — no JSON, no braces."
+                                    ),
+                                }
+                            retry_payload = {
+                                **main_payload,
+                                "messages": retry_msgs,
+                                "stream": False,
+                                "options": {**main_payload.get("options", {}), "num_predict": 220},
+                            }
+                            retry_data = await llm_request(retry_payload)
+                            retry_txt = clean_response(((retry_data or {}).get("message") or {}).get("content") or "")
+                            if retry_txt:
+                                final_content = retry_txt
+                                yield {"delta": retry_txt, "done": False}
+                        except Exception as retry_err:
+                            logging.warning(f"[stream] Post-image retry failed: {retry_err}")
                     full_data = {
                         "message": {
                             "role": "assistant",
@@ -15470,6 +15512,9 @@ async def _resolve_chat_image_sliders(ctx: UserContext, sliders: dict | None) ->
             can_krea = False
 
     if can_krea:
+        # Auto-heal corrupted SDXL base_model on Krea 2 personas (e.g. kate_krea2.safetensors saved with sdxl_realistic)
+        if is_sdxl_base_model(str(eff.get("base_model") or "")):
+            eff["base_model"] = "realism"
         return eff, True
 
     existing_base = str(eff.get("base_model") or "").strip().lower()

@@ -4680,14 +4680,26 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                     f"{title} — {description}" if (title and description)
                     else (description or re.sub(r"<[^>]+>", "", img_prompt).strip())
                 )
+                is_ru_reply = bool(re.search(r"[а-яё]", prompt or "", re.IGNORECASE))
                 instruction = (
                     "The visual card for this moment is ALREADY displayed above your message.\n"
                     f"Visible scene: {scene_summary}\n\n"
                     "TASK: Roleplay this moment naturally in character, continuing the conversation based on the scene and previous context.\n"
                     "RULES: Reply ONLY with natural in-character prose and dialogue in the user's language. "
-                    "NEVER output JSON, curly braces `{...}`, code blocks, technical metadata, or any image prompt."
+                    "NEVER output JSON, curly braces `{...}`, code blocks, tool calls, technical metadata, or any image prompt."
                 )
-                llm_message = prompt
+                if is_ru_reply:
+                    llm_message = (
+                        f"[Кадр уже показан пользователю: {scene_summary}]\n"
+                        f"Продолжи общение от первого лица в характере, реагируя на этот момент "
+                        f"(2–4 живых предложения обычным текстом, без JSON и без промпта)."
+                    )
+                else:
+                    llm_message = (
+                        f"[The image is already shown to the user: {scene_summary}]\n"
+                        f"Continue the conversation naturally in character, reacting to this moment "
+                        f"(2–4 vivid sentences in plain prose, no JSON or image prompt)."
+                    )
                 # [LEGACY HISTORY] save_user_message removed
             elif intent == "view":
                 # 1️⃣ статус
@@ -4739,14 +4751,24 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                     f"{title} — {description}" if (title and description)
                     else (description or re.sub(r"<[^>]+>", "", img_prompt).strip())
                 )
+                is_ru_reply = bool(re.search(r"[а-яё]", prompt or "", re.IGNORECASE))
                 instruction = (
                     "The generated image card is ALREADY displayed above your message.\n"
                     f"Visible scene: {scene_summary}\n\n"
                     "TASK: React to or briefly caption the generated image naturally in the user's language.\n"
                     "RULES: Reply ONLY with natural conversational prose. "
-                    "NEVER output JSON, curly braces `{...}`, code blocks, technical metadata, or any image prompt."
+                    "NEVER output JSON, curly braces `{...}`, code blocks, tool calls, technical metadata, or any image prompt."
                 )
-                llm_message = prompt
+                if is_ru_reply:
+                    llm_message = (
+                        f"[Изображение уже показано пользователю: {scene_summary}]\n"
+                        f"Коротко и живо прокомментируй этот кадр обычным текстом, без JSON и без промпта."
+                    )
+                else:
+                    llm_message = (
+                        f"[The generated image is already shown to the user: {scene_summary}]\n"
+                        f"Briefly react to or caption this image in plain conversational prose, no JSON or image prompt."
+                    )
                 # [LEGACY HISTORY] save_user_message removed
 
             elif intent in ("explain", "think", "search", "explore"):
