@@ -1687,6 +1687,90 @@ def search_for_rag(
     return rows
 
 
+def fast_voice_rag_search(
+    query: str,
+    *,
+    top_k: int = 3,
+    max_distance: float = 0.48,
+    fetch_k: int = 24,
+) -> tuple[list[dict], int, int]:
+    """
+    Ultra-low-latency HNSW-only RAG search for live full-duplex voice calls.
+
+    Unlike `search_for_rag`, this skips ChromaDB SQLite `where` filters and
+    full-collection scans (`coll.get()`), doing pure HNSW lookup (~4 ms) +
+    CPU MiniLM embedding (~10 ms) + in-memory lexical re-ranking over the
+    top `fetch_k` candidates (~0.2 ms) with 0 MB GPU VRAM.
+
+    Returns: `(hits, elapsed_ms, total_docs)`
+    """
+    t0 = time.perf_counter()
+    clean_q = (query or "").strip()
+    if not clean_q:
+        return [], 0, 0
+
+    coll = get_collection()
+    total_docs = coll.count()
+    if total_docs == 0:
+        return [], int((time.perf_counter() - t0) * 1000), 0
+
+    query_emb = embed(clean_q)
+    n_results = min(max(fetch_k, top_k * 4), total_docs)
+    try:
+        res = coll.query(query_embeddings=[query_emb], n_results=n_results)
+    except Exception as e:
+        logger.error(f"[unified] fast_voice_rag_search error: {e}")
+        return [], int((time.perf_counter() - t0) * 1000), total_docs
+
+    ids = (res.get("ids") or [[]])[0]
+    metas = (res.get("metadatas") or [[]])[0]
+    docs = (res.get("documents") or [[]])[0]
+    dists = (res.get("distances") or [[]])[0]
+
+    tokens = set(re.findall(r"[a-zA-Zа-яА-ЯёЁ0-9]{3,}", clean_q.lower()))
+    candidates: list[dict] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    for i in range(len(ids)):
+        meta = metas[i] if i < len(metas) and isinstance(metas[i], dict) else {}
+        rec_type = meta.get("type", "")
+        if rec_type not in ("file_chunk", "memory_card"):
+            continue
+        doc_text = (docs[i] if i < len(docs) and isinstance(docs[i], str) else "").strip()
+        if not doc_text or doc_text.startswith("/9j/") or doc_text.startswith("data:image"):
+            continue
+
+        dist = float(dists[i]) if i < len(dists) else 1.0
+        title = str(meta.get("title") or "").strip()
+        doc_id = str(meta.get("document_id") or "").strip()
+        if tokens:
+            hay = f"{doc_id} {title} {meta.get('tags', '')} {doc_text[:300]}".lower()
+            kw_hits = sum(1 for tok in tokens if tok in hay)
+            if kw_hits > 0:
+                dist = max(0.0, dist * (0.82 ** min(kw_hits, 3)))
+
+        if dist > max_distance:
+            continue
+
+        dedup_key = (doc_id or title or ids[i], doc_text[:80])
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+
+        score = round(max(0.0, 1.0 - dist) * 100.0, 1)
+        row = dict(meta)
+        row["id"] = ids[i]
+        row["text"] = doc_text
+        row["distance"] = dist
+        row["relevance"] = score
+        row["score"] = score
+        candidates.append(row)
+
+    candidates.sort(key=lambda r: r["distance"])
+    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+    return candidates[:top_k], elapsed_ms, total_docs
+
+
 def search_files_for_ui(
     query: str,
     private_mode: bool = True,

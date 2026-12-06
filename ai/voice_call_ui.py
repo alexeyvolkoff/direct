@@ -452,6 +452,96 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     background: var(--card);
     border: 1px solid var(--border);
   }
+  .t-rag {
+    align-self: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    border: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+    max-width: 96%;
+  }
+  .t-rag-head {
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .t-rag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 10.5px;
+    max-width: 210px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .t-rag-score {
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .rag-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text);
+    cursor: pointer;
+    user-select: none;
+  }
+  .rag-toggle-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .rag-toggle-title {
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .rag-toggle-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .rag-toggle-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .top-metrics {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .rag-badge {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 10.5px;
+    display: none;
+  }
+  .rag-badge.visible { display: inline-flex; align-items: center; gap: 4px; }
 
   .controls-row {
     display: flex;
@@ -671,7 +761,10 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           </svg>
           WebRTC · Barge-in
         </span>
-        <span id="latencyBadge">—</span>
+        <span class="top-metrics">
+          <span id="ragBadge" class="rag-badge" title="Local ChromaDB RAG latency (0 MB VRAM)"></span>
+          <span id="latencyBadge">—</span>
+        </span>
       </div>
 
       <div id="setupBanner" class="banner"></div>
@@ -735,6 +828,14 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
             <select id="ollamaSelect"></select>
           </div>
         </div>
+
+        <label class="rag-toggle-row" for="ragToggle">
+          <span class="rag-toggle-meta">
+            <span class="rag-toggle-title">📚 Local RAG Memory</span>
+            <span class="rag-toggle-sub">Search your local files &amp; notes via ChromaDB (CPU · 0 MB VRAM)</span>
+          </span>
+          <input id="ragToggle" type="checkbox" checked>
+        </label>
 
         <div>
           <div class="field-label">
@@ -1015,6 +1116,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     }
     $("engineSelect").value = p.engine || "direct";
     $("langSelect").value = p.language || "auto";
+    $("ragToggle").checked = p.rag_enabled !== false;
     updateEngineUI();
     renderOllamaModels();
     $("promptInput").value = p.voice_system_prompt || p.default_system_prompt || "";
@@ -1032,8 +1134,10 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
         const lVal = $("langSelect").value || "auto";
         const mVal = $("ollamaSelect").value;
         const sp = $("promptInput").value.trim();
+        const ragOn = $("ragToggle").checked;
         selectedPersona.engine = eng;
         selectedPersona.language = lVal;
+        selectedPersona.rag_enabled = ragOn;
         if (eng === "direct") selectedPersona.kokoro_voice = vVal;
         else if (eng === "direct_qwen3_tts") selectedPersona.qwen3_voice = vVal;
         else if (eng === "direct_silero_ru") selectedPersona.silero_ru_voice = vVal;
@@ -1042,7 +1146,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
         selectedPersona.ollama_model = mVal;
         selectedPersona.voice_system_prompt = sp;
 
-        const body = { engine: eng, language: lVal, ollama_model: mVal, voice_system_prompt: sp };
+        const body = { engine: eng, language: lVal, ollama_model: mVal, voice_system_prompt: sp, rag_enabled: ragOn };
         if (eng === "direct") body.kokoro_voice = vVal;
         else if (eng === "direct_qwen3_tts") body.qwen3_voice = vVal;
         else if (eng === "direct_silero_ru") body.silero_ru_voice = vVal;
@@ -1063,6 +1167,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
   }
 
   $("engineSelect").addEventListener("change", () => { updateEngineUI(); scheduleSavePrefs(); });
+  $("ragToggle").addEventListener("change", scheduleSavePrefs);
   $("voiceSelect").addEventListener("change", scheduleSavePrefs);
   $("langSelect").addEventListener("change", scheduleSavePrefs);
   $("ollamaSelect").addEventListener("change", scheduleSavePrefs);
@@ -1170,10 +1275,49 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
     box.scrollTop = box.scrollHeight;
   }
 
+  function appendRagHits(ms, hits, totalDocs) {
+    const badge = $("ragBadge");
+    if (badge) {
+      if (hits && hits.length > 0) {
+        badge.textContent = `RAG ${ms} ms · ${hits.length}`;
+        badge.classList.add("visible");
+      } else if (typeof ms === "number") {
+        badge.textContent = `RAG ${ms} ms`;
+        badge.classList.add("visible");
+      }
+    }
+    if (!hits || !hits.length) return;
+    const box = $("transcriptBox");
+    const ph = box.querySelector(".transcript-placeholder");
+    if (ph) ph.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "t-rag";
+    const head = document.createElement("span");
+    head.className = "t-rag-head";
+    head.textContent = `📚 RAG · ${ms} ms` + (totalDocs ? ` (${totalDocs} docs)` : "");
+    wrap.appendChild(head);
+    for (const h of hits) {
+      const chip = document.createElement("span");
+      chip.className = "t-rag-chip";
+      chip.title = h.path || h.title || "";
+      chip.textContent = h.title || "memory";
+      if (typeof h.score === "number") {
+        const sc = document.createElement("span");
+        sc.className = "t-rag-score";
+        sc.textContent = `${Math.round(h.score)}%`;
+        chip.appendChild(sc);
+      }
+      wrap.appendChild(chip);
+    }
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+  }
+
   async function startCall() {
     if (!selectedPersona) return;
     $("callBtn").disabled = true;
     activeAssistantBubble = null;
+    if ($("ragBadge")) $("ragBadge").classList.remove("visible");
     $("transcriptBox").innerHTML = `<span class="transcript-placeholder">Connecting...</span>`;
     setCallState("Requesting microphone...", "");
 
@@ -1237,6 +1381,8 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
             }
           } else if (msg.type === "transcript" && msg.text) {
             appendTranscript(msg.role || "assistant", msg.text);
+          } else if (msg.type === "rag") {
+            appendRagHits(msg.ms, msg.hits || [], msg.total_docs || 0);
           } else if (msg.type === "level") {
             if (typeof msg.ai === "number") {
               const s = 0.94 + msg.ai * 0.25;
@@ -1295,6 +1441,7 @@ VOICE_CALL_HTML = r"""<!DOCTYPE html>
           language: $("langSelect").value || "auto",
           ollama_model: $("ollamaSelect").value,
           system_prompt: $("promptInput").value.trim(),
+          rag_enabled: $("ragToggle").checked,
           demo_echo: demoEchoMode,
         }),
       });

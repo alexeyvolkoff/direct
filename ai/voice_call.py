@@ -41,6 +41,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 import core_service
+import unified_memory
 import user_context
 from voice_call_ui import VOICE_CALL_HTML
 
@@ -195,6 +196,64 @@ def _detect_speech_lang(text: str, fallback: str = "en") -> str:
             return "de"
     fb = (fallback or "en").strip().lower()[:2]
     return fb if fb in _CB_ML_LANGS else "en"
+
+
+_VOICE_RAG_FILLER_RE = re.compile(
+    r"^(hi|hey|hello|ok|okay|yes|yeah|yep|no|nope|thanks|thank you|bye|goodbye|hmm|uh|um|sure|nice|cool|great|"
+    r"привет|здравствуй|ок|окей|да|нет|ага|угу|спасибо|пока|ладно|хорошо|понятно|круто|класс)[\s!.,?]*$",
+    re.IGNORECASE,
+)
+
+
+def _retrieve_voice_rag(query: str, *, top_k: int = 3, max_chars: int = 360) -> tuple[str, list[dict[str, Any]], int, int]:
+    """Run ultra-fast CPU HNSW RAG retrieval (~15 ms, 0 MB VRAM) for a live voice turn."""
+    clean_q = (query or "").strip()
+    if len(clean_q) < 8 or _VOICE_RAG_FILLER_RE.match(clean_q):
+        return "", [], 0, 0
+    try:
+        rows, elapsed_ms, total_docs = unified_memory.fast_voice_rag_search(
+            clean_q,
+            top_k=top_k,
+            max_distance=0.48,
+            fetch_k=24,
+        )
+    except Exception as e:
+        logger.debug(f"[VoiceCall] RAG retrieval skipped: {e}")
+        return "", [], 0, 0
+
+    if not rows:
+        return "", [], elapsed_ms, total_docs
+
+    snippets: list[str] = []
+    hits_ui: list[dict[str, Any]] = []
+    seen_ui_titles: set[str] = set()
+    for r in rows:
+        doc_id = str(r.get("document_id") or "").strip()
+        raw_title = str(r.get("title") or (doc_id.split("/")[-1] if doc_id else "memory")).strip()
+        title = re.sub(r"^\s*#+\s*", "", raw_title).strip() or "memory"
+        raw_text = str(r.get("text") or "").strip()
+        clean_text = re.sub(r"\s+", " ", re.sub(r"^\s*#+\s*", "", raw_text)).strip()
+        if not clean_text:
+            continue
+        snippets.append(f"- {title}: {clean_text[:max_chars]}")
+        if title.lower() not in seen_ui_titles:
+            seen_ui_titles.add(title.lower())
+            hits_ui.append({
+                "title": title,
+                "path": doc_id or title,
+                "score": r.get("relevance", 0),
+                "type": r.get("type", ""),
+            })
+
+    if not snippets:
+        return "", [], elapsed_ms, total_docs
+
+    context_block = (
+        "Relevant notes and documents retrieved from the user's local private memory "
+        "(use these facts naturally in spoken conversation if helpful, without reading raw file paths or markdown aloud):\n"
+        + "\n".join(snippets)
+    )
+    return context_block, hits_ui, elapsed_ms, total_docs
 
 
 def _classify_backchannel_l1(user_text: str, ollama_url: str, router_model: str) -> str:
@@ -512,6 +571,7 @@ def _list_all_personas() -> list[dict[str, Any]]:
             "voice_prompt": str(pref.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE),
             "language": str(pref.get("language") or "auto"),
             "ollama_model": str(pref.get("ollama_model") or ""),
+            "rag_enabled": bool(pref.get("rag_enabled", True)),
             "voice_system_prompt": str(pref.get("voice_system_prompt") or default_sys),
             "default_system_prompt": default_sys,
         })
@@ -1246,6 +1306,7 @@ class DirectBrainEngine:
         tts_backend: str,
         ollama_model: str,
         language: str = "auto",
+        rag_enabled: bool = True,
         in_queue: "queue.Queue[Optional[np.ndarray]]",
         out_queue: "queue.Queue[np.ndarray]",
         on_barge_in: Callable[[], None],
@@ -1381,21 +1442,6 @@ class DirectBrainEngine:
                     if len(history) > 25:
                         history[:] = [history[0]] + history[-24:]
 
-                    payload = json.dumps({
-                        "model": model_name,
-                        "messages": history,
-                        "stream": True,
-                        "think": False,
-                        "keep_alive": "15m",
-                        "options": {"temperature": 0.85, "num_predict": 180},
-                    }).encode("utf-8")
-                    req = urllib.request.Request(
-                        f"{ollama_url}/api/chat",
-                        data=payload,
-                        headers={"Content-Type": "application/json"},
-                        method="POST",
-                    )
-
                     full_reply = ""
                     sent_buf = ""
                     sentence_q: "queue.Queue[Any]" = queue.Queue()
@@ -1444,7 +1490,8 @@ class DirectBrainEngine:
                     tts_thread = threading.Thread(target=_tts_worker, daemon=True)
                     tts_thread.start()
 
-                    # Launch L1 subcortex micro-reaction in parallel with L2 Ollama (CPU 0 MB VRAM)
+                    # Launch L1 subcortex micro-reaction FIRST in parallel (CPU 0 MB VRAM, ~230ms)
+                    # so local RAG lookup (~15ms) adds zero perceived TTFA latency.
                     def _backchannel_worker() -> None:
                         nonlocal last_bc_phrase
                         if not bc_router_model or cancel_ev.is_set() or stop_event.is_set():
@@ -1478,6 +1525,43 @@ class DirectBrainEngine:
 
                     if bc_router_model and len(user_text.strip()) >= 10:
                         threading.Thread(target=_backchannel_worker, daemon=True).start()
+
+                    # Ultra-fast CPU HNSW RAG lookup (~15 ms, 0 MB VRAM), injected ephemerally
+                    # for this turn only so `history` stays lean across long voice calls.
+                    messages_for_turn = list(history)
+                    if rag_enabled and not cancel_ev.is_set() and not stop_event.is_set():
+                        rag_ctx, rag_hits, rag_ms, rag_total = _retrieve_voice_rag(user_text, top_k=3)
+                        if rag_hits or rag_ms > 0:
+                            on_event({
+                                "type": "rag",
+                                "ms": rag_ms,
+                                "hits": rag_hits,
+                                "total_docs": rag_total,
+                            })
+                        if rag_ctx:
+                            logger.info(
+                                f"[VoiceCall] RAG retrieved {len(rag_hits)} hits from {rag_total} docs in {rag_ms}ms (CPU, 0 MB VRAM)"
+                            )
+                            messages_for_turn = (
+                                messages_for_turn[:-1]
+                                + [{"role": "system", "content": rag_ctx}]
+                                + [messages_for_turn[-1]]
+                            )
+
+                    payload = json.dumps({
+                        "model": model_name,
+                        "messages": messages_for_turn,
+                        "stream": True,
+                        "think": False,
+                        "keep_alive": "15m",
+                        "options": {"temperature": 0.85, "num_predict": 180},
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        f"{ollama_url}/api/chat",
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
 
                     try:
                         with urllib.request.urlopen(req, timeout=45) as resp:
@@ -1564,6 +1648,19 @@ class DirectBrainEngine:
                     except Exception as we:
                         logger.debug(f"[VoiceCall] L2 Ollama warm-up skipped: {we}")
                 threading.Thread(target=_warmup_ollama_l2, daemon=True).start()
+
+            # Background warm-up of CPU RAG embedder + ChromaDB HNSW index (0 MB VRAM)
+            if rag_enabled:
+                def _warmup_rag() -> None:
+                    try:
+                        t0 = time.perf_counter()
+                        _, _, total_docs = unified_memory.fast_voice_rag_search("warmup", top_k=1)
+                        logger.info(
+                            f"[VoiceCall] Warmed up CPU Voice RAG ({total_docs} docs) in {int((time.perf_counter() - t0) * 1000)}ms (0 MB VRAM)"
+                        )
+                    except Exception as we:
+                        logger.debug(f"[VoiceCall] CPU Voice RAG warm-up skipped: {we}")
+                threading.Thread(target=_warmup_rag, daemon=True).start()
 
             # Background warm-up of L1 subcortex + 1 cached backchannel clip per mood (never blocks call start)
             if bc_router_model:
@@ -2100,6 +2197,7 @@ class VoiceCallSession:
         ollama_model: str,
         system_prompt: str,
         language: str = "auto",
+        rag_enabled: bool = True,
         demo_echo: bool = False,
     ) -> None:
         self.call_id = call_id
@@ -2109,6 +2207,7 @@ class VoiceCallSession:
         self.ollama_model = ollama_model
         self.system_prompt = system_prompt
         self.language = (language or "auto").strip().lower()
+        self.rag_enabled = bool(rag_enabled)
         self.demo_echo = demo_echo
         self.started_at = time.time()
 
@@ -2290,6 +2389,7 @@ class VoiceCallSession:
                 tts_backend=tts_backend,
                 ollama_model=self.ollama_model,
                 language=self.language,
+                rag_enabled=self.rag_enabled,
                 in_queue=self.in_queue,
                 out_queue=self.out_queue,
                 on_barge_in=lambda: self.outbound_track.clear_buffer() if self.outbound_track else None,
@@ -2349,6 +2449,7 @@ class VoiceCallManager:
         ollama_model: str,
         custom_prompt: str,
         language: str = "auto",
+        rag_enabled: Optional[bool] = None,
         demo_echo: bool = False,
     ) -> dict[str, Any]:
         async with self._call_lock:
@@ -2379,6 +2480,7 @@ class VoiceCallManager:
             eff_prompt = (custom_prompt or persona.get("voice_system_prompt") or "").strip()
             eff_model = (ollama_model or persona.get("ollama_model") or "").strip()
             eff_lang = (language or persona.get("language") or "auto").strip().lower()
+            eff_rag = bool(persona.get("rag_enabled", True)) if rag_enabled is None else bool(rag_enabled)
 
             session = VoiceCallSession(
                 call_id=uuid.uuid4().hex[:12],
@@ -2388,6 +2490,7 @@ class VoiceCallManager:
                 ollama_model=eff_model,
                 system_prompt=eff_prompt,
                 language=eff_lang,
+                rag_enabled=eff_rag,
                 demo_echo=demo_echo,
             )
             self.active_session = session
@@ -2456,6 +2559,7 @@ class OfferInput(BaseModel):
     ollama_model: str = ""
     system_prompt: str = ""
     language: str = "auto"
+    rag_enabled: Optional[bool] = None
     demo_echo: bool = False
 
 
@@ -2472,6 +2576,7 @@ class PersonaPrefsInput(BaseModel):
     voice_prompt: str = ""
     language: str = ""
     ollama_model: str = ""
+    rag_enabled: Optional[bool] = None
     voice_system_prompt: Optional[str] = None
 
 
@@ -2535,6 +2640,7 @@ async def voice_persona_get_prefs_endpoint(request: Request, persona_id: str):
             "voice_prompt": entry.get("voice_prompt") or DEFAULT_PERSONAPLEX_VOICE,
             "language": entry.get("language") or "auto",
             "ollama_model": entry.get("ollama_model") or "",
+            "rag_enabled": bool(entry.get("rag_enabled", True)),
             "voice_system_prompt": entry.get("voice_system_prompt") or "",
         },
     }
@@ -2563,6 +2669,8 @@ async def voice_persona_prefs_endpoint(request: Request, persona_id: str, data: 
         entry["language"] = data.language.strip().lower()
     if data.ollama_model is not None:
         entry["ollama_model"] = data.ollama_model.strip()
+    if data.rag_enabled is not None:
+        entry["rag_enabled"] = bool(data.rag_enabled)
     if data.voice_system_prompt is not None:
         entry["voice_system_prompt"] = data.voice_system_prompt.strip()
     prefs[persona_id] = entry
@@ -2752,6 +2860,7 @@ async def voice_offer_endpoint(request: Request, data: OfferInput):
             ollama_model=data.ollama_model,
             custom_prompt=data.system_prompt,
             language=data.language,
+            rag_enabled=data.rag_enabled,
             demo_echo=data.demo_echo,
         )
     except Exception as e:
