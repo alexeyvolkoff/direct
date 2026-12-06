@@ -125,6 +125,79 @@ KOKORO_VOICES: list[dict[str, str]] = [
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…\n])\s+")
+_CLAUSE_SPLIT_RE = re.compile(r"(?<=[,;:\u2014])\s+|\s+-\s+")
+_CONJ_BREAK_RE = re.compile(
+    r"\s+(?=(?:and|but|because|while|which|where|that|so|by|with|for|or|и|но|а|где|чтобы|потому|который|которая)\b)",
+    re.IGNORECASE,
+)
+
+
+def _pop_streaming_tts_chunks(
+    sent_buf: str,
+    *,
+    is_first: bool,
+    is_cb: bool,
+    is_cb_ml: bool,
+) -> tuple[list[str], str]:
+    """
+    Pop speakable chunks from the live LLM stream buffer so TTS starts speaking
+    while Ollama is still generating the rest of the sentence.
+
+    - First chunk (`is_first=True`): aggressive clause/conjunction early flush
+      so speech begins right after the ~250ms backchannel with minimal dead air.
+    - Subsequent chunks (`is_first=False`): sentence-level framing for smooth
+      natural prosody while the first chunk is already playing.
+    """
+    out: list[str] = []
+    min_sent = (12 if is_first else 26) if (is_cb or is_cb_ml) else 1
+
+    # 1. Full sentence boundaries
+    parts = _SENTENCE_SPLIT_RE.split(sent_buf)
+    if len(parts) > 1:
+        merged = ""
+        for finished in parts[:-1]:
+            merged = (merged + " " + finished).strip() if merged else finished
+            if len(merged) < min_sent:
+                continue
+            # Never emit a bare Chatterbox tag like "[sigh]" without words
+            if is_cb and not re.sub(r"\[[a-z]+\]", "", merged, flags=re.IGNORECASE).strip():
+                continue
+            out.append(merged)
+            merged = ""
+            is_first = False
+            min_sent = 26 if (is_cb or is_cb_ml) else 1
+        sent_buf = (merged + " " + parts[-1]).strip() if merged else parts[-1]
+        if out:
+            return out, sent_buf
+
+    # 2. Clause punctuation flush (, ; : — -) for low-latency streaming
+    clause_min = (34 if is_first else 95) if (is_cb or is_cb_ml) else (22 if is_first else 72)
+    m_clause = None
+    for m in _CLAUSE_SPLIT_RE.finditer(sent_buf):
+        left = sent_buf[: m.start()].strip()
+        if len(left) >= clause_min and (not is_cb or re.sub(r"\[[a-z]+\]", "", left, flags=re.IGNORECASE).strip()):
+            m_clause = m
+            break
+    if m_clause is not None:
+        left = sent_buf[: m_clause.start()].strip()
+        rest = sent_buf[m_clause.end() :].lstrip()
+        if left:
+            out.append(left)
+            return out, rest
+
+    # 3. First-chunk natural breath break on conjunction/preposition if no punctuation yet
+    if is_first:
+        conj_min = 42 if (is_cb or is_cb_ml) else 34
+        if len(sent_buf) >= conj_min + 6:
+            for m in _CONJ_BREAK_RE.finditer(sent_buf):
+                left = sent_buf[: m.start()].strip()
+                words = re.sub(r"\[[a-z]+\]", "", left, flags=re.IGNORECASE).split()
+                if len(left) >= conj_min and len(words) >= 5:
+                    rest = sent_buf[m.start() :].lstrip()
+                    out.append(left)
+                    return out, rest
+
+    return out, sent_buf
 
 # ── L1 Subcortex Backchannel Reactions (CPU 0 MB VRAM, ~250ms) ───────────────
 
@@ -200,6 +273,7 @@ def _detect_speech_lang(text: str, fallback: str = "en") -> str:
 
 _VOICE_RAG_FILLER_RE = re.compile(
     r"^(hi|hey|hello|ok|okay|yes|yeah|yep|no|nope|thanks|thank you|bye|goodbye|hmm|uh|um|sure|nice|cool|great|"
+    r"cool[\s,]+thanks|great[\s,]+thanks|awesome[\s,]+thanks|got it|makes sense|sounds good|all good|no problem|"
     r"привет|здравствуй|ок|окей|да|нет|ага|угу|спасибо|пока|ладно|хорошо|понятно|круто|класс)[\s!.,?]*$",
     re.IGNORECASE,
 )
@@ -1581,25 +1655,17 @@ class DirectBrainEngine:
                                     sent_buf += delta
                                     on_event({"type": "transcript", "role": "assistant", "text": delta})
 
-                                    # Enqueue complete sentences immediately without blocking Ollama streaming.
-                                    # For Chatterbox, merge tiny lead-ins (<28 chars like "Hey!") with the next sentence
-                                    # so prosody stays smooth instead of choppy 1-word bursts.
-                                    parts = _SENTENCE_SPLIT_RE.split(sent_buf)
-                                    min_chunk = 28 if (is_cb or is_cb_ml) else 1
-                                    if len(parts) > 1:
-                                        merged = ""
-                                        for finished in parts[:-1]:
-                                            merged = (merged + " " + finished).strip() if merged else finished
-                                            if len(merged) < min_chunk:
-                                                continue
-                                            first_l2_enqueued.set()
-                                            sentence_q.put(merged)
-                                            merged = ""
-                                        sent_buf = (merged + " " + parts[-1]).strip() if merged else parts[-1]
-                                    elif not is_cb and len(sent_buf) >= 95 and re.search(r"[,;:\u2014-]\s*$", sent_buf):
+                                    # Stream speakable chunks into TTS while Ollama is still generating:
+                                    # aggressive first-clause flush cuts post-backchannel dead air in half.
+                                    ready_chunks, sent_buf = _pop_streaming_tts_chunks(
+                                        sent_buf,
+                                        is_first=not first_l2_enqueued.is_set(),
+                                        is_cb=is_cb,
+                                        is_cb_ml=is_cb_ml,
+                                    )
+                                    for ch in ready_chunks:
                                         first_l2_enqueued.set()
-                                        sentence_q.put(sent_buf)
-                                        sent_buf = ""
+                                        sentence_q.put(ch)
 
                                 if obj.get("done"):
                                     break
