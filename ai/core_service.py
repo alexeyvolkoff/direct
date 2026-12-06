@@ -34,7 +34,7 @@ from typing import AsyncGenerator
 from config import SETTINGS
 from config import USER_DATA_DIR
 
-from utils import clean_response, upload_to_storage, upload_data_to_storage, get_image_from_source, _STOP_TOKENS_PATTERN
+from utils import clean_response, strip_leaked_prompt_json, upload_to_storage, upload_data_to_storage, get_image_from_source, _STOP_TOKENS_PATTERN
 
 
 import user_context
@@ -10516,12 +10516,21 @@ async def _perform_prompt_gen(ctx: UserContext,
     system_prompt += "\n\n" + instruction_prompt
 
     # Вставляем суммари чата между system prompt и историей
+    raw_hist_slice = history[-SUMMARY_TAIL_LIMIT:] if chat_summary else history[-HISTORY_LIMIT:]
+    clean_hist_slice = []
+    for _hm in raw_hist_slice:
+        if isinstance(_hm, dict) and _hm.get("role") == "assistant" and isinstance(_hm.get("content"), str):
+            _cleaned_c = strip_leaked_prompt_json(_hm["content"])
+            if not _cleaned_c:
+                # Skip assistant turns that consisted purely of a leaked dalle/image_prompt JSON
+                continue
+            if _cleaned_c != _hm["content"]:
+                _hm = {**_hm, "content": _cleaned_c}
+        clean_hist_slice.append(_hm)
+
     if chat_summary:
         system_prompt += f"\n\n*Conversation summary:*\n{chat_summary}"
-        # При наличии суммари берём только хвост истории
-        messages = [{"role": "system", "content": system_prompt}] + history[-SUMMARY_TAIL_LIMIT:]
-    else:
-        messages = [{"role": "system", "content": system_prompt}] + history[-HISTORY_LIMIT:]
+    messages = [{"role": "system", "content": system_prompt}] + clean_hist_slice
 
     # Добавляем новый запрос
     user_message = {
@@ -10717,6 +10726,110 @@ async def _perform_prompt_gen(ctx: UserContext,
 
             parser = StreamParser()
 
+            class _PromptLeakStreamGuard:
+                """Suppresses leaked `{"image_prompt": ...}` / `{"action": "dalle.text2im", ...}`
+                JSON blocks mid-stream during post-image replies without adding latency to normal prose."""
+                _HEADER_RE = re.compile(r'^(?:```(?:json)?\s*)?\{\s*"(?:image_prompt|dalle\.text2im|action)"', re.IGNORECASE)
+                _PARTIAL_PREFIX_RE = re.compile(r'^(?:```(?:j(?:s(?:o(?:n)?)?)?)?\s*)?(?:\{\s*(?:"(?:[a-z_.]*)?)?)?$', re.IGNORECASE)
+
+                def __init__(self, enabled: bool):
+                    self.enabled = enabled
+                    self.hold = ""
+                    self.suppressing = False
+                    self._expect_fence = False
+                    self._depth = 0
+                    self._in_str = False
+                    self._esc = False
+
+                def feed(self, text: str) -> str:
+                    if not self.enabled or not text:
+                        return text
+                    out = []
+                    data = self.hold + text
+                    self.hold = ""
+                    i = 0
+                    while i < len(data):
+                        if self.suppressing:
+                            ch = data[i]
+                            i += 1
+                            if self._in_str:
+                                if self._esc:
+                                    self._esc = False
+                                elif ch == "\\":
+                                    self._esc = True
+                                elif ch == '"':
+                                    self._in_str = False
+                            else:
+                                if ch == '"':
+                                    self._in_str = True
+                                elif ch == "{":
+                                    self._depth += 1
+                                elif ch == "}":
+                                    self._depth -= 1
+                                    if self._depth <= 0:
+                                        self.suppressing = False
+                                        if not self._expect_fence:
+                                            m_tail = re.match(r'[ \t]*\n?', data[i:])
+                                            if m_tail:
+                                                i += m_tail.end()
+                            continue
+                        if self._expect_fence:
+                            rem = data[i:]
+                            m_end = re.match(r'\s*```[ \t]*\n?', rem)
+                            if m_end:
+                                i += m_end.end()
+                                self._expect_fence = False
+                                continue
+                            if re.match(r'^\s*`{0,2}$', rem):
+                                self.hold = rem
+                                break
+                            self._expect_fence = False
+                        # Find next candidate start: '{' or '```'
+                        idx_brace = data.find("{", i)
+                        idx_fence = data.find("```", i)
+                        cands = [x for x in (idx_brace, idx_fence) if x != -1]
+                        if not cands:
+                            # Hold trailing 1-2 backticks that might start a ``` fence
+                            if data.endswith("``"):
+                                out.append(data[i:-2])
+                                self.hold = "``"
+                            elif data.endswith("`"):
+                                out.append(data[i:-1])
+                                self.hold = "`"
+                            else:
+                                out.append(data[i:])
+                            break
+                        start = min(cands)
+                        if start > i:
+                            out.append(data[i:start])
+                        rem = data[start:]
+                        if self._HEADER_RE.match(rem):
+                            brace_pos = data.find("{", start)
+                            self.suppressing = True
+                            self._expect_fence = rem.startswith("```")
+                            self._depth = 1
+                            self._in_str = False
+                            self._esc = False
+                            i = (brace_pos + 1) if brace_pos != -1 else (start + 1)
+                            continue
+                        if len(rem) < 48 and self._PARTIAL_PREFIX_RE.match(rem):
+                            self.hold = rem
+                            break
+                        # Not a leaked image-prompt JSON -> emit the trigger char and continue
+                        out.append(data[start])
+                        i = start + 1
+                    return "".join(out)
+
+                def flush(self) -> str:
+                    if self.suppressing:
+                        self.hold = ""
+                        return ""
+                    rem = self.hold
+                    self.hold = ""
+                    return rem
+
+            leak_guard = _PromptLeakStreamGuard(enabled=(intent in ("show", "view")))
+
             # AI Inference Provider routing
             is_horde_request = _is_horde_chat_request(ctx, fun_mode)
             accumulated_tool_calls = []
@@ -10749,13 +10862,19 @@ async def _perform_prompt_gen(ctx: UserContext,
                     # flush remaining bytes in parser
                     for ev in parser.flush():
                         if ev["type"] == "content":
-                            accumulated_response += ev["text"]
-                            yield {"delta": ev["text"], "done": False}
+                            safe_txt = leak_guard.feed(ev["text"])
+                            if safe_txt:
+                                accumulated_response += safe_txt
+                                yield {"delta": safe_txt, "done": False}
                         elif allow_thinking:
                             accumulated_thinking += ev["text"]
                             yield {"thought_delta": ev["text"], "done": False}
                         else:
                             accumulated_thinking += ev["text"]
+                    rem_guard = leak_guard.flush()
+                    if rem_guard:
+                        accumulated_response += rem_guard
+                        yield {"delta": rem_guard, "done": False}
                             
                     # финал: собираем response на основе всего текста
                     final_content = accumulated_response
@@ -10803,8 +10922,10 @@ async def _perform_prompt_gen(ctx: UserContext,
                     suppress_stream = False
                     for ev in parser.feed(delta):
                         if ev["type"] == "content":
-                            accumulated_response += ev["text"]
-                            yield {"delta": ev["text"], "done": False}
+                            safe_txt = leak_guard.feed(ev["text"])
+                            if safe_txt:
+                                accumulated_response += safe_txt
+                                yield {"delta": safe_txt, "done": False}
                             
                             # Only check hallucination if NOT in thinking mode
                             if re.search(r'(?i)\*?System Tool Output', accumulated_response):

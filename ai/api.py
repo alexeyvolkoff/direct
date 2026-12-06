@@ -4674,14 +4674,19 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                 yield f"data: {json.dumps({'status': 'typing'})}\n\n"
                 await asyncio.sleep(0.05)
 
-                #Set specific instructions
+                # Set specific instructions using clean gallery prose (never feed raw SDXL tags / <lora> tokens
+                # into the post-image LLM reply, otherwise Gemma4 echoes them back as {"image_prompt": "..."}).
+                scene_summary = (
+                    f"{title} — {description}" if (title and description)
+                    else (description or re.sub(r"<[^>]+>", "", img_prompt).strip())
+                )
                 instruction = (
-                    "You have ALREADY generated an image of yourself based on the user's request.\n"
-                    "The scene description is:\n"
-                    "{}\n\n"
-                    "TASK: Roleplay this scene. Continue conversation. Take into account the generated image, your feelings about it and the previous conversation context.\n"
-                    "CRITICAL: The image card is ALREADY shown to the user above your reply. NEVER repeat, quote, or output the raw image tags/prompt or any '[Image generated here: ...]' text.\n"
-                ).format(img_prompt)
+                    "The visual card for this moment is ALREADY displayed above your message.\n"
+                    f"Visible scene: {scene_summary}\n\n"
+                    "TASK: Roleplay this moment naturally in character, continuing the conversation based on the scene and previous context.\n"
+                    "RULES: Reply ONLY with natural in-character prose and dialogue in the user's language. "
+                    "NEVER output JSON, curly braces `{...}`, code blocks, technical metadata, or any image prompt."
+                )
                 llm_message = prompt
                 # [LEGACY HISTORY] save_user_message removed
             elif intent == "view":
@@ -4729,14 +4734,18 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                 yield f"data: {json.dumps({'status': 'typing'})}\n\n"
                 await asyncio.sleep(0.05)
 
-                #Set specific instructions
+                # Set specific instructions using clean gallery prose (never raw SDXL tags)
+                scene_summary = (
+                    f"{title} — {description}" if (title and description)
+                    else (description or re.sub(r"<[^>]+>", "", img_prompt).strip())
+                )
                 instruction = (
-                    "You have ALREADY generated an image based on the user's request.\n"
-                    "The scene description is:\n"
-                    "{}\n\n"
-                    "Your TASK: describe the generated image enthusiastically or provide a caption for it.\n"
-                    "CRITICAL: The image card is ALREADY shown to the user above your reply. NEVER repeat, quote, or output the raw image tags/prompt or any '[Image generated here: ...]' text."
-                ).format(img_prompt)
+                    "The generated image card is ALREADY displayed above your message.\n"
+                    f"Visible scene: {scene_summary}\n\n"
+                    "TASK: React to or briefly caption the generated image naturally in the user's language.\n"
+                    "RULES: Reply ONLY with natural conversational prose. "
+                    "NEVER output JSON, curly braces `{...}`, code blocks, technical metadata, or any image prompt."
+                )
                 llm_message = prompt
                 # [LEGACY HISTORY] save_user_message removed
 

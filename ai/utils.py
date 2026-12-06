@@ -110,11 +110,92 @@ _STOP_TOKENS_PATTERN = re.compile(
     re.IGNORECASE
 )
 
+_LEAKED_PROMPT_FENCE_RE = re.compile(
+    r'```(?:json)?\s*\{[\s\S]*?"(?:image_prompt|dalle\.text2im|action_input)"[\s\S]*?\}\s*```',
+    re.IGNORECASE,
+)
+_LEAKED_PROMPT_JSON_START_RE = re.compile(
+    r'\{\s*"(?:image_prompt|action)"\s*:',
+    re.IGNORECASE,
+)
+_LEAKED_IMAGE_MARKER_RE = re.compile(r'\[Image generated here:[^\]]*\]', re.IGNORECASE)
+
+
+def _remove_balanced_leaked_json(text: str) -> str:
+    """Removes balanced `{ ... }` JSON objects containing leaked image_prompt / dalle.text2im / action_input keys,
+    safely handling nested braces inside JSON string values."""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        m = _LEAKED_PROMPT_JSON_START_RE.search(text, i)
+        if not m:
+            out.append(text[i:])
+            break
+        start = m.start()
+        out.append(text[i:start])
+        # Scan balanced JSON object starting at `start`
+        depth = 0
+        in_str = False
+        esc = False
+        j = start
+        end = -1
+        while j < n:
+            ch = text[j]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        end = j + 1
+                        break
+            j += 1
+        if end == -1:
+            # Unclosed JSON block at end of output: check if it's a leaked prompt block
+            tail = text[start:]
+            if re.search(r'"(?:image_prompt|dalle\.text2im|action_input)"', tail, re.IGNORECASE):
+                break
+            out.append(tail)
+            break
+        block = text[start:end]
+        if re.search(r'"(?:image_prompt|dalle\.text2im|action_input)"', block, re.IGNORECASE):
+            i = end
+        else:
+            out.append(block)
+            i = end
+    return "".join(out)
+
+
+def strip_leaked_prompt_json(text: str) -> str:
+    """Removes leaked SDXL/DALL-E JSON prompt blocks (e.g. `{"image_prompt": "..."}` or
+    `{"action": "dalle.text2im", ...}`) and `[Image generated here: ...]` markers from LLM replies."""
+    if not text:
+        return text
+    cleaned = _LEAKED_PROMPT_FENCE_RE.sub("", text)
+    cleaned = _remove_balanced_leaked_json(cleaned)
+    cleaned = _LEAKED_IMAGE_MARKER_RE.sub("", cleaned)
+    # Collapse excessive trailing blank lines left behind by removed blocks
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
 def clean_response(text: str) -> str:
     # Удаляем <think>...</think> если внутри только пробелы или ничего
     text = re.sub(r'<think>\s*</think>', '', text, flags=re.DOTALL)
     # Удаляем служебные стоп-токены шаблонов промпта (ChatML, Llama-3, Gemma и т.д.)
     text = _STOP_TOKENS_PATTERN.sub('', text)
+    # Удаляем протекшие JSON-блоки промптов генерации изображений
+    text = strip_leaked_prompt_json(text)
     return text.strip()
 
 def resize_and_base64encode(image_path: str) -> str:
