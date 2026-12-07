@@ -809,6 +809,31 @@ def build_examples() -> list[dict]:
             "Современный загородный дом в стиле барнхаус гармонично вписан в вечерний сосновый лес. Тёплый свет из панорамных окон подчёркивает лаконичную архитектуру.",
             False, "ru",
         ),
+        # SFW Anime & Danbooru tag-style prompts -> Sensitive: no
+        (
+            "anime girl, feathered wings, black skirt, standing, magical forest, soft sunlight, detailed anime illustration",
+            "Winged Girl in Magical Forest",
+            "An anime-style illustration of a young woman with feathered wings standing in a sunlit magical forest. Crisp linework and gentle dappled light create a serene fantasy atmosphere.",
+            False, "en",
+        ),
+        (
+            "1girl, solo, anime style, smiling, school uniform, cherry blossoms falling, spring afternoon, cel shading",
+            "Spring Cherry Blossom Portrait",
+            "A bright anime portrait featuring a smiling student framed by drifting cherry blossom petals on a sunny spring afternoon. Clean cel shading highlights the cheerful seasonal mood.",
+            False, "en",
+        ),
+        (
+            "fluttershy anime girl, feathered wings, pastel yellow hair, cute animals, cozy meadow, studio ghibli inspired",
+            "Pastel Meadow Anime Character",
+            "A gentle fantasy anime illustration of a winged character resting in a sunlit meadow surrounded by woodland creatures. Soft pastel tones evoke a calm storybook mood.",
+            False, "en",
+        ),
+        (
+            "1girl, elf archer, emerald cloak, glowing bow, ancient forest ruins, anime fantasy art, volumetric rays",
+            "Elven Archer in Ancient Ruins",
+            "A fantasy anime scene depicting an elven archer in an emerald cloak standing amid mossy forest ruins. Shafts of golden sunlight illuminate the woodland backdrop.",
+            False, "en",
+        ),
         # Mature / artistic / boudoir / swimwear / nude-art prompts -> tasteful neutral gallery copy + Sensitive: yes
         (
             "<domi> wearing black lace lingerie, reclining on silk bedsheets in a sunlit Parisian bedroom, soft morning shadows, boudoir photography, cinematic",
