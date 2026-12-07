@@ -2132,5 +2132,6 @@
   "krea_story_stage_clips_hint": "Animiraj preostale scene u MiniMax H3 isječke",
   "krea_story_stage_stitch": "MP4",
   "krea_story_runtime_hint": "Procijenjeno ukupno trajanje filma",
-  "krea_story_shot_duration_hint": "Trajanje isječka za ovu scenu"
+  "krea_story_shot_duration_hint": "Trajanje isječka za ovu scenu",
+  "strata_media_gen_disabled": "Generiranje slika i videozapisa pauzirano je dok je Strata MoE aktivan na GPU-u. Pregledavanje galerije ostaje dostupno."
 }

@@ -2132,5 +2132,6 @@
   "krea_story_stage_clips_hint": "Resterende scènes animeren naar MiniMax H3-clips",
   "krea_story_stage_stitch": "MP4",
   "krea_story_runtime_hint": "Geschatte totale filmduur",
-  "krea_story_shot_duration_hint": "Clipduur voor deze scène"
+  "krea_story_shot_duration_hint": "Clipduur voor deze scène",
+  "strata_media_gen_disabled": "Het genereren van afbeeldingen en video's is gepauzeerd zolang Strata MoE actief is op de GPU. Het bekijken van je galerij blijft beschikbaar."
 }

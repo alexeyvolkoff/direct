@@ -2138,5 +2138,6 @@
   "krea_story_stage_clips_hint": "Оживить оставшиеся сцены в видеоклипы MiniMax H3",
   "krea_story_stage_stitch": "MP4",
   "krea_story_runtime_hint": "Ориентировочная длительность фильма",
-  "krea_story_shot_duration_hint": "Длительность видеоклипа для этой сцены"
+  "krea_story_shot_duration_hint": "Длительность видеоклипа для этой сцены",
+  "strata_media_gen_disabled": "Генерация изображений и видео приостановлена, пока на GPU активен движок Strata MoE. Просмотр галереи остаётся доступен."
 }

@@ -2132,5 +2132,6 @@
   "krea_story_stage_clips_hint": "Anima le scene rimanenti in clip MiniMax H3",
   "krea_story_stage_stitch": "MP4",
   "krea_story_runtime_hint": "Durata totale stimata del filmato",
-  "krea_story_shot_duration_hint": "Durata della clip per questa scena"
+  "krea_story_shot_duration_hint": "Durata della clip per questa scena",
+  "strata_media_gen_disabled": "La generazione di immagini e video è in pausa mentre Strata MoE è attivo sulla GPU. La consultazione della galleria rimane disponibile."
 }

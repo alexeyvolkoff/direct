@@ -172,6 +172,7 @@
   let inputPrompt = "";
   let textareaEl = null;
   let isGenerating = false;
+  let mediaGenDisabled = false;
   let activePhaseStatus = "";
   let currentPlaceholder = null;
   let abortController = null;
@@ -433,7 +434,21 @@
     }
     await loadCreations();
     loadAvailableLoras();
+    checkLlmMediaStatus();
   });
+
+  async function checkLlmMediaStatus() {
+    try {
+      const fetchFn = (httpDrive && typeof httpDrive.fetch === "function")
+        ? (p, opts) => httpDrive.fetch(p, opts)
+        : (p, opts) => fetch(p, opts);
+      const res = await fetchFn("/api/llm/status", { method: "GET" });
+      if (res && res.ok) {
+        const data = await res.json().catch(() => ({}));
+        mediaGenDisabled = Boolean(data && data.media_generation_disabled === true);
+      }
+    } catch (_) {}
+  }
 
   onDestroy(() => {
     if (driveCleanup) {
@@ -1238,6 +1253,10 @@
   }
 
   async function handleSendPrompt() {
+    if (mediaGenDisabled) {
+      generationNotice = $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.");
+      return;
+    }
     const raw = inputPrompt.trim();
     if (!raw || isGenerating) return;
 
@@ -2250,6 +2269,15 @@
           </div>
         {/if}
 
+        {#if mediaGenDisabled}
+          <div class="creations-notice-banner">
+            <span class="notice-banner-icon">⚡</span>
+            <div class="notice-banner-content">
+              <span class="notice-banner-text">{$_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.")}</span>
+            </div>
+          </div>
+        {/if}
+
         {#if generationNotice}
           <div class="creations-notice-banner">
             <span class="notice-banner-icon">✨</span>
@@ -2289,6 +2317,7 @@
             bind:value={inputPrompt}
             class="composer-textarea"
             rows="1"
+            disabled={mediaGenDisabled}
             placeholder={$_("image_prompt_placeholder", {}, "Describe an image...")}
             on:input={resizeTextarea}
             on:keydown={handleKeydown}
@@ -2310,9 +2339,9 @@
             <button
               type="button"
               class="composer-send-btn"
-              class:active={!!inputPrompt.trim()}
-              disabled={!inputPrompt.trim()}
-              title={$_("generate_image", {}, "Generate Image")}
+              class:active={!mediaGenDisabled && !!inputPrompt.trim()}
+              disabled={mediaGenDisabled || !inputPrompt.trim()}
+              title={mediaGenDisabled ? $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.") : $_("generate_image", {}, "Generate Image")}
               on:click={handleSendPrompt}
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">

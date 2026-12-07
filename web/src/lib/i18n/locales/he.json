@@ -2132,5 +2132,6 @@
   "krea_story_stage_clips_hint": "הנפש את הסצנות הנותרות לקליפים של MiniMax H3",
   "krea_story_stage_stitch": "MP4",
   "krea_story_runtime_hint": "משך סרט כולל משוער",
-  "krea_story_shot_duration_hint": "משך הקליפ עבור סצנה זו"
+  "krea_story_shot_duration_hint": "משך הקליפ עבור סצנה זו",
+  "strata_media_gen_disabled": "יצירת תמונות ווידאו מושהית כל עוד מנוע Strata MoE פעיל ב-GPU. הצפייה בגלריה נשארת זמינה."
 }

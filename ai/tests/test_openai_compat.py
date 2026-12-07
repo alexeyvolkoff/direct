@@ -351,6 +351,20 @@ def test_core_service_routes_to_mock_strata(mock_strata, monkeypatch):
     assert status["active_backend"] == "strata"
     assert status["strata_available"] is True
     assert status["strata_models"] == ["Qwen4-35B-A3B-Strata-Compact"]
+    assert status["media_generation_disabled"] is True
+
+    # Auto mode disables media generation while Strata is reachable, re-enables when Ollama-only
+    patched_auto = dict(patched_settings, LLM_BACKEND="auto")
+    monkeypatch.setattr(core_service, "SETTINGS", patched_auto)
+    disabled, _ = asyncio.run(core_service.is_strata_media_disabled_async())
+    assert disabled is True
+
+    patched_ollama = dict(patched_settings, LLM_BACKEND="ollama")
+    monkeypatch.setattr(core_service, "SETTINGS", patched_ollama)
+    disabled_ollama, _ = asyncio.run(core_service.is_strata_media_disabled_async())
+    assert disabled_ollama is False
+
+    monkeypatch.setattr(core_service, "SETTINGS", patched_settings)
 
     async def _run_stream():
         return [

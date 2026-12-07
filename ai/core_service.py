@@ -10049,11 +10049,33 @@ async def inject_facts(ctx: UserContext, query: str, collection: str = "", mem_i
             dedup.append(f)
     return dedup, list(sources_map.values())
 
+async def is_strata_media_disabled_async() -> tuple[bool, str]:
+    """Returns `(True, reason)` when Strata MoE owns the local GPU.
+    In Strata mode, `/generate` and Studio image/video generation are disabled
+    to avoid VRAM collisions, while gallery viewing remains available."""
+    cfg = openai_compat.get_backend_config(SETTINGS)
+    backend = cfg["backend"]
+    active = False
+    if backend == "strata":
+        active = True
+    elif backend == "auto":
+        models = await openai_compat.list_openai_models_async(cfg["base_url"], cfg["api_key"], timeout_s=1.0)
+        if models:
+            active = True
+    if not active:
+        return False, ""
+    return (
+        True,
+        "Image & video generation is disabled while Strata MoE is active on the GPU (viewing your gallery remains available).",
+    )
+
+
 async def get_llm_backend_status() -> dict:
     """Returns live status of configured LLM backend (Ollama / Strata / OpenAI-compatible)."""
     cfg = openai_compat.get_backend_config(SETTINGS)
     strata_models = await openai_compat.list_openai_models_async(cfg["base_url"], cfg["api_key"], timeout_s=1.5)
     eff_backend, eff_url, _, eff_model = await openai_compat.resolve_effective_backend_async(DEFAULT_MODEL, SETTINGS)
+    media_disabled, media_reason = await is_strata_media_disabled_async()
     return {
         "configured_backend": cfg["backend"],
         "active_backend": "strata" if (eff_backend == "openai" and cfg["backend"] in ("strata", "auto")) else eff_backend,
@@ -10063,6 +10085,8 @@ async def get_llm_backend_status() -> dict:
         "strata_available": bool(strata_models),
         "strata_models": strata_models,
         "ollama_url": cfg["ollama_url"],
+        "media_generation_disabled": media_disabled,
+        "media_generation_disabled_reason": media_reason,
     }
 
 

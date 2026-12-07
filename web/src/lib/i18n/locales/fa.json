@@ -2132,5 +2132,6 @@
   "krea_story_stage_clips_hint": "تبدیل صحنه‌های باقی‌مانده به کلیپ‌های MiniMax H3",
   "krea_story_stage_stitch": "MP4",
   "krea_story_runtime_hint": "مدت‌زمان تقریبی کل فیلم",
-  "krea_story_shot_duration_hint": "مدت‌زمان کلیپ برای این صحنه"
+  "krea_story_shot_duration_hint": "مدت‌زمان کلیپ برای این صحنه",
+  "strata_media_gen_disabled": "تولید تصویر و ویدیو تا زمانی که موتور Strata MoE روی GPU فعال است متوقف شده است. مرور گالری همچنان در دسترس است."
 }

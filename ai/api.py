@@ -3091,6 +3091,9 @@ async def get_chat_image(
 
 @app.post("/assistant/avatar/generate")
 async def generate_avatar_endpoint(data: AvatarGenerateInput):
+    media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+    if media_disabled:
+        raise HTTPException(status_code=409, detail=media_reason)
     ctx = get_ctx(data.omd_key)
     if data.settings:
         clean_settings = dict(data.settings)
@@ -4568,7 +4571,25 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
             elif prompt.startswith("/search"):
                 intent = "search"
 
-            # 4. Content Safety Filter for all image intents (/show, /generate, /view, auto-classified)
+            # 4. Content Safety Filter & Strata GPU-exclusive media guard for all image intents (/show, /generate, /view, auto-classified)
+            if intent in ("show", "view", "generate"):
+                media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+                if media_disabled:
+                    is_explicit_img_cmd = prompt.lstrip().startswith(("/generate", "/show", "/view", "/imagine"))
+                    if is_explicit_img_cmd:
+                        lang_hint = str(ctx.settings.get("language") or "").lower()
+                        is_ru = lang_hint.startswith("ru") or bool(re.search(r"[А-Яа-яЁё]", prompt))
+                        notice = (
+                            "⚡ Генерация изображений отключена, пока на GPU активен движок Strata MoE (просмотр галереи Creations остаётся доступен)."
+                            if is_ru
+                            else f"⚡ {media_reason}"
+                        )
+                        logging.info(f"[Strata] Blocked explicit {intent} command while Strata owns GPU")
+                        yield f"data: {json.dumps({'delta': notice, 'role': 'assistant', 'done': True})}\n\n"
+                        return
+                    logging.info(f"[Strata] Downgraded auto image intent '{intent}' to 'chat' while Strata owns GPU")
+                    intent = "chat"
+
             if intent in ("show", "view", "generate"):
                 if prompt.startswith("/generate"):
                     img_prompt = prompt[len("/generate"):].strip()
@@ -5080,6 +5101,9 @@ def _resolve_upload_storage_flag(
 
 @app.post("/generate/image/character")
 async def generate_character_image(request: Request, data: GenerateInput):
+    media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+    if media_disabled:
+        raise HTTPException(status_code=409, detail=media_reason)
     agentic_tunnel.note_request(request, omd_key=data.omd_key, settings_payload=data.settings)
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
@@ -5137,6 +5161,9 @@ async def generate_character_image(request: Request, data: GenerateInput):
 
 @app.post("/generate/image/general")
 async def generate_general_image(request: Request, data: GenerateInput):
+    media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+    if media_disabled:
+        raise HTTPException(status_code=409, detail=media_reason)
     agentic_tunnel.note_request(request, omd_key=data.omd_key, settings_payload=data.settings)
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
@@ -5184,6 +5211,9 @@ async def generate_general_image(request: Request, data: GenerateInput):
 
 @app.post("/generate/krea2")
 async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
+    media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+    if media_disabled:
+        raise HTTPException(status_code=409, detail=media_reason)
     agentic_tunnel.note_request(request, omd_key=data.omd_key, settings_payload=data.settings)
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
@@ -5369,6 +5399,9 @@ _ACTIVE_VIDEO_RENDERS = 0
 
 @app.post("/generate/krea/video")
 async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerateInput):
+    media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+    if media_disabled:
+        raise HTTPException(status_code=409, detail=media_reason)
     agentic_tunnel.note_request(request, omd_key=data.omd_key, settings_payload=data.settings)
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
@@ -6288,6 +6321,14 @@ async def check_krea_status_endpoint(request: Request, data: Optional[KreaStatus
                 res["civitai_accounts"] = await core_service.list_civitai_publish_accounts(ctx)
             except Exception as e:
                 logging.debug(f"[CivitAI] Accounts lookup in status skipped: {e}")
+        try:
+            media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+            res["media_generation_disabled"] = media_disabled
+            res["media_generation_disabled_reason"] = media_reason
+            if media_disabled:
+                res["llm_backend"] = "strata"
+        except Exception as e:
+            logging.debug(f"[Strata] media_generation_disabled check skipped: {e}")
     return res
 
 

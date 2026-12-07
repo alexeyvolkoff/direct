@@ -124,6 +124,7 @@
   let memberCredits = null;
   let kreaLockNotice = "";
   let generationError = "";
+  let mediaGenDisabled = false;
   let statusLoadedOnce = false;
   let sdxlModelLabels = null;
   const DEFAULT_SDXL_WORK_LABELS = {
@@ -4885,6 +4886,10 @@
         : "<Picture 1> comes alive with natural subtle movement, gentle breathing, realistic camera micro-motion, and cinematic lighting.\nAudio: Natural ambient room tone and subtle realistic environmental foley in crisp stereo.";
     }
     if (!cleanPrompt && selectedPersonas.length === 0 && !isExtendingVideo && !overrideRefs) return null;
+    if (mediaGenDisabled) {
+      generationError = $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.");
+      return null;
+    }
     if (isGenerating) return null;
 
     generationError = "";
@@ -8047,6 +8052,7 @@
       if (res && res.ok) {
         const data = await res.json();
         statusLoadedOnce = true;
+        mediaGenDisabled = Boolean(data && data.media_generation_disabled === true);
         _lastSyncedPresetsMode = effectiveContentMode;
         if (data && data.tier) studioTier = data.tier;
         if (data && (data.krea_backend === "local" || data.krea_backend === "modal")) {
@@ -9357,6 +9363,11 @@
             ✕
           </button>
         </div>
+      </div>
+    {/if}
+    {#if mediaGenDisabled}
+      <div class="studio-notice-banner" transition:fade={{ duration: 120 }}>
+        <div class="studio-notice-text">⚡ {$_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.")}</div>
       </div>
     {/if}
     {#if generationError}
@@ -11083,11 +11094,12 @@
               : $_("krea_prompt_placeholder", {}, "Describe the image..."))}
         rows="1"
         class="prompt-textarea"
+        disabled={mediaGenDisabled}
         on:input={resizeTextarea}
         on:keydown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
-            runGeneration();
+            if (!mediaGenDisabled) runGeneration();
           }
         }}
       ></textarea>
@@ -11096,7 +11108,8 @@
         <button
           class="generate-submit-btn"
           class:busy={isGenerating}
-          disabled={isGenerating || (!promptText.trim() && selectedPersonas.length === 0 && !(studioEngineMode === "video" && (attachedReferences.length > 0 || extendingVideoItem)))}
+          disabled={mediaGenDisabled || isGenerating || (!promptText.trim() && selectedPersonas.length === 0 && !(studioEngineMode === "video" && (attachedReferences.length > 0 || extendingVideoItem)))}
+          title={mediaGenDisabled ? $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.") : ""}
           on:click={() => runGeneration()}
         >
           {#if isGenerating}
@@ -11437,7 +11450,7 @@
                 class="pipeline-step"
                 class:done={storyKeyframesCount >= storyTotalShots}
                 class:active={isShootingSeries || (storyKeyframesCount < storyTotalShots && storyTotalShots > 0)}
-                disabled={isGenerating || storyKeyframesCount >= storyTotalShots}
+                disabled={mediaGenDisabled || isGenerating || storyKeyframesCount >= storyTotalShots}
                 title={$_("krea_story_stage_keyframes_hint", {}, "Shoot all remaining keyframe stills")}
                 on:click={shootAllRemainingScenes}
               >
@@ -11451,7 +11464,7 @@
                   class="pipeline-step"
                   class:done={storyClipsCount >= storyTotalShots}
                   class:active={isAnimatingSeries || (storyKeyframesCount > 0 && storyClipsCount < storyTotalShots)}
-                  disabled={isGenerating || storyKeyframesCount === 0 || storyClipsCount >= storyTotalShots}
+                  disabled={mediaGenDisabled || isGenerating || storyKeyframesCount === 0 || storyClipsCount >= storyTotalShots}
                   title={$_("krea_story_stage_clips_hint", {}, "Animate remaining shots into MiniMax H3 clips")}
                   on:click={animateAllRemainingScenes}
                 >

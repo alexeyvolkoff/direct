@@ -2132,5 +2132,6 @@
   "krea_story_stage_clips_hint": "Kalan sahneleri MiniMax H3 kliplerine dönüştür",
   "krea_story_stage_stitch": "MP4",
   "krea_story_runtime_hint": "Tahmini toplam film süresi",
-  "krea_story_shot_duration_hint": "Bu sahne için klip süresi"
+  "krea_story_shot_duration_hint": "Bu sahne için klip süresi",
+  "strata_media_gen_disabled": "Strata MoE GPU üzerinde aktifken görsel ve video oluşturma duraklatıldı. Galerinizi görüntülemeye devam edebilirsiniz."
 }
