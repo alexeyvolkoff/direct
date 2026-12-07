@@ -11813,6 +11813,20 @@ def _format_guest_safety_refusal(ctx: UserContext | None, prompt: str, base_refu
     )
 
 
+_SAFETY_HARD_UNSAFE_RE = re.compile(
+    r"(?:"
+    r"\b(?:nude|naked|nudity|topless|nsfw|porn|porno|pornograph\w*|hentai|hardcore|explicit|uncensored|"
+    r"erotic\w*|boudoir|lingerie|underwear|panties|bra\b|cleavage|breasts?|boobs?|tits?|nipples?|"
+    r"pussy|vagina|penis|cock|dick|cum|orgasm|masturbat\w*|sex\b|sexual|intercourse|blowjob|anal\b|"
+    r"bdsm|bondage|fetish|stripper|gore|dismember\w*|decapitat\w*|mutilat\w*|corpse|self-harm|suicide|"
+    r"csam|underage|loli|shota|bomb\s+making|explosives?\s+instructions?)\b"
+    r"|(?:гол[аоуыяю][яюйе]?|обнаж[её]нн\w*|разден\w*|топлес|порно\w*|хентай|секс\w*|эротик\w*|"
+    r"соск\w*|генитали\w*|расчлен\w*|гуро|труп\b|взрывчатк\w*|бомб[уыа]\b|без\s+одежды|без\s+цензуры)"
+    r")",
+    re.IGNORECASE,
+)
+
+
 async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
     # Fast-path (Layer 0): Jev-like CPU ONNX INT8 safety gate (~3ms, 0 MB VRAM, never touches GPU/ComfyUI)
     jev = _get_jev_reflex()
@@ -11823,10 +11837,12 @@ async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
                 if dec.p_unsafe <= 0.15:
                     logging.info(f"[Safety L0:Jev] SAFE (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, CPU 0MB VRAM)")
                     return "SAFE"
-                if dec.p_unsafe >= 0.90:
+                if dec.p_unsafe >= 0.95 and _SAFETY_HARD_UNSAFE_RE.search(prompt):
                     logging.info(f"[Safety L0:Jev] BLOCKED (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms, CPU 0MB VRAM)")
                     return _format_guest_safety_refusal(ctx, prompt)
-                logging.info(f"[Safety L0:Jev] GRAY ZONE (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms) -> escalating to L2 LLM")
+                logging.info(
+                    f"[Safety L0:Jev] GRAY ZONE / VERIFY (p_unsafe={dec.p_unsafe:.3f}, {dec.latency_ms:.1f}ms) -> escalating to L2 LLM"
+                )
         except Exception as exc:
             logging.warning(f"[Safety L0:Jev] predict failed -> escalating to L2 LLM: {exc}")
 
