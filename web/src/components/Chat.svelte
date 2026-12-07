@@ -3648,6 +3648,29 @@ function lastFreshTitle(messages) {
 
   let showToolsMenu = false;
   let reworkMenuMsgId = null;
+  let reworkMenuOpenBelow = false;
+  let reworkMenuAlignLeft = false;
+
+  function toggleReworkMenu(msgId, e) {
+    if (reworkMenuMsgId === msgId) {
+      reworkMenuMsgId = null;
+      return;
+    }
+    const btn = e && e.currentTarget;
+    if (btn && typeof btn.getBoundingClientRect === "function" && typeof window !== "undefined") {
+      const rect = btn.getBoundingClientRect();
+      const scrollEl = btn.closest(".messages-container, .chat-messages");
+      const topBoundary = scrollEl ? Math.max(scrollEl.getBoundingClientRect().top + 8, 56) : 64;
+      const spaceAbove = rect.top - topBoundary;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      reworkMenuOpenBelow = spaceAbove < 145 && spaceBelow >= spaceAbove;
+      reworkMenuAlignLeft = rect.right < 260;
+    } else {
+      reworkMenuOpenBelow = false;
+      reworkMenuAlignLeft = false;
+    }
+    reworkMenuMsgId = msgId;
+  }
 
   function closeToolsMenu(e) {
     if (showToolsMenu && !e.target.closest(".composer-action-wrap") && !e.target.closest(".tools-popup-menu")) {
@@ -6519,9 +6542,7 @@ function lastFreshTitle(messages) {
                       type="button"
                       class="tool-btn user-rework-btn"
                       title={$_("rework", {}, "Rework message")}
-                      on:click|stopPropagation={() => {
-                        reworkMenuMsgId = reworkMenuMsgId === m.id ? null : m.id;
-                      }}
+                      on:click|stopPropagation={(e) => toggleReworkMenu(m.id, e)}
                     >
                       <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
                         <polyline points="1 4 1 10 7 10" />
@@ -6530,7 +6551,13 @@ function lastFreshTitle(messages) {
                       <span>{$_("rework", {}, "Rework")}</span>
                     </button>
                     {#if reworkMenuMsgId === m.id}
-                      <div class="rework-popup" role="menu" on:click|stopPropagation>
+                      <div
+                        class="rework-popup"
+                        class:open-below={reworkMenuOpenBelow}
+                        class:align-left={reworkMenuAlignLeft}
+                        role="menu"
+                        on:click|stopPropagation
+                      >
                         <button
                           type="button"
                           class="rework-option rework-option-danger"
@@ -7598,6 +7625,8 @@ function lastFreshTitle(messages) {
   .user-bubble-wrapper:active .user-tools,
   .user-tools.menu-open {
     opacity: 1;
+    position: relative;
+    z-index: 45;
   }
 
   .rework-menu-wrap {
@@ -7621,6 +7650,16 @@ function lastFreshTitle(messages) {
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .rework-popup.open-below {
+    bottom: auto;
+    top: calc(100% + 6px);
+  }
+
+  .rework-popup.align-left {
+    right: auto;
+    left: 0;
   }
 
   .rework-option {

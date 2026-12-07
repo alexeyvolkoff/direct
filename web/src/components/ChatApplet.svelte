@@ -6,7 +6,7 @@
   import { getChatStore, getChatIcon } from "../lib/chat-store.js";
   import { profileStore } from "../lib/profile-store.js";
   import Chat from "./Chat.svelte";
-  import KreaStudio from "./KreaStudio.svelte";
+  import Studio from "./Studio.svelte";
   import MemoryCards from "./MemoryCards.svelte";
   import MediaLibrary from "./MediaLibrary.svelte";
   import MemoryCardModal from "./MemoryCardModal.svelte";
@@ -1688,7 +1688,7 @@
           </div>
         </div>
       {:else if activeView === "creations"}
-        <KreaStudio
+        <Studio
           httpDrive={drive}
           deviceDrive={effectiveDeviceDrive}
           targetDevice={userStorageDevice || targetDevice}
