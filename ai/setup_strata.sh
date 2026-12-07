@@ -189,21 +189,38 @@ if not keep_models and backend == "strata":
 lines = text.splitlines()
 found = set()
 out_lines = []
-for line in lines:
-    m = re.match(r"^\s*([A-Za-z0-9_]+)\s*=", line)
-    if m and m.group(1) in updates:
-        key = m.group(1)
-        out_lines.append(f"{key} = {updates[key]}")
-        found.add(key)
-    else:
-        out_lines.append(line)
+in_settings = False
+inserted_missing = False
 
-missing = [k for k in updates if k not in found]
-if missing:
-    out_lines.append("")
-    out_lines.append("# Added by setup_strata.sh")
-    for k in missing:
-        out_lines.append(f"{k} = {updates[k]}")
+def emit_missing(target_list):
+    missing = [k for k in updates if k not in found]
+    if missing:
+        target_list.append("")
+        target_list.append("# Added by setup_strata.sh")
+        for k in missing:
+            target_list.append(f"{k} = {updates[k]}")
+
+for line in lines:
+    sec_m = re.match(r"^\s*\[([^\]]+)\]\s*$", line)
+    if sec_m:
+        if in_settings and not inserted_missing:
+            emit_missing(out_lines)
+            inserted_missing = True
+        in_settings = sec_m.group(1).strip().lower() == "settings"
+        out_lines.append(line)
+        continue
+
+    if in_settings:
+        m = re.match(r"^\s*([A-Za-z0-9_]+)\s*=", line)
+        if m and m.group(1) in updates:
+            key = m.group(1)
+            out_lines.append(f"{key} = {updates[key]}")
+            found.add(key)
+            continue
+    out_lines.append(line)
+
+if in_settings and not inserted_missing:
+    emit_missing(out_lines)
 
 cfg_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
 PYEOF
