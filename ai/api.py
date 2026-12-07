@@ -375,6 +375,9 @@ def _norm_logical_path(path: str) -> str:
 
 RAG_INDEX_STATUS = {}   # path → {"indexed": n, "pending": n, "failed": n, "lastError": ..., "done": bool}
 _RAG_SINGLE_LOCKS: dict = {}   # phys path → asyncio.Lock: не даём запускать две индексации одного файла одновременно
+_RAG_DIR_INFLIGHT: set = set() # logical doc_root активно обходимых папок (дедупликация параллельных os.walk)
+_RAG_DIR_LAST_DONE: dict = {}  # logical doc_root → monotonic timestamp последнего завершённого обхода
+_RAG_DIR_COOLDOWN_SECONDS = 30.0
 _RAG_SETTLE_SECONDS = 1.5      # пауза перед индексацией одиночного файла: ждём, пока перестанет меняться (нода шлёт /rag/index на каждый чанк записи)
 
 # Расширения изображений. На OnMyDisk картинка может иметь ассоциированный файл
@@ -1259,6 +1262,25 @@ async def rag_index_endpoint(request: Request, background_tasks: BackgroundTasks
     owner = ctx.user_id or user_context.node_owner()
     tags = _rag_scope_tags(body.get("tags") or [], scope)
 
+    # Дедупликация обхода директорий: если эта папка (или её родитель) уже
+    # индексируется (напр. запущены две ноды onmydisk + onmydisk-dev) или
+    # только что завершила не-форсированный обход — не запускаем второй os.walk.
+    is_single_file_req = os.path.isfile(source_path)
+    if not is_single_file_req:
+        norm_root = doc_root.rstrip("/") or "/"
+        already_active = any(
+            active == norm_root or (active != "/" and norm_root.startswith(active + "/"))
+            for active in _RAG_DIR_INFLIGHT
+        )
+        if already_active:
+            logging.info(f"[rag/index] skip duplicate directory walk (already in progress): {doc_root}")
+            return {"status": "already_indexing", "path": doc_root}
+        last_done = _RAG_DIR_LAST_DONE.get(norm_root, 0.0)
+        if not force and last_done and (time.monotonic() - last_done) < _RAG_DIR_COOLDOWN_SECONDS:
+            logging.info(f"[rag/index] skip recent directory walk ({time.monotonic() - last_done:.1f}s ago): {doc_root}")
+            return {"status": "recently_indexed", "path": doc_root}
+        _RAG_DIR_INFLIGHT.add(norm_root)
+
     RAG_INDEX_STATUS[doc_root] = {"indexed": 0, "pending": 0, "failed": 0, "lastError": None, "done": False}
 
     async def _crawl_local():
@@ -1322,6 +1344,8 @@ async def rag_index_endpoint(request: Request, background_tasks: BackgroundTasks
                         with open(full, "w", encoding="utf-8") as rf:
                             rf.write(raw_with_tags.strip() + "\n")
                         raw = raw_with_tags
+                        # Обновляем last_modified после записи тегов, чтобы source_stamp совпал с mtime на диске
+                        last_modified = datetime.datetime.fromtimestamp(os.stat(full).st_mtime).isoformat(timespec="seconds")
                     except Exception as e_w:
                         logging.warning(f"[rag/index] failed to write tags to folder Readme {full}: {e_w}")
 
@@ -1445,6 +1469,9 @@ async def rag_index_endpoint(request: Request, background_tasks: BackgroundTasks
                         with open(full, "w", encoding="utf-8") as rf:
                             rf.write(raw_with_tags.strip() + "\n")
                         raw = raw_with_tags
+                        # Обновляем last_modified после дописи тегов, иначе mtime > source_stamp вызовет переиндексацию
+                        stamp = max(os.stat(full).st_mtime, os.stat(orig_full).st_mtime)
+                        last_modified = datetime.datetime.fromtimestamp(stamp).isoformat(timespec="seconds")
                     except Exception as e_w:
                         logging.warning(f"[rag/index] failed to write tags to companion {full}: {e_w}")
                 clean_for_index = re.sub(r"<!--[\s\S]*?-->", "", raw_with_tags).strip() or raw_with_tags
@@ -1533,6 +1560,12 @@ async def rag_index_endpoint(request: Request, background_tasks: BackgroundTasks
                     try:
                         with open(readme_path, "w", encoding="utf-8") as rf:
                             rf.write(summary_with_tags.strip() + "\n")
+                        # Синхронизируем mtime companion с оригиналом, чтобы следующий обход не переиндексировал файл
+                        try:
+                            orig_st = os.stat(full)
+                            os.utime(readme_path, (orig_st.st_atime, orig_st.st_mtime))
+                        except Exception:
+                            pass
                     except Exception as e_write:
                         logging.warning(f"[rag/index] cannot write companion {readme_path}: {e_write}")
 
@@ -1796,7 +1829,16 @@ async def rag_index_endpoint(request: Request, background_tasks: BackgroundTasks
         status["done"] = True
         logging.info(f"[rag/index] {doc_root} done: {status['indexed']} indexed, {status['failed']} failed")
 
-    background_tasks.add_task(_crawl_local)
+    async def _crawl_local_guarded():
+        norm_root = doc_root.rstrip("/") or "/"
+        try:
+            await _crawl_local()
+        finally:
+            if not is_single_file_req:
+                _RAG_DIR_INFLIGHT.discard(norm_root)
+                _RAG_DIR_LAST_DONE[norm_root] = time.monotonic()
+
+    background_tasks.add_task(_crawl_local_guarded)
     return {"status": "indexing_started", "path": doc_root}
 
 

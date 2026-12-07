@@ -895,8 +895,9 @@ void OnMyDiskLinkClient::addShare(QString shareName, QString sharePath, bool per
         {
             sendUpdateHostAddShare(shareName, persistent);
         }
-        // RAG 3.0: index the new share root (also covers external disk mount)
-        if (m_aiSupported)
+        // RAG 3.0: index newly added shares / hot-plugged external disks at runtime,
+        // or all shares at startup only when autoReindex is explicitly enabled.
+        if (m_aiSupported && (m_omdSettings.autoReindex() || !m_ragStartupGrace))
             ragIndexPath(shareInfo.absoluteFilePath());
     }
 }
@@ -4296,8 +4297,10 @@ void OnMyDiskLinkClient::ragFlushPending()
 void OnMyDiskLinkClient::ragStartupGraceElapsed()
 {
     m_ragStartupGrace = false;
-    qInfo() << "RAG: startup grace elapsed — flushing deferred index requests";
-    ragFlushPending();
+    if (!m_ragPending.isEmpty()) {
+        qInfo() << "RAG: startup grace elapsed — flushing" << m_ragPending.size() << "deferred index requests";
+        ragFlushPending();
+    }
 }
 
 void OnMyDiskLinkClient::ragDeleteSource(const QString &source)
