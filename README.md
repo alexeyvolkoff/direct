@@ -9,7 +9,7 @@
 [![Documentation](https://img.shields.io/badge/Docs-docs.disk.direct-0ea5e9.svg)](https://docs.disk.direct)
 [![Qt](https://img.shields.io/badge/C%2B%2B%2FQt-5.15-green.svg)](core/)
 [![Svelte](https://img.shields.io/badge/Web%20PWA-Svelte%205-orange.svg)](web/)
-[![Python](https://img.shields.io/badge/AI%20Node-FastAPI%20%2B%20Ollama-3776AB.svg)](ai/)
+[![Python](https://img.shields.io/badge/AI%20Node-FastAPI%20%2B%20Ollama%20%7C%20Strata-3776AB.svg)](ai/)
 [![App Store](https://img.shields.io/badge/App%20Store-Disk%20Direct-000000?logo=apple&logoColor=white)](https://apps.apple.com/app/disk-direct/id6812871044)
 [![Google Play](https://img.shields.io/badge/Google%20Play-Disk%20Direct-34A853?logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=net.onmydisk.app)
 
@@ -49,7 +49,7 @@ Connect to your home storage and AI node directly from your phone over **WebRTC 
        │ DID auth │ WebSocket signaling                  │ TLS control link                        ▼
        │ & sync   │ & ICE negotiation                    │ (LinkMessage)              ┌──────────────────────────┐
        ▼          └───────────────┬──────────────────────┘                            │ Local Compute & Horde    │
-  ┌─────────────────────────┐  ┌──┴─────────────────────────┐                         │ • Ollama / RKLLAMA (LLM) │
+  ┌─────────────────────────┐  ┌──┴─────────────────────────┐                         │ • Ollama / Strata / NPU  │
   │ services/gun-hub        │  │ core/Gateway.pro           │                         │ • ComfyUI (SDXL + DMD2)  │
   │ GunDB DID relay, chats, │  │ Signaling coordinator &    │                         │ • AI Horde Client/Bridge │
   │ device cert authority   │  │ TURN fallback (coturn)     │                         └──────────────────────────┘
@@ -63,7 +63,7 @@ Connect to your home storage and AI node directly from your phone over **WebRTC 
 | Directory | Component | Description |
 | :--- | :--- | :--- |
 | [`core/`](core/) | **P2P Node & Gateway (C++ / Qt)** | `Node.pro` (Linux, Windows, macOS, OpenWrt storage & SSH daemon), `Gateway.pro` (signaling server), and `OnMyDiskLink/` (Apache-2.0 upstream WebRTC DataChannel & TLS link layer) |
-| [`ai/`](ai/) | **AI Assistant Node (Python)** | FastAPI service (`127.0.0.1:4000`), ChromaDB multimodal RAG, InsightFace recognition, MCP tools, ComfyUI Creative Studio, and AI Horde client & cooperative `reGen` ComfyUI bridge |
+| [`ai/`](ai/) | **AI Assistant Node (Python)** | FastAPI service (`127.0.0.1:4000`), ChromaDB multimodal RAG, InsightFace recognition, MCP tools, pluggable LLM engines (**Ollama**, [**Strata MoE**](https://docs.disk.direct/strata/), **RKLLAMA**, OpenAI-compatible), ComfyUI Creative Studio, and AI Horde client & cooperative `reGen` ComfyUI bridge |
 | [`web/`](web/) | **Unified Web Client (Svelte 5)** | Single PWA serving `disk.direct` and `ai-agent.direct`: file manager, office suite, terminal, AI chat, memory cards, Media Library (timeline & auto-albums), and studio |
 | [`mobile/`](mobile/) | **Mobile Apps (Capacitor)** | Native iOS and Android apps (**Disk Direct**) |
 | [`services/`](services/) | **Coordination Microservices** | `gun-hub/` (GunDB SEA DID relay & device PKI), `coturn/` (TURN server config), and `webpush/` |

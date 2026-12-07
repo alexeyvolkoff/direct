@@ -429,21 +429,58 @@ def _get_ollama_url() -> str:
     return _get_setting("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 
 
-def _list_ollama_models_sync() -> list[str]:
+def _get_all_settings() -> dict[str, Any]:
     try:
-        with urllib.request.urlopen(f"{_get_ollama_url()}/api/tags", timeout=2.5) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        return [str(m.get("name")) for m in (data.get("models") or []) if m.get("name")]
+        from config import SETTINGS
+        return dict(SETTINGS)
     except Exception:
-        return []
+        return {}
+
+
+def _list_ollama_models_sync() -> list[str]:
+    """Lists available local LLM models from Strata/OpenAI-compatible server and Ollama.
+    Strata models are prefixed with `strata:` when Ollama models are also present (so users can
+    pick either engine right from the /ai/voice dropdown), or listed directly when `LLM_BACKEND=strata`."""
+    models: list[str] = []
+    settings = _get_all_settings()
+    try:
+        import openai_compat
+        cfg = openai_compat.get_backend_config(settings)
+        strata_models = openai_compat.list_openai_models_sync(cfg["base_url"], cfg["api_key"], timeout_s=1.2)
+    except Exception:
+        cfg = {"backend": "ollama"}
+        strata_models = []
+
+    ollama_models: list[str] = []
+    try:
+        with urllib.request.urlopen(f"{_get_ollama_url()}/api/tags", timeout=2.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        ollama_models = [str(m.get("name")) for m in (data.get("models") or []) if m.get("name")]
+    except Exception:
+        ollama_models = []
+
+    if strata_models:
+        if cfg.get("backend") in ("strata", "openai") or not ollama_models:
+            for m in strata_models:
+                models.append(m)
+        else:
+            for m in strata_models:
+                models.append(f"strata:{m}")
+    for m in ollama_models:
+        if m not in models:
+            models.append(m)
+    return models
 
 
 def _pick_default_ollama_model(models: list[str]) -> str:
-    cfg = _get_setting("VOICE_OLLAMA_MODEL", "")
-    if cfg and (not models or cfg in models):
-        return cfg
-    # Prefer uncensored / heretic / gemma4 models for companion voice chat
-    for needle in ("uncensored", "heretic", "gemma4:12b", "gemma4:latest", "gemma4"):
+    cfg_m = _get_setting("VOICE_OLLAMA_MODEL", "")
+    if cfg_m and (not models or cfg_m in models):
+        return cfg_m
+    backend = _get_setting("LLM_BACKEND", "ollama").strip().lower()
+    if backend in ("strata", "openai") and models:
+        return models[0]
+    # Prefer uncensored / heretic / gemma4 / strata models for companion voice chat
+    for needle in ("uncensored", "heretic", "gemma4:12b", "gemma4:latest", "gemma4", "strata:"):
         for m in models:
             if needle in m.lower():
                 return m
@@ -1436,6 +1473,12 @@ class DirectBrainEngine:
             models = _list_ollama_models_sync()
             model_name = ollama_model or _pick_default_ollama_model(models)
             ollama_url = _get_ollama_url()
+            import openai_compat
+            llm_backend, llm_base_url, llm_api_key, resolved_llm_model = openai_compat.resolve_effective_backend_sync(
+                model_name, _get_all_settings()
+            )
+            is_openai_backend = (llm_backend == "openai")
+            display_model_label = f"Strata · {resolved_llm_model}" if is_openai_backend else resolved_llm_model
 
             # Detect L1 subcortex model (CPU-only, 0 MB VRAM) for 300-500ms backchannel reactions
             bc_enabled = str(_get_setting("VOICE_BACKCHANNEL_ENABLED", "1")).strip().lower() not in ("0", "false", "no", "off")
@@ -1622,41 +1665,24 @@ class DirectBrainEngine:
                                 + [messages_for_turn[-1]]
                             )
 
-                    payload = json.dumps({
-                        "model": model_name,
-                        "messages": messages_for_turn,
-                        "stream": True,
-                        "think": False,
-                        "keep_alive": "15m",
-                        "options": {"temperature": 0.85, "num_predict": 180},
-                    }).encode("utf-8")
-                    req = urllib.request.Request(
-                        f"{ollama_url}/api/chat",
-                        data=payload,
-                        headers={"Content-Type": "application/json"},
-                        method="POST",
-                    )
-
                     try:
-                        with urllib.request.urlopen(req, timeout=45) as resp:
-                            for raw_line in resp:
+                        if is_openai_backend:
+                            for delta in openai_compat.openai_chat_stream_sync(
+                                base_url=llm_base_url,
+                                model=resolved_llm_model,
+                                messages=messages_for_turn,
+                                api_key=llm_api_key,
+                                temperature=0.85,
+                                max_tokens=180,
+                                think=False,
+                                timeout_s=45.0,
+                            ):
                                 if cancel_ev.is_set() or stop_event.is_set():
                                     break
-                                line = raw_line.decode("utf-8", errors="ignore").strip()
-                                if not line:
-                                    continue
-                                try:
-                                    obj = json.loads(line)
-                                except Exception:
-                                    continue
-                                delta = (obj.get("message") or {}).get("content") or ""
                                 if delta:
                                     full_reply += delta
                                     sent_buf += delta
                                     on_event({"type": "transcript", "role": "assistant", "text": delta})
-
-                                    # Stream speakable chunks into TTS while Ollama is still generating:
-                                    # aggressive first-clause flush cuts post-backchannel dead air in half.
                                     ready_chunks, sent_buf = _pop_streaming_tts_chunks(
                                         sent_buf,
                                         is_first=not first_l2_enqueued.is_set(),
@@ -1666,9 +1692,52 @@ class DirectBrainEngine:
                                     for ch in ready_chunks:
                                         first_l2_enqueued.set()
                                         sentence_q.put(ch)
+                        else:
+                            payload = json.dumps({
+                                "model": resolved_llm_model,
+                                "messages": messages_for_turn,
+                                "stream": True,
+                                "think": False,
+                                "keep_alive": "15m",
+                                "options": {"temperature": 0.85, "num_predict": 180},
+                            }).encode("utf-8")
+                            req = urllib.request.Request(
+                                f"{ollama_url}/api/chat",
+                                data=payload,
+                                headers={"Content-Type": "application/json"},
+                                method="POST",
+                            )
+                            with urllib.request.urlopen(req, timeout=45) as resp:
+                                for raw_line in resp:
+                                    if cancel_ev.is_set() or stop_event.is_set():
+                                        break
+                                    line = raw_line.decode("utf-8", errors="ignore").strip()
+                                    if not line:
+                                        continue
+                                    try:
+                                        obj = json.loads(line)
+                                    except Exception:
+                                        continue
+                                    delta = (obj.get("message") or {}).get("content") or ""
+                                    if delta:
+                                        full_reply += delta
+                                        sent_buf += delta
+                                        on_event({"type": "transcript", "role": "assistant", "text": delta})
 
-                                if obj.get("done"):
-                                    break
+                                        # Stream speakable chunks into TTS while LLM is still generating:
+                                        # aggressive first-clause flush cuts post-backchannel dead air in half.
+                                        ready_chunks, sent_buf = _pop_streaming_tts_chunks(
+                                            sent_buf,
+                                            is_first=not first_l2_enqueued.is_set(),
+                                            is_cb=is_cb,
+                                            is_cb_ml=is_cb_ml,
+                                        )
+                                        for ch in ready_chunks:
+                                            first_l2_enqueued.set()
+                                            sentence_q.put(ch)
+
+                                    if obj.get("done"):
+                                        break
 
                         if sent_buf.strip() and not cancel_ev.is_set() and not stop_event.is_set():
                             first_l2_enqueued.set()
@@ -1682,21 +1751,21 @@ class DirectBrainEngine:
                 except Exception as e:
                     if not cancel_ev.is_set() and not stop_event.is_set():
                         logger.error(f"[VoiceCall] Direct Brain turn error: {e}", exc_info=True)
-                        on_event({"type": "error", "message": f"Ollama/TTS error: {e}"})
+                        on_event({"type": "error", "message": f"LLM/TTS error: {e}"})
                 finally:
                     ai_speaking.clear()
                     on_event({"type": "level", "ai": 0.0})
 
             self.state = "in_call"
-            on_event({"type": "status", "state": "live", "message": f"Live · Speak now · {model_name}"})
+            on_event({"type": "status", "state": "live", "message": f"Live · Speak now · {display_model_label}"})
 
             # Background zero-token warm-up of L2 Ollama model into VRAM so the 1st turn has no cold load delay
-            if model_name:
+            if model_name and not is_openai_backend:
                 def _warmup_ollama_l2() -> None:
                     try:
                         t0 = time.perf_counter()
                         warm_payload = json.dumps({
-                            "model": model_name,
+                            "model": resolved_llm_model,
                             "messages": [],
                             "keep_alive": "15m",
                         }).encode("utf-8")
@@ -2592,6 +2661,10 @@ class VoiceCallManager:
                 "demo_echo": sess.demo_echo,
             }
         ollama_models = _list_ollama_models_sync()
+        default_model = _pick_default_ollama_model(ollama_models)
+        eff_backend, eff_url, _, _ = openai_compat.resolve_effective_backend_sync(
+            default_model, core_service.SETTINGS
+        )
         eff_state = (
             "in_call" if active_info
             else self.direct_engine.state if self.direct_engine.state != "idle"
@@ -2605,7 +2678,9 @@ class VoiceCallManager:
             "gpu": _query_gpu_info(),
             "deps": _check_dependencies(),
             "ollama_models": ollama_models,
-            "default_ollama_model": _pick_default_ollama_model(ollama_models),
+            "default_ollama_model": default_model,
+            "llm_backend": eff_backend,
+            "llm_url": eff_url,
             "active_call": active_info,
         }
 

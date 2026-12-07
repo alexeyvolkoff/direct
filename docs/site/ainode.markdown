@@ -22,7 +22,7 @@ The AI node supports four runtime inference modes in `config.ini` (and live swit
 
 | `AI_PROVIDER` | Where RAG & Embeddings Run | Where LLM & ComfyUI Run | Best For |
 |---------------|----------------------------|-------------------------|----------|
-| **`local`** | Local (`ChromaDB` + CPU/GPU) | Local **Ollama** (`:11434`) or **RKLLAMA** (`:8080`) + local **ComfyUI** (`:8188`) | GPU workstations, Apple Silicon, or RK3588 NPU boards |
+| **`local`** | Local (`ChromaDB` + CPU/GPU) | Local **Ollama** (`:11434`), **[Strata MoE](/strata/)** (`:8080`), or **RKLLAMA** (`:8080`) + local **ComfyUI** (`:8188`) | GPU workstations, Apple Silicon, MoE rigs, or RK3588 NPU boards |
 | **`agentic`** | **Local on CPU** (`ChromaDB` + `SentenceTransformers`) | **Tunneled over WebRTC P2P** to the **Public AI Node** or your own remote GPU node | **Laptops, mini-PCs, and NAS boxes without a GPU** |
 | **`hybrid`** | Local (`ChromaDB`) | **Local Ollama** for private Work/RAG + **[AI Horde](/horde/)** for creative Fun/RP | Balanced privacy + access to large community RP models |
 | **`horde`** | Local (`ChromaDB` / `GunDB`) | Distributed **[AI Horde](/horde/)** workers (chat & SDXL images) | Pure AI Horde fans (also selectable directly as **`Horde AI`** in the top **AI Node** dropdown even without a personal node) |
@@ -76,7 +76,11 @@ cp config.example.ini config.ini
 GATEWAY_URL = https://disk.direct
 AI_PROVIDER = local
 
+# LLM backend: ollama (default) | strata | openai | auto
+LLM_BACKEND = ollama
 OLLAMA_URL = http://localhost:11434
+STRATA_URL = http://127.0.0.1:8080
+
 DEFAULT_MODEL = gemma4:latest
 WORK_MODEL = gemma4:latest
 FUN_MODEL = igorls/gemma-4-E4B-it-heretic-GGUF:latest
@@ -85,6 +89,9 @@ VISION_MODEL = gemma4:latest
 PUBLIC_KNOWLEDGE_TAGS = direct
 APP_ROOT_DIR = /opt/direct/ai
 ```
+
+> **Prefer Strata MoE instead of Ollama?** Set `LLM_BACKEND = strata` and `DEFAULT_MODEL = strata` (no Ollama installation needed), or run `./setup_strata.sh --existing-strata` to hook up an already-running Strata server. See **[Strata MoE Engine](/strata/)**.
+{: .tip }
 
 #### Example B — Agentic P2P Mode (`AI_PROVIDER = agentic`, No Local GPU Needed)
 ```ini
@@ -127,6 +134,20 @@ ollama pull gemma4:latest
 # Optional uncensored model for Fun / Roleplay mode:
 ollama pull igorls/gemma-4-E4B-it-heretic-GGUF:latest
 ```
+
+### High-Capacity MoE on Consumer GPUs (`8–24 GB` VRAM) — **Strata** *(No Ollama Required)*
+
+[**Strata**](https://github.com/Niko1221/Strata) is a standalone C++ MoE inference engine that runs `35B–120B+` Mixture-of-Experts models on a single consumer GPU + system RAM and serves an OpenAI-compatible API on `127.0.0.1:8080`. Direct supports Strata as a full drop-in replacement for Ollama (`LLM_BACKEND = strata`) or alongside Ollama (`LLM_BACKEND = auto` / `strata:<model>` prefixes):
+
+```bash
+# Fresh node install with Strata (no Ollama):
+sudo ./install.sh strata
+
+# Or connect an existing Direct node to an already-running Strata server:
+./setup_strata.sh --existing-strata
+```
+
+See the full **[Strata MoE Engine](/strata/)** guide for hybrid routing, `idle-unload` VRAM sharing with ComfyUI, and headless `systemd` setup.
 
 ### Rockchip SBC NPU (`RK3588` / `RK3576`) — **RKLLAMA**
 

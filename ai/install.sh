@@ -1,9 +1,9 @@
 #!/bin/bash
 # ==============================================================================
-# OnMyChat & AI Node Installer Script
+# OnMyChat & Direct AI Node Installer Script
 # ==============================================================================
-# Installs OnMyChat and the chosen inference engine (Ollama or RKLLAMA) to /opt
-# and sets up systemd services.
+# Installs the AI Node and the chosen inference engine (Ollama, Strata, or
+# RKLLAMA) to /opt and sets up systemd services.
 # ==============================================================================
 
 set -euo pipefail
@@ -58,15 +58,17 @@ if [ $# -ge 1 ]; then
     ENGINE=$(echo "$1" | tr '[:upper:]' '[:lower:]')
 fi
 
-while [ "$ENGINE" != "ollama" ] && [ "$ENGINE" != "rkllama" ]; do
+while [ "$ENGINE" != "ollama" ] && [ "$ENGINE" != "strata" ] && [ "$ENGINE" != "rkllama" ]; do
     echo "Please choose the AI inference engine to install:"
-    echo "  1) ollama  - Default for x86_64, CUDA, or non-Rockchip systems"
-    echo "  2) rkllama - Hardware-accelerated NPU engine for Rockchip boards (RK3588, RK3576, etc.)"
-    read -p "Enter choice [1 or 2]: " choice
+    echo "  1) ollama  - Standard local LLM engine (x86_64, CUDA, Apple Silicon)"
+    echo "  2) strata  - C++ MoE engine (Niko1221/Strata) for 30B-120B+ MoE models on 8-24 GB GPUs (no Ollama needed)"
+    echo "  3) rkllama - Hardware-accelerated NPU engine for Rockchip boards (RK3588, RK3576, etc.)"
+    read -p "Enter choice [1, 2, or 3]: " choice
     case "$choice" in
         1|[Oo]llama) ENGINE="ollama" ;;
-        2|[Rr]kllama) ENGINE="rkllama" ;;
-        *) echo "Invalid choice. Please select 1 or 2." ;;
+        2|[Ss]trata) ENGINE="strata" ;;
+        3|[Rr]kllama) ENGINE="rkllama" ;;
+        *) echo "Invalid choice. Please select 1, 2, or 3." ;;
     esac
 done
 
@@ -101,6 +103,13 @@ if [ ! -f /opt/onmychat/config.ini ]; then
     
     if [ "$ENGINE" = "rkllama" ]; then
         sed -i "s|OLLAMA_URL = .*|OLLAMA_URL = http://localhost:8080|g" /opt/onmychat/config.ini
+    elif [ "$ENGINE" = "strata" ]; then
+        sed -i "s|LLM_BACKEND = .*|LLM_BACKEND = strata|g" /opt/onmychat/config.ini
+        sed -i "s|STRATA_URL = .*|STRATA_URL = http://127.0.0.1:8080|g" /opt/onmychat/config.ini
+        sed -i "s|DEFAULT_MODEL = .*|DEFAULT_MODEL = strata|g" /opt/onmychat/config.ini
+        sed -i "s|WORK_MODEL = .*|WORK_MODEL = strata|g" /opt/onmychat/config.ini
+        sed -i "s|FUN_MODEL = .*|FUN_MODEL = strata|g" /opt/onmychat/config.ini
+        sed -i "s|VISION_MODEL = .*|VISION_MODEL = strata|g" /opt/onmychat/config.ini
     fi
 fi
 
@@ -154,6 +163,26 @@ if [ "$ENGINE" = "ollama" ]; then
     else
         log_success "Ollama is already installed."
     fi
+elif [ "$ENGINE" = "strata" ]; then
+    log_info "Installing Strata MoE inference engine (Niko1221/Strata)..."
+    mkdir -p /opt/strata/data
+    chown -R "$RUN_USER:$RUN_USER" /opt/strata
+    if ! command -v strata &>/dev/null && [ ! -x "$RUN_USER_HOME/.local/bin/strata" ]; then
+        TMP_STRATA_INSTALLER="$(mktemp /tmp/strata-install.XXXXXX.sh)"
+        curl -fsSL --connect-timeout 15 --max-time 120 \
+            "https://github.com/Niko1221/Strata/releases/latest/download/install.sh" \
+            -o "$TMP_STRATA_INSTALLER"
+        chown "$RUN_USER:$RUN_USER" "$TMP_STRATA_INSTALLER"
+        sudo -u "$RUN_USER" env HOME="$RUN_USER_HOME" sh "$TMP_STRATA_INSTALLER"
+        rm -f "$TMP_STRATA_INSTALLER"
+    else
+        log_success "Strata is already installed."
+    fi
+    STRATA_BIN_PATH="$(command -v strata || true)"
+    [ -z "$STRATA_BIN_PATH" ] && STRATA_BIN_PATH="$RUN_USER_HOME/.local/bin/strata"
+    if [ -x "$STRATA_BIN_PATH" ]; then
+        sudo -u "$RUN_USER" env HOME="$RUN_USER_HOME" "$STRATA_BIN_PATH" launch --set idle-unload=120 --show-defaults >/dev/null 2>&1 || true
+    fi
 elif [ "$ENGINE" = "rkllama" ]; then
     log_info "Installing RKLLAMA in /opt/rkllama..."
     mkdir -p /opt/rkllama
@@ -197,7 +226,7 @@ fi
 cat <<EOF > /etc/systemd/system/onmychat.service
 [Unit]
 Description=OnMyChat AI Service
-After=network.target rkllama.service ollama.service
+After=network.target rkllama.service ollama.service direct-strata.service
 
 [Service]
 Type=simple
@@ -247,6 +276,32 @@ EOF
     systemctl enable rkllama
     systemctl start rkllama
     log_success "RKLLAMA service started and enabled."
+elif [ "$ENGINE" = "strata" ]; then
+    STRATA_BIN_PATH="$(command -v strata || true)"
+    if [ -z "$STRATA_BIN_PATH" ] && [ -x "$RUN_USER_HOME/.local/bin/strata" ]; then
+        STRATA_BIN_PATH="$RUN_USER_HOME/.local/bin/strata"
+    fi
+    STRATA_BIN_PATH="${STRATA_BIN_PATH:-$RUN_USER_HOME/.local/bin/strata}"
+
+    cat <<EOF > /etc/systemd/system/direct-strata.service
+[Unit]
+Description=Direct Strata Local MoE Inference Server
+After=network-online.target
+
+[Service]
+Type=simple
+User=$RUN_USER
+Environment=HOME=$RUN_USER_HOME
+ExecStart=$STRATA_BIN_PATH launch --family qwen --port 8080 --access local --no-api-key --no-tui --yes --data-dir /opt/strata/data
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    log_success "Created /etc/systemd/system/direct-strata.service (not started yet so you can pick your MoE model first)."
 elif [ "$ENGINE" = "ollama" ]; then
     systemctl daemon-reload
     systemctl enable ollama || true
@@ -264,5 +319,10 @@ log_success "Installation completed successfully!"
 log_success "OnMyChat is running at: http://localhost:8000"
 if [ "$ENGINE" = "rkllama" ]; then
     log_success "Please put your .rkllm models under /opt/rkllama/models/<model-name>/"
+elif [ "$ENGINE" = "strata" ]; then
+    log_success "Strata is configured as the primary LLM engine (no Ollama required)."
+    log_success "1) Pick & download your first MoE model:  strata launch --port 8080 --access local --no-api-key --data-dir /opt/strata/data"
+    log_success "2) Then enable the background daemon:     sudo systemctl enable --now direct-strata"
+    log_success "3) Check backend status:                  curl http://127.0.0.1:8000/api/llm/status"
 fi
 log_success "=============================================================================="

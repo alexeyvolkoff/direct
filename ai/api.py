@@ -6872,7 +6872,7 @@ async def notify_signout(data: SignoutInput):
 
 # --- Proxy Logic ---
 
-async def proxy_request(url: str, request: Request, method: str = "POST"):
+async def proxy_request(url: str, request: Request, method: str = "POST", extra_headers: dict | None = None):
     """
     Proxies a request to the upstream URL, streaming the response back.
     """
@@ -6884,6 +6884,8 @@ async def proxy_request(url: str, request: Request, method: str = "POST"):
     headers.pop("connection", None)
     headers.pop("accept-encoding", None)
     headers["accept-encoding"] = "identity" # Force no encoding from upstream
+    if extra_headers:
+        headers.update(extra_headers)
 
     # 2. Get Body (if any)
     try:
@@ -6959,27 +6961,43 @@ async def proxy_request(url: str, request: Request, method: str = "POST"):
 
 
 
+@app.get("/api/llm/status")
+async def llm_backend_status():
+    """Returns active LLM inference backend (Ollama / Strata / OpenAI-compatible) and discovered models."""
+    return await core_service.get_llm_backend_status()
+
+
 @app.post("/v1/chat/completions")
 async def openai_chat_completions(request: Request):
     """
-    Proxies OpenAI-style chat completions to Ollama.
+    Proxies OpenAI-style chat completions to the active local inference engine
+    (Strata / OpenAI-compatible or Ollama).
     Intercepts the request/response to log, translate reasoning fields,
     and convert raw text JSON tool calls into native tool calls.
     """
-    target_url = f"{core_service.OLLAMA_URL}/v1/chat/completions"
-    
     try:
         req_body = await request.json()
     except Exception as e:
         logging.warning(f"[OpenAI Proxy] Failed to parse request JSON: {e}")
-        return await proxy_request(target_url, request, method="POST")
+        _, eff_url, _, _ = await core_service.openai_compat.resolve_effective_backend_async(
+            core_service.DEFAULT_MODEL, core_service.SETTINGS
+        )
+        return await proxy_request(f"{eff_url}/v1/chat/completions", request, method="POST")
 
     model_name = req_body.get("model", "")
+    eff_backend, eff_url, eff_key, eff_model = await core_service.openai_compat.resolve_effective_backend_async(
+        model_name or core_service.DEFAULT_MODEL,
+        core_service.SETTINGS,
+    )
+    target_url = f"{eff_url}/v1/chat/completions"
+    if eff_model and eff_model != model_name:
+        req_body["model"] = eff_model
+        model_name = eff_model
     stream = req_body.get("stream", False)
     messages = req_body.get("messages", [])
     has_tools = "tools" in req_body
 
-    logging.info(f"[OpenAI Proxy] Request: model={model_name}, stream={stream}, messages={len(messages)}, has_tools={has_tools}")
+    logging.info(f"[OpenAI Proxy] Request ({eff_backend} -> {eff_url}): model={model_name}, stream={stream}, messages={len(messages)}, has_tools={has_tools}")
 
     # Prepare request headers
     headers = dict(request.headers)
@@ -6988,6 +7006,11 @@ async def openai_chat_completions(request: Request):
     headers.pop("connection", None)
     headers.pop("accept-encoding", None)
     headers["accept-encoding"] = "identity"
+    if eff_backend == "openai":
+        if eff_key:
+            headers["authorization"] = f"Bearer {eff_key}"
+        elif not any(k.lower() == "authorization" for k in headers):
+            headers["authorization"] = "Bearer no-key-required"
 
     session = await get_proxy_session()
 
@@ -7196,10 +7219,16 @@ async def openai_chat_completions(request: Request):
 @app.get("/v1/models")
 async def openai_models(request: Request):
     """
-    Proxies OpenAI-style models listing to Ollama.
+    Proxies OpenAI-style models listing to the active LLM backend (Strata / OpenAI-compatible or Ollama).
     """
-    target_url = f"{core_service.OLLAMA_URL}/v1/models"
-    return await proxy_request(target_url, request, method="GET")
+    eff_backend, eff_url, eff_key, _ = await core_service.openai_compat.resolve_effective_backend_async(
+        core_service.DEFAULT_MODEL, core_service.SETTINGS
+    )
+    target_url = f"{eff_url}/v1/models"
+    extra = None
+    if eff_backend == "openai":
+        extra = {"authorization": f"Bearer {eff_key or 'no-key-required'}"}
+    return await proxy_request(target_url, request, method="GET", extra_headers=extra)
 
 # --- Ollama Native Endpoints ---
 

@@ -1,0 +1,372 @@
+"""Unit and mock-HTTP integration tests for Direct's Strata / OpenAI-compatible LLM adapter."""
+
+from __future__ import annotations
+
+import asyncio
+import http.server
+import json
+import threading
+from typing import Any
+
+import pytest
+
+import openai_compat
+
+
+class _MockStrataHandler(http.server.BaseHTTPRequestHandler):
+    """Configurable mock Strata / OpenAI-compatible HTTP server."""
+
+    server: "_MockStrataServer"
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+    def do_GET(self) -> None:
+        self.server.recorded_requests.append({
+            "method": "GET",
+            "path": self.path,
+            "authorization": self.headers.get("Authorization"),
+        })
+        if self.path == "/v1/models":
+            body = json.dumps({
+                "object": "list",
+                "data": [{"id": m, "object": "model"} for m in self.server.models],
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length)
+        payload = json.loads(raw.decode("utf-8")) if raw else {}
+        self.server.recorded_requests.append({
+            "method": "POST",
+            "path": self.path,
+            "authorization": self.headers.get("Authorization"),
+            "payload": payload,
+        })
+
+        if self.server.reject_reasoning_effort and "reasoning_effort" in payload:
+            err = json.dumps({
+                "error": {"message": "Unknown field: reasoning_effort", "type": "invalid_request_error"}
+            }).encode("utf-8")
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(err)))
+            self.end_headers()
+            self.wfile.write(err)
+            return
+
+        if payload.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for chunk in self.server.stream_chunks:
+                line = f"data: {json.dumps(chunk)}\n\n".encode("utf-8")
+                self.wfile.write(line)
+                self.wfile.flush()
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            return
+
+        resp_body = json.dumps(self.server.blocking_response).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(resp_body)))
+        self.end_headers()
+        self.wfile.write(resp_body)
+
+
+class _MockStrataServer(http.server.ThreadingHTTPServer):
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _MockStrataHandler)
+        self.models: list[str] = ["Qwen4-35B-A3B-Strata-Compact"]
+        self.reject_reasoning_effort: bool = False
+        self.recorded_requests: list[dict[str, Any]] = []
+        self.stream_chunks: list[dict[str, Any]] = [
+            {"choices": [{"delta": {"reasoning_content": "Let me check..."}, "finish_reason": None}]},
+            {"choices": [{"delta": {"content": "Hello "}, "finish_reason": None}]},
+            {"choices": [{"delta": {"content": "from Strata!"}, "finish_reason": None}]},
+            {
+                "choices": [{
+                    "delta": {
+                        "tool_calls": [{
+                            "index": 0,
+                            "id": "call_abc1",
+                            "type": "function",
+                            "function": {"name": "search_", "arguments": '{"query": '},
+                        }]
+                    },
+                    "finish_reason": None,
+                }]
+            },
+            {
+                "choices": [{
+                    "delta": {
+                        "tool_calls": [{
+                            "index": 0,
+                            "function": {"name": "memory", "arguments": '"strata"}'},
+                        }]
+                    },
+                    "finish_reason": "tool_calls",
+                }],
+                "usage": {"completion_tokens": 17},
+            },
+        ]
+        self.blocking_response: dict[str, Any] = {
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "reasoning_content": "step 1",
+                    "content": "Blocking Strata reply",
+                    "tool_calls": [{
+                        "id": "call_b1",
+                        "type": "function",
+                        "function": {"name": "list_files", "arguments": '{"path": "/docs"}'},
+                    }],
+                },
+                "finish_reason": "stop",
+            }],
+            "usage": {"completion_tokens": 9},
+        }
+
+
+@pytest.fixture()
+def mock_strata():
+    openai_compat._MODELS_CACHE.clear()
+    srv = _MockStrataServer()
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    host, port = srv.server_address
+    srv.base_url = f"http://{host}:{port}"  # type: ignore[attr-defined]
+    try:
+        yield srv
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        openai_compat._MODELS_CACHE.clear()
+
+
+def test_parse_model_backend_prefix():
+    assert openai_compat.parse_model_backend_prefix("strata") == ("strata", "strata")
+    assert openai_compat.parse_model_backend_prefix("strata:qwen4") == ("strata", "qwen4")
+    assert openai_compat.parse_model_backend_prefix("openai:gpt-4o-mini") == ("openai", "gpt-4o-mini")
+    assert openai_compat.parse_model_backend_prefix("ollama:gemma4:latest") == ("ollama", "gemma4:latest")
+    assert openai_compat.parse_model_backend_prefix("gemma4:latest") == (None, "gemma4:latest")
+
+
+def test_get_backend_config_normalization():
+    cfg = openai_compat.get_backend_config({
+        "LLM_BACKEND": "STRATA",
+        "STRATA_URL": "http://127.0.0.1:8080/v1/chat/completions",
+        "STRATA_API_KEY": "sk-test-123",
+        "OLLAMA_URL": "http://127.0.0.1:11434/",
+    })
+    assert cfg["backend"] == "strata"
+    assert cfg["base_url"] == "http://127.0.0.1:8080"
+    assert cfg["api_key"] == "sk-test-123"
+    assert cfg["ollama_url"] == "http://127.0.0.1:11434"
+
+
+def test_ollama_to_openai_payload_conversion():
+    ollama_payload = {
+        "model": "gemma4:latest",
+        "stream": True,
+        "think": False,
+        "options": {"temperature": 0.4, "top_p": 0.9, "num_predict": 512, "stop": ["</s>"]},
+        "messages": [
+            {"role": "system", "content": "<|nothink|>\nYou are June."},
+            {"role": "user", "content": "Describe this image", "images": ["iVBORw0KGgoAAAANSUhEUg=="]},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"function": {"name": "search_memory", "arguments": {"query": "invoice"}}}
+                ],
+            },
+            {"role": "tool", "name": "search_memory", "content": {"hits": 2}},
+        ],
+        "tools": [{"type": "function", "function": {"name": "search_memory", "parameters": {}}}],
+    }
+
+    oai = openai_compat.ollama_to_openai_payload(ollama_payload, resolved_model="Qwen4-35B-A3B")
+    assert oai["model"] == "Qwen4-35B-A3B"
+    assert oai["stream"] is True
+    assert oai["reasoning_effort"] == "none"
+    assert oai["temperature"] == 0.4
+    assert oai["top_p"] == 0.9
+    assert oai["max_tokens"] == 512
+    assert oai["stop"] == ["</s>"]
+    assert len(oai["tools"]) == 1
+
+    # System prompt stripped of Gemma4 control token
+    assert oai["messages"][0] == {"role": "system", "content": "You are June."}
+
+    # User vision message converted to OpenAI multimodal array with PNG MIME guess
+    user_parts = oai["messages"][1]["content"]
+    assert isinstance(user_parts, list)
+    assert user_parts[0] == {"type": "text", "text": "Describe this image"}
+    assert user_parts[1]["type"] == "image_url"
+    assert user_parts[1]["image_url"]["url"].startswith("data:image/png;base64,iVBORw0KGgo")
+
+    # Assistant tool_calls arguments serialized to JSON string
+    asst_tc = oai["messages"][2]["tool_calls"][0]
+    assert asst_tc["type"] == "function"
+    assert asst_tc["function"]["name"] == "search_memory"
+    assert json.loads(asst_tc["function"]["arguments"]) == {"query": "invoice"}
+
+    # Tool result content serialized to JSON string with tool_call_id
+    tool_msg = oai["messages"][3]
+    assert tool_msg["role"] == "tool"
+    assert tool_msg["tool_call_id"]
+    assert json.loads(tool_msg["content"]) == {"hits": 2}
+
+
+def test_resolve_backend_modes_and_prefixes(mock_strata):
+    base_url = mock_strata.base_url
+    settings_strata = {"LLM_BACKEND": "strata", "STRATA_URL": base_url, "OLLAMA_URL": "http://127.0.0.1:11434"}
+    settings_auto = {"LLM_BACKEND": "auto", "STRATA_URL": base_url, "OLLAMA_URL": "http://127.0.0.1:11434"}
+    settings_ollama = {"LLM_BACKEND": "ollama", "STRATA_URL": base_url, "OLLAMA_URL": "http://127.0.0.1:11434"}
+
+    # Pure Strata mode resolves fuzzy or generic names to active Strata model
+    b, u, _, m = asyncio.run(openai_compat.resolve_effective_backend_async("qwen4", settings_strata))
+    assert (b, u, m) == ("openai", base_url, "Qwen4-35B-A3B-Strata-Compact")
+
+    # Explicit ollama: prefix overrides LLM_BACKEND=strata
+    b, u, _, m = asyncio.run(openai_compat.resolve_effective_backend_async("ollama:gemma4:latest", settings_strata))
+    assert (b, u, m) == ("ollama", "http://127.0.0.1:11434", "gemma4:latest")
+
+    # Explicit strata: prefix overrides LLM_BACKEND=ollama
+    b, u, _, m = asyncio.run(openai_compat.resolve_effective_backend_async("strata", settings_ollama))
+    assert (b, u, m) == ("openai", base_url, "Qwen4-35B-A3B-Strata-Compact")
+
+    # Auto mode selects Strata when reachable
+    b, u, _, m = openai_compat.resolve_effective_backend_sync("default", settings_auto)
+    assert (b, u, m) == ("openai", base_url, "Qwen4-35B-A3B-Strata-Compact")
+
+    # Auto mode falls back to Ollama when Strata URL is unreachable
+    settings_dead = {"LLM_BACKEND": "auto", "STRATA_URL": "http://127.0.0.1:1", "OLLAMA_URL": "http://127.0.0.1:11434"}
+    b, u, _, m = asyncio.run(openai_compat.resolve_effective_backend_async("gemma4:latest", settings_dead))
+    assert (b, u, m) == ("ollama", "http://127.0.0.1:11434", "gemma4:latest")
+
+
+def test_openai_chat_stream_thinking_content_and_tool_calls(mock_strata):
+    async def _collect():
+        chunks = []
+        async for ch in openai_compat.openai_chat_stream(
+            mock_strata.base_url,
+            {"messages": [{"role": "user", "content": "hi"}], "think": True},
+            resolved_model="Qwen4-35B-A3B-Strata-Compact",
+            api_key="sk-strata-secret",
+        ):
+            chunks.append(ch)
+        return chunks
+
+    chunks = asyncio.run(_collect())
+    thinking = "".join(c.get("message", {}).get("thinking", "") for c in chunks)
+    content = "".join(c.get("message", {}).get("content", "") for c in chunks)
+    tcs = [tc for c in chunks for tc in (c.get("message", {}).get("tool_calls") or [])]
+
+    assert thinking == "Let me check..."
+    assert content == "Hello from Strata!"
+    assert len(tcs) == 1
+    assert tcs[0]["id"] == "call_abc1"
+    assert tcs[0]["function"]["name"] == "search_memory"
+    assert tcs[0]["function"]["arguments"] == {"query": "strata"}
+    assert chunks[-1]["done"] is True
+    assert chunks[-1]["eval_count"] == 17
+
+    post_req = [r for r in mock_strata.recorded_requests if r["method"] == "POST"][0]
+    assert post_req["authorization"] == "Bearer sk-strata-secret"
+    assert post_req["payload"]["reasoning_effort"] == "medium"
+
+
+def test_reasoning_effort_400_fallback_stream_and_blocking(mock_strata):
+    mock_strata.reject_reasoning_effort = True
+
+    async def _run_stream():
+        return [
+            ch async for ch in openai_compat.openai_chat_stream(
+                mock_strata.base_url,
+                {"messages": [{"role": "user", "content": "hi"}], "think": False},
+                resolved_model="Qwen4-35B-A3B-Strata-Compact",
+            )
+        ]
+
+    stream_chunks = asyncio.run(_run_stream())
+    assert "".join(c.get("message", {}).get("content", "") for c in stream_chunks) == "Hello from Strata!"
+
+    blocking = asyncio.run(
+        openai_compat.openai_chat_request(
+            mock_strata.base_url,
+            {"messages": [{"role": "user", "content": "hi"}], "think": False},
+            resolved_model="Qwen4-35B-A3B-Strata-Compact",
+        )
+    )
+    assert blocking is not None
+    assert blocking["message"]["content"] == "Blocking Strata reply"
+    assert blocking["message"]["thinking"] == "step 1"
+    assert blocking["message"]["tool_calls"][0]["function"]["name"] == "list_files"
+    assert blocking["message"]["tool_calls"][0]["function"]["arguments"] == {"path": "/docs"}
+    assert blocking["eval_count"] == 9
+
+
+def test_openai_chat_stream_sync_for_voice_calls(mock_strata):
+    mock_strata.reject_reasoning_effort = True
+    tokens = list(
+        openai_compat.openai_chat_stream_sync(
+            mock_strata.base_url,
+            model="Qwen4-35B-A3B-Strata-Compact",
+            messages=[{"role": "system", "content": "<|nothink|> Be brief."}, {"role": "user", "content": "Hey"}],
+            think=False,
+        )
+    )
+    assert "".join(tokens) == "Hello from Strata!"
+    posts = [r for r in mock_strata.recorded_requests if r["method"] == "POST"]
+    assert len(posts) == 2
+    assert "reasoning_effort" in posts[0]["payload"]
+    assert "reasoning_effort" not in posts[1]["payload"]
+    assert posts[1]["payload"]["messages"][0]["content"] == "Be brief."
+
+
+def test_core_service_routes_to_mock_strata(mock_strata, monkeypatch):
+    import core_service
+
+    patched_settings = dict(core_service.SETTINGS)
+    patched_settings["LLM_BACKEND"] = "strata"
+    patched_settings["STRATA_URL"] = mock_strata.base_url
+    patched_settings["STRATA_API_KEY"] = "sk-core-test"
+    monkeypatch.setattr(core_service, "SETTINGS", patched_settings)
+    monkeypatch.setattr(core_service, "LLM_BACKEND", "strata")
+    monkeypatch.setattr(core_service, "STRATA_URL", mock_strata.base_url)
+
+    status = asyncio.run(core_service.get_llm_backend_status())
+    assert status["configured_backend"] == "strata"
+    assert status["active_backend"] == "strata"
+    assert status["strata_available"] is True
+    assert status["strata_models"] == ["Qwen4-35B-A3B-Strata-Compact"]
+
+    async def _run_stream():
+        return [
+            ch async for ch in core_service.llm_request_stream(
+                {"model": "strata", "messages": [{"role": "user", "content": "ping"}]},
+            )
+        ]
+
+    chunks = asyncio.run(_run_stream())
+    assert "".join(c.get("message", {}).get("content", "") for c in chunks) == "Hello from Strata!"
+
+    blocking = asyncio.run(
+        core_service.llm_request(
+            {"model": "strata:qwen4", "messages": [{"role": "user", "content": "ping"}]},
+        )
+    )
+    assert blocking is not None
+    assert blocking["message"]["content"] == "Blocking Strata reply"
+

@@ -52,10 +52,26 @@ from memory_index import (
 import unified_memory
 import horde_client
 import horde_image_mapper
+import openai_compat
 import plane_service
 
 # LLM and RAG settings #
 OLLAMA_URL = SETTINGS["OLLAMA_URL"]
+LLM_BACKEND = str(SETTINGS.get("LLM_BACKEND") or os.environ.get("LLM_BACKEND") or "ollama").strip().lower()
+STRATA_URL = str(
+    SETTINGS.get("STRATA_URL")
+    or os.environ.get("STRATA_URL")
+    or SETTINGS.get("OPENAI_BASE_URL")
+    or os.environ.get("OPENAI_BASE_URL")
+    or "http://127.0.0.1:8080"
+).strip().rstrip("/")
+STRATA_API_KEY = str(
+    SETTINGS.get("STRATA_API_KEY")
+    or os.environ.get("STRATA_API_KEY")
+    or SETTINGS.get("OPENAI_API_KEY")
+    or os.environ.get("OPENAI_API_KEY")
+    or ""
+).strip()
 DEFAULT_MODEL = SETTINGS["DEFAULT_MODEL"]
 WORK_MODEL = SETTINGS.get("WORK_MODEL", DEFAULT_MODEL)
 FUN_MODEL = SETTINGS.get("FUN_MODEL", DEFAULT_MODEL)
@@ -3251,14 +3267,19 @@ async def is_vision_available() -> bool:
     base = model.split(":")[0]
     available = False
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0)) as session:
-            async with session.get(f"{OLLAMA_URL}/api/tags") as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    names = {m.get("name", "") for m in data.get("models", [])}
-                    available = bool(names) and (
-                        model in names or any(n.split(":")[0] == base for n in names if n)
-                    )
+        eff_backend, eff_url, eff_key, _ = await openai_compat.resolve_effective_backend_async(model, SETTINGS)
+        if eff_backend == "openai":
+            oai_models = await openai_compat.list_openai_models_async(eff_url, eff_key, timeout_s=2.0)
+            available = bool(oai_models)
+        else:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0)) as session:
+                async with session.get(f"{OLLAMA_URL}/api/tags") as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        names = {m.get("name", "") for m in data.get("models", [])}
+                        available = bool(names) and (
+                            model in names or any(n.split(":")[0] == base for n in names if n)
+                        )
     except Exception:
         available = False
     _vision_available_cache = available
@@ -10028,13 +10049,51 @@ async def inject_facts(ctx: UserContext, query: str, collection: str = "", mem_i
             dedup.append(f)
     return dedup, list(sources_map.values())
 
-# === Ollama запрос ===
+async def get_llm_backend_status() -> dict:
+    """Returns live status of configured LLM backend (Ollama / Strata / OpenAI-compatible)."""
+    cfg = openai_compat.get_backend_config(SETTINGS)
+    strata_models = await openai_compat.list_openai_models_async(cfg["base_url"], cfg["api_key"], timeout_s=1.5)
+    eff_backend, eff_url, _, eff_model = await openai_compat.resolve_effective_backend_async(DEFAULT_MODEL, SETTINGS)
+    return {
+        "configured_backend": cfg["backend"],
+        "active_backend": "strata" if (eff_backend == "openai" and cfg["backend"] in ("strata", "auto")) else eff_backend,
+        "base_url": eff_url,
+        "active_model": eff_model,
+        "strata_url": cfg["base_url"],
+        "strata_available": bool(strata_models),
+        "strata_models": strata_models,
+        "ollama_url": cfg["ollama_url"],
+    }
+
+
+# === LLM запрос (Ollama / Strata / OpenAI-compatible) ===
 async def llm_request_stream(payload: dict, headers: dict = None):
     """Stream LLM response with hard timeout protection.
-    LLM_STREAM_TIMEOUT = total wall-clock limit. Prevents ollama from hanging indefinitely.
+    Routes transparently to Strata / OpenAI-compatible `/v1/chat/completions` when configured
+    (via `LLM_BACKEND=strata|openai|auto` or `strata:` / `openai:` model prefix), otherwise Ollama.
     """
     if "options" not in payload or not isinstance(payload["options"], dict):
         payload["options"] = {}
+
+    eff_backend, eff_url, eff_key, eff_model = await openai_compat.resolve_effective_backend_async(
+        str(payload.get("model") or DEFAULT_MODEL),
+        SETTINGS,
+    )
+    if eff_backend == "openai":
+        logging.debug(f"[LLM:Strata/OpenAI] stream -> {eff_url}/v1/chat/completions (model={eff_model})")
+        async for chunk in openai_compat.openai_chat_stream(
+            base_url=eff_url,
+            payload=payload,
+            resolved_model=eff_model,
+            api_key=eff_key,
+            headers=headers,
+            timeout_s=float(LLM_STREAM_TIMEOUT),
+        ):
+            yield chunk
+        return
+
+    if eff_model and eff_model != payload.get("model"):
+        payload = {**payload, "model": eff_model}
     if "num_ctx" not in payload["options"]:
         m_low = str(payload.get("model") or "").lower()
         is_heavy_moe = any(k in m_low for k in ("26b", "27b", "30b", "31b", "32b", "35b"))
@@ -10090,10 +10149,29 @@ async def llm_request_stream(payload: dict, headers: dict = None):
 
 async def llm_request(payload: dict, headers: dict = None):
     """Blocking LLM request with hard timeout protection.
-    LLM_REQUEST_TIMEOUT = total limit. Prevents ollama from freezing the event loop.
+    Routes transparently to Strata / OpenAI-compatible `/v1/chat/completions` when configured,
+    otherwise Ollama `/api/chat`.
     """
     if "options" not in payload or not isinstance(payload["options"], dict):
         payload["options"] = {}
+
+    eff_backend, eff_url, eff_key, eff_model = await openai_compat.resolve_effective_backend_async(
+        str(payload.get("model") or DEFAULT_MODEL),
+        SETTINGS,
+    )
+    if eff_backend == "openai":
+        logging.debug(f"[LLM:Strata/OpenAI] request -> {eff_url}/v1/chat/completions (model={eff_model})")
+        return await openai_compat.openai_chat_request(
+            base_url=eff_url,
+            payload=payload,
+            resolved_model=eff_model,
+            api_key=eff_key,
+            headers=headers,
+            timeout_s=float(LLM_REQUEST_TIMEOUT),
+        )
+
+    if eff_model and eff_model != payload.get("model"):
+        payload = {**payload, "model": eff_model}
     if "num_ctx" not in payload["options"]:
         m_low = str(payload.get("model") or "").lower()
         is_heavy_moe = any(k in m_low for k in ("26b", "27b", "30b", "31b", "32b", "35b"))
