@@ -9720,10 +9720,9 @@ async def inject_facts(ctx: UserContext, query: str, collection: str = "", mem_i
         if attached_list:
             logging.info(f"[memory] inject_facts attached_docs: {[a['doc_id'] for a in attached_list]}")
 
-    # Fun mode: skip DB entirely, use only frontend-provided facts
-    if ctx.settings.get("content_mode", "work") == "fun":
-        logging.info("[memory] Fun mode: skipping DB search, using provided knowledge only.")
-        skip_db = True
+    # Fun mode relies on caller skip_db (chat/view/show pass skip_db=True and suppress
+    # unrequested cards in chat_with_ai), while explicit RAG intents (explore/search/
+    # focus/attached_docs) are allowed to search unified_memory and hub chunks normally.
 
     # 1. Карточки памяти, переданные фронтендом (из GunDB)
     if provided_knowledge is not None:
@@ -9986,7 +9985,7 @@ async def inject_facts(ctx: UserContext, query: str, collection: str = "", mem_i
 
     # 3. Attached docs: релевантные чанки приаттаченных к чату документов
     #    (ChromaDB, owner-пути). Не инжектим при skip_db (напр. обычный чат).
-    if not skip_db and attached_list and ctx.settings.get("content_mode", "work") != "fun":
+    if not skip_db and attached_list:
         try:
             for adoc in attached_list:
                 doc_filter = adoc["doc_id"]
@@ -10006,6 +10005,7 @@ async def inject_facts(ctx: UserContext, query: str, collection: str = "", mem_i
                     text = r.get("text", "")
                     title = r.get("title") or adoc["title"]
                     rec_type = r.get("type", "")
+                    doc_id = r.get("document_id") or doc_filter
                     clean_doc_id = str(doc_id).strip() if doc_id else ""
                     full_path = clean_doc_id if clean_doc_id.startswith("/") or clean_doc_id.startswith("http") else (f"/{clean_doc_id}" if clean_doc_id else "")
                     file_ref = full_path or title
@@ -10014,7 +10014,6 @@ async def inject_facts(ctx: UserContext, query: str, collection: str = "", mem_i
                             facts.append(f"• [Attached file: {file_ref}] {text}")
                         else:
                             facts.append(f"• [Attached: {file_ref}] {text}")
-                    doc_id = r.get("document_id") or doc_filter
                     if doc_id:
                         key = f"attached:{doc_id}"
                         if key not in sources_map:

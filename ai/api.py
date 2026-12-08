@@ -4660,11 +4660,14 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
             check_intent = intent.split(":")[0] if ":" in intent else intent
 
             is_explicit_slash = prompt.lstrip().startswith("/")
-            if ctx.settings.get("content_mode", "work") == "fun" and (
-                check_intent in ["explain", "think"]
-                or (not is_explicit_slash and check_intent in ["explore", "search"])
+            has_explicit_doc_ctx = bool(rag_focus or attached_docs)
+            if (
+                ctx.settings.get("content_mode", "work") == "fun"
+                and not is_explicit_slash
+                and not has_explicit_doc_ctx
+                and check_intent in ["explain", "think"]
             ):
-                logging.info(f"Fun mode: intent '{check_intent}' downgraded to 'chat' (no DB search, RP preserved).")
+                logging.info(f"Fun mode: intent '{check_intent}' downgraded to 'chat' (RP preserved).")
                 intent = "chat"
                 check_intent = "chat"
 

@@ -3855,9 +3855,10 @@ function lastFreshTitle(messages) {
       if ($ttsState.voiceStreamEnabled) {
         sendBody.voice_mode = true;
       }
-      const hasActiveAttached = Array.isArray(attachedDocs) && attachedDocs.some((d) => d && d.active !== false);
-      const shouldSearchKnowledge = contentMode !== "fun" || text.trim().startsWith("/") || hasActiveAttached;
-      const relevantKnowledge = shouldSearchKnowledge ? await selectRelevantForMessage(text) : [];
+      // Search client-side knowledge cards in both Work and Fun modes; the backend's
+      // Fun/Horde privacy guard drops unrequested cards for plain chat/view/show/generate
+      // while letting explore/search/focus/attached-doc RAG queries use them.
+      const relevantKnowledge = await selectRelevantForMessage(text);
       if (relevantKnowledge.length > 0) {
         sendBody.knowledge = relevantKnowledge;
       }
