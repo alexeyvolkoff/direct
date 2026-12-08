@@ -71,7 +71,8 @@ Self-hosting guides & node installation for Linux, Windows, macOS, Docker, and O
 
 ### What's New in This Version
 ```text
-Rebranded to Disk Direct with direct sidebar access to Knowledge Base, Creations Studio, and Chats, custom self-hosted gateway (BYOS) support, refined dark & light themes, Sign in with Apple across gateways, and faster WebRTC P2P file streaming.
+1. Voice mode in chats
+2. UI and performance improvements
 ```
 
 ---
@@ -129,7 +130,8 @@ Disk Direct превращает ваши собственные устройс�
 
 ### What's New in This Version (RU)
 ```text
-Обновление Disk Direct: быстрый доступ к Базе знаний, студии Creations и Чатам прямо из боковой панели проводника, поддержка собственных шлюзов (BYOS), обновлённые тёмная и светлая темы и ускоренная работа по WebRTC.
+1. Голосовой режим в чатах
+2. Улучшения интерфейса и производительности
 ```
 
 ---

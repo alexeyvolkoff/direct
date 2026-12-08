@@ -49,6 +49,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Disk Direct uses the camera to scan device pairing and gateway QR codes and capture media.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Disk Direct uses the microphone for voice input and Voice Mode in AI chats.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Disk Direct needs access to your photo library to sync and back up your photos and videos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

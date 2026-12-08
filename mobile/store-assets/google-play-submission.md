@@ -133,10 +133,12 @@ Disk Direct is a personal P2P cloud storage and file synchronization client. Its
 ### Release notes (`Production`)
 ```xml
 <en-US>
-Disk Direct 3.1: rebranded UI with direct sidebar access to Knowledge Base, Creations Studio, and Chats, custom BYOS gateway support, automatic camera sync, and faster WebRTC P2P file streaming.
+1. Voice mode in chats
+2. UI and performance improvements
 </en-US>
 <ru-RU>
-Disk Direct 3.1: обновлённый интерфейс с быстрым доступом к Базе знаний, студии Creations и Чатам из боковой панели, поддержка собственных шлюзов (BYOS), автосинхронизация фото и ускоренный P2P-обмен по WebRTC.
+1. Голосовой режим в чатах
+2. Улучшения интерфейса и производительности
 </ru-RU>
 ```
 
