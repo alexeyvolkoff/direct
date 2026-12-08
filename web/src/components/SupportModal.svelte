@@ -231,7 +231,7 @@
           </span>
           <div>
             <h3>{$_("support_title", {}, "Direct Support")}</h3>
-            <p class="support-sub">{$_("support_subtitle", {}, "Ask June using Direct / OMD 3.0 docs or submit a ticket")}</p>
+            <p class="support-sub">{$_("support_subtitle", {}, "Ask June using the latest documentation or submit a ticket")}</p>
           </div>
         </div>
         <div class="support-head-actions">
@@ -308,7 +308,7 @@
           <div class="sup-msg assistant">
             <div class="sup-msg-role">June · {$_("support", {}, "Support")}</div>
             <div class="sup-msg-body">
-              {$_("support_welcome", {}, "Hi! Tell me what you need help with, report a bug, or suggest a feature. I will check the latest Direct / OMD 3.0 documentation and let you know if I can solve it right away or if we should create a support ticket for the team.")}
+              {$_("support_welcome", {}, "Hi! Tell me what you need help with, report a bug, or suggest a feature. I will check the latest documentation and let you know if I can solve it right away or if we should create a support ticket for the team.")}
             </div>
           </div>
 
