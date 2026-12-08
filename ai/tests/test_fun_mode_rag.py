@@ -86,3 +86,28 @@ async def test_fun_mode_inject_facts_includes_attached_doc_chunks():
 
     assert any("Important attached note content" in f for f in facts)
     assert any(s.get("document_id") == "/Private/Data/notes.md" for s in sources)
+
+
+@pytest.mark.asyncio
+async def test_fun_mode_plain_chat_keeps_personal_provided_cards_without_db():
+    ctx = _make_fun_ctx()
+    personal_cards = [
+        {
+            "id": "lore_1",
+            "title": "Character Lore",
+            "document_id": "/Private/Lore/world.md",
+            "text": "The tavern sits on the edge of the silver bay.",
+        }
+    ]
+
+    with patch.object(core_service.unified_memory, "search_for_rag") as mock_search:
+        facts, sources = await core_service.inject_facts(
+            ctx,
+            "let's go to the tavern",
+            provided_knowledge=personal_cards,
+            skip_db=True,
+        )
+
+    mock_search.assert_not_called()
+    assert any("silver bay" in f for f in facts)
+    assert any(s.get("document_id") == "/Private/Lore/world.md" for s in sources)

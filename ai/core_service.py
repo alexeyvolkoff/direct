@@ -10326,13 +10326,16 @@ async def _perform_prompt_gen(ctx: UserContext,
     import time as _time
     _t0 = _time.time()
     # === Facts injection ===
-    # Fun mode & AI Horde privacy guard: never inject unrequested local storage/photo
-    # cards into roleplay or external AI Horde requests unless explicitly focused/attached.
-    if (fun_mode or _is_horde_chat_request(ctx, fun_mode)) and not rag_focus and not attached_docs and intent in ("chat", "view", "show", "generate"):
+    # Image-generation guard: never inject unrequested knowledge cards into
+    # view/show/generate prompts unless explicitly focused/attached.
+    # For plain chat (including Fun/RP and Horde), client-matched personal cards
+    # in provided_knowledge ARE kept so relevant user/lore memories work in RP,
+    # while deep ChromaDB lookup stays off (skip_db=True below).
+    if (fun_mode or _is_horde_chat_request(ctx, fun_mode)) and not rag_focus and not attached_docs and intent in ("view", "show", "generate"):
         if provided_knowledge:
             logging.info(
                 f"[inject_facts] Suppressing {len(provided_knowledge)} unrequested provided_knowledge cards "
-                f"(fun_mode={fun_mode}, horde={_is_horde_chat_request(ctx, fun_mode)})"
+                f"(intent={intent}, fun_mode={fun_mode}, horde={_is_horde_chat_request(ctx, fun_mode)})"
             )
         provided_knowledge = None
 

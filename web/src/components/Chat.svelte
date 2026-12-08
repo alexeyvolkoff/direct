@@ -3855,9 +3855,9 @@ function lastFreshTitle(messages) {
       if ($ttsState.voiceStreamEnabled) {
         sendBody.voice_mode = true;
       }
-      // Search client-side knowledge cards in both Work and Fun modes; the backend's
-      // Fun/Horde privacy guard drops unrequested cards for plain chat/view/show/generate
-      // while letting explore/search/focus/attached-doc RAG queries use them.
+      // Search client-side personal knowledge cards in both Work and Fun modes so
+      // relevant user memories and lore cards enrich chat/RP as well as RAG queries.
+      // The backend suppresses unrequested cards only on image intents (view/show/generate).
       const relevantKnowledge = await selectRelevantForMessage(text);
       if (relevantKnowledge.length > 0) {
         sendBody.knowledge = relevantKnowledge;
