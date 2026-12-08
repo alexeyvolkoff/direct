@@ -802,7 +802,7 @@ async def _rag_recognize_payload(
             annotation = ""
             ai_tags = []
         if annotation and annotation.strip():
-            auto_ann_tags = unified_memory.auto_extract_tags(annotation, filename)
+            auto_ann_tags = unified_memory.auto_extract_tags(annotation, title or doc_id)
             ai_tags = sorted(set(ai_tags or []) | set(auto_ann_tags))
         if annotation and annotation.strip() and content_hash:
             _save_cached_annotation(content_hash, annotation, sorted(set(ai_tags or []) | set(geo_tags)))
@@ -810,7 +810,7 @@ async def _rag_recognize_payload(
     if not annotation or not annotation.strip():
         raise HTTPException(status_code=422, detail="could not recognize the image (vision returned empty annotation)")
 
-    auto_cached_tags = unified_memory.auto_extract_tags(annotation, filename)
+    auto_cached_tags = unified_memory.auto_extract_tags(annotation, title or doc_id)
     all_tags = sorted(set(tags) | set(ai_tags or []) | set(geo_tags) | set(auto_cached_tags))
 
     # Аннотационный эмбеддинг (теги активно участвуют)
