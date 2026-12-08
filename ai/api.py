@@ -34,12 +34,50 @@ class DuplicateIDFilter(logging.Filter):
         return True
 
 class AccessLogFilter(logging.Filter):
+    _ALWAYS_SUPPRESS_PATHS = ("/api/tags",)
+    _NOISY_OK_PREFIXES = (
+        "/push/inbox",
+        "/push/vapid-public-key",
+        "/autopilot/api/state",
+        "/autopilot/api/image/",
+        "/assistant/avatar",
+        "/krea/status",
+        "/krea/presets",
+        "/krea/stories",
+        "/api/node/apps",
+        "/api/node/status",
+        "/health",
+        "/status",
+        "/ping",
+        "/rag/status",
+        "/freevideo/status",
+        "/admin/api/tickets/unread",
+    )
+
     def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 5:
+            method = str(args[1] or "")
+            path = str(args[2] or "").split("?", 1)[0]
+            try:
+                status = int(args[4])
+            except (TypeError, ValueError):
+                status = 0
+            if any(p in path for p in self._ALWAYS_SUPPRESS_PATHS):
+                return False
+            if status in (200, 204, 304):
+                if path.startswith(self._NOISY_OK_PREFIXES):
+                    return False
+                if method == "GET" and (path == "/personas" or (path.startswith("/personas/") and path.endswith("/avatar"))):
+                    return False
+            return True
+
         msg = record.getMessage()
-        if "/api/tags" in msg:
+        if any(p in msg for p in self._ALWAYS_SUPPRESS_PATHS):
             return False
-        if record.args and "/api/tags" in str(record.args):
-            return False
+        if any(code in msg for code in ('" 200', '" 204', '" 304')):
+            if any(p in msg for p in self._NOISY_OK_PREFIXES):
+                return False
         return True
 
 logging.basicConfig(level=logging.INFO)
