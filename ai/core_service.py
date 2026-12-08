@@ -6302,6 +6302,34 @@ async def _generate_h3_image_via_local_freevideo(
     return img_bytes, f"h3img_{job_id}.png"
 
 
+_local_strata_ring_cache: dict[str, Any] = {"ts": 0.0, "available": False}
+
+
+async def _local_comfy_has_strata_ring() -> bool:
+    """Check whether local ComfyUI (:8190) has `StrataRingOffload` loaded.
+    Caches positive hits permanently and re-checks negative hits every 60s
+    so restarting ComfyUI with the plugin activates it automatically."""
+    if _local_strata_ring_cache.get("available"):
+        return True
+    now_ts = time.time()
+    if (now_ts - float(_local_strata_ring_cache.get("ts") or 0.0)) < 60.0:
+        return False
+    _local_strata_ring_cache["ts"] = now_ts
+    local_url = str(SETTINGS.get("FREEVIDEO_URL") or "http://127.0.0.1:8190").strip().rstrip("/")
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3.0)) as session:
+            async with session.get(f"{local_url}/object_info/StrataRingOffload") as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    if isinstance(data, dict) and "StrataRingOffload" in data:
+                        _local_strata_ring_cache["available"] = True
+                        logging.info("[StrataRing] Detected StrataRingOffload node on local ComfyUI")
+                        return True
+    except Exception:
+        pass
+    return False
+
+
 async def generate_turbo_studio_image(
     ctx: UserContext,
     prompt: str,
@@ -6726,6 +6754,23 @@ async def generate_turbo_studio_image(
             "inputs": {"model": model_src, "shift": 3.03},
         }
         model_src = ["15", 0]
+        if "bf16" in str(unet_name).lower() and not any(
+            q in str(unet_name).lower() for q in ("nvfp4", "fp8", "int8", "gguf")
+        ):
+            if await _local_comfy_has_strata_ring():
+                workflow_json["88"] = {
+                    "class_type": "StrataRingOffload",
+                    "inputs": {
+                        "model": model_src,
+                        "vram_cache_mode": "auto_hybrid",
+                        "manual_cache_gb": 0.0,
+                        "vram_headroom_gb": 2.5,
+                        "free_vram_after_sampling": True,
+                        "log_stats": True,
+                    },
+                }
+                model_src = ["88", 0]
+                logging.info(f"[Turbo Studio] Attached StrataRingOffload to {unet_name}")
 
     workflow_json["6"] = {
         "class_type": "CLIPTextEncode",
@@ -7296,12 +7341,14 @@ async def generate_krea2_image(
                         loras = obj_info.get("LoraLoader", {}).get("input", {}).get("required", {}).get("lora_name", [[]])[0]
 
                         has_krea2_edit = ("Krea2EditModelPatch" in obj_info) and ("Krea2EditGroundedEncode" in obj_info)
+                        has_strata_ring = ("StrataRingOffload" in obj_info)
 
                         _krea_model_cache = {
                             "unets": unets or [],
                             "clip": detected_clip,
                             "loras": loras or [],
-                            "has_krea2_edit": has_krea2_edit
+                            "has_krea2_edit": has_krea2_edit,
+                            "has_strata_ring": has_strata_ring,
                         }
         except Exception:
             pass
@@ -7325,6 +7372,12 @@ async def generate_krea2_image(
     clip_type = "krea2"
     sampler_name = "euler"
     scheduler = "simple"
+    has_local_strata_ring = False
+    if force_local_krea:
+        has_local_strata_ring = await _local_comfy_has_strata_ring()
+        if _krea_model_cache is not None:
+            _krea_model_cache["has_strata_ring"] = has_local_strata_ring
+
     if requested_base in ["anima", "cyberrealistic_anima", "animaturbo", "anime"]:
         if force_local_krea:
             matched_unet = next(
@@ -7375,7 +7428,13 @@ async def generate_krea2_image(
         logging.info(f"[Krea2] Base model: Raw (Sick Ollie Krea 2: {unet_model}, local={force_local_krea}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     else:
         if force_local_krea:
-            _pref_local = str(SETTINGS.get("KREA_LOCAL_MODEL") or "krea2_turbo_nvfp4.safetensors").strip()
+            _explicit_local = str(SETTINGS.get("KREA_LOCAL_MODEL") or "").strip()
+            if _explicit_local:
+                _pref_local = _explicit_local
+            elif has_local_strata_ring and "krea2_turbo_bf16.safetensors" in local_diffusion_files:
+                _pref_local = "krea2_turbo_bf16.safetensors"
+            else:
+                _pref_local = "krea2_turbo_nvfp4.safetensors"
             matched_unet = (
                 _pref_local
                 if _pref_local in local_diffusion_files
@@ -7663,6 +7722,27 @@ async def generate_krea2_image(
             }
         }
 
+    strata_ring_nodes = {}
+    if (
+        force_local_krea
+        and has_local_strata_ring
+        and "bf16" in str(unet_model).lower()
+        and not any(q in str(unet_model).lower() for q in ("nvfp4", "fp8", "int8", "gguf"))
+    ):
+        strata_ring_nodes["88"] = {
+            "class_type": "StrataRingOffload",
+            "inputs": {
+                "model": active_model_link,
+                "vram_cache_mode": "auto_hybrid",
+                "manual_cache_gb": 0.0,
+                "vram_headroom_gb": 2.5,
+                "free_vram_after_sampling": True,
+                "log_stats": True,
+            },
+        }
+        active_model_link = ["88", 0]
+        logging.info(f"[Krea2] Attached StrataRingOffload to full BF16 model {unet_model}")
+
     krea_workflow = {
         "1": {
             "class_type": "UNETLoader",
@@ -7726,6 +7806,7 @@ async def generate_krea2_image(
     }
     krea_workflow.update(lora_nodes)
     krea_workflow.update(face_ref_nodes)
+    krea_workflow.update(strata_ring_nodes)
     if force_local_krea:
         krea_workflow["_force_local"] = True
     if user_civitai_token_krea:
@@ -13525,6 +13606,7 @@ _BUILTIN_CHECKPOINT_VIDS: dict[str, tuple[int, str]] = {
     _norm_lora_key("CyberRealistic_Krea2_V4.0_nvfp4.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
     _norm_lora_key("CyberRealistic_Krea2_V4.0_int8_convrot.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
     _norm_lora_key("CyberRealistic_Krea2_V4.0_fp8_e4m3.safetensors"): (3357068, "CyberRealistic Krea 2 V4.0"),
+    _norm_lora_key("krea2_turbo_bf16.safetensors"): (3072332, "Krea 2 Turbo BF16"),
     _norm_lora_key("krea2_turbo_nvfp4.safetensors"): (3064058, "Krea 2 Turbo NVFP4"),
     _norm_lora_key("krea2_turbo_int8_convrot.safetensors"): (3091481, "Krea 2 Turbo INT8"),
     _norm_lora_key("SICK_OLLIE_Krea2-nvfp4.safetensors"): (3154408, "Sick Ollie Krea2"),
