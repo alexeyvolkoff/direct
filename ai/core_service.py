@@ -7429,10 +7429,14 @@ async def generate_krea2_image(
     else:
         if force_local_krea:
             _explicit_local = str(SETTINGS.get("KREA_LOCAL_MODEL") or "").strip()
-            if _explicit_local:
-                _pref_local = _explicit_local
-            elif has_local_strata_ring and "krea2_turbo_bf16.safetensors" in local_diffusion_files:
+            if (
+                has_local_strata_ring
+                and "krea2_turbo_bf16.safetensors" in local_diffusion_files
+                and (not _explicit_local or _explicit_local.lower() == "krea2_turbo_nvfp4.safetensors")
+            ):
                 _pref_local = "krea2_turbo_bf16.safetensors"
+            elif _explicit_local:
+                _pref_local = _explicit_local
             else:
                 _pref_local = "krea2_turbo_nvfp4.safetensors"
             matched_unet = (
