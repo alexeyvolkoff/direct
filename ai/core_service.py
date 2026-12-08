@@ -6302,7 +6302,7 @@ async def _generate_h3_image_via_local_freevideo(
     return img_bytes, f"h3img_{job_id}.png"
 
 
-_local_strata_ring_cache: dict[str, Any] = {"ts": 0.0, "available": False}
+_local_strata_ring_cache: dict = {"ts": 0.0, "available": False}
 
 
 async def _local_comfy_has_strata_ring() -> bool:
