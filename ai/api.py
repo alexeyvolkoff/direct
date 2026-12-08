@@ -2781,9 +2781,9 @@ async def assistant_info(omd_key: str | None = Depends(get_omd_key)):
     ctx = get_ctx(omd_key, force_reload=True)
     try:
         assistant = {
-            "assistant_name": ctx.settings.get("assistant_name", user_context.DEFAULT_ASSISTANT_NAME),
+            "assistant_name": ctx.settings.get("assistant_name") or user_context.DEFAULT_ASSISTANT_NAME,
             "name": ctx.settings.get("name") or ctx.settings.get("username") or "User",
-            "title": ctx.settings.get("assistant_title", user_context.DEFAULT_ASSISTANT_TITLE),
+            "title": ctx.settings.get("assistant_title") or user_context.DEFAULT_ASSISTANT_TITLE,
             "system_prompt": ctx.settings.get("system_prompt", ""),
             "assistant_appearance": ctx.settings.get("assistant_appearance", user_context.DEFAULT_ASSISTANT_APPEARANCE),
             "style": ctx.settings.get("style", ""),
@@ -6230,8 +6230,8 @@ async def get_personas_endpoint(request: Request, omd_key: str | None = Depends(
         june_desc = ctx.settings.get("assistant_appearance") or user_context.DEFAULT_ASSISTANT_APPEARANCE
         default_persona = {
             "id": "june",
-            "name": ctx.settings.get("assistant_name", "June"),
-            "title": ctx.settings.get("assistant_title", "Junior Assistant"),
+            "name": ctx.settings.get("assistant_name") or user_context.DEFAULT_ASSISTANT_NAME,
+            "title": ctx.settings.get("assistant_title") or user_context.DEFAULT_ASSISTANT_TITLE,
             "prompt": june_desc.strip(),
             "archetype": "domi",
             "lora": "DomiK4.safetensors",

@@ -53,9 +53,14 @@ export async function ensureAssistantDefaults(drive, storeOrKey, force = false) 
     } catch (_) {}
   }
 
+  const isDefaultTitle = (t) => {
+    const s = String(t || "").trim().toLowerCase();
+    return !s || s === "junior assistant" || s === "assistant" || s === "ai assistant";
+  };
   const needsPrompt = force || !currentSettings.system_prompt;
   const needsAvatar = force || !currentSettings.assistant_avatar;
   const needsName = force || !currentSettings.assistant_name || currentSettings.assistant_name === "June";
+  const needsTitle = force || isDefaultTitle(currentSettings.title);
 
   let info = null;
   if (drive && typeof drive.fetch === "function") {
@@ -115,7 +120,7 @@ export async function ensureAssistantDefaults(drive, storeOrKey, force = false) 
 
   const updates = {};
   const asstName = (info && info.assistant_name) || "June";
-  const asstTitle = (info && info.title) || "Junior assistant";
+  const asstTitle = (info && (info.title || info.assistant_title)) || "Junior assistant";
   const asstPrompt = (info && info.system_prompt) || DEFAULT_JUNE_SYSTEM_PROMPT;
   const asstFunPrompt = (info && info.fun_system_prompt) || DEFAULT_JUNE_FUN_PROMPT;
   const asstModel = (info && info.assistant_model) || "Domi";
@@ -124,22 +129,22 @@ export async function ensureAssistantDefaults(drive, storeOrKey, force = false) 
   if (!currentSettings.assistant_name || (needsName && asstName)) {
     updates.assistant_name = asstName;
   }
-  if (!currentSettings.title || currentSettings.title === "Junior assistant") {
+  if (needsTitle && asstTitle) {
     updates.title = asstTitle;
   }
   if (needsPrompt) {
     updates.system_prompt = asstPrompt;
-    if (!currentSettings.fun_system_prompt) {
+    if (force || !currentSettings.fun_system_prompt) {
       updates.fun_system_prompt = asstFunPrompt;
     }
   }
-  if (!currentSettings.assistant_model && asstModel) {
+  if ((force || !currentSettings.assistant_model) && asstModel) {
     updates.assistant_model = asstModel;
   }
-  if (!currentSettings.assistant_appearance && asstAppearance) {
+  if ((force || !currentSettings.assistant_appearance) && asstAppearance) {
     updates.assistant_appearance = asstAppearance;
   }
-  if (avatarDataUrl && !currentSettings.assistant_avatar) {
+  if (avatarDataUrl && (force || !currentSettings.assistant_avatar)) {
     updates.assistant_avatar = avatarDataUrl;
     updates.avatar_source = "node";
   }

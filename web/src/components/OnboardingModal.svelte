@@ -172,18 +172,16 @@
           if (settings.ai_node) {
             applyConfiguredAiNode(settings.ai_node);
           }
-          if (settings.assistant_name || settings.title || settings.assistant_avatar) {
+          if (!_isGenericDefaultPersona(settings)) {
             didHasConfiguredAssistant = true;
-            if (settings.assistant_name) assistantSummary.name = settings.assistant_name;
-            if (settings.title) assistantSummary.title = settings.title;
+            if (settings.assistant_name) assistantSummary = { ...assistantSummary, name: settings.assistant_name };
+            if (settings.title) assistantSummary = { ...assistantSummary, title: settings.title };
             if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
               const rawAvatar = settings.assistant_avatar.trim();
               if (rawAvatar.startsWith("data:image/")) {
-                assistantSummary.avatarUrl = rawAvatar;
-                assistantSummary.ready = true;
+                assistantSummary = { ...assistantSummary, avatarUrl: rawAvatar, ready: true };
               } else if (rawAvatar.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAvatar.replace(/\s+/g, ""))) {
-                assistantSummary.avatarUrl = "data:image/jpeg;base64," + rawAvatar;
-                assistantSummary.ready = true;
+                assistantSummary = { ...assistantSummary, avatarUrl: "data:image/jpeg;base64," + rawAvatar, ready: true };
               }
             }
           }
@@ -287,7 +285,7 @@
   // Step 4 state: Animation & Summary
   let canvasEl;
   let animFrameId;
-  let assistantSummary = { name: "June", title: "Junior assistant", avatarUrl: "", ready: false };
+  let assistantSummary = { name: "", title: "", avatarUrl: "", ready: false };
   let userLogin = "User";
   $: {
     const pUser = ($profileStore?.user || "").trim();
@@ -464,19 +462,23 @@
   }
 
   async function loadAssistantInfoForDrive(drive) {
-    if (!drive || typeof drive.fetch !== "function") return;
+    if (!drive || typeof drive.fetch !== "function") return false;
+    let loadedInfo = false;
     try {
       const res = await drive.fetch("/assistant");
       if (res && res.ok) {
         const data = await res.json();
         const info = data.result || data;
-        if (info && (info.assistant_name || info.title)) {
+        const nodeName = String(info?.assistant_name || "").trim();
+        const nodeTitle = String(info?.title || info?.assistant_title || "").trim();
+        if (nodeName || nodeTitle) {
           assistantSummary = {
             ...assistantSummary,
-            name: info.assistant_name || assistantSummary.name,
-            title: info.title || assistantSummary.title,
+            name: nodeName || assistantSummary.name,
+            title: nodeTitle || assistantSummary.title,
             ready: true,
           };
+          loadedInfo = true;
         }
       }
     } catch (err) {
@@ -498,18 +500,30 @@
         }
       }
     } catch (_) {}
+    return loadedInfo;
+  }
+
+  function _isGenericDefaultPersona(settings) {
+    if (!settings) return true;
+    const n = String(settings.assistant_name || "").trim().toLowerCase();
+    const t = String(settings.title || "").trim().toLowerCase();
+    const isDefaultName = !n || n === "june";
+    const isDefaultTitle = !t || t === "junior assistant" || t === "assistant" || t === "ai assistant";
+    return isDefaultName && isDefaultTitle;
   }
 
   let assistantFetchSeq = 0;
-  async function fetchAssistantSummary(effectiveChoice) {
+  async function fetchAssistantSummary(effectiveChoice, driveOverride = null) {
     const seq = ++assistantFetchSeq;
     const choice = effectiveChoice !== undefined ? effectiveChoice : (
       selectedAiChoice === "custom" && customNodeLinkId.trim()
         ? customNodeLinkId.trim()
         : selectedAiChoice
     );
+    const isAlternativeNode = Boolean(choice && !isVirtualAiNodeChoice(choice));
 
-    // 1. Check chatStore for existing assistant settings / avatar (GunDB or localStorage mirror)
+    // 1. Check chatStore for existing custom assistant settings / avatar
+    let cachedCustomPersona = false;
     try {
       const key = getSettingsKey();
       if (key) {
@@ -517,51 +531,53 @@
         const settings = await store.getAssistantSettings();
         if (seq !== assistantFetchSeq) return;
         if (settings) {
-          if (settings.assistant_name) {
-            assistantSummary.name = settings.assistant_name;
+          cachedCustomPersona = !_isGenericDefaultPersona(settings);
+          if (cachedCustomPersona) {
             didHasConfiguredAssistant = true;
           }
-          if (settings.title) {
-            assistantSummary.title = settings.title;
-            didHasConfiguredAssistant = true;
-          }
-          if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
-            const rawAvatar = settings.assistant_avatar.trim();
-            if (rawAvatar.startsWith("data:image/")) {
-              assistantSummary.avatarUrl = rawAvatar;
-              assistantSummary.ready = true;
-              didHasConfiguredAssistant = true;
-            } else if (rawAvatar.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAvatar.replace(/\s+/g, ""))) {
-              assistantSummary.avatarUrl = "data:image/jpeg;base64," + rawAvatar;
-              assistantSummary.ready = true;
-              didHasConfiguredAssistant = true;
+          if (!isAlternativeNode || cachedCustomPersona) {
+            if (settings.assistant_name && !assistantSummary.ready) {
+              assistantSummary = { ...assistantSummary, name: settings.assistant_name };
+            }
+            if (settings.title && !assistantSummary.ready && !_isGenericDefaultPersona(settings)) {
+              assistantSummary = { ...assistantSummary, title: settings.title };
+            }
+            if (settings.assistant_avatar && typeof settings.assistant_avatar === "string" && cachedCustomPersona) {
+              const rawAvatar = settings.assistant_avatar.trim();
+              if (rawAvatar.startsWith("data:image/")) {
+                assistantSummary = { ...assistantSummary, avatarUrl: rawAvatar, ready: true };
+              } else if (rawAvatar.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAvatar.replace(/\s+/g, ""))) {
+                assistantSummary = { ...assistantSummary, avatarUrl: "data:image/jpeg;base64," + rawAvatar, ready: true };
+              }
             }
           }
         }
       }
     } catch (_) {}
 
-    // If DID already has custom assistant configured, keep it and do not overwrite with node defaults or June
-    if (didHasConfiguredAssistant && assistantSummary.avatarUrl) {
+    // If user explicitly customized a non-default persona in DID and didn't pick an alternative node, keep it
+    if (cachedCustomPersona && assistantSummary.avatarUrl && !isAlternativeNode) {
       return;
     }
 
-    // 2. Query the selected drive
-    let targetDrive = null;
-    try {
-      targetDrive = resolveSelectedAiDrive(choice);
-    } catch (_) {}
+    // 2. Always query the chosen AI node's /assistant for its authoritative default name/title/avatar
+    let targetDrive = driveOverride || null;
+    if (!targetDrive) {
+      try {
+        targetDrive = resolveSelectedAiDrive(choice);
+      } catch (_) {}
+    }
 
+    let loadedFromNode = false;
     if (targetDrive && typeof targetDrive.fetch === "function") {
       try {
-        await loadAssistantInfoForDrive(targetDrive);
+        loadedFromNode = await loadAssistantInfoForDrive(targetDrive);
         if (seq !== assistantFetchSeq) return;
       } catch (_) {}
     }
 
     // 3. Fallback to same-origin fetch (/assistant & /assistant/avatar?size=160)
-    // Matches the local node or dev proxy endpoint directly
-    if (!assistantSummary.avatarUrl || !assistantSummary.ready) {
+    if (!loadedFromNode && (!assistantSummary.avatarUrl || !assistantSummary.ready)) {
       try {
         const resAv = await window.fetch("/assistant/avatar?size=160");
         if (seq !== assistantFetchSeq) return;
@@ -600,11 +616,13 @@
         if (resInfo && resInfo.ok) {
           const data = await resInfo.json();
           const info = data.result || data;
-          if (info && (info.assistant_name || info.title)) {
+          const nodeName = String(info?.assistant_name || "").trim();
+          const nodeTitle = String(info?.title || info?.assistant_title || "").trim();
+          if (nodeName || nodeTitle) {
             assistantSummary = {
               ...assistantSummary,
-              name: didHasConfiguredAssistant && assistantSummary.name ? assistantSummary.name : (info.assistant_name || assistantSummary.name),
-              title: didHasConfiguredAssistant && assistantSummary.title ? assistantSummary.title : (info.title || assistantSummary.title),
+              name: cachedCustomPersona && assistantSummary.name ? assistantSummary.name : (nodeName || assistantSummary.name),
+              title: cachedCustomPersona && assistantSummary.title ? assistantSummary.title : (nodeTitle || assistantSummary.title),
               ready: true,
             };
           }
@@ -648,29 +666,32 @@
         localStorage.setItem("omd_onboarding_completed", "true");
       } catch (_) {}
 
-      // 4. Try fetching real assistant info and avatar from the chosen AI node drive if user didn't have persona in DID
-      if (!didHasConfiguredAssistant) {
-        const targetDrive = resolveSelectedAiDrive(effectiveNodeChoice);
-        const settingsKey = getSettingsKey();
-        ensureAssistantDefaults(targetDrive, settingsKey, false).catch(() => {});
-      }
-      try {
-        await Promise.race([
-          fetchAssistantSummary(effectiveNodeChoice),
-          new Promise((r) => setTimeout(r, 1200))
-        ]);
-      } catch (_) {}
-
-      // Prepare Step 4 (Device Indexing)
+      // Prepare single shared drive for chosen AI node (avoids duplicate WebRTC handshakes)
       onboardingHttpDrive = resolveSelectedAiDrive(effectiveNodeChoice);
       onboardingDeviceDrive = isNativeStorageAvailable() ? new NativeStorageDrive() : new LocalDrive();
       onboardingChatStore = getChatStore(getSettingsKey());
       onboardingDeviceName = getDefaultWebDeviceName();
 
+      // 4. Fetch real assistant info and avatar from the chosen AI node drive
+      const isAltNode = Boolean(effectiveNodeChoice && !isVirtualAiNodeChoice(effectiveNodeChoice));
+      if (isAltNode) {
+        assistantSummary = { name: "", title: "", avatarUrl: "", ready: false };
+      }
+      if (!didHasConfiguredAssistant || isAltNode) {
+        const settingsKey = getSettingsKey();
+        ensureAssistantDefaults(onboardingHttpDrive, settingsKey, isAltNode).catch(() => {});
+      }
+      try {
+        await Promise.race([
+          fetchAssistantSummary(effectiveNodeChoice, onboardingHttpDrive),
+          new Promise((r) => setTimeout(r, 2500))
+        ]);
+      } catch (_) {}
+
       // Move to Device Indexing step!
       currentStep = 4;
-      if (!assistantSummary.avatarUrl) {
-        fetchAssistantSummary(effectiveNodeChoice).catch(() => {});
+      if (!assistantSummary.ready || !assistantSummary.avatarUrl) {
+        fetchAssistantSummary(effectiveNodeChoice, onboardingHttpDrive).catch(() => {});
       }
     } catch (err) {
       console.error("[Onboarding] Error during save:", err);
@@ -682,6 +703,12 @@
 
   function goToDoneStep() {
     currentStep = 5;
+    if (!assistantSummary.ready || !assistantSummary.title) {
+      const effChoice = selectedAiChoice === "custom" && customNodeLinkId.trim()
+        ? customNodeLinkId.trim()
+        : selectedAiChoice;
+      fetchAssistantSummary(effChoice, onboardingHttpDrive).catch(() => {});
+    }
     setTimeout(() => startConfetti(), 50);
   }
 
@@ -1122,7 +1149,13 @@
         {#if currentStep === 3}
           <div class="step-content">
             <div class="step-header">
-              <div class="header-icon-box ai-icon-box">🧠</div>
+              <div class="header-icon-box ai-icon-box">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="3" />
+                  <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
+                  <path d="M12 9.2l.85 1.95 1.95.85-1.95.85L12 14.8l-.85-1.95-1.95-.85 1.95-.85z" fill="currentColor" stroke="none" />
+                </svg>
+              </div>
               <h2>{$_("onboarding_ai_title", {}, "Выбор AI-ноды")}</h2>
               <p class="subtitle">
                 {$_("onboarding_ai_subtitle", {}, "AI-нода предоставляет вычислительный ресурс для ИИ-ассистента, RAG-поиска по вашей базе знаний и генерации контента.")}
@@ -1464,7 +1497,13 @@
               </div>
 
               <div class="summary-card">
-                <div class="summary-icon">🧠</div>
+                <div class="summary-icon ai-node-summary-icon">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="6" y="6" width="12" height="12" rx="3" />
+                    <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
+                    <path d="M12 9.2l.85 1.95 1.95.85-1.95.85L12 14.8l-.85-1.95-1.95-.85 1.95-.85z" fill="currentColor" stroke="none" />
+                  </svg>
+                </div>
                 <div class="summary-info">
                   <div class="summary-label">{$_("onboarding_summary_ainode", {}, "AI-нода")}</div>
                   <div class="summary-val">
@@ -1493,7 +1532,9 @@
                 </div>
                 <div class="summary-info">
                   <div class="summary-label">{$_("onboarding_summary_assistant", {}, "ИИ-ассистент")}</div>
-                  <div class="summary-val">{assistantSummary.name || 'June'} ({assistantSummary.title || 'Junior Assistant'})</div>
+                  <div class="summary-val">
+                    {assistantSummary.name || 'June'}{#if assistantSummary.title} ({assistantSummary.title}){/if}
+                  </div>
                 </div>
               </div>
 
@@ -1763,6 +1804,19 @@
 
   .ai-icon-box {
     background: rgba(139, 92, 246, 0.14);
+    color: #8B5CF6;
+  }
+
+  .onboard-overlay.dark .ai-icon-box {
+    color: #A78BFA;
+  }
+
+  .ai-node-summary-icon {
+    color: #8B5CF6;
+  }
+
+  .onboard-overlay.dark .ai-node-summary-icon {
+    color: #A78BFA;
   }
 
   .step-header h2 {
