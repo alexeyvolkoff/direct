@@ -1811,9 +1811,9 @@ ECOSYSTEM_QUERY_BASE_MODELS: Dict[str, List[str]] = {
 
 ECOSYSTEM_MAX_LORA_MB: Dict[str, float] = {
     "sdxl": 400.0,
-    "krea2": 650.0,
-    "anima": 650.0,
-    "zit": 650.0,
+    "krea2": 2500.0,
+    "anima": 1500.0,
+    "zit": 1500.0,
 }
 
 
@@ -2117,7 +2117,7 @@ async def search_civitai_loras(
 
 
 _LOCAL_LORA_DL_LOCK: Optional[asyncio.Lock] = None
-_MAX_CIVITAI_CACHE_BYTES = int(float(os.environ.get("DIRECT_CIVITAI_LORA_CACHE_GB", "6.0")) * (1024 ** 3))
+_MAX_CIVITAI_CACHE_BYTES = int(float(os.environ.get("DIRECT_CIVITAI_LORA_CACHE_GB", "24.0")) * (1024 ** 3))
 
 
 def _prune_civitai_lora_cache(loras_dir: str, max_bytes: int = _MAX_CIVITAI_CACHE_BYTES) -> None:
@@ -2329,7 +2329,7 @@ async def ensure_local_civitai_lora(
                     logger.warning(f"[CivitaiCache] Rejected POI LoRA version {vid}")
                     return None
                 if not allow_nsfw and m_data.get("nsfw") and lora_key not in SDXL_CIVITAI_LORA_REGISTRY:
-                    logger.warning(f"[CivitaiCache] Rejected NSFW LoRA version {vid} for guest")
+                    logger.warning(f"[CivitaiCache] Rejected NSFW LoRA version {vid} (allow_nsfw=False)")
                     return None
 
                 base_model = str(v_data.get("baseModel") or "").strip()
