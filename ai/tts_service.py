@@ -87,7 +87,12 @@ class TTSService:
             try:
                 import torch
                 if torch.cuda.is_available():
-                    self._device = "cuda"
+                    try:
+                        free_b, _ = torch.cuda.mem_get_info()
+                        free_mb = free_b // (1024 * 1024)
+                    except Exception:
+                        free_mb = 0
+                    self._device = "cuda" if free_mb >= 800 else "cpu"
                 else:
                     self._device = "cpu"
             except Exception:
@@ -104,8 +109,16 @@ class TTSService:
             from kokoro import KPipeline
             device = self._get_device()
             logger.info(f"[TTS] Initializing Kokoro KPipeline on {device}...")
-            self._pipeline = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M', device=device)
-            logger.info("[TTS] Kokoro KPipeline initialized successfully.")
+            try:
+                self._pipeline = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M', device=device)
+            except Exception as e:
+                if device == "cuda":
+                    logger.warning(f"[TTS] Kokoro CUDA init failed ({e}); falling back to CPU")
+                    self._device = "cpu"
+                    self._pipeline = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M', device="cpu")
+                else:
+                    raise
+            logger.info(f"[TTS] Kokoro KPipeline initialized successfully on {self._device}.")
         return self._pipeline
 
     def _resolve_voice(self, voice_name: str):

@@ -10591,18 +10591,30 @@ async def _perform_prompt_gen(ctx: UserContext,
         # [HALLUCINATION SHIELD]
         instruction_prompt += "\nCRITICAL: NEVER generate fake tool results. Do NOT use `tool_code` or `*System Tool Output:\n*` blocks yourself. Only the system provides tool results. If tools find nothing, state that it was not found. Do NOT invent content. Do NOT pretend to run actions like saving files by inventing system logs."
 
-    # === Conversational Voice Mode (Spoken response optimization for Chatterbox Turbo) ===
+    # === Conversational Voice Mode (Engine-aware & RAG-compatible spoken optimization) ===
     if ctx.settings.get("voice_mode") or ctx.settings.get("voice_stream"):
-        logging.info("[prompt] Injecting Conversational Voice Mode guidelines (Chatterbox)")
-        instruction_prompt += (
-            "\n\n*Voice & Conversational Guidelines (Spoken Chatterbox Mode)*:\n"
-            "- You are in a live voice conversation with the user, keeping the full context of this chat. Speak out loud directly to them — NEVER write essays, long paragraphs, or narration.\n"
-            "- Keep replies short, natural, intimate, and lively: typically 1 to 3 concise spoken sentences per turn.\n"
-            "- ALWAYS reply in natural spoken English while Voice Mode is active (even if the user speaks or types in Russian or another language, understand them completely and respond in spoken English, because your voice engine speaks English).\n"
-            "- You may naturally weave expressive vocal cues into your speech using these exact tags: [chuckle], [laugh], [sigh], [gasp]. Use them organically where they fit the mood (e.g. a soft [chuckle] when teasing, a gentle [sigh] when relaxed or flirty), without overusing them.\n"
-            "- Use em-dashes ('—') or ellipses ('...') for natural spoken pauses and breathy rhythm.\n"
-            "- Absolutely DO NOT use markdown headers, bullet lists, asterisk stage directions (*smiles*, *whispers*), code blocks, emojis, or raw URLs."
-        )
+        v_eng = str(ctx.settings.get("voice_engine") or "").strip().lower()
+        is_kokoro_voice = v_eng in ("kokoro", "direct")
+        logging.info(f"[prompt] Injecting Conversational Voice Mode guidelines (engine={v_eng or 'default'}, has_facts={bool(facts_text)})")
+        if is_kokoro_voice:
+            instruction_prompt += (
+                "\n\n*Voice & Conversational Guidelines (Spoken Kokoro Mode)*:\n"
+                "- You are in a live voice conversation with the user, keeping the full context of this chat. Speak out loud directly to them — NEVER write long essays or narration.\n"
+                "- Keep replies concise, warm, and natural: typically 1 to 3 spoken sentences per turn (or a short spoken summary if answering from *Known facts*).\n"
+                "- Reply in clear natural spoken English while Kokoro Voice Mode is active (even if the user asks in another language, understand them completely and answer clearly in spoken English).\n"
+                "- If *Known facts* / RAG results are provided, base your spoken answer accurately on them, naming the relevant document naturally without reading raw file paths character-by-character.\n"
+                "- Absolutely DO NOT use bracketed tags like [chuckle], markdown headers, bullet lists, asterisk stage directions (*smiles*), code blocks, emojis, or raw URLs."
+            )
+        else:
+            instruction_prompt += (
+                "\n\n*Voice & Conversational Guidelines (Spoken Chatterbox Mode)*:\n"
+                "- You are in a live voice conversation with the user, keeping the full context of this chat. Speak out loud directly to them — NEVER write essays, long paragraphs, or narration.\n"
+                "- Keep replies short, natural, warm, and lively: typically 1 to 3 concise spoken sentences per turn (or a crisp spoken summary when answering from *Known facts*).\n"
+                "- Reply in the same language the user speaks (English, Russian, German, etc.).\n"
+                "- If *Known facts* / RAG results are provided, ground your spoken answer accurately in them and refer to documents naturally instead of reciting long file paths.\n"
+                "- When speaking English, you may naturally weave expressive vocal cues using [chuckle], [laugh], [sigh], or [gasp] sparingly where they fit the mood.\n"
+                "- Use ellipses ('...') for natural spoken pauses. Absolutely DO NOT use markdown headers, bullet lists, asterisk stage directions (*smiles*, *whispers*), code blocks, emojis, or raw URLs."
+            )
 
 
     # === Gemma 4 Thinking Mode ===
@@ -11758,9 +11770,8 @@ _JEV_DEFAULT_FIRST_TOOL = {
 
 async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "default", provided_history: list|None = None) -> str:
     chat = chat or "default"
-    # Fast-path 1: In live voice mode (without explicit slash commands), skip intent routing
-    if (ctx.settings.get("voice_mode") or ctx.settings.get("voice_stream")) and not (prompt or "").strip().startswith("/"):
-        return "chat\nQuery: none\nReason: Live voice mode"
+    # Note: In live voice mode we still let Layer 0 (Jev CPU reflex, ~3ms) & Layer 1 run
+    # so spoken RAG queries (explore/search) work seamlessly alongside fast spoken chat.
 
     history = provided_history if provided_history is not None else []
     last_messages = history[-2:] if history else []

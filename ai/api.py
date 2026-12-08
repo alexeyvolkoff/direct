@@ -7451,8 +7451,11 @@ class TTSRequest(BaseModel):
     persona_id: Optional[str] = None
 
 
-async def _can_use_voice_chat(request: Request, omd_key: str | None = None) -> bool:
-    """Voice chat (TTS & STT) is restricted to Node Owners and Club Members (including Muse Pass)."""
+PUBLIC_CHAT_TTS_ENGINES = ("kokoro", "chatterbox", "chatterbox_ml")
+
+
+async def _is_voice_privileged_user(request: Request, omd_key: str | None = None) -> bool:
+    """True for Node Owners and Club/Muse members (unlocks extra engines & custom cloned voices)."""
     if trusted_owner_access(request):
         return True
     ctx = get_ctx(omd_key)
@@ -7467,34 +7470,65 @@ async def _can_use_voice_chat(request: Request, omd_key: str | None = None) -> b
         ):
             return True
     except Exception as e:
-        logging.debug(f"[_can_use_voice_chat] entitlement check error: {e}")
+        logging.debug(f"[_is_voice_privileged_user] entitlement check error: {e}")
     return False
+
+
+def _sanitize_public_tts_params(engine: str, voice: str) -> tuple[str, str]:
+    """Restricts regular (non-privileged) chat users strictly to Kokoro & Chatterbox built-in voices."""
+    eng = (engine or "").strip().lower()
+    if eng == "direct":
+        eng = "kokoro"
+    elif eng == "direct_chatterbox":
+        eng = "chatterbox"
+    elif eng == "direct_chatterbox_ml":
+        eng = "chatterbox_ml"
+    if eng not in PUBLIC_CHAT_TTS_ENGINES:
+        eng = "kokoro"
+
+    v = (voice or "").strip()
+    if eng in ("chatterbox", "chatterbox_ml"):
+        # Regular users cannot access private custom voice-cloning reference WAVs
+        return eng, "default"
+
+    from tts_service import DEFAULT_VOICES, VOICE_PROFILES
+    allowed_kokoro = {item["id"] for item in DEFAULT_VOICES} | set(VOICE_PROFILES.keys())
+    if v not in allowed_kokoro:
+        v = "june"
+    return eng, v
 
 
 @app.get("/api/tts/voices")
 async def get_tts_voices(request: Request, omd_key: str | None = Depends(get_omd_key)):
-    if not await _can_use_voice_chat(request, omd_key):
-        raise HTTPException(status_code=403, detail="Voice features are available to node owners and club members")
+    is_priv = await _is_voice_privileged_user(request, omd_key)
     from tts_service import tts_service
-    return {"voices": tts_service.get_voices(), "default": "default", "engine": "chatterbox"}
+    return {
+        "voices": tts_service.get_voices(),
+        "default": "june",
+        "engine": "kokoro",
+        "engines": ["kokoro", "chatterbox", "chatterbox_ml"] + (["silero_ru", "qwen3_tts"] if is_priv else []),
+        "privileged": is_priv,
+    }
 
 
 @app.post("/api/tts")
 async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | None = Depends(get_omd_key)):
-    if not await _can_use_voice_chat(request, omd_key):
-        raise HTTPException(status_code=403, detail="Voice features are available to node owners and club members")
+    is_priv = await _is_voice_privileged_user(request, omd_key)
     if not data.text or not data.text.strip():
         raise HTTPException(status_code=400, detail="Text is required")
     # If the user already muted/stopped audio in the chat UI, skip synthesis immediately
     if await request.is_disconnected():
         return Response(status_code=204)
+    text_to_speak = data.text.strip()
+    if not is_priv and len(text_to_speak) > 1500:
+        text_to_speak = text_to_speak[:1500]
     try:
         wav_bytes = b""
         eff_engine = (data.engine or "").strip().lower()
         eff_voice = (data.voice or "").strip()
 
-        # Resolve per-persona voice preferences if persona_id was passed
-        if data.persona_id and (not eff_voice or eff_voice == "default") and not eff_engine:
+        # Resolve per-persona voice preferences if persona_id was passed (privileged users only)
+        if is_priv and data.persona_id and (not eff_voice or eff_voice == "default") and not eff_engine:
             try:
                 import voice_call
                 p_prefs = voice_call._load_voice_prefs().get(data.persona_id) or {}
@@ -7518,31 +7552,44 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
             except Exception:
                 pass
 
+        if not is_priv:
+            eff_engine, eff_voice = _sanitize_public_tts_params(eff_engine, eff_voice)
+
         use_kokoro = eff_engine in ("kokoro", "direct")
-        use_silero_ru = eff_engine in ("silero_ru", "direct_silero_ru")
-        use_qwen3 = eff_engine in ("qwen3_tts", "direct_qwen3_tts")
+        use_silero_ru = is_priv and eff_engine in ("silero_ru", "direct_silero_ru")
+        use_qwen3 = is_priv and eff_engine in ("qwen3_tts", "direct_qwen3_tts")
         use_cb_ml = eff_engine in ("chatterbox_ml", "direct_chatterbox_ml")
+
+        # Auto-upgrade Chatterbox Turbo -> Chatterbox Multilingual for non-English text (e.g. Russian/German)
+        if not use_kokoro and not use_silero_ru and not use_qwen3 and not use_cb_ml:
+            try:
+                import voice_call
+                if voice_call._detect_speech_lang(text_to_speak, "en") != "en":
+                    use_cb_ml = True
+            except Exception:
+                pass
+
         if use_qwen3:
             import voice_call
             wav_bytes = await asyncio.to_thread(
                 voice_call._manager.direct_engine.synthesize_qwen3_wav_bytes,
-                data.text,
+                text_to_speak,
                 eff_voice or "vivian",
             )
         elif use_silero_ru:
             import voice_call
             wav_bytes = await asyncio.to_thread(
                 voice_call._manager.direct_engine.synthesize_silero_ru_wav_bytes,
-                data.text,
+                text_to_speak,
                 eff_voice or "xenia",
             )
         elif use_cb_ml:
             import voice_call
             from multilingual_tts import get_chatterbox_ml_tts
-            det_lang = voice_call._detect_speech_lang(data.text, "ru")
+            det_lang = voice_call._detect_speech_lang(text_to_speak, "ru")
             wav_bytes, _ = await asyncio.to_thread(
                 get_chatterbox_ml_tts().synthesize,
-                data.text,
+                text_to_speak,
                 lang=det_lang,
                 voice=(eff_voice or "default"),
                 out_format="wav",
@@ -7552,7 +7599,7 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
                 import voice_call
                 wav_bytes = await asyncio.to_thread(
                     voice_call._manager.direct_engine.synthesize_chatterbox_wav_bytes,
-                    data.text,
+                    text_to_speak,
                     eff_voice or "default",
                 )
             except ImportError as cb_err:
@@ -7561,7 +7608,7 @@ async def synthesize_speech(request: Request, data: TTSRequest, omd_key: str | N
         if use_kokoro:
             from tts_service import tts_service
             wav_bytes = await asyncio.to_thread(
-                tts_service.synthesize, data.text, voice=(eff_voice or None), speed=data.speed
+                tts_service.synthesize, text_to_speak, voice=(eff_voice or None), speed=data.speed
             )
         if not wav_bytes:
             raise HTTPException(status_code=500, detail="Failed to synthesize speech")
@@ -7659,9 +7706,7 @@ async def p2p_audio_speech_b64(request: Request, data: P2PSpeechRequest):
 
 @app.post("/api/stt")
 async def transcribe_speech_endpoint(request: Request, omd_key: str | None = Depends(get_omd_key)):
-    """Transcribe recorded voice audio (webm/ogg/wav) via local Faster-Whisper (CPU int8)."""
-    if not await _can_use_voice_chat(request, omd_key):
-        raise HTTPException(status_code=403, detail="Voice features are available to node owners and club members")
+    """Transcribe recorded voice audio (webm/ogg/wav) via local Faster-Whisper (CPU int8). Available for all chat users."""
     try:
         raw_bytes = await request.body()
         if not raw_bytes or len(raw_bytes) < 200:

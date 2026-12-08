@@ -319,11 +319,51 @@
 
   // Владелец ходит в общие шары ноды (файл остаётся на ФС), гость — аплоад байтов
   $: isOwnerMode = ragScope === "all";
-  // Voice TTS & Voice Mode are available only to node owners and club members (matching Studio entitlement)
-  $: canUseVoice = Boolean(isPrivateMode || isOwnerMode || ($profileStore && $profileStore.studio));
+  $: isVoicePrivileged = Boolean(isPrivateMode || isOwnerMode || ($profileStore && $profileStore.studio));
+  // Chat Voice Mode (Kokoro & Chatterbox TTS + Whisper STT) is available to all chat users.
+  // Dedicated Persona Voice Call dialer (/ai/voice) stays strictly owner-only.
+  $: canUseVoice = Boolean(httpDrive);
   $: if (!canUseVoice && $ttsState.voiceStreamEnabled) {
     ttsPlayer.setVoiceStreamEnabled(false);
     ttsPlayer.stop();
+  }
+
+  let chatVoiceEngine =
+    (typeof localStorage !== "undefined" && localStorage.getItem("omd_chat_voice_engine")) || "kokoro";
+  if (chatVoiceEngine !== "kokoro" && chatVoiceEngine !== "chatterbox") {
+    chatVoiceEngine = "kokoro";
+  }
+
+  function setChatVoiceEngine(nextEng) {
+    const clean = nextEng === "chatterbox" ? "chatterbox" : "kokoro";
+    chatVoiceEngine = clean;
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem("omd_chat_voice_engine", clean);
+      }
+    } catch (_) {}
+  }
+
+  function resolveChatVoiceConfig() {
+    const vp = activeChatPersona?.voice_prefs || {};
+    if (isVoicePrivileged && vp.engine && vp.engine !== "direct" && vp.engine !== "direct_chatterbox" && vp.engine !== "direct_chatterbox_ml") {
+      if (vp.engine === "direct_qwen3_tts") {
+        return { engine: "qwen3_tts", voice: vp.qwen3_voice || "vivian" };
+      }
+      if (vp.engine === "direct_silero_ru") {
+        return { engine: "silero_ru", voice: vp.silero_ru_voice || "xenia" };
+      }
+    }
+    if (chatVoiceEngine === "chatterbox") {
+      return {
+        engine: "chatterbox",
+        voice: (isVoicePrivileged && vp.chatterbox_voice) ? vp.chatterbox_voice : "default",
+      };
+    }
+    return {
+      engine: "kokoro",
+      voice: (isVoicePrivileged && vp.kokoro_voice) ? vp.kokoro_voice : "june",
+    };
   }
 
   let isRecordingVoice = false;
@@ -3890,6 +3930,7 @@ function lastFreshTitle(messages) {
     try {
       const effectiveStorage = resolveEffectiveStorage("");
       const loadedSettings = await loadAssistantSettingsForSend();
+      const voiceCfg = $ttsState.voiceStreamEnabled ? resolveChatVoiceConfig() : null;
       const sendBody = {
         content_mode: contentMode,
         settings: Object.assign(
@@ -3897,7 +3938,7 @@ function lastFreshTitle(messages) {
           loadedSettings || {},
           { auto_intent: autoIntent },
           effectiveStorage ? { defaultStorage: effectiveStorage } : {},
-          $ttsState.voiceStreamEnabled ? { voice_mode: true, voice_stream: true } : {}
+          $ttsState.voiceStreamEnabled ? { voice_mode: true, voice_stream: true, voice_engine: voiceCfg.engine } : {}
         ),
       };
       if ($ttsState.voiceStreamEnabled) {
@@ -3915,24 +3956,11 @@ function lastFreshTitle(messages) {
         chat.clearError();
       }
 
-      if ($ttsState.voiceStreamEnabled) {
-        const vp = activeChatPersona?.voice_prefs || {};
-        const eng = vp.engine === "direct"
-          ? "kokoro"
-          : (vp.engine === "direct_qwen3_tts"
-            ? "qwen3_tts"
-            : (vp.engine === "direct_silero_ru"
-              ? "silero_ru"
-              : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : ""))));
-        const voice = eng === "kokoro"
-          ? (vp.kokoro_voice || "")
-          : (eng === "qwen3_tts"
-            ? (vp.qwen3_voice || "vivian")
-            : (eng === "silero_ru" ? (vp.silero_ru_voice || "xenia") : (vp.chatterbox_voice || "")));
+      if ($ttsState.voiceStreamEnabled && voiceCfg) {
         ttsPlayer.startStreamingSession("live-" + Date.now(), httpDrive, {
-          personaId: activeChatPersona?.id || undefined,
-          engine: eng || undefined,
-          voice: voice || undefined,
+          personaId: isVoicePrivileged ? (activeChatPersona?.id || undefined) : undefined,
+          engine: voiceCfg.engine || undefined,
+          voice: voiceCfg.voice || undefined,
         });
       }
 
@@ -6438,23 +6466,11 @@ function lastFreshTitle(messages) {
                         title={$ttsState.activeId === m.id && $ttsState.state === 'playing' ? $_("stop_reading", {}, "Stop reading") : $_("read_aloud", {}, "Read aloud")}
                         on:click={() => {
                           const fullText = (m.parts || []).filter((p) => p.type === "text").map((p) => p.text || "").join("\n");
-                          const vp = activeChatPersona?.voice_prefs || {};
-                          const eng = vp.engine === "direct"
-                            ? "kokoro"
-                            : (vp.engine === "direct_qwen3_tts"
-                              ? "qwen3_tts"
-                              : (vp.engine === "direct_silero_ru"
-                                ? "silero_ru"
-                                : (vp.engine === "direct_chatterbox_ml" ? "chatterbox_ml" : (vp.engine === "direct_chatterbox" ? "chatterbox" : ""))));
-                          const voice = eng === "kokoro"
-                            ? (vp.kokoro_voice || "")
-                            : (eng === "qwen3_tts"
-                              ? (vp.qwen3_voice || "vivian")
-                              : (eng === "silero_ru" ? (vp.silero_ru_voice || "xenia") : (vp.chatterbox_voice || "")));
+                          const vCfg = resolveChatVoiceConfig();
                           ttsPlayer.playMessage(m.id, fullText, httpDrive, {
-                            personaId: activeChatPersona?.id || undefined,
-                            engine: eng || undefined,
-                            voice: voice || undefined,
+                            personaId: isVoicePrivileged ? (activeChatPersona?.id || undefined) : undefined,
+                            engine: vCfg.engine || undefined,
+                            voice: vCfg.voice || undefined,
                           });
                         }}
                       >
@@ -6932,6 +6948,26 @@ function lastFreshTitle(messages) {
             {/if}
           </div>
           <div class="voice-mode-actions">
+            <div class="voice-engine-switch" role="group" aria-label="TTS Engine">
+              <button
+                type="button"
+                class="voice-eng-btn"
+                class:active={chatVoiceEngine === "kokoro"}
+                title="Kokoro (Fast English TTS)"
+                on:click={() => setChatVoiceEngine("kokoro")}
+              >
+                Kokoro
+              </button>
+              <button
+                type="button"
+                class="voice-eng-btn"
+                class:active={chatVoiceEngine === "chatterbox"}
+                title="Chatterbox (Expressive & Multilingual TTS)"
+                on:click={() => setChatVoiceEngine("chatterbox")}
+              >
+                Chatterbox
+              </button>
+            </div>
             <button
               type="button"
               class="voice-mode-action-btn"
@@ -8972,6 +9008,34 @@ function lastFreshTitle(messages) {
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .voice-engine-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    gap: 2px;
+  }
+  .voice-eng-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+  }
+  .voice-eng-btn:hover {
+    color: var(--text-primary);
+  }
+  .voice-eng-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   .voice-mode-action-btn {
     border: 1px solid var(--border-color);
