@@ -18,6 +18,7 @@
   import DocumentPicker from "./DocumentPicker.svelte";
   import ImagePicker from "./ImagePicker.svelte";
   import FolderPicker from "./FolderPicker.svelte";
+  import BugReportModal from "./BugReportModal.svelte";
   import { uploadDocumentForImport, importUploadedFile, FILE_INPUT_ACCEPT } from "../lib/document-text.js";
   import { uploadImageForRecognize, recognizeUploadedImage } from "../lib/document-text.js";
   import { IMAGE_ACCEPT } from "../lib/file-accept.js";
@@ -25,6 +26,53 @@
   import { DEFAULT_STORAGE_PATH, parseStoragePath, cleanStoragePath, getLocalDevice, formatStoragePath, persistStoragePath, getDefaultStoragePath } from "../lib/storage-path.js";
   import { getStoredOmdKey } from "../lib/omd-key.js";
   let reportModalTarget = null;
+  let bugReportTarget = null;
+
+  function _extractMsgText(msg) {
+    if (!msg) return "";
+    if (Array.isArray(msg.parts)) {
+      return msg.parts
+        .filter((p) => p && p.type === "text" && p.text)
+        .map((p) => p.text)
+        .join("\n")
+        .trim();
+    }
+    return String(msg.content || msg.text || "").trim();
+  }
+
+  function findPrecedingUserPrompt(msgId) {
+    const list = Array.isArray(displayMessages) ? displayMessages : [];
+    const idx = list.findIndex((x) => x && x.id === msgId);
+    if (idx > 0) {
+      for (let i = idx - 1; i >= 0; i--) {
+        if (list[i]?.role === "user") {
+          const txt = _extractMsgText(list[i]);
+          if (txt) return txt;
+        }
+      }
+    }
+    return "";
+  }
+
+  function openBugReport(m, imgData = null) {
+    const fullText = _extractMsgText(m);
+    const prevPrompt = findPrecedingUserPrompt(m?.id);
+    const hordeMeta = getHordeBadgeInfo(m);
+    const clientHorde = typeof getClientHordeSettings === "function" ? getClientHordeSettings() : {};
+    bugReportTarget = {
+      kind: imgData ? "chat_image_report" : "chat_message_report",
+      messageId: m?.id || "",
+      chatId: chatId || "",
+      originalPrompt: prevPrompt,
+      assistantResponse: fullText.slice(0, 4000),
+      imagePrompt: imgData ? formatDisplayPrompt(imgData.prompt || "") : "",
+      imageTitle: imgData?.title || "",
+      imagePath: imgData?.path || imgData?.url || "",
+      model: hordeMeta?.model || hordeMeta?.shortModel || clientHorde?.model || "",
+      contentMode: contentMode || "work",
+      aiProvider: clientHorde?.provider || "",
+    };
+  }
   export let isPublicAiNode = false;
   import { sanitizeExternalCheckoutText } from "../lib/platform.js";
   import { DEFAULT_JUNE_SYSTEM_PROMPT, DEFAULT_JUNE_FUN_PROMPT, blobToDataUrl } from "../lib/assistant-defaults.js";
@@ -6144,6 +6192,23 @@ function lastFreshTitle(messages) {
                                 <span>{$_("chat_start_story", {}, "Start Story")}</span>
                               </button>
                             {/if}
+                            <button
+                              type="button"
+                              class="image-action-btn"
+                              title={$_("report_bug", {}, "Report a bug")}
+                              on:click={() => openBugReport(m, block.data)}
+                            >
+                              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="m8 2 1.88 1.88" />
+                                <path d="M14.12 3.88 16 2" />
+                                <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+                                <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" />
+                                <path d="M12 20v-9" />
+                                <path d="M6 13H2" />
+                                <path d="M22 13h-4" />
+                              </svg>
+                              <span>{$_("report_bug", {}, "Report a bug")}</span>
+                            </button>
                           </div>
                           {#if !isFailed && tempShownImages[imgKey] && !savedToDevice[imgKey] && !regeneratingImages[imgKey] && !isStorageOnAiNode()}
                             <div class="chat-image-warning-banner">
@@ -6428,6 +6493,23 @@ function lastFreshTitle(messages) {
                             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
                           </svg>
                         {/if}
+                      </button>
+
+                      <button
+                        type="button"
+                        class="tool-btn"
+                        title={$_("report_bug", {}, "Report a bug")}
+                        on:click={() => openBugReport(m, null)}
+                      >
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="m8 2 1.88 1.88" />
+                          <path d="M14.12 3.88 16 2" />
+                          <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+                          <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" />
+                          <path d="M12 20v-9" />
+                          <path d="M6 13H2" />
+                          <path d="M22 13h-4" />
+                        </svg>
                       </button>
 
                       {#if !isPrivateMode && !isOwnerMode}
@@ -7122,6 +7204,18 @@ function lastFreshTitle(messages) {
       messageId={reportModalTarget.messageId}
       contentExcerpt={reportModalTarget.contentExcerpt}
       on:close={() => { reportModalTarget = null; }}
+    />
+  {/if}
+
+  {#if bugReportTarget}
+    <BugReportModal
+      target={bugReportTarget}
+      {isDarkTheme}
+      {httpDrive}
+      omdKey={getStoredOmdKey() || ""}
+      callerDid={($profileStore && $profileStore.did) || ""}
+      userName={($profileStore && ($profileStore.name || $profileStore.user)) || ""}
+      on:close={() => { bugReportTarget = null; }}
     />
   {/if}
 

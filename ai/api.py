@@ -7748,6 +7748,7 @@ class PushInboxReadInput(BaseModel):
     id: Optional[str] = ""
     all: bool = False
     omd_key: Optional[str] = ""
+    did: Optional[str] = ""
 
 
 def _resolve_push_caller_owner(request: Request, omd_key: str = "") -> tuple[user_context.UserContext, bool]:
@@ -7852,14 +7853,22 @@ async def push_test_endpoint(request: Request, data: Optional[PushTestInput] = N
 
 
 @app.get("/push/inbox")
-async def push_inbox_endpoint(request: Request, omd_key: str = ""):
+async def push_inbox_endpoint(request: Request, omd_key: str = "", did: str = ""):
     import push_service
     key = omd_key or _extract_omd_key(request) or ""
     ctx, is_owner = _resolve_push_caller_owner(request, key)
+    caller_did = (
+        did
+        or request.headers.get("X-OMD-Caller-DID")
+        or request.headers.get("X-OMD-DID")
+        or ""
+    ).strip()
+    caller_uid = ctx.user_id if (ctx.user_id and ctx.user_id not in ("guest", "anonymous", "system")) else ""
     items = push_service.list_unread_inbox(
         owner_only=is_owner,
-        user_id="" if is_owner else (ctx.user_id if ctx.user_id != "guest" else ""),
-        omd_key="" if is_owner else key,
+        user_id=caller_uid,
+        omd_key=key,
+        caller_did=caller_did,
     )
     return {"status": "ok", "items": items}
 
@@ -7869,14 +7878,139 @@ async def push_inbox_read_endpoint(request: Request, data: Optional[PushInboxRea
     import push_service
     key = (data.omd_key if data else "") or _extract_omd_key(request) or ""
     ctx, is_owner = _resolve_push_caller_owner(request, key)
+    caller_did = (
+        (data.did if data else "")
+        or request.headers.get("X-OMD-Caller-DID")
+        or request.headers.get("X-OMD-DID")
+        or ""
+    ).strip()
+    caller_uid = ctx.user_id if (ctx.user_id and ctx.user_id not in ("guest", "anonymous", "system")) else ""
     updated = push_service.mark_inbox_read(
         notif_id=(data.id if data else "") or "",
         mark_all=bool(data.all) if data else False,
         owner_only=is_owner,
-        user_id="" if is_owner else (ctx.user_id if ctx.user_id != "guest" else ""),
-        omd_key="" if is_owner else key,
+        user_id=caller_uid,
+        omd_key=key,
+        caller_did=caller_did,
     )
     return {"status": "ok", "updated": updated}
+
+
+class SupportChatInput(BaseModel):
+    category: str = "question"
+    message: str
+    history: Optional[list[dict]] = None
+    omd_key: Optional[str] = ""
+
+
+class SupportTicketInput(BaseModel):
+    category: str = "bug"
+    source: str = "support_chat"
+    subject: Optional[str] = ""
+    description: Optional[str] = ""
+    transcript: Optional[list[dict]] = None
+    report_context: Optional[dict] = None
+    user_name: Optional[str] = ""
+    omd_key: Optional[str] = ""
+    did: Optional[str] = ""
+
+
+@app.post("/support/chat")
+async def support_chat_endpoint(request: Request, data: SupportChatInput):
+    import support_service
+    key = (data.omd_key or "").strip() or (_extract_omd_key(request) or "").strip()
+    ctx = get_ctx(key)
+    msg = (data.message or "").strip()
+    if not msg:
+        raise HTTPException(status_code=400, detail="Message is required")
+    res = await support_service.run_support_chat(
+        ctx,
+        category=data.category or "question",
+        message=msg,
+        history=data.history or [],
+        public_tags=_request_public_tags(request),
+    )
+    return {"status": "ok", **res}
+
+
+@app.post("/support/tickets")
+async def support_create_ticket_endpoint(request: Request, data: SupportTicketInput):
+    import push_service
+    import support_service
+
+    key = (data.omd_key or "").strip() or (_extract_omd_key(request) or "").strip()
+    ctx = get_ctx(key)
+    caller_did = (
+        (data.did or "").strip()
+        or request.headers.get("X-OMD-Caller-DID")
+        or request.headers.get("X-OMD-DID")
+        or ""
+    ).strip()
+    header_user = (request.headers.get("X-OMD-User") or "").strip()
+    user_name = (
+        (data.user_name or "").strip()
+        or header_user
+        or (ctx.settings.get("name") if isinstance(ctx.settings, dict) else "")
+        or (ctx.user_id if ctx.user_id not in ("guest", "anonymous", "system") else "")
+    )
+    caller_uid = ctx.user_id if (ctx.user_id and ctx.user_id not in ("guest", "anonymous", "system")) else ""
+
+    desc = (data.description or "").strip()
+    has_transcript = bool(data.transcript and len(data.transcript) > 0)
+    if not desc and not has_transcript and not (data.report_context or {}):
+        raise HTTPException(status_code=400, detail="Ticket description or transcript is required")
+
+    ticket = support_service.create_ticket(
+        category=data.category or "bug",
+        source=data.source or "support_chat",
+        subject=data.subject or "",
+        description=desc,
+        transcript=data.transcript or [],
+        report_context=data.report_context or {},
+        user_name=user_name,
+        user_id=caller_uid,
+        caller_did=caller_did,
+        omd_key_hash=push_service._hash_key(key),
+    )
+
+    # Notify node owner (admin) via inbox + push
+    try:
+        cat_label = {"bug": "🐛 Bug", "feature": "💡 Feature", "question": "❓ Question"}.get(ticket["category"], "🎫 Ticket")
+        who = user_name or (caller_did[:14] + "…" if caller_did else "User")
+        await push_service.send_custom_push(
+            title=f"{cat_label}: {ticket['subject'][:80]}",
+            body=f"От {who}: {(desc or ticket['subject'])[:180]}",
+            url="/admin",
+            tag=f"support_ticket_{ticket['id']}",
+            owner_only=True,
+            data={"type": "support_ticket_new", "ticket_id": ticket["id"]},
+        )
+    except Exception as _pe:
+        logging.warning(f"[Support] Admin push notification failed: {_pe}")
+
+    return {"status": "ok", "ticket": ticket}
+
+
+@app.get("/support/tickets/mine")
+async def support_list_my_tickets_endpoint(request: Request, omd_key: str = "", did: str = ""):
+    import push_service
+    import support_service
+
+    key = (omd_key or "").strip() or (_extract_omd_key(request) or "").strip()
+    ctx = get_ctx(key)
+    caller_did = (
+        (did or "").strip()
+        or request.headers.get("X-OMD-Caller-DID")
+        or request.headers.get("X-OMD-DID")
+        or ""
+    ).strip()
+    caller_uid = ctx.user_id if (ctx.user_id and ctx.user_id not in ("guest", "anonymous", "system")) else ""
+    items = support_service.list_user_tickets(
+        caller_did=caller_did,
+        omd_key_hash=push_service._hash_key(key),
+        user_id=caller_uid,
+    )
+    return {"status": "ok", "tickets": items}
 
 
 # --- On My Document: native Univer docs converter (odt/docx -> univer.json) ---

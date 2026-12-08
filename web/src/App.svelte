@@ -78,6 +78,8 @@
   import { getViewerSettings } from "./lib/viewer-settings.js";
   import { syncExistingWebPushSubscription, initNativePushListeners } from "./lib/push-notifications.js";
   import NotificationCenter from "./components/NotificationCenter.svelte";
+  import SupportModal from "./components/SupportModal.svelte";
+  import { openSupportModal } from "./lib/support-store.js";
   import {
     unreadNotifications,
     pushIncomingNotification,
@@ -4850,9 +4852,16 @@
     const drv = getHttpDriveForDevice(chatTargetDevice);
     if (drv) {
       const key = (identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || "";
-      notifFetchFn = (p, opts) => drv.fetch(p, opts);
+      const callerDid = (identity && (identity.did || identity.pub || identity.pair?.pub)) || "";
+      notifFetchFn = (p, opts = {}) => {
+        const nextHeaders = Object.assign({}, opts.headers || {});
+        if (callerDid && !nextHeaders["X-OMD-DID"]) {
+          nextHeaders["X-OMD-DID"] = callerDid;
+        }
+        return drv.fetch(p, Object.assign({}, opts, { headers: nextHeaders }));
+      };
       notifOmdKey = key;
-      notifCanPoll = Boolean(drv.isPrivateMode || (identity && identity.type === "persistent"));
+      notifCanPoll = Boolean(drv.isPrivateMode || (identity && identity.type === "persistent") || key || callerDid);
       if (notifCanPoll && !pushSubscriptionSyncedOnce) {
         pushSubscriptionSyncedOnce = true;
         const curSt =
@@ -4892,6 +4901,15 @@
 
   async function handlePushActionDispatch(action, payload) {
     const extra = (payload && payload.data) || {};
+    if (
+      action === "open_support" ||
+      extra.action === "open_support" ||
+      extra.type === "support_ticket_reply" ||
+      String(payload?.url || "").includes("support=1")
+    ) {
+      openSupportModal("question", "tickets");
+      return;
+    }
     const widgetUrl = String(extra.widget_url || "").trim();
     const actionUrl = String(extra.action_url || "").trim();
     const itemId = String(extra.item_id || "").trim();
@@ -8748,6 +8766,14 @@ async function blobToBase64(blob) {
   fetchFn={notifFetchFn}
   omdKey={notifOmdKey}
   on:action={(e) => handlePushActionDispatch(e.detail?.action || 'open', e.detail?.payload || {})}
+/>
+
+<SupportModal
+  fetchFn={notifFetchFn}
+  omdKey={notifOmdKey}
+  callerDid={(identity && (identity.did || identity.pub || identity.pair?.pub)) || ""}
+  userName={(currentProfileData && (currentProfileData.name || currentProfileData.user)) || (identity && identity.profile && (identity.profile.name || identity.profile.user)) || ""}
+  {isDarkTheme}
 />
 
 {#if toastMessage}

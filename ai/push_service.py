@@ -30,7 +30,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VAPID_KEYS_PATH = os.path.join(BASE_DIR, "vapid_keys.json")
 SUBSCRIPTIONS_PATH = os.path.join(BASE_DIR, "push_subscriptions.json")
 INBOX_PATH = os.path.join(BASE_DIR, "push_inbox.json")
-MAX_INBOX_ITEMS = 50
+MAX_INBOX_ITEMS = 300
 
 DEFAULT_NATIVE_RELAY_URL = os.environ.get("OMD_PUSH_RELAY_URL", "https://disk.direct:8765/api/push/native")
 DEFAULT_PUBLIC_ORIGIN = os.environ.get("OMD_PUBLIC_ORIGIN", "https://disk.direct").rstrip("/")
@@ -265,18 +265,70 @@ def _save_inbox_unlocked(items: list[dict[str, Any]]) -> None:
     os.replace(tmp_path, INBOX_PATH)
 
 
-def _matches_inbox_caller(item: dict[str, Any], owner_only: bool, user_id: str, key_hash: str) -> bool:
+def _normalize_did(did: str) -> str:
+    clean = str(did or "").strip()
+    if clean.startswith("did:gun:"):
+        clean = clean[8:].strip()
+    return clean
+
+
+def _caller_reader_id(
+    owner_only: bool = False,
+    user_id: str = "",
+    key_hash: str = "",
+    caller_did: str = "",
+) -> str:
+    norm_did = _normalize_did(caller_did)
+    if norm_did:
+        return f"did:{norm_did}"
+    if key_hash:
+        return f"key:{key_hash}"
+    if user_id and user_id not in ("guest", "anonymous", "system"):
+        return f"uid:{user_id}"
+    if owner_only:
+        return "owner"
+    return ""
+
+
+def _matches_inbox_caller(
+    item: dict[str, Any],
+    owner_only: bool,
+    user_id: str,
+    key_hash: str,
+    caller_did: str = "",
+) -> bool:
+    # Broadcast system announcements are visible to every caller (per-reader read_by tracking)
+    if bool(item.get("broadcast", False)):
+        return True
     # CRITICAL: owner_only items (e.g. Autopilot moderation & X replies) must NEVER
     # be returned to non-owner / guest / demo users.
     if bool(item.get("owner_only", True)):
         return bool(owner_only)
-    if owner_only:
-        return not item.get("user_id") and not item.get("omd_key_hash")
+
+    norm_did = _normalize_did(caller_did)
+    item_dids = {_normalize_did(d) for d in (item.get("target_dids") or []) if _normalize_did(d)}
+    single_did = _normalize_did(item.get("target_did") or "")
+    if single_did:
+        item_dids.add(single_did)
+
+    if norm_did and item_dids and norm_did in item_dids:
+        return True
+    if key_hash and item.get("omd_key_hash") and item.get("omd_key_hash") == key_hash:
+        return True
     if user_id and user_id not in ("guest", "anonymous", "system") and item.get("user_id") == user_id:
         return True
-    if key_hash and item.get("omd_key_hash") == key_hash:
-        return True
+    if owner_only:
+        return not item.get("user_id") and not item.get("omd_key_hash") and not item_dids
     return False
+
+
+def _is_inbox_item_read_for_caller(item: dict[str, Any], reader_id: str) -> bool:
+    if bool(item.get("broadcast", False)):
+        if not reader_id:
+            return False
+        read_by = item.get("read_by") or []
+        return reader_id in read_by
+    return bool(item.get("read", False))
 
 
 def record_inbox_notification(
@@ -284,10 +336,21 @@ def record_inbox_notification(
     owner_only: bool = False,
     user_id: str = "",
     omd_key: str = "",
+    omd_key_hash: str = "",
+    target_did: str = "",
+    target_dids: Optional[list[str]] = None,
+    broadcast: bool = False,
 ) -> dict[str, Any]:
     """Stores a notification in the node inbox so the app can surface unread items on startup."""
     tag = str(payload_obj.get("tag") or "").strip()
     now_ms = int(payload_obj.get("timestamp") or int(time.time() * 1000))
+    norm_dids = sorted({
+        _normalize_did(d)
+        for d in ([target_did] + list(target_dids or []))
+        if _normalize_did(d)
+    })
+    eff_key_hash = (omd_key_hash or "").strip() or _hash_key(omd_key)
+    has_explicit_target = bool(broadcast or norm_dids or user_id or eff_key_hash)
     entry: dict[str, Any] = {
         "id": f"notif_{now_ms}_{uuid.uuid4().hex[:8]}",
         "title": str(payload_obj.get("title") or "Disk Direct"),
@@ -299,14 +362,27 @@ def record_inbox_notification(
         "data": payload_obj.get("data") or {},
         "timestamp": now_ms,
         "read": False,
-        "owner_only": bool(owner_only or (not user_id and not omd_key)),
+        "read_by": [],
+        "broadcast": bool(broadcast),
+        "owner_only": bool(owner_only or (not has_explicit_target)),
         "user_id": user_id or "",
-        "omd_key_hash": _hash_key(omd_key),
+        "omd_key_hash": eff_key_hash,
+        "target_did": norm_dids[0] if norm_dids else "",
+        "target_dids": norm_dids,
     }
     with _lock:
         items = _load_inbox_unlocked()
-        if tag:
-            items = [it for it in items if not (it.get("tag") == tag and not it.get("read"))]
+        if tag and not broadcast:
+            items = [
+                it for it in items
+                if not (
+                    it.get("tag") == tag
+                    and not it.get("read")
+                    and it.get("omd_key_hash") == eff_key_hash
+                    and it.get("target_did", "") == entry["target_did"]
+                    and it.get("user_id", "") == entry["user_id"]
+                )
+            ]
         items.append(entry)
         _save_inbox_unlocked(items)
     return entry
@@ -316,13 +392,16 @@ def list_unread_inbox(
     owner_only: bool = False,
     user_id: str = "",
     omd_key: str = "",
+    caller_did: str = "",
 ) -> list[dict[str, Any]]:
     key_hash = _hash_key(omd_key)
+    reader_id = _caller_reader_id(owner_only=owner_only, user_id=user_id, key_hash=key_hash, caller_did=caller_did)
     with _lock:
         items = _load_inbox_unlocked()
     unread = [
         it for it in items
-        if not it.get("read") and _matches_inbox_caller(it, owner_only, user_id, key_hash)
+        if _matches_inbox_caller(it, owner_only, user_id, key_hash, caller_did=caller_did)
+        and not _is_inbox_item_read_for_caller(it, reader_id)
     ]
     unread.sort(key=lambda x: int(x.get("timestamp") or 0), reverse=True)
     return unread
@@ -334,20 +413,30 @@ def mark_inbox_read(
     owner_only: bool = False,
     user_id: str = "",
     omd_key: str = "",
+    caller_did: str = "",
 ) -> int:
     key_hash = _hash_key(omd_key)
+    reader_id = _caller_reader_id(owner_only=owner_only, user_id=user_id, key_hash=key_hash, caller_did=caller_did)
     clean_id = (notif_id or "").strip()
     updated = 0
     with _lock:
         items = _load_inbox_unlocked()
         for it in items:
-            if it.get("read"):
+            if not _matches_inbox_caller(it, owner_only, user_id, key_hash, caller_did=caller_did):
                 continue
-            if not _matches_inbox_caller(it, owner_only, user_id, key_hash):
+            if _is_inbox_item_read_for_caller(it, reader_id):
                 continue
             if mark_all or (clean_id and it.get("id") == clean_id):
-                it["read"] = True
-                updated += 1
+                if bool(it.get("broadcast", False)):
+                    if reader_id:
+                        rb = list(it.get("read_by") or [])
+                        if reader_id not in rb:
+                            rb.append(reader_id)
+                            it["read_by"] = rb[-500:]
+                            updated += 1
+                else:
+                    it["read"] = True
+                    updated += 1
         if updated:
             _save_inbox_unlocked(items)
     return updated
@@ -626,12 +715,17 @@ async def send_custom_push(
     owner_only: bool = False,
     user_id: str = "",
     omd_key: str = "",
+    omd_key_hash: str = "",
+    target_did: str = "",
+    target_dids: Optional[list[str]] = None,
+    broadcast: bool = False,
     target_endpoint: str = "",
     fallback_storage: str = "",
+    skip_inbox: bool = False,
 ) -> dict[str, Any]:
     """
-    Sends a custom Rich Push notification to matching subscribed devices (both Web Push & Native Mobile).
-    Supports {defaultStorage} resolution per device or via image_rel_path.
+    Sends a custom Rich Push notification to matching subscribed devices (both Web Push & Native Mobile)
+    and records a persistent in-app bell inbox entry (supporting broadcast, DID, user_id, and key_hash targeting).
     """
     vapid_keys = ensure_vapid_keys()
     local_link_id, local_node_name = get_local_node_identity()
@@ -653,24 +747,36 @@ async def send_custom_push(
         "",
     )
     inbox_image = image or (build_p2p_url(effective_inbox_storage, image_rel_path) if image_rel_path else "")
-    inbox_entry = record_inbox_notification(
-        {
-            "title": title or "Disk Direct",
-            "body": body or "",
-            "image": inbox_image,
-            "url": _resolve_placeholder_storage(url or "/", effective_inbox_storage),
-            "tag": tag or "",
-            "actions": actions or [],
-            "data": {**inbox_extra, **({"image": inbox_image} if inbox_image and not inbox_extra.get("image") else {})},
-            "timestamp": int(time.time() * 1000),
-        },
-        owner_only=owner_only,
-        user_id=user_id,
-        omd_key=omd_key,
-    )
+    inbox_entry = None
+    if not skip_inbox:
+        inbox_entry = record_inbox_notification(
+            {
+                "title": title or "Disk Direct",
+                "body": body or "",
+                "image": inbox_image,
+                "url": _resolve_placeholder_storage(url or "/", effective_inbox_storage),
+                "tag": tag or "",
+                "actions": actions or [],
+                "data": {**inbox_extra, **({"image": inbox_image} if inbox_image and not inbox_extra.get("image") else {})},
+                "timestamp": int(time.time() * 1000),
+            },
+            owner_only=owner_only,
+            user_id=user_id,
+            omd_key=omd_key,
+            omd_key_hash=omd_key_hash,
+            target_did=target_did,
+            target_dids=target_dids,
+            broadcast=broadcast,
+        )
 
     if not targets:
-        return {"sent": 0, "failed": 0, "total": 0, "detail": "No subscribed devices"}
+        return {
+            "sent": 0,
+            "failed": 0,
+            "total": 0,
+            "inbox_id": inbox_entry["id"] if inbox_entry else "",
+            "detail": "Saved to in-app inbox (no push devices subscribed)",
+        }
 
     sent = 0
     failed = 0
@@ -696,7 +802,8 @@ async def send_custom_push(
             extra_data["default_storage"] = dev_storage
         if resolved_image and not extra_data.get("image"):
             extra_data["image"] = resolved_image
-        extra_data["inbox_id"] = inbox_entry["id"]
+        if inbox_entry:
+            extra_data["inbox_id"] = inbox_entry["id"]
 
         payload_obj: dict[str, Any] = {
             "type": "custom_push",
@@ -745,5 +852,6 @@ async def send_custom_push(
         "failed": failed,
         "pruned": len(stale_endpoints),
         "total": len(targets),
+        "inbox_id": inbox_entry["id"] if inbox_entry else "",
         "errors": errors[:3],
     }

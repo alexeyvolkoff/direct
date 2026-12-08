@@ -10,6 +10,7 @@
 	import { appVersion, otaState, applyOtaUpdateNow } from "../../ota-updater.js";
 	import { translate } from "../../i18n/index.js";
 	import { unreadCount, openNotificationsModal } from "../../notification-inbox.js";
+	import { openSupportModal, DISCORD_INVITE_URL } from "../../support-store.js";
 
 	let { readonly, menuOptions, onnavigate = null } = $props();
 
@@ -20,6 +21,19 @@
 
 	let profile = $state(typeof window !== "undefined" ? window.__omdProfile : null);
 	let imgFailed = $state(false);
+	let moreMenuOpen = $state(false);
+	let moreMenuWrapEl = $state(null);
+
+	function handleMoreDocClick(e) {
+		if (moreMenuOpen && moreMenuWrapEl && !moreMenuWrapEl.contains(e.target)) {
+			moreMenuOpen = false;
+		}
+	}
+	function handleMoreKeydown(e) {
+		if (moreMenuOpen && e.key === "Escape") {
+			moreMenuOpen = false;
+		}
+	}
 	let curVersion = $state(
 		(typeof import.meta !== "undefined" && import.meta.env && import.meta.env.DEV)
 			? ((import.meta.env && import.meta.env.VITE_APP_VERSION) || "3.0.0")
@@ -41,6 +55,8 @@
 		if (typeof window !== "undefined") {
 			profile = window.__omdProfile;
 			window.addEventListener("omd-profile-update", onProfileUpdate);
+			window.addEventListener("click", handleMoreDocClick);
+			window.addEventListener("keydown", handleMoreKeydown);
 			if (import.meta.env && import.meta.env.DEV) {
 				curVersion = (import.meta.env && import.meta.env.VITE_APP_VERSION) || "3.0.0";
 			} else if (window.__omdAppVersion && window.__omdAppVersion !== "{VERSION}") {
@@ -58,6 +74,8 @@
 	onDestroy(() => {
 		if (typeof window !== "undefined") {
 			window.removeEventListener("omd-profile-update", onProfileUpdate);
+			window.removeEventListener("click", handleMoreDocClick);
+			window.removeEventListener("keydown", handleMoreKeydown);
 			if (unsubVersion) unsubVersion();
 			if (unsubOta) unsubOta();
 		}
@@ -210,27 +228,39 @@
 				</svg>
 				<span>{translate("knowledge", {}, "Knowledge")}</span>
 			</button>
+		{/if}
+		<div class="wx-sidebar-utility-row" bind:this={moreMenuWrapEl}>
 			<button
 				type="button"
-				class="wx-sidebar-nav-btn"
-				title={translate("media_library", {}, "Media Library")}
-				onclick={() => openApplet("media")}
+				class="wx-sidebar-nav-btn wx-sidebar-settings-btn"
+				title={translate("settings", {}, "Settings")}
+				onclick={() => {
+					moreMenuOpen = false;
+					openSettings("devices");
+				}}
 			>
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M18 22H4a2 2 0 0 1-2-2V6" />
-					<rect width="16" height="16" x="6" y="2" rx="2" />
-					<circle cx="11" cy="7" r="1.5" />
-					<path d="m22 13-3.5-3.5L9 18" />
+					<circle cx="12" cy="12" r="3" />
+					<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
 				</svg>
-				<span>{translate("media_library", {}, "Media Library")}</span>
+				<span>{translate("settings", {}, "Settings")}</span>
+				{#if (!import.meta.env || !import.meta.env.DEV) && ota.updateAvailable && ota.isReady}
+					<span class="wx-sidebar-update-badge" title={translate("update_ready_reload", {}, "Update downloaded. Click to reload.")}>
+						{translate("update_badge", { version: ota.newVersion }, `v${ota.newVersion} ⚡`)}
+					</span>
+				{:else if (!import.meta.env || !import.meta.env.DEV) && ota.isDownloading}
+					<span class="wx-sidebar-downloading-badge">{translate("updating", {}, "Updating...")}</span>
+				{/if}
 			</button>
-		{/if}
-		{#if $unreadCount > 0}
+
 			<button
 				type="button"
-				class="wx-sidebar-nav-btn"
+				class="wx-sidebar-icon-btn"
+				class:has-unread={$unreadCount > 0}
 				title={translate("notifications", {}, "Notifications")}
+				aria-label={translate("notifications", {}, "Notifications")}
 				onclick={() => {
+					moreMenuOpen = false;
 					if (onnavigate) onnavigate();
 					openNotificationsModal();
 				}}
@@ -239,29 +269,91 @@
 					<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
 					<path d="M13.73 21a2 2 0 0 1-3.46 0" />
 				</svg>
-				<span>{translate("notifications", {}, "Notifications")}</span>
-				<span class="wx-sidebar-notif-badge">{$unreadCount}</span>
+				{#if $unreadCount > 0}
+					<span class="wx-sidebar-bell-dot">{$unreadCount > 99 ? "99+" : $unreadCount}</span>
+				{/if}
 			</button>
-		{/if}
-		<button
-			type="button"
-			class="wx-sidebar-nav-btn"
-			title={translate("settings", {}, "Settings")}
-			onclick={() => openSettings("devices")}
-		>
-			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-				<circle cx="12" cy="12" r="3" />
-				<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-			</svg>
-			<span>{translate("settings", {}, "Settings")}</span>
-			{#if (!import.meta.env || !import.meta.env.DEV) && ota.updateAvailable && ota.isReady}
-				<span class="wx-sidebar-update-badge" title={translate("update_ready_reload", {}, "Update downloaded. Click to reload.")}>
-					{translate("update_badge", { version: ota.newVersion }, `v${ota.newVersion} ⚡`)}
-				</span>
-			{:else if (!import.meta.env || !import.meta.env.DEV) && ota.isDownloading}
-				<span class="wx-sidebar-downloading-badge">{translate("updating", {}, "Updating...")}</span>
+
+			<button
+				type="button"
+				class="wx-sidebar-icon-btn"
+				class:active={moreMenuOpen}
+				title={translate("more", {}, "More")}
+				aria-label={translate("more", {}, "More")}
+				aria-expanded={moreMenuOpen}
+				onclick={(e) => {
+					e.stopPropagation();
+					moreMenuOpen = !moreMenuOpen;
+				}}
+			>
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+					<circle cx="5" cy="12" r="2" />
+					<circle cx="12" cy="12" r="2" />
+					<circle cx="19" cy="12" r="2" />
+				</svg>
+			</button>
+
+			{#if moreMenuOpen}
+				<div class="wx-sidebar-more-popup" role="menu">
+					{#if !readonly}
+						<button
+							type="button"
+							class="wx-more-popup-item"
+							role="menuitem"
+							onclick={() => {
+								moreMenuOpen = false;
+								openApplet("media");
+							}}
+						>
+							<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M18 22H4a2 2 0 0 1-2-2V6" />
+								<rect width="16" height="16" x="6" y="2" rx="2" />
+								<circle cx="11" cy="7" r="1.5" />
+								<path d="m22 13-3.5-3.5L9 18" />
+							</svg>
+							<span>{translate("media_library", {}, "Media Library")}</span>
+						</button>
+					{/if}
+
+					<button
+						type="button"
+						class="wx-more-popup-item"
+						role="menuitem"
+						onclick={() => {
+							moreMenuOpen = false;
+							if (onnavigate) onnavigate();
+							openSupportModal("question", "chat");
+						}}
+					>
+						<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+							<circle cx="12" cy="12" r="10" />
+							<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+							<line x1="12" y1="17" x2="12.01" y2="17" />
+						</svg>
+						<span>{translate("support", {}, "Support")}</span>
+					</button>
+
+					<a
+						class="wx-more-popup-item"
+						role="menuitem"
+						href={DISCORD_INVITE_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						onclick={() => { moreMenuOpen = false; }}
+					>
+						<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
+							<path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+						</svg>
+						<span>{translate("discord", {}, "Discord")}</span>
+						<svg class="wx-more-ext-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+							<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+							<polyline points="15 3 21 3 21 9" />
+							<line x1="10" y1="14" x2="21" y2="3" />
+						</svg>
+					</a>
+				</div>
 			{/if}
-		</button>
+		</div>
 	</div>
 	{#if profile && profile.authorized}
 		<div class="wx-profile-card">
@@ -544,6 +636,107 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+	}
+
+	.wx-sidebar-utility-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.wx-sidebar-settings-btn {
+		flex: 1;
+		min-width: 0;
+		width: auto;
+	}
+
+	.wx-sidebar-icon-btn {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 34px;
+		height: 34px;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--text-secondary, var(--wx-color-font-alt, #5A6278));
+		cursor: pointer;
+		flex-shrink: 0;
+		transition: background 0.15s ease, color 0.15s ease;
+	}
+
+	.wx-sidebar-icon-btn:hover,
+	.wx-sidebar-icon-btn.active {
+		background: var(--bg-card-hover, rgba(125, 133, 150, 0.12));
+		color: var(--text-primary, var(--wx-color-font, #161925));
+	}
+
+	.wx-sidebar-icon-btn.has-unread {
+		color: var(--accent, #5863A6);
+	}
+
+	.wx-sidebar-bell-dot {
+		position: absolute;
+		top: 2px;
+		right: 1px;
+		min-width: 15px;
+		height: 15px;
+		padding: 0 4px;
+		border-radius: 999px;
+		background: var(--accent, #5863A6);
+		color: #ffffff;
+		font-size: 10px;
+		font-weight: 700;
+		line-height: 15px;
+		text-align: center;
+		box-shadow: 0 0 0 2px var(--bg-secondary, var(--wx-background, #ffffff));
+	}
+
+	.wx-sidebar-more-popup {
+		position: absolute;
+		bottom: calc(100% + 8px);
+		left: 0;
+		right: 0;
+		background: var(--bg-card, var(--wx-background, #ffffff));
+		border: 1px solid var(--border-color, var(--wx-border, rgba(125, 133, 150, 0.25)));
+		border-radius: 12px;
+		padding: 6px;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		z-index: 60;
+	}
+
+	.wx-more-popup-item {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		padding: 9px 10px;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--text-primary, var(--wx-color-font, #161925));
+		font-size: 0.87rem;
+		font-weight: 500;
+		text-decoration: none;
+		cursor: pointer;
+		text-align: left;
+		box-sizing: border-box;
+		transition: background 0.14s ease, color 0.14s ease;
+	}
+
+	.wx-more-popup-item:hover {
+		background: var(--bg-card-hover, rgba(125, 133, 150, 0.12));
+	}
+
+	.wx-more-ext-icon {
+		margin-left: auto;
+		opacity: 0.55;
+		flex-shrink: 0;
 	}
 
 	.wx-sidebar-update-badge {
