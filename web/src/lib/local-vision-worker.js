@@ -9,7 +9,7 @@ import {
   RawImage,
   env,
 } from "@huggingface/transformers";
-import { configureLocalOrtWasm, createModelProgressEmitter } from "./ort-wasm-env.js";
+import { configureLocalOrtWasm, ensureLocalOrtWasmAvailable, createModelProgressEmitter } from "./ort-wasm-env.js";
 
 configureLocalOrtWasm(env);
 
@@ -51,11 +51,11 @@ async function getBundle() {
   if (!bundlePromise) {
     const emitProgress = createModelProgressEmitter((msg) => self.postMessage(msg));
 
-    bundlePromise = Promise.all([
+    bundlePromise = ensureLocalOrtWasmAvailable(env).then(() => Promise.all([
       AutoProcessor.from_pretrained(MODEL_ID, { progress_callback: emitProgress }),
       AutoTokenizer.from_pretrained(MODEL_ID, { progress_callback: emitProgress }),
       loadModelWithFallback(emitProgress),
-    ]).then(([processor, tokenizer, model]) => ({ processor, tokenizer, model }));
+    ]).then(([processor, tokenizer, model]) => ({ processor, tokenizer, model })));
   }
   return bundlePromise;
 }

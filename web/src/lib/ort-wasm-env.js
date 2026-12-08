@@ -3,24 +3,47 @@
  * WASM/MJS binaries from the app's bundled /ort-wasm/ directory instead of
  * external CDNs (ensures offline capability and App Store 2.5.2 compliance).
  */
+function applyOrtWasmBase(env, base) {
+  if (!env.backends?.onnx?.wasm) return;
+  const current = env.backends.onnx.wasm.wasmPaths;
+  if (current && typeof current === "object") {
+    const mjsFile = (current.mjs || "ort-wasm-simd-threaded.mjs").split("/").pop();
+    const wasmFile = (current.wasm || "ort-wasm-simd-threaded.wasm").split("/").pop();
+    env.backends.onnx.wasm.wasmPaths = {
+      mjs: `${base}${mjsFile}`,
+      wasm: `${base}${wasmFile}`,
+    };
+  } else {
+    env.backends.onnx.wasm.wasmPaths = base;
+  }
+}
+
 export function configureLocalOrtWasm(env) {
   env.allowLocalModels = false;
   env.useBrowserCache = true;
+  applyOrtWasmBase(env, new URL("/ort-wasm/", self.location.origin).href);
+}
 
-  if (env.backends?.onnx?.wasm) {
-    const base = new URL("/ort-wasm/", self.location.origin).href;
-    const current = env.backends.onnx.wasm.wasmPaths;
-    if (current && typeof current === "object") {
-      const mjsFile = (current.mjs || "ort-wasm-simd-threaded.mjs").split("/").pop();
-      const wasmFile = (current.wasm || "ort-wasm-simd-threaded.wasm").split("/").pop();
-      env.backends.onnx.wasm.wasmPaths = {
-        mjs: `${base}${mjsFile}`,
-        wasm: `${base}${wasmFile}`,
-      };
-    } else {
-      env.backends.onnx.wasm.wasmPaths = base;
-    }
+/**
+ * On older Android APKs (<= 3.1.6177) that lack the MainActivity /ort-wasm/ APK asset
+ * fallback when running a slim OTA bundle without ort-wasm/, gracefully fall back to
+ * our own first-party repo origin (https://forge.disk.direct/repo/DiskDirect/ort-wasm/).
+ * Never runs on iOS or Web.
+ */
+export async function ensureLocalOrtWasmAvailable(env) {
+  if (typeof self === "undefined" || self.location?.origin !== "https://localhost") {
+    return;
   }
+  const wp = env?.backends?.onnx?.wasm?.wasmPaths;
+  const probeUrl =
+    typeof wp === "object" && wp?.wasm
+      ? wp.wasm
+      : `${typeof wp === "string" ? wp : new URL("/ort-wasm/", self.location.origin).href}ort-wasm-simd-threaded.asyncify.wasm`;
+  try {
+    const res = await fetch(probeUrl, { method: "HEAD" });
+    if (res.ok) return;
+  } catch (_) {}
+  applyOrtWasmBase(env, "https://forge.disk.direct/repo/DiskDirect/ort-wasm/");
 }
 
 /**

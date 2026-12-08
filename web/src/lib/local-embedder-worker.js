@@ -4,7 +4,7 @@
  * SentenceTransformer vector space, cached in the browser's Cache API.
  */
 import { pipeline, env } from "@huggingface/transformers";
-import { configureLocalOrtWasm, createModelProgressEmitter } from "./ort-wasm-env.js";
+import { configureLocalOrtWasm, ensureLocalOrtWasmAvailable, createModelProgressEmitter } from "./ort-wasm-env.js";
 
 configureLocalOrtWasm(env);
 
@@ -15,14 +15,16 @@ async function getExtractor() {
   if (!extractorPromise) {
     const emitProgress = createModelProgressEmitter((msg) => self.postMessage(msg));
 
-    extractorPromise = pipeline("feature-extraction", MODEL_ID, {
-      dtype: "q8",
-      progress_callback: emitProgress,
-    }).catch(() =>
+    extractorPromise = ensureLocalOrtWasmAvailable(env).then(() =>
       pipeline("feature-extraction", MODEL_ID, {
-        quantized: true,
+        dtype: "q8",
         progress_callback: emitProgress,
-      })
+      }).catch(() =>
+        pipeline("feature-extraction", MODEL_ID, {
+          quantized: true,
+          progress_callback: emitProgress,
+        })
+      )
     );
   }
   return extractorPromise;

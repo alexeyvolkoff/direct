@@ -144,6 +144,7 @@ export function isNewerVersion(remoteVer, currentVer) {
 }
 
 let isChecking = false;
+let isPerformingUpdate = false;
 
 /**
  * Check for new updates:
@@ -287,6 +288,7 @@ export async function checkForOtaUpdate(force = false) {
  */
 export async function performOtaUpdate(serverVer) {
   if (isIosNative()) return;
+  if (isPerformingUpdate) return;
 
   // Web browser path: record reloaded buildId in sessionStorage to prevent reload loops and reload cleanly
   if (typeof window !== 'undefined' && !Capacitor.isNativePlatform()) {
@@ -303,15 +305,51 @@ export async function performOtaUpdate(serverVer) {
     return;
   }
 
+  isPerformingUpdate = true;
   otaState.update(s => ({
     ...s,
     isUpdating: true,
+    dismissed: false,
     error: null,
     downloadPercent: 0,
     statusText: translate('ota_downloading', {}, 'Downloading update...')
   }));
 
   let downloadListener = null;
+  let failListener = null;
+  let stallTimer = null;
+  let maxTimer = null;
+
+  const clearTimers = () => {
+    if (stallTimer) {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+    }
+    if (maxTimer) {
+      clearTimeout(maxTimer);
+      maxTimer = null;
+    }
+  };
+
+  const cleanupBrokenBundles = async (targetVer) => {
+    try {
+      const listRes = await CapacitorUpdater.list();
+      const bundles = listRes?.bundles || [];
+      for (const b of bundles) {
+        if (
+          b.id &&
+          !b.isBuiltin &&
+          (b.status === 'error' || b.status === 'downloading' || (targetVer && b.version === targetVer))
+        ) {
+          try {
+            await CapacitorUpdater.delete({ id: b.id });
+          } catch (_) {}
+        }
+      }
+    } catch (cleanErr) {
+      console.warn('[LiveUpdate] Pre-cleanup warning:', cleanErr);
+    }
+  };
 
   try {
     let targetVersion = serverVer;
@@ -338,26 +376,19 @@ export async function performOtaUpdate(serverVer) {
       throw new Error('Target version not specified');
     }
 
-    try {
-      const listRes = await CapacitorUpdater.list();
-      const bundles = listRes?.bundles || [];
-      for (const b of bundles) {
-        if (b.id && !b.isBuiltin && (b.status === 'error' || b.status === 'downloading' || b.version === targetVersion)) {
-          try {
-            await CapacitorUpdater.delete({ id: b.id });
-          } catch (_) {}
-        }
-      }
-    } catch (cleanErr) {
-      console.warn('[LiveUpdate] Pre-cleanup warning:', cleanErr);
-    }
+    await cleanupBrokenBundles(targetVersion);
 
-    let failListener = null;
     let downloadErr = null;
+    let highestPercent = 0;
+    let onProgressActivity = null;
+
     try {
       downloadListener = await CapacitorUpdater.addListener('download', (event) => {
         if (event && typeof event.percent === 'number') {
-          const p = Math.min(100, Math.max(0, Math.round(event.percent)));
+          if (onProgressActivity) onProgressActivity();
+          const rawP = Math.min(100, Math.max(0, Math.round(event.percent)));
+          const p = Math.max(highestPercent, rawP);
+          highestPercent = p;
           let statusText = '';
           if (p <= 70) {
             statusText = `${translate('ota_downloading', {}, 'Downloading update...')} ${p}%`;
@@ -380,20 +411,26 @@ export async function performOtaUpdate(serverVer) {
     try {
       failListener = await CapacitorUpdater.addListener('downloadFailed', (event) => {
         console.warn('[LiveUpdate] Native downloadFailed event:', event);
-        if (event && event.error && !downloadErr) {
-          downloadErr = new Error(event.error);
-        }
+        const msg = event?.error ? String(event.error) : 'Bundle download or extraction failed';
+        downloadErr = new Error(msg);
       });
     } catch (_) {}
 
     console.log(`[LiveUpdate] Downloading LATEST bundle v${targetVersion}...`);
     let bundle = null;
     const MAX_ATTEMPTS = 2;
+    const STALL_TIMEOUT_MS = 60000;   // 60s without progress events
+    const MAX_DOWNLOAD_MS = 240000;   // 4 min overall ceiling (aligned with responseTimeout: 300)
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      clearTimers();
+      highestPercent = 0;
+      downloadErr = null;
+
       try {
         if (attempt > 1) {
           console.log(`[LiveUpdate] Retry attempt ${attempt}/${MAX_ATTEMPTS}...`);
+          await cleanupBrokenBundles(targetVersion);
           otaState.update(s => ({
             ...s,
             downloadPercent: 0,
@@ -402,19 +439,52 @@ export async function performOtaUpdate(serverVer) {
           await new Promise(r => setTimeout(r, 2000));
         }
 
-        bundle = await Promise.race([
+        const timeoutPromise = new Promise((_, reject) => {
+          const resetStall = () => {
+            if (stallTimer) clearTimeout(stallTimer);
+            stallTimer = setTimeout(() => reject(new Error('OTA download stalled')), STALL_TIMEOUT_MS);
+          };
+          onProgressActivity = resetStall;
+          resetStall();
+          maxTimer = setTimeout(() => reject(new Error('OTA download timed out')), MAX_DOWNLOAD_MS);
+        });
+
+        const candidate = await Promise.race([
           CapacitorUpdater.download({
             url: `${OTA_BUNDLE_URL}?t=${Date.now()}`,
             version: targetVersion
           }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('OTA download timed out')), 45000))
+          timeoutPromise
         ]);
 
-        if (bundle && bundle.id) {
+        clearTimers();
+        onProgressActivity = null;
+
+        // CRITICAL: @capgo/capacitor-updater resolves (does NOT reject!) download() with
+        // { id, status: "error" } when WorkManager or finishDownload()/unzip() fails.
+        if (candidate && candidate.id && candidate.status !== 'error') {
+          bundle = candidate;
           downloadErr = null;
           break;
         }
+
+        // Delete broken error bundle before retrying so it doesn't poison the next attempt
+        if (candidate && candidate.id) {
+          try {
+            await CapacitorUpdater.delete({ id: candidate.id });
+          } catch (_) {}
+        }
+        if (!downloadErr) {
+          downloadErr = new Error(
+            candidate?.status === 'error'
+              ? 'Update package failed verification or extraction'
+              : 'Bundle download failed'
+          );
+        }
+        console.warn(`[LiveUpdate] Attempt ${attempt} returned invalid bundle:`, candidate);
       } catch (err) {
+        clearTimers();
+        onProgressActivity = null;
         console.warn(`[LiveUpdate] Download attempt ${attempt} error:`, err);
         downloadErr = err;
       }
@@ -433,7 +503,7 @@ export async function performOtaUpdate(serverVer) {
       } catch (_) {}
     }
 
-    if (!bundle || !bundle.id) {
+    if (!bundle || !bundle.id || bundle.status === 'error') {
       throw downloadErr || new Error('Bundle download failed');
     }
 
@@ -455,7 +525,11 @@ export async function performOtaUpdate(serverVer) {
       }
     } catch (_) {}
 
+    // Give the UI ~350ms to visibly complete the 100% progress bar before native WebView reload
+    await new Promise(r => setTimeout(r, 350));
+
     console.log(`[LiveUpdate] Activating latest bundle ${bundle.id} (v${targetVersion})...`);
+    const prevStoredVersion = localStorage.getItem('omd_app_version');
     try {
       localStorage.setItem('omd_app_version', targetVersion);
       window.__omdAppVersion = targetVersion;
@@ -467,27 +541,44 @@ export async function performOtaUpdate(serverVer) {
       }
     } catch (_) {}
 
-    await CapacitorUpdater.set({ id: bundle.id });
+    try {
+      await CapacitorUpdater.set({ id: bundle.id });
+    } catch (setErr) {
+      try {
+        if (prevStoredVersion) {
+          localStorage.setItem('omd_app_version', prevStoredVersion);
+          window.__omdAppVersion = prevStoredVersion;
+        }
+      } catch (_) {}
+      throw setErr;
+    }
   } catch (err) {
+    clearTimers();
     if (downloadListener) {
       try { await downloadListener.remove(); } catch (_) {}
     }
-    console.warn('[LiveUpdate] Update skipped (ignoring transient download error):', err?.message || err);
+    if (failListener) {
+      try { await failListener.remove(); } catch (_) {}
+    }
+    const errMsg = err?.message || String(err || 'Update failed');
+    console.error('[LiveUpdate] Update failed:', errMsg);
 
     try {
       const prevFails = parseInt(localStorage.getItem('omd_ota_failed_count') || '0', 10);
       localStorage.setItem('omd_ota_failed_count', String(prevFails + 1));
       localStorage.setItem('omd_ota_last_failed', String(Date.now()));
-      localStorage.setItem('omd_ota_dismissed_time', String(Date.now()));
     } catch (_) {}
 
     otaState.update(s => ({
       ...s,
       isUpdating: false,
-      dismissed: true,
-      error: null,
+      dismissed: false,
+      error: errMsg,
       statusText: ''
     }));
+  } finally {
+    clearTimers();
+    isPerformingUpdate = false;
   }
 }
 

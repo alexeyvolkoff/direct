@@ -862,13 +862,15 @@ deploy_mobile_ota:
     - npm install --legacy-peer-deps
     - export VITE_APP_VERSION="3.1.${MOBILE_BUILD_NUM}"
     - COMPRESS_ASSETS=0 npm run build
-    # 3. Zip the Svelte static build files (from web/dist), excluding heavy unchanged WASM suites
+    # 3. Zip the Svelte static build files (from web/dist), excluding heavy unchanged WASM suites & ORT binaries
+    #    (MainActivity falls back to APK assets for omitted craft & ort-wasm directories)
     - cd dist
-    - zip -r ../../direct-frontend.zip . -x "*.map" -x "*tracemonkey*" -x "wordcraft/*" -x "deckcraft/*" -x "gridcraft/*"
+    - zip -r ../../direct-frontend.zip . -x "*.map" -x "*tracemonkey*" -x "wordcraft/*" -x "deckcraft/*" -x "gridcraft/*" -x "ort-wasm/*" -x "assets/ort-wasm*"
     - cd ../..
-    # 4. Upload zip to central binary repository for live updates
-    - ssh -o StrictHostKeyChecking=no repo@forge.disk.direct "mkdir -p /opt/repo/DiskDirect/Android"
+    # 4. Upload zip (and shared ort-wasm binaries for older APKs) to central binary repository
+    - ssh -o StrictHostKeyChecking=no repo@forge.disk.direct "mkdir -p /opt/repo/DiskDirect/Android /opt/repo/DiskDirect/ort-wasm"
     - scp -o StrictHostKeyChecking=no direct-frontend.zip repo@forge.disk.direct:/opt/repo/DiskDirect/Android/direct-frontend.zip
+    - scp -o StrictHostKeyChecking=no web/dist/ort-wasm/* repo@forge.disk.direct:/opt/repo/DiskDirect/ort-wasm/
     # 5. Generate and upload version.json for OTA live update check
     - echo "{\"version\":\"3.1.${MOBILE_BUILD_NUM}\"}" > version.json
     - scp -o StrictHostKeyChecking=no version.json repo@forge.disk.direct:/opt/repo/DiskDirect/version.json

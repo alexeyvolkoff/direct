@@ -403,9 +403,9 @@ public class MainActivity extends BridgeActivity {
         String path = request.getUrl().getPath();
         if (getBridge() == null || getBridge().getLocalServer() == null) return null;
 
-        // Fallback: If heavy static craft editor asset (WordCraft, DeckCraft, GridCraft),
+        // Fallback: If heavy static WASM/craft asset (WordCraft, DeckCraft, GridCraft, ORT WASM),
         // check if present in active OTA directory. If omitted from OTA, stream directly from APK assets!
-        if (path != null && (path.startsWith("/wordcraft/") || path.startsWith("/deckcraft/") || path.startsWith("/gridcraft/"))) {
+        if (path != null && (path.startsWith("/wordcraft/") || path.startsWith("/deckcraft/") || path.startsWith("/gridcraft/") || path.startsWith("/ort-wasm/"))) {
             boolean existsInOta = false;
             String basePath = getBridge().getLocalServer().getBasePath();
             if (basePath != null && !basePath.isEmpty()) {

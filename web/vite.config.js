@@ -134,6 +134,19 @@ function ortWasmPlugin() {
           fs.copyFileSync(src, path.join(destDir, name));
         }
       }
+      // Remove duplicate hashed ort-wasm-*.wasm emitted into dist/assets/ by Vite's
+      // static URL scanner on transformers.js (configureLocalOrtWasm always loads from /ort-wasm/).
+      // Saves ~27 MB raw (~6.7 MB zipped) on every web, mobile APK/IPA, and OTA build.
+      const assetsDir = path.join(outDir, 'assets');
+      if (fs.existsSync(assetsDir)) {
+        for (const f of fs.readdirSync(assetsDir)) {
+          if (f.startsWith('ort-wasm-') && f.endsWith('.wasm')) {
+            try {
+              fs.unlinkSync(path.join(assetsDir, f));
+            } catch (_) {}
+          }
+        }
+      }
     }
   };
 }
