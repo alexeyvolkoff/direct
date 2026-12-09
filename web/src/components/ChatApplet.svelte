@@ -198,28 +198,33 @@
     } catch (_) {}
   }
   let capabilitiesLoaded = false;
+  let capabilitiesLoading = false;
   let lastCapabilitiesDrive = null;
 
   async function loadAssistantCapabilities() {
-    if (!drive) return;
+    if (!drive || capabilitiesLoading) return;
+    const targetDrive = drive;
+    capabilitiesLoading = true;
     try {
-      const res = await drive.fetch("/assistant");
-      if (res.ok) {
+      const res = await targetDrive.fetch("/assistant");
+      if (res.ok && drive === targetDrive) {
         const info = await res.json();
         imageGenSupported = !!(info?.capabilities?.image_generation);
         kreaSupported = !!(info?.capabilities?.krea2);
         capabilitiesLoaded = true;
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      capabilitiesLoading = false;
+    }
   }
 
   $: if (drive !== lastCapabilitiesDrive) {
     lastCapabilitiesDrive = drive;
     capabilitiesLoaded = false;
-  }
-
-  $: if (!capabilitiesLoaded && drive) {
-    loadAssistantCapabilities();
+    if (drive) {
+      loadAssistantCapabilities();
+    }
   }
 
   // Объединяем GunDB-карточки (личные) с on-device карточками ChromaDB

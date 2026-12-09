@@ -369,3 +369,127 @@ def test_tiny_model_filter_and_moe_ranking():
     assert ranked[-1] == "koboldcpp/Llama-3.2-1B-Instruct"
 
 
+@pytest.mark.asyncio
+async def test_oai_retries_after_server_disconnect_before_first_token(monkeypatch):
+    attempts = 0
+    app = web.Application()
+
+    async def handle_chat_completions(request: web.Request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            # Simulate sudden TCP disconnect before headers/first token (ServerDisconnectedError)
+            request.transport.close()
+            return web.Response(status=500)
+
+        resp = web.StreamResponse(
+            status=200,
+            headers={"Content-Type": "text/event-stream"},
+        )
+        await resp.prepare(request)
+        frame = {
+            "id": "chatcmpl-retry-ok",
+            "model": "koboldcpp/Qwen4-35B-A3B",
+            "choices": [{"index": 0, "delta": {"content": "Hello back!"}, "finish_reason": "stop"}],
+        }
+        await resp.write(f"data: {json.dumps(frame)}\n\n".encode("utf-8"))
+        await resp.write(b"data: [DONE]\n\n")
+        await resp.write_eof()
+        return resp
+
+    app.router.add_post("/v1/chat/completions", handle_chat_completions)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+
+    monkeypatch.setattr(horde_client, "HORDE_OAI_BASE_URL", f"http://127.0.0.1:{port}/v1")
+
+    try:
+        events = []
+        payload = {"messages": [{"role": "user", "content": "hello there"}]}
+        async for ev in horde_client.horde_generate_stream(
+            payload,
+            api_key="priority-key-123",
+            preferred_model="koboldcpp/Qwen4-35B-A3B",
+        ):
+            events.append(ev)
+
+        assert attempts == 2
+        content = "".join((e.get("message") or {}).get("content", "") for e in events)
+        assert content == "Hello back!"
+        assert not any(e.get("error") for e in events)
+        assert events[-1].get("done") is True
+    finally:
+        await runner.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_oai_falls_back_to_legacy_after_repeated_disconnects(monkeypatch):
+    oai_attempts = 0
+    legacy_submitted = False
+    app = web.Application()
+
+    async def handle_chat_completions(request: web.Request):
+        nonlocal oai_attempts
+        oai_attempts += 1
+        request.transport.close()
+        return web.Response(status=500)
+
+    async def handle_legacy_models(request: web.Request):
+        return web.json_response([{"name": "koboldcpp/Qwen4-35B-A3B", "count": 2}])
+
+    async def handle_legacy_submit(request: web.Request):
+        nonlocal legacy_submitted
+        legacy_submitted = True
+        return web.json_response({"id": "legacy-req-999"}, status=202)
+
+    async def handle_legacy_status(request: web.Request):
+        return web.json_response({
+            "done": True,
+            "faulted": False,
+            "is_possible": True,
+            "generations": [{
+                "text": "Fallback reply from legacy Horde!",
+                "worker_name": "LegacyWorker",
+                "model": "koboldcpp/Qwen4-35B-A3B",
+            }],
+        })
+
+    app.router.add_post("/v1/chat/completions", handle_chat_completions)
+    app.router.add_get("/api/v2/status/models", handle_legacy_models)
+    app.router.add_post("/api/v2/generate/text/async", handle_legacy_submit)
+    app.router.add_get("/api/v2/generate/text/status/{task_id}", handle_legacy_status)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+
+    monkeypatch.setattr(horde_client, "HORDE_OAI_BASE_URL", f"http://127.0.0.1:{port}/v1")
+    monkeypatch.setattr(horde_client, "HORDE_BASE_URL", f"http://127.0.0.1:{port}/api/v2")
+
+    try:
+        events = []
+        payload = {"messages": [{"role": "user", "content": "hello there"}]}
+        async for ev in horde_client.horde_generate_stream(
+            payload,
+            api_key="priority-key-123",
+            preferred_model="koboldcpp/Qwen4-35B-A3B",
+            check_interval=0.05,
+        ):
+            events.append(ev)
+
+        assert oai_attempts == 3
+        assert legacy_submitted is True
+        content = "".join((e.get("message") or {}).get("content", "") for e in events)
+        assert "Fallback reply from legacy Horde!" in content
+        assert not any(e.get("error") for e in events)
+        assert events[-1].get("done") is True
+    finally:
+        await runner.cleanup()
+
+
+

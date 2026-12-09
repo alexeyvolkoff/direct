@@ -1889,8 +1889,19 @@
     return null;
   }
 
-  $: if ((activeSection === "assistant" || activeSection === "ai_node") && $aiNodeStore?.info && (!assistantPersonality || !assistantAvatarUrl)) {
-    loadAssistantSettings();
+  let lastAssistantFallbackSig = "";
+  $: {
+    const fallbackSig = `${getSettingsKey()}|${$aiNodeStore?.info?.linkID || ""}`;
+    if (
+      (activeSection === "assistant" || activeSection === "ai_node") &&
+      $aiNodeStore?.info &&
+      !assistantLoading &&
+      fallbackSig !== lastAssistantFallbackSig &&
+      (!assistantPersonality || !assistantAvatarUrl)
+    ) {
+      lastAssistantFallbackSig = fallbackSig;
+      loadAssistantSettings();
+    }
   }
 
   // Custom Rich Web Push subscription state

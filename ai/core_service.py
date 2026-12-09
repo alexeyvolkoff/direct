@@ -11485,13 +11485,20 @@ async def ensure_chat(ctx: UserContext, chat: str, first_message: str = None) ->
         # 1. Try to generate a nice title from first message first
         chat_title = "New chat"
         if first_message:
-            try:
-                model = get_llm_model(ctx)
-                chat_title = await generate_chat_title(first_message, model)
-            except Exception as e:
-                logging.warning(f"Failed to generate chat title: {e}")
-                chat_title = (first_message[:30] + "..." if len(first_message) > 30 else first_message)
-                chat_title = f"{pick_title_emoji(first_message)} {chat_title}"
+            clean_first = " ".join(str(first_message).strip().split())
+            # Skip local Ollama title generation for AI Horde requests (don't evict ComfyUI / wake local GPU
+            # for a guest Horde chat) and for very short greetings like "hello there".
+            if _is_horde_chat_request(ctx) or len(clean_first) <= 28:
+                short_txt = (clean_first[:30] + "..." if len(clean_first) > 30 else clean_first) or "New chat"
+                chat_title = f"{pick_title_emoji(clean_first)} {short_txt}"
+            else:
+                try:
+                    model = get_llm_model(ctx)
+                    chat_title = await generate_chat_title(first_message, model)
+                except Exception as e:
+                    logging.warning(f"Failed to generate chat title: {e}")
+                    short_txt = (clean_first[:30] + "..." if len(clean_first) > 30 else clean_first)
+                    chat_title = f"{pick_title_emoji(clean_first)} {short_txt}"
                 
         # 2. Generate new chat name (ID) using slugified title
         title_slug = slugify(chat_title)

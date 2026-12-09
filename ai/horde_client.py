@@ -686,6 +686,7 @@ async def _horde_generate_oai_stream(
             headers: Dict[str, str] = {
                 "Content-Type": "application/json",
                 "Accept": "text/event-stream",
+                "Connection": "close",
                 "Client-Agent": client_agent,
             }
             if not is_anon:
@@ -693,7 +694,11 @@ async def _horde_generate_oai_stream(
 
             yield {"status": "Орда: подключение к потоковому воркеру..."}
 
-            for attempt in range(2):
+            max_attempts = 3
+            last_transport_err: Optional[Exception] = None
+            received_any_delta = False
+
+            for attempt in range(max_attempts):
                 req_body = _build_oai_request_body(
                     payload=payload,
                     target_models=target_models,
@@ -701,232 +706,303 @@ async def _horde_generate_oai_stream(
                     single_card=single_card if len(target_models) == 1 else None,
                 )
                 logging.info(
-                    f"[Horde OAI] Submitting SSE chat request (attempt {attempt + 1}): "
+                    f"[Horde OAI] Submitting SSE chat request (attempt {attempt + 1}/{max_attempts}): "
                     f"model={req_body.get('model') or req_body.get('models')}, "
                     f"max_tokens={req_body.get('max_tokens')}, auth={'priority' if not is_anon else 'anon'}"
                 )
 
                 started_at = time.monotonic()
                 last_wait_status_at = started_at
+                received_any_delta = False
 
-                async with session.post(
-                    f"{oai_base}/chat/completions",
-                    json=req_body,
-                    headers=headers,
-                ) as resp:
-                    if resp.status != 200:
-                        err_raw = await resp.text()
-                        err_msg, err_code = _extract_oai_error_message(resp.status, err_raw)
-                        should_retry_hdr = (resp.headers.get("x-should-retry") or "").strip().lower()
-                        can_retry_safely = (should_retry_hdr != "false")
+                try:
+                    # Use a fresh non-keep-alive TCP connection for long-lived SSE POSTs so we never
+                    # inherit a half-closed socket from the earlier GET /v1/models preflight.
+                    async with aiohttp.ClientSession(
+                        timeout=timeout,
+                        connector=aiohttp.TCPConnector(force_close=True),
+                    ) as sse_session:
+                        async with sse_session.post(
+                            f"{oai_base}/chat/completions",
+                            json=req_body,
+                            headers=headers,
+                        ) as resp:
+                            if resp.status != 200:
+                                err_raw = await resp.text()
+                                err_msg, err_code = _extract_oai_error_message(resp.status, err_raw)
+                                should_retry_hdr = (resp.headers.get("x-should-retry") or "").strip().lower()
+                                can_retry_safely = (should_retry_hdr != "false")
 
-                        logging.warning(
-                            f"[Horde OAI] HTTP {resp.status} (code={err_code}, x-should-retry={should_retry_hdr}): {err_msg}"
-                        )
+                                logging.warning(
+                                    f"[Horde OAI] HTTP {resp.status} (code={err_code}, x-should-retry={should_retry_hdr}): {err_msg}"
+                                )
 
-                        if (
-                            attempt == 0
-                            and can_retry_safely
-                            and resp.status in (404, 422, 503)
-                            and len(target_models) == 1
-                            and fallback_pool
-                        ):
-                            alt_models = [m for m in fallback_pool if m != target_models[0]][:5]
-                            if alt_models:
-                                logging.info(f"[Horde OAI] Retrying with online fallback pool: {alt_models}")
-                                target_models = alt_models
-                                single_card = None
-                                yield {"status": "Орда: выбранная модель занята, переключение на доступную ноду..."}
-                                continue
+                                if (
+                                    attempt < max_attempts - 1
+                                    and can_retry_safely
+                                    and resp.status in (502, 504)
+                                ):
+                                    await asyncio.sleep(0.5 * (attempt + 1) if is_live_oai else 0.05)
+                                    yield {"status": "Орда: временный сбой шлюза, повторное подключение..."}
+                                    continue
 
-                        task_terminal = True
-                        if resp.status == 503 or err_code == "no_eligible_worker":
-                            yield {
-                                "error": f"В Орде сейчас нет свободных воркеров для выбранной модели ({err_msg})",
-                                "done": True,
-                            }
-                        else:
-                            yield {"error": err_msg, "done": True}
-                        return
+                                if (
+                                    attempt == 0
+                                    and can_retry_safely
+                                    and resp.status in (404, 422, 503)
+                                    and len(target_models) == 1
+                                    and fallback_pool
+                                ):
+                                    alt_models = [m for m in fallback_pool if m != target_models[0]][:5]
+                                    if alt_models:
+                                        logging.info(f"[Horde OAI] Retrying with online fallback pool: {alt_models}")
+                                        target_models = alt_models
+                                        single_card = None
+                                        yield {"status": "Орда: выбранная модель занята, переключение на доступную ноду..."}
+                                        continue
 
-                    actual_model = target_models[0] if target_models else "unknown"
-                    worker_name = "AI Horde"
-                    worker_id: Optional[str] = None
-                    kudos_used: Optional[float] = None
-                    finish_reason: Optional[str] = None
-                    usage_info: Optional[Dict[str, Any]] = None
-                    collected_tool_calls: List[Dict[str, Any]] = []
-                    received_any_delta = False
-                    announced_generation = False
-                    approx_chunks = 0
+                                task_terminal = True
+                                if resp.status == 503 or err_code == "no_eligible_worker":
+                                    yield {
+                                        "error": f"В Орде сейчас нет свободных воркеров для выбранной модели ({err_msg})",
+                                        "done": True,
+                                    }
+                                else:
+                                    yield {"error": err_msg, "done": True}
+                                return
 
-                    stream_retry_needed = False
-                    async for event in _iter_sse_events(resp):
-                        if event.get("_done"):
-                            task_terminal = True
-                            break
+                            actual_model = target_models[0] if target_models else "unknown"
+                            worker_name = "AI Horde"
+                            worker_id: Optional[str] = None
+                            kudos_used: Optional[float] = None
+                            finish_reason: Optional[str] = None
+                            usage_info: Optional[Dict[str, Any]] = None
+                            collected_tool_calls: List[Dict[str, Any]] = []
+                            announced_generation = False
+                            approx_chunks = 0
 
-                        if "_keepalive" in event:
-                            now = time.monotonic()
-                            if not received_any_delta and (now - last_wait_status_at) >= 4.0:
-                                last_wait_status_at = now
-                                waited = int(now - started_at)
-                                yield {"status": f"Орда: ожидание свободной ноды ({waited}с)..."}
-                            continue
-
-                        # Mid-stream error envelope sent as SSE event
-                        if isinstance(event.get("error"), dict):
-                            task_terminal = True
-                            err_obj = event["error"]
-                            e_code = str(err_obj.get("code") or "")
-                            e_msg = str(err_obj.get("message") or "Ошибка потока AI Horde")
-                            logging.warning(f"[Horde OAI] Mid-stream error event: {err_obj}")
-                            if e_code == "ChatRequestFaulted":
-                                _quarantine_faulted_model(actual_model)
-
-                            if (
-                                attempt == 0
-                                and not received_any_delta
-                                and e_code in ("ChatRequestFaulted", "ChatRequestNoGeneration", "HordeUnavailable")
-                                and fallback_pool
-                            ):
-                                alt_models = [
-                                    m for m in fallback_pool
-                                    if m != actual_model and not _is_model_quarantined(m)
-                                ][:5] or [m for m in fallback_pool if m != actual_model][:5]
-                                if alt_models:
-                                    logging.info(
-                                        f"[Horde OAI] Worker faulted before first token on '{actual_model}'; "
-                                        f"failing over to {alt_models}"
-                                    )
-                                    target_models = alt_models
-                                    single_card = None
-                                    stream_retry_needed = True
+                            stream_retry_needed = False
+                            async for event in _iter_sse_events(resp):
+                                if event.get("_done"):
+                                    task_terminal = True
                                     break
 
-                            yield {"error": e_msg, "done": True}
-                            return
+                                if "_keepalive" in event:
+                                    now = time.monotonic()
+                                    if not received_any_delta and (now - last_wait_status_at) >= 4.0:
+                                        last_wait_status_at = now
+                                        waited = int(now - started_at)
+                                        yield {"status": f"Орда: ожидание свободной ноды ({waited}с)..."}
+                                    continue
 
-                        chunk_id = str(event.get("id") or "")
-                        if chunk_id and not request_id:
-                            request_id = chunk_id[len("chatcmpl-"):] if chunk_id.startswith("chatcmpl-") else chunk_id
+                                # Mid-stream error envelope sent as SSE event
+                                if isinstance(event.get("error"), dict):
+                                    task_terminal = True
+                                    err_obj = event["error"]
+                                    e_code = str(err_obj.get("code") or "")
+                                    e_msg = str(err_obj.get("message") or "Ошибка потока AI Horde")
+                                    logging.warning(f"[Horde OAI] Mid-stream error event: {err_obj}")
+                                    if e_code == "ChatRequestFaulted":
+                                        _quarantine_faulted_model(actual_model)
 
-                        if event.get("model"):
-                            actual_model = str(event["model"])
+                                    if (
+                                        attempt == 0
+                                        and not received_any_delta
+                                        and e_code in ("ChatRequestFaulted", "ChatRequestNoGeneration", "HordeUnavailable")
+                                        and fallback_pool
+                                    ):
+                                        alt_models = [
+                                            m for m in fallback_pool
+                                            if m != actual_model and not _is_model_quarantined(m)
+                                        ][:5] or [m for m in fallback_pool if m != actual_model][:5]
+                                        if alt_models:
+                                            logging.info(
+                                                f"[Horde OAI] Worker faulted before first token on '{actual_model}'; "
+                                                f"failing over to {alt_models}"
+                                            )
+                                            target_models = alt_models
+                                            single_card = None
+                                            stream_retry_needed = True
+                                            break
 
-                        if isinstance(event.get("x_horde"), dict):
-                            xh = event["x_horde"]
-                            if xh.get("request_id"):
-                                request_id = str(xh["request_id"])
-                            if xh.get("worker_name"):
-                                worker_name = str(xh["worker_name"])
-                            if xh.get("worker_id"):
-                                worker_id = str(xh["worker_id"])
-                            if xh.get("kudos") is not None:
-                                try:
-                                    kudos_used = float(xh["kudos"])
-                                except (TypeError, ValueError):
-                                    pass
+                                    yield {"error": e_msg, "done": True}
+                                    return
 
-                        if isinstance(event.get("usage"), dict):
-                            usage_info = event["usage"]
+                                chunk_id = str(event.get("id") or "")
+                                if chunk_id and not request_id:
+                                    request_id = chunk_id[len("chatcmpl-"):] if chunk_id.startswith("chatcmpl-") else chunk_id
 
-                        choices = event.get("choices")
-                        if not isinstance(choices, list):
-                            continue
+                                if event.get("model"):
+                                    actual_model = str(event["model"])
 
-                        for choice in choices:
-                            if not isinstance(choice, dict):
-                                continue
-                            if choice.get("finish_reason"):
-                                finish_reason = str(choice["finish_reason"])
-                                task_terminal = True
+                                if isinstance(event.get("x_horde"), dict):
+                                    xh = event["x_horde"]
+                                    if xh.get("request_id"):
+                                        request_id = str(xh["request_id"])
+                                    if xh.get("worker_name"):
+                                        worker_name = str(xh["worker_name"])
+                                    if xh.get("worker_id"):
+                                        worker_id = str(xh["worker_id"])
+                                    if xh.get("kudos") is not None:
+                                        try:
+                                            kudos_used = float(xh["kudos"])
+                                        except (TypeError, ValueError):
+                                            pass
 
-                            delta = choice.get("delta")
-                            if not isinstance(delta, dict):
-                                continue
+                                if isinstance(event.get("usage"), dict):
+                                    usage_info = event["usage"]
 
-                            if not announced_generation and (
-                                delta.get("role") or delta.get("content") or delta.get("reasoning_content") or delta.get("tool_calls")
-                            ):
-                                announced_generation = True
-                                short_m = actual_model.split("/")[-1]
-                                yield {"status": f"Орда: генерация ответа ({short_m})..."}
+                                choices = event.get("choices")
+                                if not isinstance(choices, list):
+                                    continue
 
-                            r_delta = delta.get("reasoning_content")
-                            if isinstance(r_delta, str) and r_delta:
-                                received_any_delta = True
-                                approx_chunks += 1
-                                yield {
-                                    "message": {
-                                        "role": "assistant",
-                                        "thinking": r_delta,
-                                    }
-                                }
+                                for choice in choices:
+                                    if not isinstance(choice, dict):
+                                        continue
+                                    if choice.get("finish_reason"):
+                                        finish_reason = str(choice["finish_reason"])
+                                        task_terminal = True
 
-                            c_delta = delta.get("content")
-                            if isinstance(c_delta, str) and c_delta:
-                                c_clean = _OAI_STOP_TOKENS_RE.sub("", c_delta)
-                                if c_clean:
-                                    received_any_delta = True
-                                    approx_chunks += 1
-                                    yield {
-                                        "message": {
-                                            "role": "assistant",
-                                            "content": c_clean,
+                                    delta = choice.get("delta")
+                                    if not isinstance(delta, dict):
+                                        continue
+
+                                    if not announced_generation and (
+                                        delta.get("role") or delta.get("content") or delta.get("reasoning_content") or delta.get("tool_calls")
+                                    ):
+                                        announced_generation = True
+                                        short_m = actual_model.split("/")[-1]
+                                        yield {"status": f"Орда: генерация ответа ({short_m})..."}
+
+                                    r_delta = delta.get("reasoning_content")
+                                    if isinstance(r_delta, str) and r_delta:
+                                        received_any_delta = True
+                                        approx_chunks += 1
+                                        yield {
+                                            "message": {
+                                                "role": "assistant",
+                                                "thinking": r_delta,
+                                            }
                                         }
-                                    }
 
-                            tc_delta = delta.get("tool_calls")
-                            if isinstance(tc_delta, list) and tc_delta:
-                                received_any_delta = True
-                                collected_tool_calls.extend(tc_delta)
-                                yield {
-                                    "message": {
-                                        "role": "assistant",
-                                        "tool_calls": tc_delta,
-                                    }
-                                }
+                                    c_delta = delta.get("content")
+                                    if isinstance(c_delta, str) and c_delta:
+                                        c_clean = _OAI_STOP_TOKENS_RE.sub("", c_delta)
+                                        if c_clean:
+                                            received_any_delta = True
+                                            approx_chunks += 1
+                                            yield {
+                                                "message": {
+                                                    "role": "assistant",
+                                                    "content": c_clean,
+                                                }
+                                            }
 
-                    if stream_retry_needed:
-                        task_terminal = False
+                                    tc_delta = delta.get("tool_calls")
+                                    if isinstance(tc_delta, list) and tc_delta:
+                                        received_any_delta = True
+                                        collected_tool_calls.extend(tc_delta)
+                                        yield {
+                                            "message": {
+                                                "role": "assistant",
+                                                "tool_calls": tc_delta,
+                                            }
+                                        }
+
+                            if stream_retry_needed:
+                                task_terminal = False
+                                request_id = None
+                                yield {"status": "Орда: воркер недоступен, переключение на резервную ноду..."}
+                                continue
+
+                            task_terminal = True
+                            eval_count = (
+                                int(usage_info["completion_tokens"])
+                                if isinstance(usage_info, dict) and usage_info.get("completion_tokens") is not None
+                                else approx_chunks
+                            )
+                            worker_label = f"{worker_name} [{actual_model}]"
+                            logging.info(
+                                f"[Horde OAI] Stream finished: {worker_label}, reason={finish_reason or 'stop'}, "
+                                f"tokens={eval_count}, kudos={kudos_used}"
+                            )
+
+                            is_fallback_model = bool(req_model and actual_model != req_model)
+                            done_payload: Dict[str, Any] = {
+                                "done": True,
+                                "done_reason": finish_reason or "stop",
+                                "eval_count": eval_count,
+                                "worker_info": worker_label,
+                                "horde_meta": {
+                                    "request_id": request_id,
+                                    "worker_name": worker_name,
+                                    "worker_id": worker_id,
+                                    "model": actual_model,
+                                    "requested_model": req_model or "auto",
+                                    "fallback": is_fallback_model,
+                                    "kudos": kudos_used,
+                                    "usage": usage_info,
+                                },
+                            }
+                            if collected_tool_calls:
+                                done_payload["tool_calls"] = collected_tool_calls
+                            yield done_payload
+                            return
+                except (
+                    aiohttp.ServerDisconnectedError,
+                    aiohttp.ClientConnectionError,
+                    aiohttp.ClientOSError,
+                    aiohttp.ClientPayloadError,
+                ) as conn_err:
+                    last_transport_err = conn_err
+                    if received_any_delta:
+                        raise
+                    logging.warning(
+                        f"[Horde OAI] Transient transport error on attempt {attempt + 1}/{max_attempts} "
+                        f"({type(conn_err).__name__}: {conn_err})"
+                    )
+                    if request_id and not task_terminal:
+                        try:
+                            await asyncio.shield(cancel_horde_task(request_id, api_key, client_agent))
+                        except Exception:
+                            pass
                         request_id = None
-                        yield {"status": "Орда: воркер недоступен, переключение на резервную ноду..."}
+                    if attempt < max_attempts - 1:
+                        if attempt >= 1 and len(target_models) == 1 and fallback_pool:
+                            broadened = [target_models[0]] + [
+                                m for m in fallback_pool if m != target_models[0]
+                            ][:4]
+                            if len(broadened) > 1:
+                                target_models = broadened
+                                single_card = None
+                        yield {"status": "Орда: переподключение к потоковому воркеру..."}
+                        await asyncio.sleep(0.5 * (attempt + 1) if is_live_oai else 0.05)
                         continue
+                    break
 
+            if last_transport_err is not None and not received_any_delta:
+                can_legacy_fallback = is_live_oai or (HORDE_BASE_URL != _DEFAULT_HORDE_BASE_URL)
+                if can_legacy_fallback:
+                    logging.warning(
+                        f"[Horde OAI] All {max_attempts} OAI SSE attempts failed ({last_transport_err}); "
+                        "falling back to legacy AI Horde async text API."
+                    )
+                    yield {"status": "Орда: переключение на резервный протокол AI Horde..."}
+                    async with contextlib.aclosing(
+                        _horde_generate_legacy_stream(
+                            payload=payload,
+                            api_key=api_key,
+                            preferred_model=req_model or None,
+                            client_agent=client_agent,
+                            check_interval=check_interval,
+                            max_wait_seconds=max_wait_seconds,
+                        )
+                    ) as leg_gen:
+                        async for ev in leg_gen:
+                            yield ev
                     task_terminal = True
-                    eval_count = (
-                        int(usage_info["completion_tokens"])
-                        if isinstance(usage_info, dict) and usage_info.get("completion_tokens") is not None
-                        else approx_chunks
-                    )
-                    worker_label = f"{worker_name} [{actual_model}]"
-                    logging.info(
-                        f"[Horde OAI] Stream finished: {worker_label}, reason={finish_reason or 'stop'}, "
-                        f"tokens={eval_count}, kudos={kudos_used}"
-                    )
-
-                    is_fallback_model = bool(req_model and actual_model != req_model)
-                    done_payload: Dict[str, Any] = {
-                        "done": True,
-                        "done_reason": finish_reason or "stop",
-                        "eval_count": eval_count,
-                        "worker_info": worker_label,
-                        "horde_meta": {
-                            "request_id": request_id,
-                            "worker_name": worker_name,
-                            "worker_id": worker_id,
-                            "model": actual_model,
-                            "requested_model": req_model or "auto",
-                            "fallback": is_fallback_model,
-                            "kudos": kudos_used,
-                            "usage": usage_info,
-                        },
-                    }
-                    if collected_tool_calls:
-                        done_payload["tool_calls"] = collected_tool_calls
-                    yield done_payload
                     return
+                raise last_transport_err
 
     except asyncio.CancelledError:
         logging.info(f"[Horde OAI] Stream cancelled by caller, aborting request {request_id}")

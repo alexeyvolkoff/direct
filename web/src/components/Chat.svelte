@@ -3113,169 +3113,188 @@
   let assistantSettingsData = null;
   let lastAssistantLoadedKey = "";
   let lastAssistantDriveId = "";
+  let assistantInfoLoading = false;
+  let assistantInfoLoadedSig = "";
   $: if (chatStore || httpDrive) {
     const key = (chatStore && chatStore.tokenHash) || "";
     const driveId = httpDrive?.targetLinkId || "";
-    if (!assistantSettingsData || (key && key !== lastAssistantLoadedKey) || (driveId && driveId !== lastAssistantDriveId) || (!assistantAvatarUrl && (httpDrive || !lastAssistantLoadedKey))) {
+    const sig = `${key}|${driveId}`;
+    if (sig !== assistantInfoLoadedSig && !assistantInfoLoading) {
       lastAssistantLoadedKey = key;
       lastAssistantDriveId = driveId;
+      assistantInfoLoadedSig = sig;
       loadAssistantInfo();
     }
   }
 
   async function loadAssistantInfo() {
-    // 1. Check user-configured assistant settings in GunDB
-    if (chatStore) {
-      try {
-        const settings = await chatStore.getAssistantSettings();
-        if (settings) {
-          // Имя для контекста: сохранённое в GunDB, либо из DID-профиля (полное → короткое)
-          assistantSettingsData = { ...settings, name: resolveChatUserName($profileStore, settings.name) };
-          if (settings.assistant_name) assistantName = settings.assistant_name;
-          if (settings.title) assistantTitle = settings.title;
-          if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
-            const rawAvatar = settings.assistant_avatar.trim();
-            if (rawAvatar.startsWith("blob:") || rawAvatar.includes("blob:")) {
-              assistantAvatarUrl = "";
-              if (chatStore && chatStore._writeSettingsLocal) {
-                chatStore._writeSettingsLocal({ ...settings, assistant_avatar: "" });
+    if (assistantInfoLoading) return;
+    assistantInfoLoading = true;
+    try {
+      // 1. Check user-configured assistant settings in GunDB
+      if (chatStore) {
+        try {
+          const settings = await chatStore.getAssistantSettings();
+          if (settings) {
+            // Имя для контекста: сохранённое в GunDB, либо из DID-профиля (полное → короткое)
+            assistantSettingsData = { ...settings, name: resolveChatUserName($profileStore, settings.name) };
+            if (settings.assistant_name) assistantName = settings.assistant_name;
+            if (settings.title) assistantTitle = settings.title;
+            if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
+              const rawAvatar = settings.assistant_avatar.trim();
+              if (rawAvatar.startsWith("blob:") || rawAvatar.includes("blob:")) {
+                assistantAvatarUrl = "";
+                if (chatStore && chatStore._writeSettingsLocal) {
+                  chatStore._writeSettingsLocal({ ...settings, assistant_avatar: "" });
+                }
+              } else if (rawAvatar.startsWith("data:image/")) {
+                assistantAvatarUrl = rawAvatar;
+              } else if (rawAvatar.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAvatar.replace(/\s+/g, ""))) {
+                assistantAvatarUrl = "data:image/jpeg;base64," + rawAvatar;
+              } else {
+                assistantAvatarUrl = "";
               }
-            } else if (rawAvatar.startsWith("data:image/")) {
-              assistantAvatarUrl = rawAvatar;
-            } else if (rawAvatar.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAvatar.replace(/\s+/g, ""))) {
-              assistantAvatarUrl = "data:image/jpeg;base64," + rawAvatar;
-            } else {
-              assistantAvatarUrl = "";
             }
           }
+        } catch (e) {
+          console.warn("[chat] error fetching GunDB assistant settings:", e);
         }
-      } catch (e) {
-        console.warn("[chat] error fetching GunDB assistant settings:", e);
-      }
 
-      if (!assistantUnsub && chatStore.subscribeAssistantSettings) {
-        assistantUnsub = chatStore.subscribeAssistantSettings((settings) => {
-          if (!settings) return;
-          assistantSettingsData = { ...settings, name: resolveChatUserName($profileStore, settings.name) };
-          if (settings.assistant_name) assistantName = settings.assistant_name;
-          if (settings.title) assistantTitle = settings.title;
-          if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
-            const rawAvatar = settings.assistant_avatar.trim();
-            if (rawAvatar.startsWith("blob:") || rawAvatar.includes("blob:")) {
-              assistantAvatarUrl = "";
-              if (chatStore && chatStore._writeSettingsLocal) {
-                chatStore._writeSettingsLocal({ ...settings, assistant_avatar: "" });
+        if (!assistantUnsub && chatStore.subscribeAssistantSettings) {
+          assistantUnsub = chatStore.subscribeAssistantSettings((settings) => {
+            if (!settings) return;
+            assistantSettingsData = { ...settings, name: resolveChatUserName($profileStore, settings.name) };
+            if (settings.assistant_name) assistantName = settings.assistant_name;
+            if (settings.title) assistantTitle = settings.title;
+            if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
+              const rawAvatar = settings.assistant_avatar.trim();
+              if (rawAvatar.startsWith("blob:") || rawAvatar.includes("blob:")) {
+                assistantAvatarUrl = "";
+                if (chatStore && chatStore._writeSettingsLocal) {
+                  chatStore._writeSettingsLocal({ ...settings, assistant_avatar: "" });
+                }
+              } else if (rawAvatar.startsWith("data:image/")) {
+                assistantAvatarUrl = rawAvatar;
+              } else if (rawAvatar.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAvatar.replace(/\s+/g, ""))) {
+                assistantAvatarUrl = "data:image/jpeg;base64," + rawAvatar;
+              } else {
+                assistantAvatarUrl = "";
               }
-            } else if (rawAvatar.startsWith("data:image/")) {
-              assistantAvatarUrl = rawAvatar;
-            } else if (rawAvatar.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAvatar.replace(/\s+/g, ""))) {
-              assistantAvatarUrl = "data:image/jpeg;base64," + rawAvatar;
-            } else {
-              assistantAvatarUrl = "";
             }
-          }
-        });
-      }
-    }
-
-    // Имя для контекста: даже если настроек в GunDB ещё нет — берём из DID-профиля
-    const resolvedName = resolveChatUserName($profileStore, assistantSettingsData?.name || userName);
-    if (resolvedName) {
-      assistantSettingsData = { ...(assistantSettingsData || {}), name: resolvedName };
-    }
-
-    // 2. Query inference node via httpDrive /assistant, or same-origin fallback
-    let info = null;
-    if (httpDrive) {
-      try {
-        const res = await httpDrive.fetch("/assistant");
-        if (res.ok) {
-          const data = await res.json();
-          info = data.result || data;
+          });
         }
-      } catch (_) {}
-    }
-    if (!info && typeof window !== "undefined") {
-      try {
-        const res = await window.fetch("/assistant");
-        if (res.ok) {
-          const data = await res.json();
-          info = data.result || data;
-        }
-      } catch (_) {}
-    }
+      }
 
-    if (info) {
-      if (info.assistant_name && (!assistantName || assistantName === "June")) {
-        assistantName = info.assistant_name;
+      // Имя для контекста: даже если настроек в GunDB ещё нет — берём из DID-профиля
+      const resolvedName = resolveChatUserName($profileStore, assistantSettingsData?.name || userName);
+      if (resolvedName) {
+        assistantSettingsData = { ...(assistantSettingsData || {}), name: resolvedName };
       }
-      if (info.title && (!assistantTitle || assistantTitle === "Junior assistant")) {
-        assistantTitle = info.title;
-      }
-      if (info.capabilities) {
-        assistantCapabilities = {
-          ...assistantCapabilities,
-          ...info.capabilities,
-        };
-      }
-    }
 
-    const defaultPrompt = (info && info.system_prompt) || DEFAULT_JUNE_SYSTEM_PROMPT;
-    const defaultFun = (info && info.fun_system_prompt) || DEFAULT_JUNE_FUN_PROMPT;
-    if (!assistantSettingsData?.system_prompt) {
-      assistantSettingsData = {
-        ...(assistantSettingsData || {}),
-        system_prompt: defaultPrompt,
-        fun_system_prompt: assistantSettingsData?.fun_system_prompt || defaultFun,
-        assistant_name: assistantName,
-        title: assistantTitle,
-      };
-      if (chatStore && typeof chatStore.updateAssistantSettings === "function") {
-        chatStore.updateAssistantSettings({
-          system_prompt: defaultPrompt,
-          fun_system_prompt: defaultFun,
-          assistant_name: assistantName,
-          title: assistantTitle,
-        }).catch(() => {});
-      }
-    }
-
-    // Load avatar blob if not already set from custom base64
-    if (!assistantAvatarUrl) {
-      let blob = null;
+      // 2. Query inference node via httpDrive /assistant, or same-origin fallback
+      let info = null;
       if (httpDrive) {
         try {
-          const res = await httpDrive.fetch("/assistant/avatar?size=160");
-          if (res.ok) blob = await res.blob();
+          const res = await httpDrive.fetch("/assistant");
+          if (res.ok) {
+            const data = await res.json();
+            info = data.result || data;
+          }
         } catch (_) {}
       }
-      if ((!blob || blob.size === 0) && typeof window !== "undefined") {
+      if (!info && typeof window !== "undefined") {
         try {
-          const res = await window.fetch("/assistant/avatar?size=160");
-          if (res.ok) blob = await res.blob();
+          const res = await window.fetch("/assistant");
+          if (res.ok) {
+            const data = await res.json();
+            info = data.result || data;
+          }
         } catch (_) {}
       }
-      if ((!blob || blob.size === 0) && typeof window !== "undefined") {
-        try {
-          const res = await window.fetch("/img/june.png");
-          if (res.ok) blob = await res.blob();
-        } catch (_) {}
-      }
-      if (blob && blob.size > 0) {
-        if (assistantAvatarUrl && assistantAvatarUrl.startsWith("blob:")) {
-          try { URL.revokeObjectURL(assistantAvatarUrl); } catch (_) {}
+
+      if (info) {
+        if (info.assistant_name && (!assistantName || assistantName === "June")) {
+          assistantName = info.assistant_name;
         }
-        assistantAvatarUrl = URL.createObjectURL(blob);
-        const dataUrl = await blobToDataUrl(blob);
-        if (dataUrl) {
-          assistantSettingsData = {
-            ...(assistantSettingsData || {}),
-            assistant_avatar: dataUrl,
+        if (info.title && (!assistantTitle || assistantTitle === "Junior assistant")) {
+          assistantTitle = info.title;
+        }
+        if (info.capabilities) {
+          assistantCapabilities = {
+            ...assistantCapabilities,
+            ...info.capabilities,
           };
-          if (chatStore && typeof chatStore.updateAssistantSettings === "function") {
-            chatStore.updateAssistantSettings({ assistant_avatar: dataUrl, avatar_source: "node" }).catch(() => {});
+        }
+      }
+
+      const defaultPrompt = (info && info.system_prompt) || DEFAULT_JUNE_SYSTEM_PROMPT;
+      const defaultFun = (info && info.fun_system_prompt) || DEFAULT_JUNE_FUN_PROMPT;
+      if (!assistantSettingsData?.system_prompt) {
+        assistantSettingsData = {
+          ...(assistantSettingsData || {}),
+          system_prompt: defaultPrompt,
+          fun_system_prompt: assistantSettingsData?.fun_system_prompt || defaultFun,
+          assistant_name: assistantName,
+          title: assistantTitle,
+        };
+        if (chatStore && typeof chatStore.updateAssistantSettings === "function") {
+          chatStore.updateAssistantSettings({
+            system_prompt: defaultPrompt,
+            fun_system_prompt: defaultFun,
+            assistant_name: assistantName,
+            title: assistantTitle,
+          }).catch(() => {});
+        }
+      }
+
+      // Load avatar blob if not already set from custom base64
+      if (!assistantAvatarUrl) {
+        let blob = null;
+        if (httpDrive) {
+          try {
+            const res = await httpDrive.fetch("/assistant/avatar?size=160");
+            if (res.ok) blob = await res.blob();
+          } catch (_) {}
+        }
+        if ((!blob || blob.size === 0) && typeof window !== "undefined") {
+          try {
+            const res = await window.fetch("/assistant/avatar?size=160");
+            if (res.ok) blob = await res.blob();
+          } catch (_) {}
+        }
+        if ((!blob || blob.size === 0) && typeof window !== "undefined") {
+          try {
+            const res = await window.fetch("/img/june.png");
+            if (res.ok) blob = await res.blob();
+          } catch (_) {}
+        }
+        if (blob && blob.size > 0) {
+          if (assistantAvatarUrl && assistantAvatarUrl.startsWith("blob:")) {
+            try { URL.revokeObjectURL(assistantAvatarUrl); } catch (_) {}
+          }
+          assistantAvatarUrl = URL.createObjectURL(blob);
+          const dataUrl = await blobToDataUrl(blob);
+          if (dataUrl) {
+            assistantSettingsData = {
+              ...(assistantSettingsData || {}),
+              assistant_avatar: dataUrl,
+            };
+            if (chatStore && typeof chatStore.updateAssistantSettings === "function") {
+              chatStore.updateAssistantSettings({ assistant_avatar: dataUrl, avatar_source: "node" }).catch(() => {});
+            }
           }
         }
+      }
+    } finally {
+      assistantInfoLoading = false;
+      const latestKey = (chatStore && chatStore.tokenHash) || "";
+      const latestDriveId = httpDrive?.targetLinkId || "";
+      const latestSig = `${latestKey}|${latestDriveId}`;
+      if ((chatStore || httpDrive) && latestSig !== assistantInfoLoadedSig) {
+        lastAssistantLoadedKey = latestKey;
+        lastAssistantDriveId = latestDriveId;
+        assistantInfoLoadedSig = latestSig;
+        loadAssistantInfo();
       }
     }
   }
@@ -3364,7 +3383,9 @@
   }
 
   onMount(() => {
-    loadAssistantInfo();
+    if (!assistantInfoLoadedSig && !assistantInfoLoading) {
+      loadAssistantInfo();
+    }
     resizeTextarea();
     if (typeof localStorage !== "undefined") {
       continueGenerating = localStorage.getItem("omc_continue_generating") === "true";
