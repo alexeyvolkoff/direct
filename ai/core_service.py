@@ -11350,13 +11350,85 @@ def pick_title_emoji(message: str) -> str:
     return "💬"
 
 
-async def generate_chat_title(message: str, model: str) -> str:
+_CHAT_TITLE_L1_SYSTEM_PROMPT = (
+    "Generate a short (2-4 words) chat title based on the user message. "
+    "Match the language of the message. "
+    "Start with one suitable emoji followed by a space and 2-4 words. "
+    "Return ONLY the title, no quotes, no explanations."
+)
+
+
+async def _generate_chat_title_with_tiny_router(message: str) -> str | None:
+    """Generates a short chat title via the CPU-only L1 subcortex model (0 MB VRAM, ~350ms).
+    Avoids waking or evicting local GPU models (Gemma4 / ComfyUI) just to name a new chat."""
+    router_model = INTENT_ROUTER_MODEL
+    if not router_model or not OLLAMA_URL or not (message or "").strip():
+        return None
+    payload = {
+        "model": router_model,
+        "messages": [
+            {"role": "system", "content": _CHAT_TITLE_L1_SYSTEM_PROMPT},
+            {"role": "user", "content": message.strip()[:400]},
+        ],
+        "stream": False,
+        "think": False,
+        "keep_alive": -1,
+        "options": {
+            "temperature": 0.2,
+            "num_predict": 20,
+            "num_gpu": 0,
+        },
+    }
+    try:
+        t0 = time.perf_counter()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6.0)) as session:
+            async with session.post(f"{OLLAMA_URL}/api/chat", json=payload) as resp:
+                if resp.status != 200:
+                    return None
+                data = await resp.json()
+        raw = ((data.get("message") or {}).get("content") or "").strip()
+        if raw:
+            ms = int((time.perf_counter() - t0) * 1000)
+            first_line = next((ln.strip() for ln in raw.splitlines() if ln.strip()), "")
+            logging.info(f"[ChatTitle L1:{router_model}] generated in {ms}ms (CPU, 0MB VRAM) -> {first_line[:60]!r}")
+            return first_line
+    except Exception as exc:
+        logging.debug(f"[ChatTitle L1:{router_model}] unavailable: {exc}")
+    return None
+
+
+def _normalize_chat_title(raw_title: str, source_message: str) -> str:
+    title = next((ln.strip() for ln in (raw_title or "").splitlines() if ln.strip()), "")
+    title = re.sub(r"^(?:title|заголовок)\s*:\s*", "", title, flags=re.IGNORECASE).strip()
+    title = title.strip().strip('"').strip("'").strip()
+    if len(title) > 48:
+        title = title[:45].rstrip(" -:,;.") + "..."
+    if not title:
+        return ""
+    if not title_starts_with_emoji(title):
+        title = _CHAT_EMOJI_RE.sub("", title, count=1) if _CHAT_EMOJI_RE.search(title[:3]) else title
+        title = f"{pick_title_emoji(source_message)} {title.strip()}"
+    return title
+
+
+async def generate_chat_title(message: str, model: str, allow_l2_fallback: bool = True) -> str:
     """
     Спросить у LLM короткое имя для чата.
-    Гарантирует, что заголовок начинается с эмодзи, даже если модель
-    его не вернула: emoji добавляется в коде по ключевым словам
-    первого сообщения (💬 по умолчанию).
+    Сначала пробует CPU-only подкоровую модель L1 (direct-intent-router, 0 MB VRAM, ~350ms),
+    чтобы не будить/выгружать локальную GPU-модель или ComfyUI.
+    Гарантирует, что заголовок начинается с эмодзи.
     """
+    l1_raw = await _generate_chat_title_with_tiny_router(message)
+    if l1_raw:
+        norm = _normalize_chat_title(l1_raw, message)
+        if norm:
+            return norm
+
+    if not allow_l2_fallback:
+        clean_msg = " ".join(str(message or "").strip().split())
+        short_txt = (clean_msg[:30] + "..." if len(clean_msg) > 30 else clean_msg) or "New chat"
+        return f"{pick_title_emoji(clean_msg)} {short_txt}"
+
     prompt = (
         "Generate a short (2-3 words) title for a chat conversation based on the first message. "
         "The title MUST be in the same language as the first message (e.g. Russian, English). "
@@ -11378,16 +11450,8 @@ async def generate_chat_title(message: str, model: str) -> str:
     }
 
     data = await llm_request(payload)
-    title = data["message"]["content"].strip() if data else ""
-    # models sometimes wrap the title in quotes
-    title = title.strip().strip('"').strip("'")
-    if not title:
-        return "💬 New chat"
-    if not title_starts_with_emoji(title):
-        # drop an emoji that the model placed mid-title so we keep exactly one leading one
-        title = _CHAT_EMOJI_RE.sub('', title, count=1) if _CHAT_EMOJI_RE.search(title[:3]) else title
-        title = f"{pick_title_emoji(message)} {title.strip()}"
-    return title
+    raw = data["message"]["content"].strip() if data else ""
+    return _normalize_chat_title(raw, message) or "💬 New chat"
 
 
 
@@ -11486,15 +11550,16 @@ async def ensure_chat(ctx: UserContext, chat: str, first_message: str = None) ->
         chat_title = "New chat"
         if first_message:
             clean_first = " ".join(str(first_message).strip().split())
-            # Skip local Ollama title generation for AI Horde requests (don't evict ComfyUI / wake local GPU
-            # for a guest Horde chat) and for very short greetings like "hello there".
-            if _is_horde_chat_request(ctx) or len(clean_first) <= 28:
-                short_txt = (clean_first[:30] + "..." if len(clean_first) > 30 else clean_first) or "New chat"
-                chat_title = f"{pick_title_emoji(clean_first)} {short_txt}"
+            if len(clean_first) <= 24:
+                chat_title = f"{pick_title_emoji(clean_first)} {clean_first or 'New chat'}"
             else:
                 try:
                     model = get_llm_model(ctx)
-                    chat_title = await generate_chat_title(first_message, model)
+                    chat_title = await generate_chat_title(
+                        first_message,
+                        model,
+                        allow_l2_fallback=not _is_horde_chat_request(ctx),
+                    )
                 except Exception as e:
                     logging.warning(f"Failed to generate chat title: {e}")
                     short_txt = (clean_first[:30] + "..." if len(clean_first) > 30 else clean_first)
