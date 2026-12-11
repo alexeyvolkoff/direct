@@ -3587,10 +3587,15 @@ def detect_generation_sensitive(
 
 
 async def generate_image_workflow(workflow) -> bytes:
+    wf_timeout = 0
     if isinstance(workflow, dict):
         workflow = dict(workflow)
         workflow.pop("_civitai_token", None)
         workflow.pop("_force_local", None)
+        try:
+            wf_timeout = int(workflow.pop("_timeout", 0) or 0)
+        except Exception:
+            wf_timeout = 0
     await unload_ollama_models()
     client_id = str(uuid.uuid4())
     ws_url = f"{COMFY_API_URL.replace('http', 'ws')}/ws?clientId={client_id}"
@@ -3621,7 +3626,7 @@ async def generate_image_workflow(workflow) -> bytes:
                 loop_start = time.time()
                 sampler_started = False
 
-                comfy_timeout = int(SETTINGS.get("COMFY_TIMEOUT", 300))
+                comfy_timeout = wf_timeout if wf_timeout > 0 else int(SETTINGS.get("COMFY_TIMEOUT", 300))
                 async for msg in ws:
                     if time.time() - loop_start > comfy_timeout:
                         logging.error("Timeout waiting for image generation")
@@ -3645,7 +3650,7 @@ async def generate_image_workflow(workflow) -> bytes:
                                     await emit_generation_progress("generating", step=0)
                                 elif not sampler_started:
                                     await emit_generation_progress("generating", phase="loading_models", step=0)
-                                elif "SaveImage" in node_cls or "PreviewImage" in node_cls:
+                                elif "SaveImage" in node_cls or "PreviewImage" in node_cls or "SaveVideo" in node_cls or "CreateVideo" in node_cls:
                                     await emit_generation_progress("saving")
 
                         elif msg_type == "progress":
@@ -3663,10 +3668,14 @@ async def generate_image_workflow(workflow) -> bytes:
                                 #logging.info(f"Outputs received: {outputs.keys()}")
                                 
                                 # outputs is directly the dictionary of outputs for the executed node
-                                if isinstance(outputs, dict) and "images" in outputs:
-                                    images = outputs.get("images") or []
-                                    #logging.info(f"Images found: {images}")
-                                    for image in images:
+                                media_items = (
+                                    (outputs.get("videos") or outputs.get("images") or outputs.get("gifs") or [])
+                                    if isinstance(outputs, dict) else []
+                                )
+                                if media_items:
+                                    for image in media_items:
+                                        if not isinstance(image, dict) or not image.get("filename"):
+                                            continue
                                         filename = image.get("filename")
                                         subfolder = image.get("subfolder", "")
                                         img_type = image.get("type", "output")
@@ -8575,6 +8584,320 @@ async def _generate_video_via_local_freevideo(
     return mp4_bytes, f"freevideo_{job_id}.mp4", cover_jpg, lib_id
 
 
+_local_h3_strataring_assets_cache: dict = {"ts": 0.0, "assets": None}
+
+
+async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
+    """Detect whether local ComfyUI has StrataRingOffload and full MiniMax H3 FL2VA BF16 assets."""
+    now_ts = time.time()
+    cached = _local_h3_strataring_assets_cache.get("assets")
+    if cached is not None and (now_ts - float(_local_h3_strataring_assets_cache.get("ts") or 0.0)) < 60.0:
+        return cached if cached else None
+
+    _local_h3_strataring_assets_cache["ts"] = now_ts
+    if not await _local_comfy_has_strata_ring():
+        _local_h3_strataring_assets_cache["assets"] = {}
+        return None
+
+    local_url = str(COMFY_API_URL or SETTINGS.get("FREEVIDEO_URL") or "http://127.0.0.1:8190").strip().rstrip("/")
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as sess:
+            async def _fetch_info(cls_name: str) -> dict:
+                async with sess.get(f"{local_url}/object_info/{cls_name}") as r:
+                    if r.status != 200:
+                        return {}
+                    return (await r.json()).get(cls_name) or {}
+
+            unet_info, lora_info, clip_info, vae_info, i2v_info, save_info = await asyncio.gather(
+                _fetch_info("UNETLoader"),
+                _fetch_info("LoraLoaderModelOnly"),
+                _fetch_info("CLIPLoader"),
+                _fetch_info("VAELoader"),
+                _fetch_info("MiniMaxH3ImageToVideo"),
+                _fetch_info("SaveVideo"),
+            )
+    except Exception as e:
+        logging.debug(f"[MiniMax-H3 StrataRing] Asset probe failed: {e}")
+        return None
+
+    if not i2v_info or not save_info:
+        _local_h3_strataring_assets_cache["assets"] = {}
+        return None
+
+    def _choices(info: dict, field: str) -> list[str]:
+        req = (info.get("input") or {}).get("required") or {}
+        spec = req.get(field)
+        if isinstance(spec, list) and spec and isinstance(spec[0], list):
+            return [str(x) for x in spec[0]]
+        return []
+
+    unets = _choices(unet_info, "unet_name")
+    loras = _choices(lora_info, "lora_name")
+    clips = _choices(clip_info, "clip_name")
+    vaes = _choices(vae_info, "vae_name")
+
+    unet_bf16 = next(
+        (u for u in unets if u.lower() == "minimax_h3_fl2va_pruned_bf16.safetensors"),
+        next((u for u in unets if "minimax_h3_fl2va" in u.lower() and "bf16" in u.lower()), ""),
+    )
+    clip_h3 = next(
+        (c for c in clips if "minimax_h3" in c.lower() or "qwen3vl_32b_minimax" in c.lower()),
+        "",
+    )
+    video_vae = next(
+        (v for v in vaes if v.lower() == "minimax_h3_video_vae_fp16.safetensors"),
+        next((v for v in vaes if "minimax_h3_video_vae" in v.lower()), ""),
+    )
+    audio_vae = next(
+        (v for v in vaes if v.lower() == "minimax_h3_audio_vae_fp32.safetensors"),
+        next((v for v in vaes if "minimax_h3_audio_vae" in v.lower()), ""),
+    )
+    lora_8step = next((l for l in loras if "minimax_h3_fl2v_turbo_8step" in l.lower()), "")
+    lora_4step = next((l for l in loras if "minimax_h3_fl2v_turbo_4step" in l.lower()), "")
+    lora_unlocked = next((l for l in loras if "minimax_h3_unlocked" in l.lower()), "")
+
+    if not (unet_bf16 and clip_h3 and video_vae and audio_vae and (lora_8step or lora_4step)):
+        _local_h3_strataring_assets_cache["assets"] = {}
+        return None
+
+    assets = {
+        "unet": unet_bf16,
+        "clip": clip_h3,
+        "video_vae": video_vae,
+        "audio_vae": audio_vae,
+        "lora_8step": lora_8step,
+        "lora_4step": lora_4step,
+        "lora_unlocked": lora_unlocked,
+    }
+    _local_h3_strataring_assets_cache["assets"] = assets
+    return assets
+
+
+async def _generate_video_via_local_strataring_bf16(
+    *,
+    prompt: str,
+    width: int,
+    height: int,
+    duration: float,
+    quality: str,
+    steps: int,
+    seed: int,
+    comfy_ref_names: list[str],
+    assets: dict,
+    is_uncensored: bool = False,
+) -> tuple[bytes, str, bytes | None]:
+    """
+    Runs full-precision MiniMax-H3 FL2VA BF16 video + stereo audio locally on ComfyUI (:8190)
+    using StrataRingOffload (pure_ring_min_vram) in a single seamless pass (up to 15s / 362 frames).
+    """
+    await emit_generation_progress("generating", phase="loading_models", step=0)
+    await unload_ollama_models()
+    local_url = str(COMFY_API_URL or SETTINGS.get("FREEVIDEO_URL") or "http://127.0.0.1:8190").strip().rstrip("/")
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as s_free:
+            await s_free.post(f"{local_url}/free", json={"unload_models": True, "free_memory": True})
+    except Exception:
+        pass
+
+    dur_clamped = max(3.0, min(16.0, float(duration or 5.0)))
+    total_frames = align_minimax_h3_frames(dur_clamped)
+    is_fast_q = str(quality or "hd").strip().lower() in ("fast", "std", "standard", "480p", "sd")
+    want_8step = (not is_fast_q) and int(steps or 8) >= 8 and bool(assets.get("lora_8step"))
+    if want_8step:
+        turbo_lora = assets["lora_8step"]
+        eff_steps = 8
+        shift_video, shift_audio = 12.0, 3.0
+    elif assets.get("lora_4step"):
+        turbo_lora = assets["lora_4step"]
+        eff_steps = 4
+        # 4step_v1.0_768p Turbo LoRA uses shift 6.0/3.0; mixed-aspect v1.0 uses 12.0/3.0
+        shift_video = 6.0 if "768p" in turbo_lora.lower() else 12.0
+        shift_audio = 3.0
+    else:
+        turbo_lora = assets["lora_8step"]
+        eff_steps = 8
+        shift_video, shift_audio = 12.0, 3.0
+
+    wf: dict = {
+        "_force_local": True,
+        "_timeout": 1800,
+        "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+                "unet_name": assets["unet"],
+                "weight_dtype": "default",
+            },
+        },
+        "2": {
+            "class_type": "LoraLoaderModelOnly",
+            "inputs": {
+                "model": ["1", 0],
+                "lora_name": turbo_lora,
+                "strength_model": 1.0,
+            },
+        },
+    }
+    model_src = ["2", 0]
+
+    if is_uncensored and assets.get("lora_unlocked"):
+        wf["2_unlock"] = {
+            "class_type": "LoraLoaderModelOnly",
+            "inputs": {
+                "model": model_src,
+                "lora_name": assets["lora_unlocked"],
+                "strength_model": 0.95,
+            },
+        }
+        model_src = ["2_unlock", 0]
+
+    wf["2_shift"] = {
+        "class_type": "MiniMaxH3SigmaShift",
+        "inputs": {
+            "model": model_src,
+            "shift_video": shift_video,
+            "shift_audio": shift_audio,
+        },
+    }
+    wf["88"] = {
+        "class_type": "StrataRingOffload",
+        "inputs": {
+            "model": ["2_shift", 0],
+            "vram_cache_mode": "pure_ring_min_vram",
+            "manual_cache_gb": 0.0,
+            "vram_headroom_gb": 3.0,
+            "free_vram_after_sampling": True,
+            "log_stats": True,
+        },
+    }
+    sampled_model_ref = ["88", 0]
+
+    wf["3"] = {
+        "class_type": "CLIPLoader",
+        "inputs": {
+            "clip_name": assets["clip"],
+            "type": "minimax",
+            "device": "default",
+        },
+    }
+    wf["4"] = {
+        "class_type": "VAELoader",
+        "inputs": {
+            "vae_name": assets["video_vae"],
+        },
+    }
+    wf["5"] = {
+        "class_type": "VAELoader",
+        "inputs": {
+            "vae_name": assets["audio_vae"],
+        },
+    }
+
+    i2v_inputs: dict = {
+        "clip": ["3", 0],
+        "vae": ["4", 0],
+        "prompt": prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
+        "width": int(width),
+        "height": int(height),
+        "length": int(total_frames),
+    }
+    for idx_r, c_name in enumerate(comfy_ref_names[:2]):
+        nid_img = f"ref_img_{idx_r}"
+        wf[nid_img] = {
+            "class_type": "LoadImage",
+            "inputs": {"image": c_name},
+        }
+        if idx_r == 0:
+            i2v_inputs["first_frame"] = [nid_img, 0]
+        elif idx_r == 1:
+            i2v_inputs["last_frame"] = [nid_img, 0]
+
+    wf["8"] = {
+        "class_type": "MiniMaxH3ImageToVideo",
+        "inputs": i2v_inputs,
+    }
+    wf["9"] = {
+        "class_type": "RandomNoise",
+        "inputs": {"noise_seed": int(seed)},
+    }
+    wf["10"] = {
+        "class_type": "KSamplerSelect",
+        "inputs": {"sampler_name": "res_multistep"},
+    }
+    wf["11"] = {
+        "class_type": "BasicScheduler",
+        "inputs": {
+            "model": sampled_model_ref,
+            "scheduler": "simple",
+            "steps": eff_steps,
+            "denoise": 1.0,
+        },
+    }
+    wf["12"] = {
+        "class_type": "BasicGuider",
+        "inputs": {
+            "model": sampled_model_ref,
+            "conditioning": ["8", 0],
+        },
+    }
+    wf["13"] = {
+        "class_type": "SamplerCustomAdvanced",
+        "inputs": {
+            "noise": ["9", 0],
+            "guider": ["12", 0],
+            "sampler": ["10", 0],
+            "sigmas": ["11", 0],
+            "latent_image": ["8", 1],
+        },
+    }
+    wf["14"] = {
+        "class_type": "VAEDecode",
+        "inputs": {
+            "samples": ["13", 0],
+            "vae": ["4", 0],
+        },
+    }
+    wf["15"] = {
+        "class_type": "VAEDecodeAudio",
+        "inputs": {
+            "samples": ["13", 0],
+            "vae": ["5", 0],
+        },
+    }
+    wf["16"] = {
+        "class_type": "CreateVideo",
+        "inputs": {
+            "images": ["14", 0],
+            "audio": ["15", 0],
+            "fps": 24.0,
+        },
+    }
+    wf["17"] = {
+        "class_type": "SaveVideo",
+        "inputs": {
+            "video": ["16", 0],
+            "filename_prefix": "video/MiniMax_H3_StrataRing",
+            "format": "auto",
+            "codec": "auto",
+        },
+    }
+
+    logging.info(
+        f"[MiniMax-H3 StrataRing BF16] Launching {width}x{height}, {total_frames} frames "
+        f"(~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, shift={shift_video}/{shift_audio}, "
+        f"unet={assets['unet']}, lora={turbo_lora}, refs={len(comfy_ref_names[:2])}, fun={is_uncensored}"
+    )
+    t0 = time.time()
+    mp4_bytes, filename = await generate_image_workflow(wf)
+    if not mp4_bytes:
+        raise RuntimeError("MiniMax-H3 StrataRing BF16 workflow returned no video bytes")
+    cover_jpg = await asyncio.to_thread(_extract_frame_from_mp4, mp4_bytes, last=False)
+    logging.info(
+        f"[MiniMax-H3 StrataRing BF16] Completed in {round(time.time() - t0, 1)}s: "
+        f"{len(mp4_bytes)} bytes ({filename})"
+    )
+    return mp4_bytes, filename or "minimax_h3_strataring.mp4", cover_jpg
+
+
 async def generate_video_workflow(
     workflow: dict,
     extend_video: dict | None = None,
@@ -8585,6 +8908,7 @@ async def generate_video_workflow(
     Overridden by private Cloud GPU extension hook when Modal Video GPU is enabled.
     """
     local_wf = json.loads(json.dumps(workflow))
+    local_wf.setdefault("_timeout", 1800)
     # Graceful fallback if local ComfyUI does not have Ref2VAVSAGatePatch installed
     if "2_vsa" in local_wf:
         try:
@@ -8598,8 +8922,31 @@ async def generate_video_workflow(
         except Exception:
             pass
 
+    # Auto-attach StrataRingOffload when running MiniMax-H3 locally on ComfyUI
+    if "2_shift" in local_wf and "88" not in local_wf and await _local_comfy_has_strata_ring():
+        local_wf["88"] = {
+            "class_type": "StrataRingOffload",
+            "inputs": {
+                "model": ["2_shift", 0],
+                "vram_cache_mode": "pure_ring_min_vram",
+                "manual_cache_gb": 0.0,
+                "vram_headroom_gb": 3.0,
+                "free_vram_after_sampling": True,
+                "log_stats": True,
+            },
+        }
+        for node in local_wf.values():
+            if isinstance(node, dict) and isinstance(node.get("inputs"), dict):
+                if node["inputs"].get("model") == ["2_shift", 0] and node.get("class_type") != "StrataRingOffload":
+                    node["inputs"]["model"] = ["88", 0]
+        logging.info("[MiniMax-H3] Attached StrataRingOffload to local video workflow")
+
+    if "17" in local_wf and isinstance(local_wf["17"].get("inputs"), dict):
+        local_wf["17"]["inputs"].setdefault("codec", "auto")
+
     video_bytes, filename = await generate_image_workflow(local_wf)
-    return video_bytes, filename, None
+    cover_jpg = await asyncio.to_thread(_extract_frame_from_mp4, video_bytes, last=False) if video_bytes else None
+    return video_bytes, filename, cover_jpg
 
 
 def _fit_keyframe_to_canvas(img_bytes: bytes, target_w: int, target_h: int) -> bytes:
@@ -9343,9 +9690,39 @@ async def generate_krea_video(
     fv_enabled, _fv_url, _fv_tok, _fv_dir = _get_local_freevideo_config()
     freevideo_lib_id: str | None = None
     desc_task = None
+    is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
 
-    if fv_enabled and _fv_tok:
-        is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
+    # Prefer full-precision MiniMax-H3 FL2VA BF16 via local ComfyUI + StrataRingOffload
+    # for standard T2V / I2V / First+Last keyframe clips (up to 15s single-pass).
+    # Keep FreeVideo Agent API for Subject (Ref2VA), Extend (continue_from), and Character Swap.
+    can_use_strataring_bf16 = (
+        not use_ref2va
+        and ext_source_bytes is None
+        and req_ref_mode != "swap"
+    )
+    strataring_h3_assets = (
+        await _local_comfy_strataring_h3_bf16_assets()
+        if can_use_strataring_bf16
+        else None
+    )
+
+    if strataring_h3_assets:
+        video_data, raw_fn, cover_bytes = await _generate_video_via_local_strataring_bf16(
+            prompt=final_video_prompt or clean_user_prompt,
+            width=out_w,
+            height=out_h,
+            duration=duration,
+            quality=quality,
+            steps=req_steps,
+            seed=seed,
+            comfy_ref_names=comfy_ref_names,
+            assets=strataring_h3_assets,
+            is_uncensored=is_fun_video,
+        )
+        # Generate title/description AFTER StrataRing released GPU so Ollama never competes for VRAM
+        if not (custom_title or custom_description) and clean_user_prompt:
+            desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
+    elif fv_enabled and _fv_tok:
         ext_lib_id = _lookup_freevideo_library_id(ctx, raw_extend_ref) if raw_extend_ref else None
         video_data, raw_fn, cover_bytes, freevideo_lib_id = await _generate_video_via_local_freevideo(
             prompt=final_video_prompt or clean_user_prompt,
