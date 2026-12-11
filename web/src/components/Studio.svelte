@@ -952,7 +952,7 @@
         archetype_weights: cleanedArchetypeWeights,
         archetype: primaryArchetype,
         archetype_strength: typeof s.archetype_strength === "number" ? s.archetype_strength : 0.4,
-        aspect: s.aspect || "896x1152",
+        aspect: s.aspect || "864x1152",
         ipadapter_weight: typeof s.ipadapter_weight === "number" ? s.ipadapter_weight : 0.65,
         face_restore_visibility: typeof s.face_restore_visibility === "number" ? s.face_restore_visibility : 0.30,
         inpaint_denoise: typeof s.inpaint_denoise === "number" ? s.inpaint_denoise : 0.94,
@@ -1102,7 +1102,8 @@
     ? initialSavedSliders.video_ref_mode
     : "keyframe";
   let extendingVideoItem = null;
-  let videoAspect = (initialSavedSliders && initialSavedSliders.video_aspect) || "896x1152";
+  const normalizeSavedAspect = (a) => (a === "896x1152" ? "864x1152" : (a === "1152x896" ? "1152x864" : (a || "864x1152")));
+  let videoAspect = normalizeSavedAspect(initialSavedSliders && initialSavedSliders.video_aspect);
 
   const initRawSteps = (initialSavedSliders && typeof initialSavedSliders.steps === "number") ? initialSavedSliders.steps : null;
   const initRawCfg = (initialSavedSliders && typeof initialSavedSliders.cfg === "number") ? initialSavedSliders.cfg : null;
@@ -1121,7 +1122,7 @@
     archetype_weights: (initialSavedSliders && typeof initialSavedSliders.archetype_weights === "object" && initialSavedSliders.archetype_weights) ? initialSavedSliders.archetype_weights : {},
     archetype: initPrimaryArchetype,
     archetype_strength: (initialSavedSliders && typeof initialSavedSliders.archetype_strength === "number") ? initialSavedSliders.archetype_strength : 0.9,
-    aspect: (initialSavedSliders && initialSavedSliders.aspect) || "896x1152",
+    aspect: normalizeSavedAspect(initialSavedSliders && initialSavedSliders.aspect),
     ipadapter_weight: (initialSavedSliders && typeof initialSavedSliders.ipadapter_weight === "number") ? initialSavedSliders.ipadapter_weight : 0.65,
     face_restore_visibility: (initialSavedSliders && typeof initialSavedSliders.face_restore_visibility === "number") ? initialSavedSliders.face_restore_visibility : 0.30,
     inpaint_denoise: (initialSavedSliders && typeof initialSavedSliders.inpaint_denoise === "number") ? initialSavedSliders.inpaint_denoise : 0.94,
@@ -2705,9 +2706,9 @@
         if (dims && dims.w > 0 && dims.h > 0) {
           const ratio = dims.w / dims.h;
           if (ratio < 0.66) setVideoAspect("768x1344");
-          else if (ratio < 0.90) setVideoAspect("896x1152");
+          else if (ratio < 0.90) setVideoAspect("864x1152");
           else if (ratio <= 1.12) setVideoAspect("1024x1024");
-          else if (ratio <= 1.55) setVideoAspect("1152x896");
+          else if (ratio <= 1.55) setVideoAspect("1152x864");
           else setVideoAspect("1344x768");
         }
       } catch (_) {}
@@ -5213,7 +5214,7 @@
       generationElapsed = ((Date.now() - t0) / 1000).toFixed(1);
     }, 100);
 
-    const [wStr, hStr] = String(chosenAspect || "896x1152").split("x");
+    const [wStr, hStr] = String(chosenAspect || "864x1152").split("x");
     const width = parseInt(wStr, 10) || 896;
     const height = parseInt(hStr, 10) || 1152;
 
@@ -7271,7 +7272,7 @@
         title: sc.title || $_("krea_story_scene_num", { num: i + 1 }, `Scene ${i + 1}`),
         narrative: sc.narrative || "",
         visual_prompt: sc.visual_prompt || "",
-        aspect: sc.aspect || sliders.aspect || "896x1152",
+        aspect: sc.aspect || sliders.aspect || "864x1152",
         duration: VALID_VIDEO_DURATIONS.includes(Number(sc.duration)) ? Number(sc.duration) : (videoDuration || 5),
         status: "draft",
         image_name: "",
@@ -7368,7 +7369,7 @@
         title: $_("krea_story_scene_num", { num: nextNum }, `Scene ${nextNum}`),
         narrative: "",
         visual_prompt: "",
-        aspect: sliders.aspect || "896x1152",
+        aspect: sliders.aspect || "864x1152",
         duration: videoDuration || 5,
         status: "draft",
         image_name: "",
@@ -7395,7 +7396,7 @@
         title: s.title || $_("krea_story_scene_num", { num: i + 1 }, `Scene ${i + 1}`),
         narrative: s.narrative || "",
         visual_prompt: s.visual_prompt || "",
-        aspect: s.aspect || "896x1152",
+        aspect: s.aspect || "864x1152",
         image_name: s.image_name || "",
         image_path: s.image_path || ""
       }));
@@ -7507,7 +7508,7 @@
         title: sc.title || $_("krea_story_scene_num", { num: i + 1 }, `Scene ${i + 1}`),
         narrative: sc.narrative || "",
         visual_prompt: sc.visual_prompt || "",
-        aspect: sc.aspect || "896x1152",
+        aspect: sc.aspect || "864x1152",
         status: imgName ? "done" : "draft",
         image_name: imgName,
         image_path: fullP,
@@ -7567,7 +7568,7 @@
       title: (seed.scene_title || seed.title || "").trim() || $_("krea_story_scene_num", { num: sceneNumber }, `Scene ${sceneNumber}`),
       narrative: (seed.description || seed.narrative || "").trim(),
       visual_prompt: (seed.prompt || "").trim(),
-      aspect: seed.aspect || aspectRatio || "896x1152",
+      aspect: seed.aspect || aspectRatio || "864x1152",
       status: "done",
       image_name: imgName,
       image_path: imgPath,
@@ -7755,7 +7756,7 @@
 
     const item = await runGeneration({
       prompt: finalPrompt,
-      aspect: sc.aspect || sliders.aspect || "896x1152",
+      aspect: sc.aspect || sliders.aspect || "864x1152",
       subfolder: storySlug,
       filenamePrefix: `Scene_${padNum}`,
       customTitle: sceneHeader,
@@ -7921,7 +7922,7 @@
       extend_video: extendSource,
       duration: shotDuration,
       quality: videoQuality || "hd",
-      aspect: sc.aspect || sliders.aspect || "896x1152",
+      aspect: sc.aspect || sliders.aspect || "864x1152",
       subfolder: storySlug,
       filenamePrefix: `Clip_${padNum}`,
       customTitle: `${sceneHeader} (Video)`,
@@ -10074,8 +10075,8 @@
               <button
                 type="button"
                 class="aspect-chip"
-                class:active={videoAspect === "896x1152"}
-                on:click={() => setVideoAspect("896x1152")}
+                class:active={videoAspect === "864x1152"}
+                on:click={() => setVideoAspect("864x1152")}
                 title={$_("krea_video_aspect_3_4", {}, "3:4 Портрет (родной формат Studio)")}
               >
                 <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5" /></svg>
@@ -10094,8 +10095,8 @@
               <button
                 type="button"
                 class="aspect-chip"
-                class:active={videoAspect === "1152x896"}
-                on:click={() => setVideoAspect("1152x896")}
+                class:active={videoAspect === "1152x864"}
+                on:click={() => setVideoAspect("1152x864")}
                 title={$_("krea_video_aspect_4_3", {}, "4:3 Альбомное (родной формат Studio)")}
               >
                 <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" /></svg>
@@ -10617,9 +10618,9 @@
             <button
               type="button"
               class="aspect-chip"
-              class:active={sliders.aspect === "896x1152"}
-              on:click={() => setAspect("896x1152")}
-              title={$_("krea_aspect_portrait", {}, "3:4 Портрет (896x1152)")}
+              class:active={sliders.aspect === "864x1152"}
+              on:click={() => setAspect("864x1152")}
+              title={$_("krea_aspect_portrait", {}, "3:4 Портрет (864x1152)")}
             >
               <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5" /></svg>
               <span>3:4</span>
@@ -10637,9 +10638,9 @@
             <button
               type="button"
               class="aspect-chip"
-              class:active={sliders.aspect === "1152x896"}
-              on:click={() => setAspect("1152x896")}
-              title={$_("krea_aspect_landscape", {}, "4:3 Альбомный (1152x896)")}
+              class:active={sliders.aspect === "1152x864"}
+              on:click={() => setAspect("1152x864")}
+              title={$_("krea_aspect_landscape", {}, "4:3 Альбомный (1152x864)")}
             >
               <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" /></svg>
               <span>4:3</span>
@@ -11969,9 +11970,9 @@
                       title={$_("krea_story_frame_aspect_hint", {}, "Frame aspect ratio")}
                     >
                       <option value="768x1344">9:16</option>
-                      <option value="896x1152">3:4</option>
+                      <option value="864x1152">3:4</option>
                       <option value="1024x1024">1:1</option>
-                      <option value="1152x896">4:3</option>
+                      <option value="1152x864">4:3</option>
                       <option value="1344x768">16:9</option>
                     </select>
                     <button type="button" class="scene-del-btn" title={$_("krea_story_del_scene_hint", {}, "Delete scene")} on:click={() => removeStoryScene(idx)}>✕</button>
