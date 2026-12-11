@@ -7669,8 +7669,8 @@ async function blobToBase64(blob) {
     type="button"
     class="omd-fm-exit-btn"
     on:click={closeFilesApp}
-    title={$_("back_to_chat", {}, "Back to chats")}
-    aria-label={$_("back_to_chat", {}, "Back to chats")}
+    title={appMode === APP_MODE_IMAGINE ? $_("close", {}, "Close") : $_("back_to_chat", {}, "Back to chats")}
+    aria-label={appMode === APP_MODE_IMAGINE ? $_("close", {}, "Close") : $_("back_to_chat", {}, "Back to chats")}
   >
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M6 6l12 12M18 6L6 18" />
