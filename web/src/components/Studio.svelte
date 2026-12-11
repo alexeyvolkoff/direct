@@ -8589,25 +8589,6 @@
         </button>
       {/if}
 
-      <!-- AI Assistant Director Toggle (hidden on mobile header; available in bottom composer) -->
-      {#if canShowDirector && !isMobile}
-        <button
-          type="button"
-          class="icon-btn director-icon-btn"
-          class:is-active={showDirectorPanel}
-          title={`${activeDirector.name} — ${activeDirector.title}`}
-          aria-label={`${activeDirector.name} — ${activeDirector.title}`}
-          on:click={toggleDirectorPanel}
-        >
-          <img
-            src={activeDirector.avatar}
-            alt={activeDirector.name}
-            class="director-topbar-avatar"
-            on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
-          />
-        </button>
-      {/if}
-
       <!-- Sort Order Toggle -->
       <button
         type="button"
@@ -18448,37 +18429,6 @@
     overflow: hidden;
   }
 
-  .director-icon-btn {
-    padding: 0 !important;
-    overflow: hidden;
-  }
-
-  .director-topbar-avatar {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    object-fit: cover;
-    display: block;
-    border: 1.5px solid rgba(167, 139, 250, 0.45);
-    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-
-  .director-icon-btn:hover .director-topbar-avatar {
-    transform: scale(1.06);
-    border-color: rgba(196, 181, 253, 0.85);
-  }
-
-  .director-icon-btn.is-active {
-    color: #c4b5fd;
-    background: rgba(139, 92, 246, 0.16);
-    border-color: rgba(167, 139, 250, 0.55);
-  }
-
-  .director-icon-btn.is-active .director-topbar-avatar {
-    border-color: #a855f7;
-    box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.35);
-  }
-
   .director-pill-avatar {
     width: 17px;
     height: 17px;
@@ -20001,12 +19951,6 @@
   }
 
   /* Light Theme Overrides for Director Panel & Buttons */
-  .krea-studio-root.light-theme .director-icon-btn.is-active {
-    background: #ede9fe;
-    border-color: #8b5cf6;
-    color: #5b21b6;
-  }
-
   .krea-studio-root.light-theme .toggle-director-pill {
     background: #ffffff;
     border: 1px solid #c4b5fd;
