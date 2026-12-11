@@ -2171,5 +2171,7 @@
   "bug_report_submit": "提交錯誤回報",
   "bug_report_desc_required": "請簡短描述發生的問題。",
   "bug_report_sent_title": "錯誤回報已提交",
-  "bug_report_sent_desc": "感謝回報！我們會盡快調查，解決後透過通知鈴鐺通知你。"
+  "bug_report_sent_desc": "感謝回報！我們會盡快調查，解決後透過通知鈴鐺通知你。",
+  "onboarding_feedback_note": "如果某些功能未如預期運作或發生錯誤，請隨時告訴我們：點擊「回報問題」或在 Discord 上聯絡我們，我們會盡快修復。",
+  "onboarding_report_problem_btn": "回報問題"
 }

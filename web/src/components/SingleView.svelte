@@ -21,19 +21,24 @@
   import { isCameraRollFolder, isImageOrVideo, isVideoFile, formatDuration, isIgnoredFile } from "../lib/svar-filemanager/components/CameraRoll/media-utils.js";
   import { isStoryOrLongReadme, buildMarkdownFromStoryJson, readTextFromDrive } from "../lib/story-composer.js";
   import StoryComicView from "./StoryComicView.svelte";
-  import { resolveAppMode, APP_MODE_CHAT } from "../lib/app-mode.js";
+  import { resolveAppMode, APP_MODE_CHAT, APP_MODE_IMAGINE } from "../lib/app-mode.js";
   import { gatewayConfig } from "../lib/gateway-config.js";
   import { nsfwUnblurStore, hasSensitiveReadmeContent, hasSensitiveTag } from "../lib/content-mode.js";
 
+  $: isImagineDomain = resolveAppMode() === APP_MODE_IMAGINE;
   $: isChatDomain = resolveAppMode() === APP_MODE_CHAT;
-  $: brandName = isChatDomain
-    ? "AI Assistant"
-    : ($gatewayConfig?.brandName || "Disk Direct");
-  $: brandLogoSrc = isChatDomain
-    ? (isDarkTheme ? "/customtheme/logo-chat.svg" : "/customtheme/logo-chat-dark.svg")
-    : (isDarkTheme
-        ? ($gatewayConfig?.skin?.logoDark || "/img/logo.svg")
-        : ($gatewayConfig?.skin?.logoLight || "/img/logo-dark.svg"));
+  $: brandName = isImagineDomain
+    ? "Imagine Direct"
+    : isChatDomain
+      ? "AI Assistant"
+      : ($gatewayConfig?.brandName || "Disk Direct");
+  $: brandLogoSrc = isImagineDomain
+    ? (isDarkTheme ? "/customtheme/logo-imagine.svg" : "/customtheme/logo-imagine-dark.svg")
+    : isChatDomain
+      ? (isDarkTheme ? "/customtheme/logo-chat.svg" : "/customtheme/logo-chat-dark.svg")
+      : (isDarkTheme
+          ? ($gatewayConfig?.skin?.logoDark || "/img/logo.svg")
+          : ($gatewayConfig?.skin?.logoLight || "/img/logo-dark.svg"));
 
   export let shareData = null; // { name, path, isDir, mimeType, size, ownerName, linkId }
   export let isDarkTheme = false;

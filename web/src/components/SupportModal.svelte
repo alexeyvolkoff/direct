@@ -446,7 +446,7 @@
   .support-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 10040;
+    z-index: 100050;
     background: rgba(0, 0, 0, 0.58);
     backdrop-filter: blur(4px);
     display: flex;

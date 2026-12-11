@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Fehlerbericht senden",
   "bug_report_desc_required": "Bitte beschreibe kurz, was schiefgelaufen ist.",
   "bug_report_sent_title": "Fehlerbericht gesendet",
-  "bug_report_sent_desc": "Danke! Wir prüfen das Problem und benachrichtigen dich über die Glocke, sobald es behoben ist."
+  "bug_report_sent_desc": "Danke! Wir prüfen das Problem und benachrichtigen dich über die Glocke, sobald es behoben ist.",
+  "onboarding_feedback_note": "Falls etwas nicht wie erwartet funktioniert oder ein Fehler auftritt, zögern Sie nicht, uns Bescheid zu geben: Klicken Sie auf „Problem melden“ oder schreiben Sie uns auf Discord, wir beheben es schnell.",
+  "onboarding_report_problem_btn": "Problem melden"
 }

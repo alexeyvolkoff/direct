@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Enviar reporte de error",
   "bug_report_desc_required": "Describe brevemente qué salió mal.",
   "bug_report_sent_title": "Reporte de error enviado",
-  "bug_report_sent_desc": "¡Gracias! Lo investigaremos y te avisaremos en la campana de notificaciones cuando esté resuelto."
+  "bug_report_sent_desc": "¡Gracias! Lo investigaremos y te avisaremos en la campana de notificaciones cuando esté resuelto.",
+  "onboarding_feedback_note": "Si algo no funciona como esperabas o aparece un error, no dudes en avisarnos: haz clic en «Informar de un problema» o escríbenos en Discord y lo solucionaremos rápidamente.",
+  "onboarding_report_problem_btn": "Informar de un problema"
 }

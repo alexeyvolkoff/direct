@@ -77,7 +77,7 @@
   import { sanitizeExternalCheckoutText } from "../lib/platform.js";
   import { DEFAULT_JUNE_SYSTEM_PROMPT, DEFAULT_JUNE_FUN_PROMPT, blobToDataUrl } from "../lib/assistant-defaults.js";
   import { gatewayConfig } from "../lib/gateway-config.js";
-  import { resolveAppMode, APP_MODE_CHAT } from "../lib/app-mode.js";
+  import { resolveAppMode, APP_MODE_IMAGINE, isAiDomainMode } from "../lib/app-mode.js";
   import { compactPersonaForChat, isCustomPersona } from "../lib/personas-loader.js";
   import {
     searchClientKnowledgeChunks,
@@ -7302,11 +7302,13 @@ function lastFreshTitle(messages) {
 
       <div class="composer-disclaimer">
         <span>{
-          (resolveAppMode() !== APP_MODE_CHAT && $gatewayConfig?.skin?.preset === "omd-classic")
-            ? $_("chat_disclaimer", {}, "On My Chat · AI that keeps your data yours").replace(/^AI Assistant\b/, "On My Chat")
-            : (resolveAppMode() !== APP_MODE_CHAT && $gatewayConfig?.skin?.preset === "custom" && $gatewayConfig?.brandName)
-              ? $_("chat_disclaimer", {}, "AI Assistant · AI that keeps your data yours").replace(/^AI Assistant\b/, $gatewayConfig.brandName)
-              : $_("chat_disclaimer", {}, "AI Assistant · AI that keeps your data yours")
+          (resolveAppMode() === APP_MODE_IMAGINE)
+            ? $_("chat_disclaimer", {}, "Imagine Direct · AI that keeps your data yours").replace(/^AI Assistant\b/, "Imagine Direct")
+            : (!isAiDomainMode(resolveAppMode()) && $gatewayConfig?.skin?.preset === "omd-classic")
+              ? $_("chat_disclaimer", {}, "On My Chat · AI that keeps your data yours").replace(/^AI Assistant\b/, "On My Chat")
+              : (!isAiDomainMode(resolveAppMode()) && $gatewayConfig?.skin?.preset === "custom" && $gatewayConfig?.brandName)
+                ? $_("chat_disclaimer", {}, "AI Assistant · AI that keeps your data yours").replace(/^AI Assistant\b/, $gatewayConfig.brandName)
+                : $_("chat_disclaimer", {}, "AI Assistant · AI that keeps your data yours")
         } · {$_("ai_generated_disclaimer", {}, "AI responses may be inaccurate")}</span>
       </div>
     </div>

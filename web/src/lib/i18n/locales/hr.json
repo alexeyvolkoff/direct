@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Pošalji prijavu greške",
   "bug_report_desc_required": "Kratko opiši što je pošlo po zlu.",
   "bug_report_sent_title": "Prijava greške poslana",
-  "bug_report_sent_desc": "Hvala! Istražit ćemo problem i obavijestiti te putem zvona čim bude riješen."
+  "bug_report_sent_desc": "Hvala! Istražit ćemo problem i obavijestiti te putem zvona čim bude riješen.",
+  "onboarding_feedback_note": "Ako nešto ne radi kako ste očekivali ili se pojavi pogreška, slobodno nam javite: kliknite «Prijavi problem» ili nam pišite na Discordu i brzo ćemo to ispraviti.",
+  "onboarding_report_problem_btn": "Prijavi problem"
 }

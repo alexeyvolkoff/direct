@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Wyślij zgłoszenie błędu",
   "bug_report_desc_required": "Opisz krótko, co poszło nie tak.",
   "bug_report_sent_title": "Zgłoszenie błędu wysłane",
-  "bug_report_sent_desc": "Dziękujemy! Sprawdzimy problem i powiadomimy Cię przez dzwonek powiadomień po rozwiązaniu."
+  "bug_report_sent_desc": "Dziękujemy! Sprawdzimy problem i powiadomimy Cię przez dzwonek powiadomień po rozwiązaniu.",
+  "onboarding_feedback_note": "Jeśli coś nie działa zgodnie z oczekiwaniami lub pojawi się błąd, śmiało daj nam znać: kliknij «Zgłoś problem» lub napisz do nas na Discordzie, a szybko to naprawimy.",
+  "onboarding_report_problem_btn": "Zgłoś problem"
 }

@@ -50,7 +50,9 @@ export function isPrimaryWebGateway() {
     h === "ai-agent.direct" ||
     h.endsWith(".ai-agent.direct") ||
     h === "aiassistant.direct" ||
-    h.endsWith(".aiassistant.direct")
+    h.endsWith(".aiassistant.direct") ||
+    h === "imagine.direct" ||
+    h.endsWith(".imagine.direct")
   );
 }
 

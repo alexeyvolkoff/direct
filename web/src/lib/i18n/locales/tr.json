@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Hata bildirimini gönder",
   "bug_report_desc_required": "Lütfen neyin ters gittiğini kısaca açıkla.",
   "bug_report_sent_title": "Hata bildirimi gönderildi",
-  "bug_report_sent_desc": "Teşekkürler! İnceleyip çözüldüğünde bildirim zili üzerinden sana haber vereceğiz."
+  "bug_report_sent_desc": "Teşekkürler! İnceleyip çözüldüğünde bildirim zili üzerinden sana haber vereceğiz.",
+  "onboarding_feedback_note": "Bir şey beklediğiniz gibi çalışmazsa veya bir hata oluşursa bize bildirmekten çekinmeyin: «Sorun bildir» düğmesine tıklayın veya Discord üzerinden yazın, hemen düzeltelim.",
+  "onboarding_report_problem_btn": "Sorun bildir"
 }

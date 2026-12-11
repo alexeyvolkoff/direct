@@ -76,6 +76,7 @@
   export let contentMode = "work";
   export let isOverlayHeader = false;
   export let sidebarOpen = true;
+  export let showCloseButton = true;
   export let defaultStorage = "";
   export let userName = "";
   export let sdxlSupported = true;
@@ -8421,16 +8422,18 @@
         </svg>
       </button>
 
-      <button
-        class="icon-btn close-btn"
-        title={$_("krea_close", {}, "Закрыть")}
-        on:click={() => dispatch("close")}
-      >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
+      {#if showCloseButton}
+        <button
+          class="icon-btn close-btn"
+          title={$_("krea_close", {}, "Закрыть")}
+          on:click={() => dispatch("close")}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      {/if}
     </div>
   </header>
 

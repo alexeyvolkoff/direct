@@ -21,7 +21,7 @@
   import { unreadCount, openNotificationsModal } from "../lib/notification-inbox.js";
   import { openSupportModal, DISCORD_INVITE_URL } from "../lib/support-store.js";
   import { gatewayConfig } from "../lib/gateway-config.js";
-  import { resolveAppMode, APP_MODE_CHAT } from "../lib/app-mode.js";
+  import { resolveAppMode, APP_MODE_CHAT, APP_MODE_IMAGINE, isAiDomainMode } from "../lib/app-mode.js";
   import { contentModeStore, setGlobalContentMode } from "../lib/content-mode.js";
   import {
     loadAvailablePersonas,
@@ -498,19 +498,24 @@
   $: explicitlyArchived = chats.filter((c) => c.archived || c.updated === "1970-01-01T00:00:00Z");
   $: allArchivedChats = [...overflowChats, ...explicitlyArchived];
 
-  $: isOmdClassicGateway = resolveAppMode() !== APP_MODE_CHAT && $gatewayConfig?.skin?.preset === "omd-classic";
-  $: isCustomGatewaySkin = resolveAppMode() !== APP_MODE_CHAT && $gatewayConfig?.skin?.preset === "custom";
-  $: logoChatSrc = isOmdClassicGateway
-    ? (isDarkTheme ? "/customtheme/logo-omd-chat.svg" : "/customtheme/logo-omd-chat-dark.svg")
-    : isCustomGatewaySkin
-      ? (isDarkTheme ? ($gatewayConfig?.skin?.logoDark || "/customtheme/logo-chat.svg") : ($gatewayConfig?.skin?.logoLight || "/customtheme/logo-chat-dark.svg"))
-      : (isDarkTheme ? "/customtheme/logo-chat.svg" : "/customtheme/logo-chat-dark.svg");
-  $: logoChatAlt = isOmdClassicGateway
-    ? "On My Chat"
-    : isCustomGatewaySkin
-      ? ($gatewayConfig?.brandName || "AI Assistant")
-      : "AI Assistant";
-  $: sidebarLogoAlign = resolveAppMode() === APP_MODE_CHAT
+  const isImagineMode = resolveAppMode() === APP_MODE_IMAGINE;
+  $: isOmdClassicGateway = !isAiDomainMode(resolveAppMode()) && $gatewayConfig?.skin?.preset === "omd-classic";
+  $: isCustomGatewaySkin = !isAiDomainMode(resolveAppMode()) && $gatewayConfig?.skin?.preset === "custom";
+  $: logoChatSrc = isImagineMode
+    ? (isDarkTheme ? "/customtheme/logo-imagine.svg" : "/customtheme/logo-imagine-dark.svg")
+    : isOmdClassicGateway
+      ? (isDarkTheme ? "/customtheme/logo-omd-chat.svg" : "/customtheme/logo-omd-chat-dark.svg")
+      : isCustomGatewaySkin
+        ? (isDarkTheme ? ($gatewayConfig?.skin?.logoDark || "/customtheme/logo-chat.svg") : ($gatewayConfig?.skin?.logoLight || "/customtheme/logo-chat-dark.svg"))
+        : (isDarkTheme ? "/customtheme/logo-chat.svg" : "/customtheme/logo-chat-dark.svg");
+  $: logoChatAlt = isImagineMode
+    ? "Imagine Direct"
+    : isOmdClassicGateway
+      ? "On My Chat"
+      : isCustomGatewaySkin
+        ? ($gatewayConfig?.brandName || "AI Assistant")
+        : "AI Assistant";
+  $: sidebarLogoAlign = isAiDomainMode(resolveAppMode())
     ? "center"
     : ($gatewayConfig?.skin?.logoAlign || "center");
 
@@ -816,10 +821,11 @@
   $: activeChatPersona = resolveFullPersona(activeChatRawPersona, availablePersonas);
 
   function closeApp() {
-    // In chat mode there is no parent surface to close; a close action from
-    // Creations/Studio returns to the chat view instead.
+    // In standalone chat/imagine modes there is no parent surface to close;
+    // return to the mode's root view instead.
     if (isMainApp) {
-      if (activeView !== "chat") activeView = "chat";
+      const rootView = isImagineMode ? "creations" : "chat";
+      if (activeView !== rootView) activeView = rootView;
       return;
     }
     dispatch("close");
@@ -1228,25 +1234,45 @@
       </div>
 
       <div class="sidebar-top">
-        <!-- + New Chat Primary Action Button -->
-        <button
-          class="new-chat-action-btn"
-          on:click={() => {
-            startNewChat();
-            if (typeof window !== "undefined" && window.innerWidth < 768) sidebarOpen = false;
-          }}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-          </svg>
-          <span class="new-chat-label">{$_("new_chat", {}, "New chat")}</span>
-        </button>
+        {#if isImagineMode}
+          <!-- Studio Primary Action Button in Imagine Direct mode -->
+          <button
+            class="new-chat-action-btn"
+            on:click={() => {
+              activeView = "creations";
+              setSidebarOpen(false);
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+              <path d="M20 3v4" />
+              <path d="M22 5h-4" />
+            </svg>
+            <span class="new-chat-label">{$_("generated", {}, "Studio")}</span>
+          </button>
+        {:else}
+          <!-- + New Chat Primary Action Button -->
+          <button
+            class="new-chat-action-btn"
+            on:click={() => {
+              startNewChat();
+              if (typeof window !== "undefined" && window.innerWidth < 768) sidebarOpen = false;
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
+            <span class="new-chat-label">{$_("new_chat", {}, "New chat")}</span>
+          </button>
+        {/if}
       </div>
 
-      <!-- Chat Sessions List (Top 10 recent chats) -->
+      <!-- Chat Sessions List (Top 10 recent chats; in Imagine mode only shown for node owners with character chats) -->
       <div class="sessions-scroll">
-        {#if !recentChats.length && !allArchivedChats.length}
+        {#if isImagineMode && !(computedPrivateMode || hasOwnHardwareNode)}
+          <div class="sessions-empty"></div>
+        {:else if !recentChats.length && !allArchivedChats.length}
           <div class="sessions-empty">
             <span>{$_("no_chats_yet", {}, "No conversations yet")}</span>
           </div>
@@ -1457,7 +1483,7 @@
         </div>
 
         <div class="sidebar-nav-links">
-          {#if showFilesEntry}
+          {#if showFilesEntry && !isImagineMode}
             <button
               class="nav-link-btn"
               on:click={() => {
@@ -1610,6 +1636,22 @@
               </div>
             {/if}
           </div>
+
+          {#if showFilesEntry && isImagineMode}
+            <button
+              class="nav-link-btn"
+              on:click={() => {
+                moreMenuOpen = false;
+                if (isOverlaySidebar || (typeof window !== "undefined" && window.innerWidth < 768)) sidebarOpen = false;
+                dispatch("open-files");
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              </svg>
+              <span>{$_("files_app", {}, "Files")}</span>
+            </button>
+          {/if}
 
           <div class="sidebar-utility-row">
             <button
@@ -1808,6 +1850,7 @@
           {contentMode}
           {isOverlayHeader}
           {sidebarOpen}
+          showCloseButton={!isMainApp || !isImagineMode}
           sdxlSupported={imageGenSupported}
           {kreaSupported}
           defaultStorage={$profileStore.defaultStorage || ""}

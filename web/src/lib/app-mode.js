@@ -10,12 +10,18 @@ import { Capacitor } from "@capacitor/core";
  */
 export const APP_MODE_CHAT = "chat";
 export const APP_MODE_FILES = "files";
+export const APP_MODE_IMAGINE = "imagine";
 
 export const APP_MODE_STORAGE_KEY = "omd_main_app";
 const OVERRIDE_STORAGE_KEY = "omd_app_mode_override";
 
 const CHAT_ALIASES = new Set(["chat", "chats", "onmychat", "ai", "chat-app"]);
 const FILES_ALIASES = new Set(["files", "file", "filemanager", "onmydisk", "disk", "files-app"]);
+const IMAGINE_ALIASES = new Set(["imagine", "studio", "creations", "imagine-app"]);
+
+export function isAiDomainMode(mode) {
+  return mode === APP_MODE_CHAT || mode === APP_MODE_IMAGINE;
+}
 
 let cachedResult = null;
 
@@ -23,6 +29,7 @@ export function normalizeAppMode(value) {
   if (typeof value !== "string") return "";
   const raw = value.trim().toLowerCase();
   if (!raw || raw.includes("{") || raw.includes("}")) return "";
+  if (IMAGINE_ALIASES.has(raw)) return APP_MODE_IMAGINE;
   if (CHAT_ALIASES.has(raw)) return APP_MODE_CHAT;
   if (FILES_ALIASES.has(raw)) return APP_MODE_FILES;
   return "";
@@ -115,6 +122,13 @@ function modeFromHostname() {
   if (!host) return null;
 
   if (
+    host === "imagine.direct" ||
+    host.endsWith(".imagine.direct") ||
+    host.startsWith("imagine.")
+  ) {
+    return { mode: APP_MODE_IMAGINE, source: "hostname" };
+  }
+  if (
     host === "ai-agent.direct" ||
     host.endsWith(".ai-agent.direct") ||
     host === "aiassistant.direct" ||
@@ -170,9 +184,9 @@ export function resolveAppModeInfo() {
     String(window.location?.pathname || "").startsWith("/shared") ||
     String(window.location?.hash || "").startsWith("#/shared")
   );
-  // Dedicated chat/agent hostnames (ai-agent.direct, aiassistant.direct, chat.*, ai.*)
+  // Dedicated chat/studio hostnames (ai-agent.direct, aiassistant.direct, imagine.direct, chat.*, ai.*, imagine.*)
   // must never be downgraded to "files" by a gateway binary compiled before the domain was added.
-  const effectiveServerMode = (hostMode?.mode === APP_MODE_CHAT && !isSharedPath && serverMode?.mode === APP_MODE_FILES)
+  const effectiveServerMode = (isAiDomainMode(hostMode?.mode) && !isSharedPath && serverMode?.mode === APP_MODE_FILES)
     ? null
     : serverMode;
 
@@ -218,6 +232,16 @@ export function canSwitchMainApp() {
   return Capacitor.isNativePlatform() && getAppModeSource() !== "url";
 }
 
+export function isImagineDomain() {
+  if (typeof window === "undefined") return false;
+  const host = String(window.location?.hostname || "").toLowerCase();
+  return (
+    host === "imagine.direct" ||
+    host.endsWith(".imagine.direct") ||
+    host.startsWith("imagine.")
+  );
+}
+
 export function isOnMyChatDomain() {
   if (typeof window === "undefined") return false;
   const host = String(window.location?.hostname || "").toLowerCase();
@@ -234,7 +258,8 @@ export function isOnMyChatDomain() {
 }
 
 export function getDomainBrandTitle() {
-  if (isOnMyChatDomain()) return "AI Agent Direct";
+  if (isImagineDomain() || cachedResult?.mode === APP_MODE_IMAGINE) return "Imagine Direct";
+  if (isOnMyChatDomain() || cachedResult?.mode === APP_MODE_CHAT) return "AI Agent Direct";
   if (typeof window !== "undefined") {
     try {
       const raw = window.localStorage?.getItem("omd_active_gateway_v1");

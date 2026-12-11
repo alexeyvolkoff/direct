@@ -2177,5 +2177,7 @@
   "bug_report_submit": "Submit bug report",
   "bug_report_desc_required": "Please describe briefly what went wrong.",
   "bug_report_sent_title": "Bug report submitted",
-  "bug_report_sent_desc": "Thank you! We will investigate and notify you via the notification bell once it is resolved."
+  "bug_report_sent_desc": "Thank you! We will investigate and notify you via the notification bell once it is resolved.",
+  "onboarding_feedback_note": "If something doesn’t work as expected or you run into an error, don’t hesitate to let us know: click Report a problem or message us on Discord, and we’ll fix it quickly.",
+  "onboarding_report_problem_btn": "Report a problem"
 }

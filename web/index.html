@@ -56,11 +56,13 @@
       (function () {
         var h = String((window.location && window.location.hostname) || "").toLowerCase();
         var m = String(window.__omdAppMode || "").toLowerCase();
-        var isChat = (m === "chat" || h === "ai-agent.direct" || h.endsWith(".ai-agent.direct") || h === "aiassistant.direct" || h.endsWith(".aiassistant.direct") || h.indexOf("chat.") === 0 || h.indexOf("ai.") === 0 || h === "onmychat.com" || h.endsWith(".onmychat.com"));
-        var isOmd = !isChat && (h === "onmydisk.net" || h.endsWith(".onmydisk.net") || h === "onmydisk.com" || h.endsWith(".onmydisk.com"));
+        var isImagine = (m === "imagine" || m === "studio" || h === "imagine.direct" || h.endsWith(".imagine.direct") || h.indexOf("imagine.") === 0);
+        var isChat = !isImagine && (m === "chat" || h === "ai-agent.direct" || h.endsWith(".ai-agent.direct") || h === "aiassistant.direct" || h.endsWith(".aiassistant.direct") || h.indexOf("chat.") === 0 || h.indexOf("ai.") === 0 || h === "onmychat.com" || h.endsWith(".onmychat.com"));
+        var isAiSkin = isChat || isImagine;
+        var isOmd = !isAiSkin && (h === "onmydisk.net" || h.endsWith(".onmydisk.net") || h === "onmydisk.com" || h.endsWith(".onmydisk.com"));
         var storedBrand = "";
         var storedFavicon = "";
-        if (!isChat) {
+        if (!isAiSkin) {
           try {
             var rawGw = window.localStorage && window.localStorage.getItem("omd_active_gateway_v1");
             if (rawGw) {
@@ -73,8 +75,8 @@
             }
           } catch (_) {}
         }
-        var fallbackBrand = isChat ? "AI Agent Direct" : (storedBrand || (isOmd ? "On My Disk" : "Disk Direct"));
-        document.documentElement.classList.add(isChat ? "skin-chat" : "skin-files");
+        var fallbackBrand = isImagine ? "Imagine Direct" : (isChat ? "AI Agent Direct" : (storedBrand || (isOmd ? "On My Disk" : "Disk Direct")));
+        document.documentElement.classList.add(isAiSkin ? "skin-chat" : "skin-files");
         if (isOmd) {
           document.documentElement.classList.add("gateway-skin-omd");
         }
@@ -85,7 +87,22 @@
         if (appleTitle && (!appleTitle.content || appleTitle.content.indexOf("{") !== -1)) {
           appleTitle.content = fallbackBrand;
         }
-        if (isChat) {
+        if (isImagine) {
+          var tcIm = document.querySelector('meta[name="theme-color"]');
+          if (tcIm) tcIm.setAttribute("content", "#1A121D");
+          var mfIm = document.getElementById("omd-manifest");
+          if (mfIm) mfIm.setAttribute("href", "/manifest-imagine.json");
+          var siIm = document.getElementById("omd-shortcut-icon");
+          if (siIm) siIm.setAttribute("href", "/customtheme/imagine.svg");
+          var svgIm = document.getElementById("omd-svg-icon");
+          if (svgIm) svgIm.setAttribute("href", "/customtheme/imagine.svg");
+          var apIm = document.getElementById("omd-apple-icon");
+          if (apIm) apIm.setAttribute("href", "/customtheme/icon-imagine-192.png");
+          var p192Im = document.getElementById("omd-png192-icon");
+          if (p192Im) p192Im.setAttribute("href", "/customtheme/icon-imagine-192.png");
+          var p512Im = document.getElementById("omd-png512-icon");
+          if (p512Im) p512Im.setAttribute("href", "/customtheme/icon-imagine-512.png");
+        } else if (isChat) {
           var tc = document.querySelector('meta[name="theme-color"]');
           if (tc) tc.setAttribute("content", "#1A121D");
           var mf = document.getElementById("omd-manifest");

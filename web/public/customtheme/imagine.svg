@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="imBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#220C32"/>
+      <stop offset="100%" stop-color="#2A0926"/>
+    </linearGradient>
+    <linearGradient id="imIconRing" x1="18" y1="18" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="imIconSpark" x1="64" y1="26" x2="64" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FBCFE8"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#imBg)"/>
+  <rect x="2" y="2" width="124" height="124" rx="26" stroke="#C084FC" stroke-width="3" stroke-opacity="0.45"/>
+  <g transform="translate(64, 64)">
+    <circle cx="0" cy="0" r="42" stroke="url(#imIconRing)" stroke-width="6.8" stroke-dasharray="220 44" stroke-linecap="round" transform="rotate(-38)"/>
+    <path d="M0 -31 C3.2 -10.5 10.5 -3.2 31 0 C10.5 3.2 3.2 10.5 0 31 C-3.2 10.5 -10.5 3.2 -31 0 C-10.5 -3.2 -3.2 -10.5 0 -31 Z" fill="url(#imIconSpark)"/>
+    <path d="M30 -36 C31.3 -29.5 33.5 -27.3 40 -26 C33.5 -24.7 31.3 -22.5 30 -16 C28.7 -22.5 26.5 -24.7 20 -26 C26.5 -27.3 28.7 -29.5 30 -36 Z" fill="#FDE047"/>
+  </g>
+</svg>

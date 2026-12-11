@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Odoslať hlásenie chyby",
   "bug_report_desc_required": "Stručne popíš, čo sa pokazilo.",
   "bug_report_sent_title": "Hlásenie chyby odoslané",
-  "bug_report_sent_desc": "Ďakujeme! Problém preveríme a po vyriešení ti pošleme upozornenie do zvončeka."
+  "bug_report_sent_desc": "Ďakujeme! Problém preveríme a po vyriešení ti pošleme upozornenie do zvončeka.",
+  "onboarding_feedback_note": "Ak niečo nefunguje tak, ako ste očakávali, alebo sa vyskytne chyba, neváhajte nám dať vedieť: kliknite na «Nahlásiť problém» alebo nám napíšte na Discorde a rýchlo to opravíme.",
+  "onboarding_report_problem_btn": "Nahlásiť problém"
 }

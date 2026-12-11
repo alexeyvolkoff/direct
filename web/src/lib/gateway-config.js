@@ -1,6 +1,6 @@
 import { writable } from "svelte/store";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { APP_MODE_CHAT, resolveAppMode } from "./app-mode.js";
+import { APP_MODE_CHAT, isAiDomainMode, resolveAppMode } from "./app-mode.js";
 
 export const DEFAULT_GATEWAY_ORIGIN = "https://disk.direct";
 const ACTIVE_GATEWAY_STORAGE_KEY = "omd_active_gateway_v1";
@@ -233,8 +233,8 @@ export function buildManifestForOrigin(origin, rawManifest = null) {
 function loadInitialGateway() {
   if (typeof window === "undefined") return DEFAULT_GATEWAY;
 
-  // Never override chat mode domains (aiassistant.direct)
-  if (resolveAppMode() === APP_MODE_CHAT) {
+  // Never override chat/imagine mode domains (ai-agent.direct, imagine.direct)
+  if (isAiDomainMode(resolveAppMode())) {
     return DEFAULT_GATEWAY;
   }
 
@@ -272,14 +272,14 @@ export function getActiveGateway() {
 }
 
 export function getGatewayOrigin() {
-  if (typeof window !== "undefined" && resolveAppMode() === APP_MODE_CHAT && !isLocalBrowserHost()) {
+  if (typeof window !== "undefined" && isAiDomainMode(resolveAppMode()) && !isLocalBrowserHost()) {
     return window.location.origin;
   }
   return getActiveGateway().origin || DEFAULT_GATEWAY_ORIGIN;
 }
 
 export function getGatewayHost() {
-  if (typeof window !== "undefined" && resolveAppMode() === APP_MODE_CHAT && !isLocalBrowserHost()) {
+  if (typeof window !== "undefined" && isAiDomainMode(resolveAppMode()) && !isLocalBrowserHost()) {
     return window.location.hostname || "disk.direct";
   }
   return getActiveGateway().host || "disk.direct";
@@ -323,7 +323,7 @@ export function getGatewayDocsUrl(subpath = "") {
 }
 
 export function getGatewayTosUrl() {
-  if (resolveAppMode() === APP_MODE_CHAT) {
+  if (isAiDomainMode(resolveAppMode())) {
     return isLocalBrowserHost() ? "https://ai-agent.direct/tos" : "/tos";
   }
   const gw = getActiveGateway();
@@ -334,7 +334,7 @@ export function getGatewayTosUrl() {
 }
 
 export function getGatewayPrivacyUrl() {
-  if (resolveAppMode() === APP_MODE_CHAT) {
+  if (isAiDomainMode(resolveAppMode())) {
     return isLocalBrowserHost() ? "https://ai-agent.direct/tos#gdpr" : "/tos#gdpr";
   }
   const gw = getActiveGateway();
@@ -495,8 +495,8 @@ export function applyGatewaySkinToDom(gateway = getActiveGateway()) {
   const root = document.documentElement;
   if (!root) return;
 
-  // NEVER modify standalone chat-domain theme or assets (aiassistant.direct)!
-  if (resolveAppMode() === APP_MODE_CHAT) {
+  // NEVER modify standalone chat/imagine-domain theme or assets!
+  if (isAiDomainMode(resolveAppMode())) {
     return;
   }
 
@@ -687,7 +687,7 @@ if (typeof document !== "undefined") {
 // manifest (skin, branding, relay URLs, MCP presets) from same-origin /.well-known/direct-gateway.json.
 if (typeof window !== "undefined" && !isLocalBrowserHost() && !Capacitor.isNativePlatform()) {
   const activeOrigin = _currentGateway?.isCustom ? _currentGateway.origin : window.location.origin;
-  if (activeOrigin === window.location.origin && resolveAppMode() !== APP_MODE_CHAT) {
+  if (activeOrigin === window.location.origin && !isAiDomainMode(resolveAppMode())) {
     fetch("/.well-known/direct-gateway.json", { method: "GET", cache: "no-cache", headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((manifest) => {
@@ -708,7 +708,7 @@ if (typeof window !== "undefined" && !isLocalBrowserHost() && !Capacitor.isNativ
         }
       })
       .catch(() => {});
-  } else if (resolveAppMode() === APP_MODE_CHAT && window.location.origin) {
+  } else if (isAiDomainMode(resolveAppMode()) && window.location.origin) {
     fetch("/.well-known/direct-gateway.json", { method: "GET", cache: "no-cache", headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((manifest) => {

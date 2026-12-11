@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Bugmelding verzenden",
   "bug_report_desc_required": "Beschrijf kort wat er misging.",
   "bug_report_sent_title": "Bugmelding verzonden",
-  "bug_report_sent_desc": "Bedankt! We onderzoeken het en sturen een melding via het belletje zodra het is opgelost."
+  "bug_report_sent_desc": "Bedankt! We onderzoeken het en sturen een melding via het belletje zodra het is opgelost.",
+  "onboarding_feedback_note": "Als iets niet werkt zoals verwacht of als er een fout optreedt, laat het ons gerust weten: klik op «Probleem melden» of stuur ons een bericht op Discord, dan lossen we het snel op.",
+  "onboarding_report_problem_btn": "Probleem melden"
 }

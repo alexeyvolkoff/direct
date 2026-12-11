@@ -68,7 +68,7 @@
   } from "./lib/gateway-config.js";
   import { resolveShare, loadSharedByMe, subscribeSharedByMe, loadSharedToMe, subscribeSharedToMe, addSharedToMe, removeSharedToMe, revokeShare } from "./lib/sharing.js";
   import { publicOrigin, sharedLinkUrl, sanitizeShareUrl } from "./lib/public-origin.js";
-  import { resolveAppMode, APP_MODE_CHAT, getDomainBrandTitle } from "./lib/app-mode.js";
+  import { resolveAppMode, APP_MODE_CHAT, APP_MODE_IMAGINE, isAiDomainMode, getDomainBrandTitle } from "./lib/app-mode.js";
   import { fetchNearbyDevices } from "./lib/local-discovery.js";
   import { checkForOtaUpdate } from "./lib/ota-updater.js";
   import { cameraSyncManager } from "./lib/camera-sync.js";
@@ -273,15 +273,15 @@
 
   const initialAppMode = resolveAppMode();
   let appMode = initialAppMode;
-  let mainApp = appMode === APP_MODE_CHAT ? "chat" : "filemanager";
+  let mainApp = isAiDomainMode(appMode) ? "chat" : "filemanager";
   let currentApp = mainApp;
   let previousApp = mainApp;
   let filesOverlay = false;
   let chatAppMounted = false;
   let chatActiveChatId = "";
-  let chatActiveView = "chat";
+  let chatActiveView = appMode === APP_MODE_IMAGINE ? "creations" : "chat";
   $: if (currentApp === "chat") chatAppMounted = true;
-  $: filesOverlay = appMode === APP_MODE_CHAT && currentApp === "filemanager";
+  $: filesOverlay = isAiDomainMode(appMode) && currentApp === "filemanager";
   let settingsSection = "profile";
   let terminalPort = 22;
   let activeDeviceId = null;
@@ -350,21 +350,27 @@
   $: if ($gatewayConfig || isDarkTheme !== undefined) {
     brandLogoBroken = false;
   }
-  $: rootName = appMode === APP_MODE_CHAT
-    ? "AI Assistant"
-    : ($gatewayConfig?.shortName || $gatewayConfig?.brandName || "Disk Direct");
-  $: brandName = appMode === APP_MODE_CHAT
-    ? "AI Assistant"
-    : ($gatewayConfig?.brandName || "Disk Direct");
-  $: brandLogoSrc = appMode === APP_MODE_CHAT
-    ? (isDarkTheme ? "/customtheme/logo-chat.svg" : "/customtheme/logo-chat-dark.svg")
-    : (brandLogoBroken
-        ? ($gatewayConfig?.skin?.preset === "omd-classic"
-            ? (isDarkTheme ? "/customtheme/logo-omd.svg" : "/customtheme/logo-omd-dark.svg")
-            : (isDarkTheme ? "/img/logo.svg" : "/img/logo-dark.svg"))
-        : (isDarkTheme ? ($gatewayConfig?.skin?.logoDark || "/img/logo.svg") : ($gatewayConfig?.skin?.logoLight || "/img/logo-dark.svg")));
+  $: rootName = appMode === APP_MODE_IMAGINE
+    ? "Imagine Direct"
+    : appMode === APP_MODE_CHAT
+      ? "AI Assistant"
+      : ($gatewayConfig?.shortName || $gatewayConfig?.brandName || "Disk Direct");
+  $: brandName = appMode === APP_MODE_IMAGINE
+    ? "Imagine Direct"
+    : appMode === APP_MODE_CHAT
+      ? "AI Assistant"
+      : ($gatewayConfig?.brandName || "Disk Direct");
+  $: brandLogoSrc = appMode === APP_MODE_IMAGINE
+    ? (isDarkTheme ? "/customtheme/logo-imagine.svg" : "/customtheme/logo-imagine-dark.svg")
+    : appMode === APP_MODE_CHAT
+      ? (isDarkTheme ? "/customtheme/logo-chat.svg" : "/customtheme/logo-chat-dark.svg")
+      : (brandLogoBroken
+          ? ($gatewayConfig?.skin?.preset === "omd-classic"
+              ? (isDarkTheme ? "/customtheme/logo-omd.svg" : "/customtheme/logo-omd-dark.svg")
+              : (isDarkTheme ? "/img/logo.svg" : "/img/logo-dark.svg"))
+          : (isDarkTheme ? ($gatewayConfig?.skin?.logoDark || "/img/logo.svg") : ($gatewayConfig?.skin?.logoLight || "/img/logo-dark.svg")));
   $: if (typeof document !== "undefined" && !isSharedRoute) {
-    document.title = appMode === APP_MODE_CHAT
+    document.title = isAiDomainMode(appMode)
       ? getDomainBrandTitle()
       : ($gatewayConfig?.brandName || getDomainBrandTitle());
   }
@@ -529,7 +535,7 @@
   }
 
   function openGatewaySwitchWithUrl(targetUrl = "") {
-    if (appMode === APP_MODE_CHAT) return;
+    if (isAiDomainMode(appMode)) return;
     pendingGatewayDeepLinkUrl = targetUrl || "";
     showGatewayModal = false;
     setTimeout(() => {
@@ -593,13 +599,13 @@
   // Keep <html> in sync with both active theme (dark/light) and active skin
   // ("skin-chat" Magenta/Orchid vs "skin-files" Amethyst/Duplex Stream).
   // Classic OnMyDisk gateways ("omd-classic") retain their unified cyan/slate skin across all views.
-  $: isOmdClassicSkin = appMode !== APP_MODE_CHAT && $gatewayConfig?.skin?.preset === "omd-classic";
+  $: isOmdClassicSkin = !isAiDomainMode(appMode) && $gatewayConfig?.skin?.preset === "omd-classic";
   $: isChatSkin =
     !isSharedRoute &&
     !isOmdClassicSkin &&
     (currentApp === "chat" ||
-      (currentApp === "settings" && (previousApp === "chat" || (!previousApp && appMode === APP_MODE_CHAT))) ||
-      ((!authorized || loginMode === "recovery") && appMode === APP_MODE_CHAT));
+      (currentApp === "settings" && (previousApp === "chat" || (!previousApp && isAiDomainMode(appMode)))) ||
+      ((!authorized || loginMode === "recovery") && isAiDomainMode(appMode)));
 
   $: if (typeof document !== "undefined") {
     document.documentElement.classList.toggle("omd-dark", isDarkTheme);
@@ -755,7 +761,12 @@
 
       if (hashPath === "/" || hashPath === "") {
         if (showAddDevicePanel) showAddDevicePanel = false;
-        if (appMode === APP_MODE_CHAT) {
+        if (appMode === APP_MODE_IMAGINE) {
+          // In imagine mode #/ opens Studio as the root surface.
+          chatActiveView = "creations";
+          if (currentApp !== "chat") currentApp = "chat";
+          updateUrlHash("#/chat/creations", true);
+        } else if (appMode === APP_MODE_CHAT) {
           // In chat mode #/ is the chat root, not the file manager.
           if (currentApp !== "chat") currentApp = "chat";
           updateUrlHash("#/chat", true);
@@ -1222,7 +1233,14 @@
       if (window.location.hash && window.location.hash !== "#/" && window.location.hash !== "#") {
         setTimeout(applyStateFromHash, 100);
       } else {
-        updateUrlHash(appMode === APP_MODE_CHAT ? "#/chat" : "#/", true);
+        updateUrlHash(
+          appMode === APP_MODE_IMAGINE
+            ? "#/chat/creations"
+            : appMode === APP_MODE_CHAT
+              ? "#/chat"
+              : "#/",
+          true
+        );
       }
     }
 
@@ -1635,7 +1653,7 @@
         }
         const isRootFolder = !currentFolderId || currentFolderId === "/";
         const targetHash = isRootFolder
-          ? (appMode === APP_MODE_CHAT ? "#/files" : "#/")
+          ? (isAiDomainMode(appMode) ? "#/files" : "#/")
           : "#" + (currentFolderId.startsWith("/") ? currentFolderId : "/" + currentFolderId);
         updateUrlHash(targetHash);
       } else if (currentApp === "terminal" || currentApp === "code") {
@@ -2592,7 +2610,7 @@
 
   function filesHash(folder) {
     if (!folder || folder === "/") {
-      return appMode === APP_MODE_CHAT ? "#/files" : "#/";
+      return isAiDomainMode(appMode) ? "#/files" : "#/";
     }
     return "#" + (folder.startsWith("/") ? folder : "/" + folder);
   }
@@ -2615,14 +2633,20 @@
   }
 
   function closeChatsApp() {
-    // In chat mode the chat applet is the root and has no close button.
-    if (appMode === APP_MODE_CHAT) return;
+    // In chat/imagine mode the AI applet is the root and has no close button.
+    if (isAiDomainMode(appMode)) return;
     returnToFiles();
   }
 
   function closeFilesApp() {
-    // Only meaningful for the files overlay in chat mode.
-    if (appMode !== APP_MODE_CHAT) return;
+    // Only meaningful for the files overlay in chat/imagine mode.
+    if (!isAiDomainMode(appMode)) return;
+    if (appMode === APP_MODE_IMAGINE) {
+      chatActiveView = "creations";
+      currentApp = "chat";
+      updateUrlHash("#/chat/creations");
+      return;
+    }
     currentApp = "chat";
     updateUrlHash("#/chat");
   }
@@ -7921,7 +7945,7 @@ async function blobToBase64(blob) {
             {hasOwnHardwareNode}
             port={4000}
             isDarkTheme={isDarkTheme}
-            isMainApp={appMode === APP_MODE_CHAT}
+            isMainApp={isAiDomainMode(appMode)}
             on:close={closeChatsApp}
             on:open-files={() => openFilesApp()}
             on:open-settings={(e) => {
@@ -8536,7 +8560,7 @@ async function blobToBase64(blob) {
                     <a href={$gatewayConfig ? getGatewayTosUrl() : "/tos"} target="_blank" rel="noopener noreferrer">{$_("terms_of_service", {}, "Terms of Service")}</a> &amp; 
                     <a href={$gatewayConfig ? getGatewayPrivacyUrl() : "/tos#gdpr"} target="_blank" rel="noopener noreferrer">{$_("gdpr_cookies_ai_policy", {}, "GDPR, Cookies and AI Policy")}</a>.
                   </div>
-                  {#if appMode !== APP_MODE_CHAT}
+                  {#if !isAiDomainMode(appMode)}
                     <div class="login-footer-gateway" style="margin-top: 10px; font-size: 12px; opacity: 0.82; display: flex; align-items: center; justify-content: center; gap: 6px;">
                       <span class="text-secondary">{$_("gateway_lbl", {}, "Gateway")}: <strong>{$gatewayConfig.host}</strong></span>
                       <span>&middot;</span>
@@ -8710,7 +8734,7 @@ async function blobToBase64(blob) {
                 <a href={$gatewayConfig ? getGatewayTosUrl() : "/tos"} target="_blank" rel="noopener noreferrer">{$_("terms_of_service", {}, "Terms of Service")}</a> &amp; 
                 <a href={$gatewayConfig ? getGatewayPrivacyUrl() : "/tos#gdpr"} target="_blank" rel="noopener noreferrer">{$_("gdpr_cookies_ai_policy", {}, "GDPR, Cookies and AI Policy")}</a>.
               </div>
-              {#if appMode !== APP_MODE_CHAT}
+              {#if !isAiDomainMode(appMode)}
                 <div class="login-footer-gateway" style="margin-top: 10px; font-size: 12px; opacity: 0.82; display: flex; align-items: center; justify-content: center; gap: 6px;">
                   <span class="text-secondary">{$_("gateway_lbl", {}, "Gateway")}: <strong>{$gatewayConfig.host}</strong></span>
                   <span>&middot;</span>
@@ -8865,7 +8889,9 @@ async function blobToBase64(blob) {
   }}
   on:complete={() => {
     showOnboardingModal = false;
-    if (appMode === APP_MODE_CHAT) {
+    if (appMode === APP_MODE_IMAGINE) {
+      openChatsApp("creations");
+    } else if (appMode === APP_MODE_CHAT) {
       openChatsApp();
     } else {
       openFilesApp();

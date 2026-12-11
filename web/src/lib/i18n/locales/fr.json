@@ -2171,5 +2171,7 @@
   "bug_report_submit": "Envoyer le rapport de bug",
   "bug_report_desc_required": "Veuillez décrire brièvement le problème.",
   "bug_report_sent_title": "Rapport de bug envoyé",
-  "bug_report_sent_desc": "Merci ! Nous allons enquêter et vous notifier via la cloche dès que ce sera résolu."
+  "bug_report_sent_desc": "Merci ! Nous allons enquêter et vous notifier via la cloche dès que ce sera résolu.",
+  "onboarding_feedback_note": "Si quelque chose ne fonctionne pas comme prévu ou qu’une erreur survient, n’hésitez pas à nous le signaler : cliquez sur « Signaler un problème » ou écrivez-nous sur Discord, nous le corrigerons rapidement.",
+  "onboarding_report_problem_btn": "Signaler un problème"
 }

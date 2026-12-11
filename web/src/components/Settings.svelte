@@ -17,7 +17,7 @@
   import AssistantAvatarModal from "./AssistantAvatarModal.svelte";
   import GatewayTosModal from "./GatewayTosModal.svelte";
   import { gatewayConfig, getGatewayTosUrl, resetGatewayToDefault } from "../lib/gateway-config.js";
-  import { resolveAppMode, APP_MODE_CHAT } from "../lib/app-mode.js";
+  import { resolveAppMode, isAiDomainMode } from "../lib/app-mode.js";
   import { getChatStore } from "../lib/chat-store.js";
   import { localEmbedderStore, setLocalEmbeddingsEnabled } from "../lib/local-embedder.js";
   import { localVisionStore, setLocalVisionEnabled } from "../lib/local-vision.js";
@@ -49,7 +49,7 @@
   let showSidebar = !isMobile;
   let hasCameraSupport = false;
   let showGatewayModal = false;
-  const isChatMode = resolveAppMode() === APP_MODE_CHAT;
+  const isChatMode = isAiDomainMode(resolveAppMode());
 
   function updateMobileState() {
     isMobile = window.innerWidth <= 768;
