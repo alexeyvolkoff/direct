@@ -1358,7 +1358,7 @@
                 <span>{$_("onboarding_btn_back", {}, "Назад")}</span>
               </button>
               <button class="btn-primary" disabled={savingNode} on:click={finishConfiguration}>
-                <span>{savingNode ? $_("onboarding_btn_finishing", {}, "Настройка...") : $_("onboarding_btn_finish", {}, "Завершить настройку")}</span>
+                <span>{savingNode ? $_("onboarding_btn_finishing", {}, "Настройка...") : $_("onboarding_btn_continue", {}, "Продолжить")}</span>
                 <span class="btn-arrow">→</span>
               </button>
             </div>
@@ -1451,10 +1451,8 @@
               <button class="btn-primary" on:click={goToDoneStep}>
                 {#if $indexerStore.status === "running" || $indexerStore.status === "paused"}
                   <span>{$_("onboarding_index_bg_next", {}, "Продолжить в фоне")}</span>
-                {:else if $indexerStore.status === "done" || $indexerStore.status === "scanning" || $localEmbedderStore.enabled || $localVisionStore.enabled}
-                  <span>{$_("onboarding_btn_next", {}, "Далее")}</span>
                 {:else}
-                  <span>{$_("onboarding_btn_skip", {}, "Пропустить")}</span>
+                  <span>{$_("onboarding_btn_finish", {}, "Завершить настройку")}</span>
                 {/if}
                 <span class="btn-arrow">→</span>
               </button>

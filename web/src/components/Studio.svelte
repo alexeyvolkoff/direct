@@ -821,13 +821,18 @@
   }
 
   const SDXL_BASE_MODELS = ["sdxl_realistic", "sdxl_perfect", "sdxl_fantasy", "sdxl_tooned"];
-  const TURBO_BASE_MODELS = ["turbo_zit", "turbo_zit_real", "turbo_anima", "turbo_h3", "h3_image", "zit", "z_image"];
+  const TURBO_BASE_MODELS = ["turbo_zit", "turbo_zit_real", "turbo_anima", "zit", "z_image"];
   const VIDEO_BASE_MODELS = ["minimax_h3", "video", "h3"];
   const videoExtRegex = /\.(mp4|webm|mov)$/i;
 
   function isSdxlModel(m) {
     const v = String(m || "").trim().toLowerCase();
     return v === "sdxl" || SDXL_BASE_MODELS.includes(v);
+  }
+
+  function isH3ImageModel(m) {
+    const v = String(m || "").trim().toLowerCase();
+    return v === "turbo_h3" || v === "h3_image";
   }
 
   function isTurboModel(m) {
@@ -837,13 +842,12 @@
 
   function normalizeTurboModel(m) {
     const v = String(m || "").trim().toLowerCase();
-    if (v === "turbo_h3" || v === "h3_image") return "turbo_h3";
     if (v === "turbo_anima") return "turbo_anima";
     if (v === "turbo_zit_real") return "turbo_zit_real";
     return "turbo_zit";
   }
 
-  $: isTurboH3 = studioEngineMode === "turbo" && sliders.base_model === "turbo_h3";
+  $: isTurboH3 = studioEngineMode === "dit" && isH3ImageModel(sliders.base_model);
   $: maxAttachedRefs = isTurboH3 ? 4 : (studioEngineMode === "turbo" ? 1 : 2);
 
   function isVideoModel(m) {
@@ -890,7 +894,9 @@
         ? normalizeSdxlModel(legacyCkptFromStyles || rawSavedBaseModel)
         : (isSdxlModel(rawSavedBaseModel)
             ? normalizeSdxlModel(legacyCkptFromStyles || rawSavedBaseModel)
-            : (rawSavedBaseModel || "realism")));
+            : (isH3ImageModel(rawSavedBaseModel)
+                ? "turbo_h3"
+                : (rawSavedBaseModel || "realism"))));
 
   let lastSdxlModel = isSdxlModel(initBaseModel)
     ? normalizeSdxlModel(initBaseModel)
@@ -940,14 +946,18 @@
           ? ((initRawSteps !== null && initRawSteps >= 4 && initRawSteps <= 20) ? initRawSteps : 8)
           : (isSdxlModel(initBaseModel)
               ? ((initRawSteps !== null && initRawSteps >= 4 && initRawSteps <= 45) ? initRawSteps : 24)
-              : (initRawSteps !== null ? initRawSteps : (initBaseModel === "anima" ? 25 : 12)))),
+              : (isH3ImageModel(initBaseModel)
+                  ? ((initRawSteps !== null && initRawSteps >= 4 && initRawSteps <= 20) ? initRawSteps : 6)
+                  : (initRawSteps !== null ? initRawSteps : (initBaseModel === "anima" ? 25 : 12))))),
     cfg: isVideoModel(initBaseModel)
       ? 1.0
       : (isTurboModel(initBaseModel)
           ? ((initRawCfg !== null && initRawCfg >= 1.0 && initRawCfg <= 4.0) ? initRawCfg : 1.0)
           : (isSdxlModel(initBaseModel)
               ? ((initRawCfg !== null && initRawCfg >= 1.0 && initRawCfg <= 9.0) ? initRawCfg : 4.5)
-              : (initRawCfg !== null ? initRawCfg : (initBaseModel === "realism" ? 1.5 : (initBaseModel === "semi_realism" ? 2.0 : 3.0)))))
+              : (isH3ImageModel(initBaseModel)
+                  ? 1.0
+                  : (initRawCfg !== null ? initRawCfg : (initBaseModel === "realism" ? 1.5 : (initBaseModel === "semi_realism" ? 2.0 : 3.0))))))
   };
 
   $: studioEngineMode = isVideoModel(sliders.base_model)
@@ -1035,7 +1045,9 @@
   function setBaseModel(rawModel, force = false) {
     const model = rawModel === "sdxl"
       ? (lastSdxlModel || "sdxl_realistic")
-      : (isTurboModel(rawModel) ? normalizeTurboModel(rawModel) : rawModel);
+      : (isTurboModel(rawModel)
+          ? normalizeTurboModel(rawModel)
+          : (isH3ImageModel(rawModel) ? "turbo_h3" : rawModel));
     const requiresCloud = !isSdxlModel(model) && !isTurboModel(model);
     const cloudPermitted = isVideoModel(model) ? canShowVideoTab : canShowStudioTab;
     if (isTurboModel(model) && !force && statusLoadedOnce && !canShowTurboTab) {
@@ -1098,7 +1110,11 @@
       generationError = "";
     } else if (isTurboModel(model)) {
       sliders.cfg = 1.0;
-      sliders.steps = model === "turbo_h3" ? 6 : 8;
+      sliders.steps = 8;
+      generationError = "";
+    } else if (isH3ImageModel(model)) {
+      sliders.cfg = 1.0;
+      sliders.steps = 6;
       generationError = "";
     } else if (isVideoModel(model)) {
       sliders.cfg = 1.0;
@@ -1156,6 +1172,9 @@
     } else if (sliders.base_model === "sick_ollie") {
       sliders.cfg = 1.0;
       sliders.steps = 8;
+    } else if (isH3ImageModel(sliders.base_model)) {
+      sliders.cfg = 1.0;
+      sliders.steps = 6;
     } else {
       sliders.cfg = kreaBackendMode === "local" ? 1.0 : 3.0;
       sliders.steps = kreaBackendMode === "local" ? 8 : 25;
@@ -8232,7 +8251,7 @@
                 aria-selected={studioEngineMode === "dit"}
                 class="mode-toggle-btn"
                 class:active={studioEngineMode === "dit"}
-                title={$_("studio_mode_studio_hint", {}, "Studio (DiT: Krea 2 / Muse / Anima) — next-gen cinematic rendering")}
+                title={$_("studio_mode_studio_hint", {}, "Studio (DiT: Krea 2 / Muse / H3 Pro) — next-gen cinematic rendering")}
                 on:click={() => switchEngineMode("dit")}
               >
                 <span class="mode-icon">✨</span>
@@ -9861,7 +9880,8 @@
                 on:click={() => setVideoAspect("768x1344")}
                 title={$_("krea_video_aspect_9_16", {}, "9:16 Вертикальное / Reels / Shorts")}
               >
-                📱 9:16
+                <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="4.5" y="1" width="7" height="14" rx="1.4" /></svg>
+                <span>9:16</span>
               </button>
               <button
                 type="button"
@@ -9870,7 +9890,8 @@
                 on:click={() => setVideoAspect("896x1152")}
                 title={$_("krea_video_aspect_3_4", {}, "3:4 Портрет (родной формат Studio)")}
               >
-                🖼 3:4
+                <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5" /></svg>
+                <span>3:4</span>
               </button>
               <button
                 type="button"
@@ -9879,7 +9900,8 @@
                 on:click={() => setVideoAspect("1024x1024")}
                 title={$_("krea_video_aspect_1_1", {}, "1:1 Квадратное видео")}
               >
-                ⏹ 1:1
+                <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /></svg>
+                <span>1:1</span>
               </button>
               <button
                 type="button"
@@ -9888,7 +9910,8 @@
                 on:click={() => setVideoAspect("1152x896")}
                 title={$_("krea_video_aspect_4_3", {}, "4:3 Альбомное (родной формат Studio)")}
               >
-                🖥 4:3
+                <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" /></svg>
+                <span>4:3</span>
               </button>
               <button
                 type="button"
@@ -9897,7 +9920,8 @@
                 on:click={() => setVideoAspect("1344x768")}
                 title={$_("krea_video_aspect_16_9", {}, "16:9 Киноширокоформатное")}
               >
-                🎬 16:9
+                <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1" y="4.5" width="14" height="7" rx="1.4" /></svg>
+                <span>16:9</span>
               </button>
             </div>
           </div>
@@ -9909,13 +9933,11 @@
               <span>{$_("krea_base_model", {}, "Базовая модель")}</span>
               <span class="model-pill-hint">
                 {#if studioEngineMode === "turbo"}
-                  {sliders.base_model === "turbo_h3"
-                    ? "H3 Pro (Local)"
-                    : (sliders.base_model === "turbo_anima"
-                        ? "Anima Turbo v1.1 (Local)"
-                        : (sliders.base_model === "turbo_zit_real"
-                            ? "CyberRealistic ZIT v9 (Local)"
-                            : "Z-Image Turbo BF16 (Local)"))}
+                  {sliders.base_model === "turbo_anima"
+                    ? "Anima Turbo v1.1 (Local)"
+                    : (sliders.base_model === "turbo_zit_real"
+                        ? "CyberRealistic ZIT v9 (Local)"
+                        : "Z-Image Turbo BF16 (Local)")}
                 {:else if studioEngineMode === "sdxl" || !canShowStudioTab}
                   {#if sliders.base_model === "sdxl_perfect"}
                     {sdxlLabel("perfect", effectiveContentMode, sdxlModelLabels)}
@@ -9926,6 +9948,8 @@
                   {:else}
                     {sdxlLabel("realistic", effectiveContentMode, sdxlModelLabels)}
                   {/if}
+                {:else if isH3ImageModel(sliders.base_model)}
+                  H3 Pro (Local)
                 {:else if sliders.base_model === "anima"}
                   Anima V1.1
                 {:else if sliders.base_model === "sick_ollie"}
@@ -9968,16 +9992,6 @@
                 >
                   <span class="pill-icon">🌸</span>
                   <span>Anima Turbo</span>
-                </button>
-                <button
-                  type="button"
-                  class="pill-btn"
-                  class:active={sliders.base_model === "turbo_h3"}
-                  on:click={() => setBaseModel("turbo_h3")}
-                  title={$_("krea_turbo_h3_title", {}, "H3 Pro — детализированная фотогенерация и перенос внешности/сцены по референсам (до 4 фото)")}
-                >
-                  <span class="pill-icon">💎</span>
-                  <span>H3 Pro</span>
                 </button>
               {:else if studioEngineMode === "sdxl"}
                 <button
@@ -10056,6 +10070,17 @@
                     <span>{$_("krea_raw_ollie", {}, "Raw")}</span>
                   </button>
                 {/if}
+                <button
+                  type="button"
+                  class="pill-btn"
+                  class:active={isH3ImageModel(sliders.base_model)}
+                  class:locked-pill={statusLoadedOnce && !kreaAllowed}
+                  on:click={() => setBaseModel("turbo_h3")}
+                  title={$_("krea_turbo_h3_title", {}, "H3 Pro — детализированная фотогенерация и перенос внешности/сцены по референсам (до 4 фото)")}
+                >
+                  <span class="pill-icon">{statusLoadedOnce && !kreaAllowed ? "🔒" : "💎"}</span>
+                  <span>H3 Pro</span>
+                </button>
               {/if}
             </div>
           </div>
@@ -10398,7 +10423,8 @@
               on:click={() => setAspect("768x1344")}
               title={$_("krea_aspect_9_16", {}, "9:16 Вертикальный / Reels (768x1344)")}
             >
-              📱 9:16
+              <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="4.5" y="1" width="7" height="14" rx="1.4" /></svg>
+              <span>9:16</span>
             </button>
             <button
               type="button"
@@ -10407,7 +10433,8 @@
               on:click={() => setAspect("896x1152")}
               title={$_("krea_aspect_portrait", {}, "3:4 Портрет (896x1152)")}
             >
-              🖼 3:4
+              <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5" /></svg>
+              <span>3:4</span>
             </button>
             <button
               type="button"
@@ -10416,7 +10443,8 @@
               on:click={() => setAspect("1024x1024")}
               title={$_("krea_aspect_square", {}, "1:1 Квадрат (1024x1024)")}
             >
-              ⏹ 1:1
+              <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /></svg>
+              <span>1:1</span>
             </button>
             <button
               type="button"
@@ -10425,7 +10453,8 @@
               on:click={() => setAspect("1152x896")}
               title={$_("krea_aspect_landscape", {}, "4:3 Альбомный (1152x896)")}
             >
-              🖥 4:3
+              <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" /></svg>
+              <span>4:3</span>
             </button>
             <button
               type="button"
@@ -10434,7 +10463,8 @@
               on:click={() => setAspect("1344x768")}
               title={$_("krea_aspect_16_9", {}, "16:9 Киноширокоформатный (1344x768)")}
             >
-              🎬 16:9
+              <svg class="aspect-frame-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1" y="4.5" width="14" height="7" rx="1.4" /></svg>
+              <span>16:9</span>
             </button>
           </div>
         </div>
@@ -10867,7 +10897,7 @@
             </span>
           </div>
         {/if}
-        {#if studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "turbo" && studioEngineMode !== "anima"}
+        {#if studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "turbo" && studioEngineMode !== "anima" && !isTurboH3}
           {@const _refPoseMode = sliders.ref_pose_mode || ((sliders.ref_boost ?? 4.0) < 2.5 ? "beside" : "aligned")}
           {@const _refBoostVal = typeof sliders.ref_boost === "number" ? sliders.ref_boost : 4.0}
           <div class="sdxl-ref-controls">
@@ -15439,12 +15469,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 5px;
     box-sizing: border-box;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.08);
     color: #E6D3DF;
     font-size: 11px;
-    padding: 0 4px;
+    padding: 0 5px;
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.15s;
@@ -15453,11 +15484,29 @@
     text-overflow: ellipsis;
   }
 
+  .aspect-frame-icon {
+    flex: 0 0 auto;
+    fill: color-mix(in srgb, currentColor 10%, transparent);
+    stroke: currentColor;
+    stroke-width: 1.5;
+    opacity: 0.78;
+    transition: opacity 0.15s, fill 0.15s;
+  }
+
+  .aspect-chip:hover .aspect-frame-icon {
+    opacity: 1;
+  }
+
   .aspect-chip.active {
     background: rgba(139, 92, 246, 0.25);
     border-color: #8b5cf6;
     color: #f3e8ff;
     font-weight: 600;
+  }
+
+  .aspect-chip.active .aspect-frame-icon {
+    opacity: 1;
+    fill: color-mix(in srgb, currentColor 24%, transparent);
   }
 
   /* Active Modifiers Bar */
