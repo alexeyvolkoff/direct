@@ -8887,7 +8887,15 @@ async def _generate_video_via_local_strataring_bf16(
         f"unet={assets['unet']}, lora={turbo_lora}, refs={len(comfy_ref_names[:2])}, fun={is_uncensored}"
     )
     t0 = time.time()
-    mp4_bytes, filename = await generate_image_workflow(wf)
+    try:
+        mp4_bytes, filename = await generate_image_workflow(wf)
+    finally:
+        # Release 38 GB H3 BF16 model + pinned ring slabs from ComfyUI cache immediately after video export
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as s_rel:
+                await s_rel.post(f"{local_url}/free", json={"unload_models": True, "free_memory": True})
+        except Exception:
+            pass
     if not mp4_bytes:
         raise RuntimeError("MiniMax-H3 StrataRing BF16 workflow returned no video bytes")
     cover_jpg = await asyncio.to_thread(_extract_frame_from_mp4, mp4_bytes, last=False)
