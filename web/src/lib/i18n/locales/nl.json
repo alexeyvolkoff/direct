@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Bugmelding verzonden",
   "bug_report_sent_desc": "Bedankt! We onderzoeken het en sturen een melding via het belletje zodra het is opgelost.",
   "onboarding_feedback_note": "Als iets niet werkt zoals verwacht of als er een fout optreedt, laat het ons gerust weten: klik op «Probleem melden» of stuur ons een bericht op Discord, dan lossen we het snel op.",
-  "onboarding_report_problem_btn": "Probleem melden"
+  "onboarding_report_problem_btn": "Probleem melden",
+  "krea_dir_role_default": "Regieassistent",
+  "krea_dir_role_persona": "Regieassistent · Persona",
+  "krea_dir_switch_hint": "Kies wie er in de regisseursstoel zit",
+  "krea_dir_seat_menu_title": "In de regisseursstoel",
+  "krea_dir_seat_default_badge": "Standaard",
+  "krea_dir_empty_greeting": "Bedenk scènes samen met {name}!",
+  "krea_dir_thinking_named": "{name} zet de scène op...",
+  "krea_dir_thinking_civitai_named": "{name} pakt de CivitAI-preset uit..."
 }

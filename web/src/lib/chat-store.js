@@ -1331,6 +1331,98 @@ export class ChatStore {
     return null;
   }
 
+  _directorStorageKey(seatKey = "default") {
+    const cleanSeat = String(seatKey || "default").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "default";
+    return `omd_director_msgs:${this.tokenHash}:${cleanSeat}`;
+  }
+
+  async getDirectorHistory(seatKey = "default") {
+    await this.ready;
+    const cleanSeat = String(seatKey || "default").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "default";
+    const lsKey = this._directorStorageKey(cleanSeat);
+    let localList = [];
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        const raw = localStorage.getItem(lsKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localList = parsed;
+        }
+      } catch (_) {}
+    }
+
+    try {
+      const node = this.gun.get("director_chats_" + this.tokenHash).get(cleanSeat);
+      const remote = await getWithTimeout(node, 1500);
+      if (remote && typeof remote.messages_json === "string") {
+        const remoteList = JSON.parse(remote.messages_json);
+        if (Array.isArray(remoteList)) {
+          const remoteUpdated = Number(remote.updated || 0);
+          const localUpdated = localList.length ? Number(localList[localList.length - 1]?.ts || 0) : 0;
+          if (remoteList.length > 0 && (localList.length === 0 || remoteUpdated >= localUpdated)) {
+            if (typeof window !== "undefined" && window.localStorage) {
+              try {
+                localStorage.setItem(lsKey, JSON.stringify(remoteList));
+              } catch (_) {}
+            }
+            return remoteList;
+          }
+        }
+      }
+    } catch (_) {}
+
+    return localList;
+  }
+
+  async saveDirectorHistory(seatKey = "default", messages = []) {
+    await this.ready;
+    const cleanSeat = String(seatKey || "default").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "default";
+    const lsKey = this._directorStorageKey(cleanSeat);
+    const trimmed = (Array.isArray(messages) ? messages : [])
+      .slice(-40)
+      .map((m) => ({
+        id: m.id || ("dm_" + Date.now()),
+        role: m.role === "user" ? "user" : "assistant",
+        text: String(m.text || ""),
+        promptSnapshot: m.promptSnapshot ? String(m.promptSnapshot) : "",
+        appliedSettings: m.appliedSettings || null,
+        directorName: m.directorName ? String(m.directorName) : "",
+        isError: Boolean(m.isError),
+        ts: Number(m.ts || Date.now()),
+      }));
+
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        localStorage.setItem(lsKey, JSON.stringify(trimmed));
+      } catch (_) {}
+    }
+
+    const payload = {
+      seat: cleanSeat,
+      messages_json: JSON.stringify(trimmed),
+      updated: Date.now(),
+    };
+    const node = this.gun.get("director_chats_" + this.tokenHash).get(cleanSeat);
+    return new Promise((resolve) => {
+      node.put(payload, () => resolve(trimmed));
+    });
+  }
+
+  async clearDirectorHistory(seatKey = "default") {
+    await this.ready;
+    const cleanSeat = String(seatKey || "default").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "default";
+    const lsKey = this._directorStorageKey(cleanSeat);
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        localStorage.removeItem(lsKey);
+      } catch (_) {}
+    }
+    const node = this.gun.get("director_chats_" + this.tokenHash).get(cleanSeat);
+    return new Promise((resolve) => {
+      node.put({ seat: cleanSeat, messages_json: "[]", updated: Date.now() }, () => resolve(true));
+    });
+  }
+
   destroy() {
     this._chatsCallbacks.clear();
     this._knowledgeCallbacks.clear();

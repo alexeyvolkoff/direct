@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Hlásenie chyby odoslané",
   "bug_report_sent_desc": "Ďakujeme! Problém preveríme a po vyriešení ti pošleme upozornenie do zvončeka.",
   "onboarding_feedback_note": "Ak niečo nefunguje tak, ako ste očakávali, alebo sa vyskytne chyba, neváhajte nám dať vedieť: kliknite na «Nahlásiť problém» alebo nám napíšte na Discorde a rýchlo to opravíme.",
-  "onboarding_report_problem_btn": "Nahlásiť problém"
+  "onboarding_report_problem_btn": "Nahlásiť problém",
+  "krea_dir_role_default": "Asistent réžie",
+  "krea_dir_role_persona": "Asistent réžie · Persona",
+  "krea_dir_switch_hint": "Vyberte, kto sedí v režisérskom kresle",
+  "krea_dir_seat_menu_title": "V režisérskom kresle",
+  "krea_dir_seat_default_badge": "Predvolené",
+  "krea_dir_empty_greeting": "Vymýšľajte scény spolu s {name}!",
+  "krea_dir_thinking_named": "{name} pripravuje scénu...",
+  "krea_dir_thinking_civitai_named": "{name} rozbaľuje preset z CivitAI..."
 }

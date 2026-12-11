@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Баг-репорт надіслано",
   "bug_report_sent_desc": "Дякуємо! Ми розберемося й надішлемо сповіщення у дзвіночок після вирішення.",
   "onboarding_feedback_note": "Якщо щось працює не так, як ви очікували, або виникла помилка — не соромтеся повідомити нам: натисніть «Повідомити про проблему» або напишіть у Discord, і ми все швидко виправимо.",
-  "onboarding_report_problem_btn": "Повідомити про проблему"
+  "onboarding_report_problem_btn": "Повідомити про проблему",
+  "krea_dir_role_default": "Асистент режисера",
+  "krea_dir_role_persona": "Асистент режисера · Персона",
+  "krea_dir_switch_hint": "Обрати, хто сидить у кріслі режисера",
+  "krea_dir_seat_menu_title": "У кріслі режисера",
+  "krea_dir_seat_default_badge": "За замовчуванням",
+  "krea_dir_empty_greeting": "Пофантазуй разом із {name}!",
+  "krea_dir_thinking_named": "{name} вигадує сцену...",
+  "krea_dir_thinking_civitai_named": "{name} розбирає пресет із CivitAI..."
 }

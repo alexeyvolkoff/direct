@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "گزارش خطا ارسال شد",
   "bug_report_sent_desc": "سپاس! بررسی می‌کنیم و پس از حل مشکل از طریق زنگ اعلان به شما اطلاع می‌دهیم.",
   "onboarding_feedback_note": "اگر چیزی مطابق انتظار کار نکرد یا با خطایی مواجه شدید، بدون تردید به ما اطلاع دهید: روی «گزارش مشکل» کلیک کنید یا در دیسکورد به ما پیام دهید تا سریع آن را برطرف کنیم.",
-  "onboarding_report_problem_btn": "گزارش مشکل"
+  "onboarding_report_problem_btn": "گزارش مشکل",
+  "krea_dir_role_default": "دستیار کارگردان",
+  "krea_dir_role_persona": "دستیار کارگردان · شخصیت",
+  "krea_dir_switch_hint": "انتخاب کنید چه کسی روی صندلی کارگردان بنشیند",
+  "krea_dir_seat_menu_title": "روی صندلی کارگردان",
+  "krea_dir_seat_default_badge": "پیش‌فرض",
+  "krea_dir_empty_greeting": "همراه با {name} صحنه‌پردازی کنید!",
+  "krea_dir_thinking_named": "{name} در حال طراحی صحنه است...",
+  "krea_dir_thinking_civitai_named": "{name} در حال استخراج تنظیمات CivitAI است..."
 }

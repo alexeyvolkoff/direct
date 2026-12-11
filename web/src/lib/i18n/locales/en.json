@@ -2179,5 +2179,13 @@
   "bug_report_sent_title": "Bug report submitted",
   "bug_report_sent_desc": "Thank you! We will investigate and notify you via the notification bell once it is resolved.",
   "onboarding_feedback_note": "If something doesn’t work as expected or you run into an error, don’t hesitate to let us know: click Report a problem or message us on Discord, and we’ll fix it quickly.",
-  "onboarding_report_problem_btn": "Report a problem"
+  "onboarding_report_problem_btn": "Report a problem",
+  "krea_dir_role_default": "Assistant Director",
+  "krea_dir_role_persona": "Assistant Director · Persona",
+  "krea_dir_switch_hint": "Choose who sits in the Director's Chair",
+  "krea_dir_seat_menu_title": "In the Director's Chair",
+  "krea_dir_seat_default_badge": "Default",
+  "krea_dir_empty_greeting": "Brainstorm scenes with {name}!",
+  "krea_dir_thinking_named": "{name} is staging the scene...",
+  "krea_dir_thinking_civitai_named": "{name} is unpacking the CivitAI preset..."
 }

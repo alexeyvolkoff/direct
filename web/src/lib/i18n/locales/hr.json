@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Prijava greške poslana",
   "bug_report_sent_desc": "Hvala! Istražit ćemo problem i obavijestiti te putem zvona čim bude riješen.",
   "onboarding_feedback_note": "Ako nešto ne radi kako ste očekivali ili se pojavi pogreška, slobodno nam javite: kliknite «Prijavi problem» ili nam pišite na Discordu i brzo ćemo to ispraviti.",
-  "onboarding_report_problem_btn": "Prijavi problem"
+  "onboarding_report_problem_btn": "Prijavi problem",
+  "krea_dir_role_default": "Asistent redatelja",
+  "krea_dir_role_persona": "Asistent redatelja · Persona",
+  "krea_dir_switch_hint": "Odaberite tko sjedi u redateljskoj stolici",
+  "krea_dir_seat_menu_title": "U redateljskoj stolici",
+  "krea_dir_seat_default_badge": "Zadano",
+  "krea_dir_empty_greeting": "Osmišljavajte scene zajedno s {name}!",
+  "krea_dir_thinking_named": "{name} priprema scenu...",
+  "krea_dir_thinking_civitai_named": "{name} raspakirava CivitAI preset..."
 }

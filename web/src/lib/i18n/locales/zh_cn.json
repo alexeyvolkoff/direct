@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "错误报告已提交",
   "bug_report_sent_desc": "感谢反馈！我们会尽快排查，解决后通过通知铃铛提醒你。",
   "onboarding_feedback_note": "如果某些功能未按预期工作或出现错误，请随时告诉我们：点击“报告问题”或在 Discord 上联系我们，我们会尽快修复。",
-  "onboarding_report_problem_btn": "报告问题"
+  "onboarding_report_problem_btn": "报告问题",
+  "krea_dir_role_default": "副导演助理",
+  "krea_dir_role_persona": "副导演助理 · 角色",
+  "krea_dir_switch_hint": "选择谁坐在导演椅上",
+  "krea_dir_seat_menu_title": "坐在导演椅上",
+  "krea_dir_seat_default_badge": "默认",
+  "krea_dir_empty_greeting": "和 {name} 一起构思精彩场景！",
+  "krea_dir_thinking_named": "{name} 正在构思场景...",
+  "krea_dir_thinking_civitai_named": "{name} 正在解析 CivitAI 预设..."
 }

@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Reporte de error enviado",
   "bug_report_sent_desc": "¡Gracias! Lo investigaremos y te avisaremos en la campana de notificaciones cuando esté resuelto.",
   "onboarding_feedback_note": "Si algo no funciona como esperabas o aparece un error, no dudes en avisarnos: haz clic en «Informar de un problema» o escríbenos en Discord y lo solucionaremos rápidamente.",
-  "onboarding_report_problem_btn": "Informar de un problema"
+  "onboarding_report_problem_btn": "Informar de un problema",
+  "krea_dir_role_default": "Asistente de dirección",
+  "krea_dir_role_persona": "Asistente de dirección · Persona",
+  "krea_dir_switch_hint": "Elige quién se sienta en la silla de dirección",
+  "krea_dir_seat_menu_title": "En la silla de dirección",
+  "krea_dir_seat_default_badge": "Predeterminado",
+  "krea_dir_empty_greeting": "¡Imagina escenas junto con {name}!",
+  "krea_dir_thinking_named": "{name} está preparando la escena...",
+  "krea_dir_thinking_civitai_named": "{name} está extrayendo el preset de CivitAI..."
 }

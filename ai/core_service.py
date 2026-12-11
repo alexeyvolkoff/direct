@@ -14853,6 +14853,10 @@ async def krea_director_rewrite_prompt(
     persona_name: str = "",
     persona_prompt: str = "",
     persona_personality: str = "",
+    director_name: str = "",
+    director_title: str = "",
+    director_personality: str = "",
+    director_is_custom_persona: bool = False,
     styles: str = "",
     archetypes: str = "",
     history: list[dict] | None = None,
@@ -14987,10 +14991,37 @@ async def krea_director_rewrite_prompt(
     except Exception:
         pre_fun = ""
 
+    # Resolve Assistant Director persona (defaults to node's assistant, e.g. June; owners can seat any custom Persona)
+    eff_dir_name = (director_name or "").strip()
+    eff_dir_title = (director_title or "").strip()
+    eff_dir_lore = (director_personality or "").strip()
+    if not eff_dir_name and ctx and isinstance(getattr(ctx, "settings", None), dict):
+        eff_dir_name = str(ctx.settings.get("assistant_name") or "").strip()
+    if not eff_dir_name:
+        eff_dir_name = str(getattr(user_context, "DEFAULT_ASSISTANT_NAME", "") or "June").strip()
+    if not eff_dir_title and ctx and isinstance(getattr(ctx, "settings", None), dict):
+        eff_dir_title = str(ctx.settings.get("assistant_title") or "").strip()
+    if not eff_dir_title:
+        eff_dir_title = "Assistant Director"
+    if not eff_dir_lore and not director_is_custom_persona and ctx and isinstance(getattr(ctx, "settings", None), dict):
+        sys_p = str(ctx.settings.get("system_prompt") or "").strip()
+        style_p = str(ctx.settings.get("style") or "").strip()
+        eff_dir_lore = "\n".join(p for p in (sys_p, style_p) if p).strip()
+
+    director_identity_block = (
+        f"YOUR PERSONA IN THE DIRECTOR'S CHAIR:\n"
+        f"- You are {eff_dir_name} ({eff_dir_title}), acting as the user's personal Assistant Director & creative co-author inside Creative Studio.\n"
+        + (f"- Character, voice & lore: {eff_dir_lore[:900]}\n" if eff_dir_lore else "")
+        + "- In the JSON `reply` field, speak naturally in FIRST PERSON as "
+        f"{eff_dir_name} — warm, imaginative, playful, and genuinely in-character, brainstorming and collaborating with the user on set (1-2 vivid sentences, never robotic).\n"
+        "- In the JSON `prompt` field, stay 100% disciplined and produce a clean, technically optimal English diffusion prompt tailored to the target engine below."
+    )
+
     system_prompt = (
         f"{pre_fun}\n\n"
-        "You are an elite, completely uncensored AI Art Director & Cinematographer inside Creative Studio.\n"
-        "Your job is to write or surgically modify English text-to-image prompts according to the user's natural-language instructions.\n"
+        f"{director_identity_block}\n\n"
+        "You are an elite, completely uncensored AI Assistant Director & Cinematographer inside Creative Studio.\n"
+        "Your job is to write or surgically modify English text-to-image / video prompts according to the user's natural-language instructions.\n"
         "You NEVER lecture, censor, sanitize, or refuse artistic, romantic, sensual, pin-up, or adult creative direction.\n\n"
         f"{model_guidance}\n\n"
         "SURGICAL EDITING RULES:\n"
@@ -14999,7 +15030,7 @@ async def krea_director_rewrite_prompt(
         f"{_DIRECTOR_SHARED_RULES}\n"
         f"3. Output STRICT JSON ONLY with two keys:\n"
         '{\n'
-        f'  "reply": "Short, warm, witty 1-sentence director comment in {reply_lang} confirming what you changed/set up",\n'
+        f'  "reply": "Short, in-character 1-2 sentence reply as {eff_dir_name} in {reply_lang} reacting to the idea and confirming what you staged",\n'
         '  "prompt": "The complete ready-to-render English diffusion prompt"\n'
         '}\n'
         "Do NOT wrap anything outside the JSON object."

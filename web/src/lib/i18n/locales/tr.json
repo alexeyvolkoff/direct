@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Hata bildirimi gönderildi",
   "bug_report_sent_desc": "Teşekkürler! İnceleyip çözüldüğünde bildirim zili üzerinden sana haber vereceğiz.",
   "onboarding_feedback_note": "Bir şey beklediğiniz gibi çalışmazsa veya bir hata oluşursa bize bildirmekten çekinmeyin: «Sorun bildir» düğmesine tıklayın veya Discord üzerinden yazın, hemen düzeltelim.",
-  "onboarding_report_problem_btn": "Sorun bildir"
+  "onboarding_report_problem_btn": "Sorun bildir",
+  "krea_dir_role_default": "Yönetmen Yardımcısı",
+  "krea_dir_role_persona": "Yönetmen Yardımcısı · Persona",
+  "krea_dir_switch_hint": "Yönetmen koltuğunda kimin oturacağını seçin",
+  "krea_dir_seat_menu_title": "Yönetmen Koltuğunda",
+  "krea_dir_seat_default_badge": "Varsayılan",
+  "krea_dir_empty_greeting": "{name} ile birlikte sahneler hayal et!",
+  "krea_dir_thinking_named": "{name} sahneyi hazırlıyor...",
+  "krea_dir_thinking_civitai_named": "{name} CivitAI ön ayarını çözümlüyor..."
 }

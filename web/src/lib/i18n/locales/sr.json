@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Prijava greške poslata",
   "bug_report_sent_desc": "Hvala! Istražićemo problem i obavestiti te putem zvonca čim bude rešen.",
   "onboarding_feedback_note": "Ако нешто не ради како сте очекивали или се појави грешка, слободно нам јавите: кликните на «Пријави проблем» или нам пишите на Дискорду и брзо ћемо све исправити.",
-  "onboarding_report_problem_btn": "Пријави проблем"
+  "onboarding_report_problem_btn": "Пријави проблем",
+  "krea_dir_role_default": "Асистент редитеља",
+  "krea_dir_role_persona": "Асистент редитеља · Персона",
+  "krea_dir_switch_hint": "Изаберите ко седи у редитељској столици",
+  "krea_dir_seat_menu_title": "У редитељској столици",
+  "krea_dir_seat_default_badge": "Подразумевано",
+  "krea_dir_empty_greeting": "Осмишљавајте сцене заједно са {name}!",
+  "krea_dir_thinking_named": "{name} припрема сцену...",
+  "krea_dir_thinking_civitai_named": "{name} распакује CivitAI пресет..."
 }

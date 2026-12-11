@@ -301,6 +301,195 @@
   let studioMainEl = null;
   let composerHeight = 200;
 
+  let defaultDirectorProfile = {
+    name: "June",
+    title: "",
+    personality: "",
+    avatarUrl: "/img/june.png",
+    loaded: false
+  };
+  let directorSeatId = "default";
+  let showDirectorSeatMenu = false;
+  let directorHistoryLoadedKey = "";
+  let directorHistoryLoadSeq = 0;
+
+  $: canSwitchDirectorPersona = Boolean(isPrivateMode || studioTier === "owner");
+  $: activeDirectorPersona = (canSwitchDirectorPersona && directorSeatId && directorSeatId.startsWith("persona:"))
+    ? ((personas || []).find((p) => p && `persona:${p.id}` === directorSeatId) || null)
+    : null;
+  $: activeDirector = activeDirectorPersona
+    ? {
+        seatKey: `persona_${activeDirectorPersona.id}`,
+        isCustom: true,
+        id: activeDirectorPersona.id,
+        name: activeDirectorPersona.name || "Persona",
+        title: $_("krea_dir_role_persona", {}, "Ассистент режиссёра · Персона"),
+        personality: [activeDirectorPersona.personality, activeDirectorPersona.passport || activeDirectorPersona.prompt]
+          .filter((v) => typeof v === "string" && v.trim())
+          .join("\n"),
+        avatar: activeDirectorPersona.avatar || activeDirectorPersona.avatarData || defaultDirectorProfile.avatarUrl || "/img/june.png"
+      }
+    : {
+        seatKey: "default",
+        isCustom: false,
+        id: "default",
+        name: defaultDirectorProfile.name || "June",
+        title: $_("krea_dir_role_default", {}, "Ассистент режиссёра"),
+        personality: defaultDirectorProfile.personality || "",
+        avatar: defaultDirectorProfile.avatarUrl || "/img/june.png"
+      };
+
+  async function loadDefaultDirectorProfile() {
+    let nextName = defaultDirectorProfile.name || "June";
+    let nextTitle = defaultDirectorProfile.title || "";
+    let nextPersonality = defaultDirectorProfile.personality || "";
+    let nextAvatar = defaultDirectorProfile.avatarUrl || "/img/june.png";
+
+    try {
+      if (chatStore && typeof chatStore.getAssistantSettings === "function") {
+        const s = await chatStore.getAssistantSettings();
+        if (s && typeof s === "object") {
+          if (s.assistant_name && String(s.assistant_name).trim()) nextName = String(s.assistant_name).trim();
+          if (s.title && String(s.title).trim()) nextTitle = String(s.title).trim();
+          const loreBits = [s.system_prompt, s.style].filter((x) => typeof x === "string" && x.trim());
+          if (loreBits.length) nextPersonality = loreBits.join("\n");
+          if (typeof s.assistant_avatar === "string" && s.assistant_avatar.trim()) {
+            const rawAv = s.assistant_avatar.trim();
+            if (rawAv.startsWith("data:image/")) {
+              nextAvatar = rawAv;
+            } else if (rawAv.length > 50 && /^[A-Za-z0-9+/=]+$/.test(rawAv.replace(/\s+/g, ""))) {
+              nextAvatar = "data:image/jpeg;base64," + rawAv;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const fetchFn = getKreaFetch();
+      const res = await fetchFn("/assistant", { headers: buildAuthHeaders() });
+      if (res && res.ok) {
+        const data = await res.json();
+        const info = data?.result || data || {};
+        if (!nextName || nextName === "June") {
+          if (info.assistant_name && String(info.assistant_name).trim()) {
+            nextName = String(info.assistant_name).trim();
+          }
+        }
+        if (!nextTitle && (info.title || info.assistant_title)) {
+          nextTitle = String(info.title || info.assistant_title).trim();
+        }
+        if (!nextPersonality) {
+          const loreBits = [info.system_prompt, info.style].filter((x) => typeof x === "string" && x.trim());
+          if (loreBits.length) nextPersonality = loreBits.join("\n");
+        }
+      }
+    } catch (_) {}
+
+    if (!nextAvatar || nextAvatar === "/img/june.png") {
+      try {
+        const fetchFn = getKreaFetch();
+        const resAv = await fetchFn("/assistant/avatar?size=160", { headers: buildAuthHeaders() });
+        if (resAv && resAv.ok) {
+          const blob = await resAv.blob();
+          if (blob && blob.size > 0 && String(blob.type || "").startsWith("image/")) {
+            if (defaultDirectorProfile.avatarUrl && defaultDirectorProfile.avatarUrl.startsWith("blob:")) {
+              try { URL.revokeObjectURL(defaultDirectorProfile.avatarUrl); } catch (_) {}
+            }
+            nextAvatar = URL.createObjectURL(blob);
+          }
+        }
+      } catch (_) {}
+    }
+
+    defaultDirectorProfile = {
+      name: nextName || "June",
+      title: nextTitle,
+      personality: nextPersonality,
+      avatarUrl: nextAvatar || "/img/june.png",
+      loaded: true
+    };
+  }
+
+  async function loadDirectorHistoryForSeat(seatKey) {
+    const seq = ++directorHistoryLoadSeq;
+    const cleanSeat = seatKey || "default";
+    let loaded = [];
+    try {
+      if (chatStore && typeof chatStore.getDirectorHistory === "function") {
+        loaded = await chatStore.getDirectorHistory(cleanSeat);
+      } else if (typeof localStorage !== "undefined") {
+        const raw = localStorage.getItem("omd_director_msgs_local:" + cleanSeat);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) loaded = parsed;
+        }
+      }
+      // One-time migration from legacy sessionStorage into persistent default seat
+      if (cleanSeat === "default" && (!Array.isArray(loaded) || loaded.length === 0) && typeof sessionStorage !== "undefined") {
+        const legacyRaw = sessionStorage.getItem("krea_director_msgs_v1");
+        if (legacyRaw) {
+          const legacyParsed = JSON.parse(legacyRaw);
+          if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
+            loaded = legacyParsed;
+            await persistDirectorHistory("default", legacyParsed);
+          }
+          sessionStorage.removeItem("krea_director_msgs_v1");
+        }
+      }
+    } catch (_) {}
+
+    if (seq !== directorHistoryLoadSeq) return;
+    directorMessages = Array.isArray(loaded) ? loaded : [];
+    if (showDirectorPanel && directorMessages.length > 0) {
+      scrollDirectorFeedToBottom();
+    }
+  }
+
+  async function persistDirectorHistory(seatKey, msgs) {
+    const cleanSeat = seatKey || "default";
+    try {
+      if (chatStore && typeof chatStore.saveDirectorHistory === "function") {
+        await chatStore.saveDirectorHistory(cleanSeat, msgs);
+      } else if (typeof localStorage !== "undefined") {
+        localStorage.setItem("omd_director_msgs_local:" + cleanSeat, JSON.stringify((msgs || []).slice(-40)));
+      }
+    } catch (_) {}
+  }
+
+  async function clearCurrentDirectorChat() {
+    const seatKey = activeDirector?.seatKey || "default";
+    directorMessages = [];
+    try {
+      if (chatStore && typeof chatStore.clearDirectorHistory === "function") {
+        await chatStore.clearDirectorHistory(seatKey);
+      }
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem("omd_director_msgs_local:" + seatKey);
+      }
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.removeItem("krea_director_msgs_v1");
+      }
+    } catch (_) {}
+  }
+
+  function selectDirectorSeat(nextSeatId) {
+    const target = canSwitchDirectorPersona ? (nextSeatId || "default") : "default";
+    directorSeatId = target;
+    showDirectorSeatMenu = false;
+    try {
+      localStorage.setItem("krea_director_seat_v1", target);
+    } catch (_) {}
+  }
+
+  $: {
+    const nextHistKey = `${chatStore?.tokenHash || "local"}:${activeDirector?.seatKey || "default"}`;
+    if (nextHistKey !== directorHistoryLoadedKey) {
+      directorHistoryLoadedKey = nextHistKey;
+      loadDirectorHistoryForSeat(activeDirector?.seatKey || "default");
+    }
+  }
+
   function trackComposerHeight(node) {
     const updateHeight = () => {
       const nextH = Math.ceil(node.getBoundingClientRect().height || node.offsetHeight || 0);
@@ -5682,6 +5871,9 @@
     if (activeRefPopoverIdx !== null && !e.target.closest(".ref-chip-wrap")) {
       activeRefPopoverIdx = null;
     }
+    if (showDirectorSeatMenu && !e.target.closest(".director-seat-control")) {
+      showDirectorSeatMenu = false;
+    }
   }
 
   function handleKeydown(e) {
@@ -6823,12 +7015,16 @@
     isDirectorThinking = true;
     isDirectorImportingCivitai = CIVITAI_URL_REGEX.test(instr) || CIVITAI_URL_REGEX.test(promptText || "");
 
+    const activeSeatKey = activeDirector?.seatKey || "default";
+    const activeDirName = activeDirector?.name || "June";
     const userMsg = {
       id: "dm_" + Date.now(),
       role: "user",
-      text: instr
+      text: instr,
+      ts: Date.now()
     };
     directorMessages = [...directorMessages, userMsg];
+    persistDirectorHistory(activeSeatKey, directorMessages);
     directorInput = "";
     await tick();
     resizeDirectorTextarea();
@@ -6862,6 +7058,10 @@
           persona_name: selectedPersonas.map((p) => p.name).join(", "),
           persona_prompt: selectedPersonas.map((p) => p.prompt || p.passport || "").join("; "),
           persona_personality: selectedPersonas.map((p) => p.personality || "").filter(Boolean).join("; "),
+          director_name: activeDirName,
+          director_title: activeDirector?.title || "",
+          director_personality: activeDirector?.personality || "",
+          director_is_custom_persona: Boolean(activeDirector?.isCustom),
           styles: stylesStr,
           archetypes: archetypesStr,
           history: chatHist,
@@ -6907,12 +7107,12 @@
           role: "assistant",
           text: data.reply || $_("krea_dir_prompt_updated", {}, "Prompt updated!"),
           promptSnapshot: (data.prompt || promptText || "").trim(),
-          appliedSettings: data.applied_settings || null
+          appliedSettings: data.applied_settings || null,
+          directorName: activeDirName,
+          ts: Date.now()
         }
       ];
-      try {
-        sessionStorage.setItem("krea_director_msgs_v1", JSON.stringify(directorMessages.slice(-20)));
-      } catch (_) {}
+      await persistDirectorHistory(activeSeatKey, directorMessages);
 
       await tick();
       if (directorFeedEl) directorFeedEl.scrollTop = directorFeedEl.scrollHeight;
@@ -7973,11 +8173,11 @@
           pendingSavedDirectorOpen = true;
         }
       }
-      const savedMsgs = JSON.parse(sessionStorage.getItem("krea_director_msgs_v1") || "[]");
-      if (Array.isArray(savedMsgs)) directorMessages = savedMsgs;
-      if (showDirectorPanel && directorMessages.length > 0) {
-        scrollDirectorFeedToBottom();
+      const savedSeat = localStorage.getItem("krea_director_seat_v1");
+      if (savedSeat && typeof savedSeat === "string") {
+        directorSeatId = savedSeat;
       }
+      loadDefaultDirectorProfile().catch(() => {});
       const savedPresets = JSON.parse(localStorage.getItem("krea_saved_settings_v1") || "[]");
       if (Array.isArray(savedPresets)) savedSettingPresets = savedPresets;
       const savedDraft = JSON.parse(localStorage.getItem("krea_active_story_draft_v1") || "null");
@@ -8174,6 +8374,9 @@
     }
     if (generationTimer) {
       clearInterval(generationTimer);
+    }
+    if (defaultDirectorProfile?.avatarUrl && defaultDirectorProfile.avatarUrl.startsWith("blob:")) {
+      try { URL.revokeObjectURL(defaultDirectorProfile.avatarUrl); } catch (_) {}
     }
   });
 </script>
@@ -8386,23 +8589,22 @@
         </button>
       {/if}
 
-      <!-- AI Director's Chair Toggle (hidden on mobile header; available in bottom composer) -->
+      <!-- AI Assistant Director Toggle (hidden on mobile header; available in bottom composer) -->
       {#if canShowDirector && !isMobile}
         <button
           type="button"
           class="icon-btn director-icon-btn"
           class:is-active={showDirectorPanel}
-          title={$_("krea_director_tooltip", {}, "Режиссёрское кресло — AI-помощник по промптам и сценариям")}
-          aria-label={$_("krea_director_tooltip", {}, "Режиссёрское кресло")}
+          title={`${activeDirector.name} — ${activeDirector.title}`}
+          aria-label={`${activeDirector.name} — ${activeDirector.title}`}
           on:click={toggleDirectorPanel}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-            <path d="M2 11h20" />
-            <path d="M7 7l3 4" />
-            <path d="M14 7l3 4" />
-            <path d="M4 3l16 4" />
-          </svg>
+          <img
+            src={activeDirector.avatar}
+            alt={activeDirector.name}
+            class="director-topbar-avatar"
+            on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+          />
         </button>
       {/if}
 
@@ -9484,18 +9686,23 @@
       </div>
 
       <div class="composer-controls-right">
-        <!-- Quick AI Director Toggle Pill -->
+        <!-- Quick AI Assistant Director Toggle Pill -->
         {#if canShowDirector}
           <button
             type="button"
             class="toggle-director-pill"
             class:open={showDirectorPanel}
             class:active={showDirectorPanel}
-            title={$_("krea_director_open_hint", {}, "Open AI Director's Chair (prompt co-pilot & storyboards)")}
+            title={`${activeDirector.name} — ${activeDirector.title}`}
             on:click={toggleDirectorPanel}
           >
-            <span class="pill-label-desktop">{$_("krea_director_btn", {}, "Режиссёр")}</span>
-            <span class="pill-label-mobile">🎬</span>
+            <img
+              src={activeDirector.avatar}
+              alt=""
+              class="director-pill-avatar"
+              on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+            />
+            <span class="pill-label-desktop">{activeDirector.name}</span>
             <span class="pill-chevron">{showDirectorPanel ? "▶" : "◀"}</span>
           </button>
         {/if}
@@ -11191,12 +11398,100 @@
         on:dblclick={resetDirectorWidth}
       ></div>
       <div class="director-header">
-        <div class="director-title-group">
-          <span class="director-icon">🎬</span>
-          <div>
-            <div class="director-title">{$_("krea_dir_title", {}, "Director's Chair")}</div>
-            <div class="director-subtitle">{$_("krea_dir_subtitle", {}, "Scene staging & smart prompts")}</div>
-          </div>
+        <div class="director-seat-control">
+          {#if canSwitchDirectorPersona && personas.length > 0}
+            <button
+              type="button"
+              class="director-seat-trigger"
+              class:open={showDirectorSeatMenu}
+              title={$_("krea_dir_switch_hint", {}, "Выбрать, кто сидит в кресле режиссёра")}
+              on:click|stopPropagation={() => { showDirectorSeatMenu = !showDirectorSeatMenu; }}
+            >
+              <img
+                src={activeDirector.avatar}
+                alt={activeDirector.name}
+                class="director-header-avatar"
+                on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+              />
+              <div class="director-seat-meta">
+                <div class="director-title-row">
+                  <span class="director-title">{activeDirector.name}</span>
+                  <svg class="director-seat-chevron" class:open={showDirectorSeatMenu} viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                  </svg>
+                </div>
+                <div class="director-subtitle">{activeDirector.title}</div>
+              </div>
+            </button>
+
+            {#if showDirectorSeatMenu}
+              <!-- svelte-ignore a11y-click-events-have-key-events -->
+              <!-- svelte-ignore a11y-no-static-element-interactions -->
+              <div class="director-seat-menu" transition:fade={{ duration: 100 }} on:click|stopPropagation>
+                <div class="director-seat-menu-header">
+                  {$_("krea_dir_seat_menu_title", {}, "В кресле режиссёра")}
+                </div>
+                <button
+                  type="button"
+                  class="director-seat-option"
+                  class:active={!activeDirector.isCustom}
+                  on:click={() => selectDirectorSeat("default")}
+                >
+                  <img
+                    src={defaultDirectorProfile.avatarUrl || "/img/june.png"}
+                    alt={defaultDirectorProfile.name || "June"}
+                    class="director-seat-opt-avatar"
+                    on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                  />
+                  <div class="director-seat-opt-info">
+                    <div class="director-seat-opt-name">
+                      <span>{defaultDirectorProfile.name || "June"}</span>
+                      <span class="director-seat-badge">{$_("krea_dir_seat_default_badge", {}, "По умолчанию")}</span>
+                    </div>
+                    <div class="director-seat-opt-desc">{$_("krea_dir_role_default", {}, "Ассистент режиссёра")}</div>
+                  </div>
+                  {#if !activeDirector.isCustom}
+                    <span class="director-seat-check">✓</span>
+                  {/if}
+                </button>
+                {#each personas as p (p.id)}
+                  <button
+                    type="button"
+                    class="director-seat-option"
+                    class:active={activeDirector.isCustom && activeDirector.id === p.id}
+                    on:click={() => selectDirectorSeat(`persona:${p.id}`)}
+                  >
+                    <img
+                      src={p.avatar || p.avatarData || "/img/june.png"}
+                      alt={p.name}
+                      class="director-seat-opt-avatar"
+                      on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                    />
+                    <div class="director-seat-opt-info">
+                      <div class="director-seat-opt-name"><span>{p.name}</span></div>
+                      <div class="director-seat-opt-desc">{(p.personality || p.passport || p.prompt || $_("krea_dir_role_persona", {}, "Персона")).slice(0, 60)}</div>
+                    </div>
+                    {#if activeDirector.isCustom && activeDirector.id === p.id}
+                      <span class="director-seat-check">✓</span>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {:else}
+            <div class="director-title-group">
+              <img
+                src={activeDirector.avatar}
+                alt={activeDirector.name}
+                class="director-header-avatar"
+                on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+              />
+              <div>
+                <div class="director-title">{activeDirector.name}</div>
+                <div class="director-subtitle">{activeDirector.title}</div>
+              </div>
+            </div>
+          {/if}
         </div>
         <button type="button" class="director-close-btn" title={$_("krea_dir_hide_panel", {}, "Hide panel")} on:click={toggleDirectorPanel}>✕</button>
       </div>
@@ -11265,13 +11560,32 @@
         <div class="director-feed" bind:this={directorFeedEl}>
           {#if directorMessages.length === 0}
             <div class="director-empty-hint">
-              <div class="empty-clapper">🎬</div>
+              <img
+                src={activeDirector.avatar}
+                alt={activeDirector.name}
+                class="empty-director-avatar"
+                on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+              />
+              <div class="empty-director-greeting">
+                {$_("krea_dir_empty_greeting", { name: activeDirector.name }, `Пофантазируй вместе с ${activeDirector.name}!`)}
+              </div>
               <p><strong>{$_("krea_dir_empty_p1_bold", {}, "Drop a CivitAI link")}</strong> ({$_("krea_dir_empty_p1_eg", {}, "e.g.")} <code>civitai.red/images/...</code> + <em>{$_("krea_dir_empty_p1_ex", {}, "\"holding a sword\"")}</em>) — {$_("krea_dir_empty_p1_rest", {}, "the model, LoRA weights, and prompt will be pulled in automatically!")}</p>
               <p>{$_("krea_dir_empty_p2", {}, "Or describe an idea from scratch or tweak the composer prompt in plain words.")}</p>
             </div>
           {:else}
             {#each directorMessages as msg (msg.id)}
               <div class="director-msg {msg.role}" class:error={msg.isError}>
+                {#if msg.role === "assistant"}
+                  <div class="director-msg-author">
+                    <img
+                      src={activeDirector.avatar}
+                      alt=""
+                      class="director-msg-avatar"
+                      on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                    />
+                    <span>{msg.directorName || activeDirector.name}</span>
+                  </div>
+                {/if}
                 <div class="msg-bubble">{msg.text}</div>
                 {#if msg.role === "assistant" && msg.promptSnapshot}
                   <div class="msg-prompt-preview">
@@ -11336,8 +11650,17 @@
           {/if}
           {#if isDirectorThinking}
             <div class="director-msg assistant">
+              <div class="director-msg-author">
+                <img
+                  src={activeDirector.avatar}
+                  alt=""
+                  class="director-msg-avatar"
+                  on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                />
+                <span>{activeDirector.name}</span>
+              </div>
               <div class="msg-bubble thinking-bubble">
-                <span class="dot-pulse"></span> {isDirectorImportingCivitai ? $_("krea_dir_thinking_civitai", {}, "Extracting CivitAI preset and staging the scene...") : $_("krea_dir_thinking_rewrite", {}, "Director is rewriting the scene...")}
+                <span class="dot-pulse"></span> {isDirectorImportingCivitai ? $_("krea_dir_thinking_civitai_named", { name: activeDirector.name }, `${activeDirector.name} разбирает пресет с CivitAI...`) : $_("krea_dir_thinking_named", { name: activeDirector.name }, `${activeDirector.name} придумывает сцену...`)}
               </div>
             </div>
           {/if}
@@ -11367,7 +11690,7 @@
                 type="button"
                 class="dir-clear-btn"
                 title={$_("krea_dir_clear_chat_hint", {}, "Clear chat with Director")}
-                on:click={() => { directorMessages = []; try { sessionStorage.removeItem("krea_director_msgs_v1"); } catch (_) {} }}
+                on:click={clearCurrentDirectorChat}
               >
                 {$_("krea_clear", {}, "Clear")}
               </button>
@@ -18125,10 +18448,44 @@
     overflow: hidden;
   }
 
+  .director-icon-btn {
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  .director-topbar-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    border: 1.5px solid rgba(167, 139, 250, 0.45);
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .director-icon-btn:hover .director-topbar-avatar {
+    transform: scale(1.06);
+    border-color: rgba(196, 181, 253, 0.85);
+  }
+
   .director-icon-btn.is-active {
     color: #c4b5fd;
     background: rgba(139, 92, 246, 0.16);
-    border-color: rgba(167, 139, 250, 0.45);
+    border-color: rgba(167, 139, 250, 0.55);
+  }
+
+  .director-icon-btn.is-active .director-topbar-avatar {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.35);
+  }
+
+  .director-pill-avatar {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(167, 139, 250, 0.55);
   }
 
   .toggle-director-pill {
@@ -18262,15 +18619,173 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 14px;
+    padding: 10px 12px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(26, 18, 29, 0.8);
+    position: relative;
+  }
+
+  .director-seat-control {
+    position: relative;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .director-seat-trigger {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 4px 4px;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+    max-width: 100%;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .director-seat-trigger:hover,
+  .director-seat-trigger.open {
+    background: rgba(139, 92, 246, 0.12);
+    border-color: rgba(167, 139, 250, 0.28);
+  }
+
+  .director-header-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(167, 139, 250, 0.65);
+    box-shadow: 0 2px 10px rgba(139, 92, 246, 0.22);
+  }
+
+  .director-seat-meta {
+    min-width: 0;
+  }
+
+  .director-title-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .director-seat-chevron {
+    color: #998094;
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
+  }
+
+  .director-seat-chevron.open {
+    transform: rotate(180deg);
+    color: #c4b5fd;
+  }
+
+  .director-seat-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    min-width: 240px;
+    max-height: 300px;
+    overflow-y: auto;
+    background: #1A121D;
+    border: 1px solid rgba(167, 139, 250, 0.28);
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .director-seat-menu-header {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #998094;
+    padding: 4px 8px 5px;
+  }
+
+  .director-seat-option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: #F2E5ED;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+
+  .director-seat-option:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .director-seat-option.active {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.45);
+  }
+
+  .director-seat-opt-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .director-seat-opt-info {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .director-seat-opt-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #FCF7FA;
+  }
+
+  .director-seat-badge {
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(168, 85, 247, 0.2);
+    color: #d8b4fe;
+  }
+
+  .director-seat-opt-desc {
+    font-size: 11px;
+    color: #998094;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .director-seat-check {
+    color: #c4b5fd;
+    font-weight: 700;
+    font-size: 13px;
+    flex-shrink: 0;
   }
 
   .director-title-group {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 10px;
   }
 
   .director-icon {
@@ -18452,6 +18967,42 @@
   .empty-clapper {
     font-size: 28px;
     margin-bottom: 8px;
+  }
+
+  .empty-director-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin: 0 auto 10px;
+    display: block;
+    border: 2px solid rgba(167, 139, 250, 0.65);
+    box-shadow: 0 4px 18px rgba(139, 92, 246, 0.28);
+  }
+
+  .empty-director-greeting {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #FCF7FA;
+    margin-bottom: 8px;
+  }
+
+  .director-msg-author {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #bfa7ba;
+    padding-left: 2px;
+  }
+
+  .director-msg-avatar {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(167, 139, 250, 0.45);
   }
 
   .director-msg {
@@ -19508,11 +20059,46 @@
   }
   .krea-studio-root.light-theme .director-title,
   .krea-studio-root.light-theme .scene-title-input,
-  .krea-studio-root.light-theme .setup-card-toggle {
+  .krea-studio-root.light-theme .setup-card-toggle,
+  .krea-studio-root.light-theme .empty-director-greeting {
     color: #0F0A10;
   }
-  .krea-studio-root.light-theme .director-subtitle {
+  .krea-studio-root.light-theme .director-subtitle,
+  .krea-studio-root.light-theme .director-msg-author {
     color: #664D5F;
+  }
+  .krea-studio-root.light-theme .director-seat-trigger:hover,
+  .krea-studio-root.light-theme .director-seat-trigger.open {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+  }
+  .krea-studio-root.light-theme .director-seat-menu {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    box-shadow: 0 12px 28px rgba(15, 10, 16, 0.14);
+  }
+  .krea-studio-root.light-theme .director-seat-option {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .director-seat-option:hover {
+    background: #F7ECF2;
+  }
+  .krea-studio-root.light-theme .director-seat-option.active {
+    background: #ede9fe;
+    border-color: #a78bfa;
+  }
+  .krea-studio-root.light-theme .director-seat-opt-name {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .director-seat-opt-desc {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .director-seat-badge {
+    background: #ede9fe;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .director-seat-check {
+    color: #6d28d9;
   }
   .krea-studio-root.light-theme .director-close-btn {
     color: #664D5F;

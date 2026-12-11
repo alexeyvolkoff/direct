@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "דיווח הבאג נשלח",
   "bug_report_sent_desc": "תודה! נבדוק ונעדכן אותך דרך פעמון ההתראות כשהנושא ייפתר.",
   "onboarding_feedback_note": "אם משהו לא עובד כמצופה או שמתרחשת שגיאה, אל תהססו ליידע אותנו: לחצו על «דווח על בעיה» או כתבו לנו בדיסקורד, ונתקן זאת במהירות.",
-  "onboarding_report_problem_btn": "דווח על בעיה"
+  "onboarding_report_problem_btn": "דווח על בעיה",
+  "krea_dir_role_default": "עוזר בימוי",
+  "krea_dir_role_persona": "עוזר בימוי · פרסונה",
+  "krea_dir_switch_hint": "בחרו מי יושב בכיסא הבמאי",
+  "krea_dir_seat_menu_title": "בכיסא הבמאי",
+  "krea_dir_seat_default_badge": "ברירת מחדל",
+  "krea_dir_empty_greeting": "תכננו סצנות יחד עם {name}!",
+  "krea_dir_thinking_named": "{name} בונה את הסצנה...",
+  "krea_dir_thinking_civitai_named": "{name} מחלץ את הגדרות CivitAI..."
 }

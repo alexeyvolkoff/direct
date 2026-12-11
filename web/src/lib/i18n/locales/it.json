@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Segnalazione bug inviata",
   "bug_report_sent_desc": "Grazie! Verificheremo e ti avviseremo tramite la campanella delle notifiche appena risolto.",
   "onboarding_feedback_note": "Se qualcosa non funziona come previsto o si verifica un errore, non esitare a farcelo sapere: clicca su «Segnala un problema» o scrivici su Discord e lo risolveremo rapidamente.",
-  "onboarding_report_problem_btn": "Segnala un problema"
+  "onboarding_report_problem_btn": "Segnala un problema",
+  "krea_dir_role_default": "Aiuto regia",
+  "krea_dir_role_persona": "Aiuto regia · Persona",
+  "krea_dir_switch_hint": "Scegli chi siede sulla sedia del regista",
+  "krea_dir_seat_menu_title": "Sulla sedia del regista",
+  "krea_dir_seat_default_badge": "Predefinito",
+  "krea_dir_empty_greeting": "Immagina scene insieme a {name}!",
+  "krea_dir_thinking_named": "{name} sta preparando la scena...",
+  "krea_dir_thinking_civitai_named": "{name} sta estraendo il preset di CivitAI..."
 }

@@ -2173,5 +2173,13 @@
   "bug_report_sent_title": "Zgłoszenie błędu wysłane",
   "bug_report_sent_desc": "Dziękujemy! Sprawdzimy problem i powiadomimy Cię przez dzwonek powiadomień po rozwiązaniu.",
   "onboarding_feedback_note": "Jeśli coś nie działa zgodnie z oczekiwaniami lub pojawi się błąd, śmiało daj nam znać: kliknij «Zgłoś problem» lub napisz do nas na Discordzie, a szybko to naprawimy.",
-  "onboarding_report_problem_btn": "Zgłoś problem"
+  "onboarding_report_problem_btn": "Zgłoś problem",
+  "krea_dir_role_default": "Asystent reżysera",
+  "krea_dir_role_persona": "Asystent reżysera · Persona",
+  "krea_dir_switch_hint": "Wybierz, kto siedzi na fotelu reżysera",
+  "krea_dir_seat_menu_title": "Na fotelu reżysera",
+  "krea_dir_seat_default_badge": "Domyślna",
+  "krea_dir_empty_greeting": "Wymyślaj sceny razem z {name}!",
+  "krea_dir_thinking_named": "{name} układa scenę...",
+  "krea_dir_thinking_civitai_named": "{name} rozpakowuje preset z CivitAI..."
 }
