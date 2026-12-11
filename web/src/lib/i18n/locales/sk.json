@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Vytvárať náčrtky, listy a recenzie",
   "prompt_draft_sample": "Pomôž mi napísať stručné aktualizácie revízie projektu pre tím",
   "prompt_draft_title": "Návrhovanie a spolupráca",
+  "prompt_learn_desc": "Nahrajte alebo vyberte súbor, aby ho AI mohla prehľadávať a zhrnúť",
+  "prompt_learn_title": "Naučiť dokument",
   "prompt_p2p_desc": "Dáta nikdy neopustia vašu suverénnu kontrolu",
   "prompt_p2p_sample": "Ako inferencie P2P zachováva súkromie mojich dát?",
   "prompt_p2p_title": "Súkromné a decentralizované",

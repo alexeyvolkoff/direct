@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Taslaklar, mektuplar ve incelemeler oluştur",
   "prompt_draft_sample": "Takım için kısa bir proje gözden geçirme güncellemesi hazırlamama yardım et",
   "prompt_draft_title": "Taslağını Hazırla ve İşbirliği Yap",
+  "prompt_learn_desc": "Yapay zekanın araması ve özetlemesi için bir dosya yükleyin veya seçin",
+  "prompt_learn_title": "Bir Belge Öğret",
   "prompt_p2p_desc": "Veri asla egemen kontrolünüzden ayrılmaz",
   "prompt_p2p_sample": "P2P çıkarımı veri gizliliğimi nasıl korur?",
   "prompt_p2p_title": "Gizli ve Merkeziyetsiz",

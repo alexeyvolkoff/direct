@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Créer des plans, lettres et revues",
   "prompt_draft_sample": "Aider à rédiger une mise à jour concise d'évaluation de projet pour l'équipe",
   "prompt_draft_title": "Rédiger & Collaborer",
+  "prompt_learn_desc": "Importez ou choisissez un fichier pour que l'IA puisse le rechercher et le résumer",
+  "prompt_learn_title": "Apprendre un document",
   "prompt_p2p_desc": "Les données ne quittent jamais votre contrôle souverain",
   "prompt_p2p_sample": "Comment l'inférence P2P préserve-t-elle ma confidentialité des données ?",
   "prompt_p2p_title": "Privé & Décentralisé",

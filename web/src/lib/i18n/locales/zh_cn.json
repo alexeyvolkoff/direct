@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "创建大纲、信件和评论",
   "prompt_draft_sample": "帮我为团队起草一份简洁的项目回顾更新",
   "prompt_draft_title": "撰写与协作",
+  "prompt_learn_desc": "上传或选择文件，让 AI 可以搜索和总结其内容",
+  "prompt_learn_title": "学习文档",
   "prompt_p2p_desc": "数据绝不会离开您的主权控制",
   "prompt_p2p_sample": "P2P 推理如何保护我的数据隐私？",
   "prompt_p2p_title": "私密和去中心化",

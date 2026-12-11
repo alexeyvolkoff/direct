@@ -79,7 +79,12 @@
   import { gatewayConfig } from "../lib/gateway-config.js";
   import { resolveAppMode, APP_MODE_CHAT } from "../lib/app-mode.js";
   import { compactPersonaForChat, isCustomPersona } from "../lib/personas-loader.js";
-  import { searchClientKnowledgeChunks, embedTexts } from "../lib/client-rag.js";
+  import {
+    searchClientKnowledgeChunks,
+    embedTexts,
+    isBroadKnowledgeOverviewQuery,
+    selectOverviewKnowledgeCards,
+  } from "../lib/client-rag.js";
   import { isLocalEmbeddingsEnabled } from "../lib/local-embedder.js";
   import { contentModeStore, hasSensitiveReadmeContent, hasSensitiveTag } from "../lib/content-mode.js";
   import { getClientHordeSettings } from "../lib/ai-node.js";
@@ -319,6 +324,7 @@
 
   // Владелец ходит в общие шары ноды (файл остаётся на ФС), гость — аплоад байтов
   $: isOwnerMode = ragScope === "all";
+  $: hasIndexedKnowledge = Boolean(isOwnerMode || (selectedKnowledgeContext && selectedKnowledgeContext.length > 0));
   $: isVoicePrivileged = Boolean(isPrivateMode || isOwnerMode || ($profileStore && $profileStore.studio));
   // Chat Voice Mode (Kokoro & Chatterbox TTS + Whisper STT) is available to all chat users.
   // Dedicated Persona Voice Call dialer (/ai/voice) stays strictly owner-only.
@@ -998,13 +1004,36 @@
       console.info("[rag] selectRelevant: knowledge list is EMPTY (Store cache not loaded yet?)");
       return [];
     }
+    const trimmed = queryText.trim();
+    const isExplicitExplore = /^\/(explore|exlore|research)\b/i.test(trimmed);
+    const isOverview = isBroadKnowledgeOverviewQuery(trimmed);
+    const cleanQuery = trimmed.replace(/^\/(explore|exlore|research|search|explain|think)\b\s*/i, "").trim() || trimmed;
+
+    if (isOverview) {
+      const overview = selectOverviewKnowledgeCards(chatStore, 8);
+      if (overview.length > 0) {
+        console.info(`[rag] selectRelevant: overview query -> sending ${overview.length} personal cards`);
+        return overview;
+      }
+    }
+
     const cardsWithEmb = allCards.filter((m) => Array.isArray(m.annotation_embedding) && m.annotation_embedding.length > 0);
     if (cardsWithEmb.length === 0) {
+      if (isExplicitExplore) {
+        const overview = selectOverviewKnowledgeCards(chatStore, 8);
+        if (overview.length > 0) {
+          console.info(`[rag] selectRelevant: /explore with unembedded cards -> sending ${overview.length} overview cards`);
+          return overview;
+        }
+      }
       console.info(`[rag] selectRelevant: ${allCards.length} cards, NONE has annotation_embedding`);
       return [];
     }
-    const queryEmb = await embedQuery(queryText);
+    const queryEmb = await embedQuery(cleanQuery);
     if (!queryEmb) {
+      if (isExplicitExplore) {
+        return selectOverviewKnowledgeCards(chatStore, 8);
+      }
       console.warn("[rag] selectRelevant: embedQuery failed");
       return [];
     }
@@ -1015,6 +1044,13 @@
       maxChunksPerCard: 2,
       maxTotal: 5,
     });
+    if (topN.length === 0 && isExplicitExplore) {
+      const overview = selectOverviewKnowledgeCards(chatStore, 8);
+      if (overview.length > 0) {
+        console.info(`[rag] selectRelevant: /explore semantic 0 hits -> fallback to ${overview.length} overview cards`);
+        return overview;
+      }
+    }
     console.info(
       `[rag] selectRelevant: total=${allCards.length} withEmb=${cardsWithEmb.length} -> ${topN.length}`,
       topN.map((s) => `${s.title}:${s.score.toFixed(3)}`).join(", ")
@@ -2783,6 +2819,17 @@
           });
         }
         // Клиентская инъекция фактов из карточек памяти (RAG 3.0)
+        if (typeof chatStore.listKnowledge === "function") {
+          const initialCards = chatStore.listKnowledge() || [];
+          if (initialCards.length > 0) {
+            selectedKnowledgeContext = initialCards.map((m) => ({
+              id: m._id || m.memory_id || m.id || "",
+              title: m.title || "",
+              text: m.text || "",
+              tags: Array.isArray(m.tags) ? m.tags : [],
+            }));
+          }
+        }
         if (typeof chatStore.onKnowledgeChanged === "function") {
           if (unsubKnowledge) unsubKnowledge();
           unsubKnowledge = chatStore.onKnowledgeChanged((list) => {
@@ -5830,16 +5877,29 @@ function lastFreshTitle(messages) {
               </div>
             </button>
 
-            <button
-              class="suggestion-card"
-              on:click={() => setQuickPrompt($_("prompt_doc_sample", {}, "Summarize the key decisions and notes from my indexed files"))}
-            >
-              <div class="suggestion-icon">📄</div>
-              <div class="suggestion-text">
-                <strong>{$_("prompt_doc_title", {}, "Summarize Documents")}</strong>
-                <span>{$_("prompt_doc_desc", {}, "Extract facts and key takeaways")}</span>
-              </div>
-            </button>
+            {#if hasIndexedKnowledge}
+              <button
+                class="suggestion-card"
+                on:click={() => setQuickPrompt($_("prompt_doc_sample", {}, "Summarize the key decisions and notes from my indexed files"))}
+              >
+                <div class="suggestion-icon">📄</div>
+                <div class="suggestion-text">
+                  <strong>{$_("prompt_doc_title", {}, "Summarize Documents")}</strong>
+                  <span>{$_("prompt_doc_desc", {}, "Extract facts and key takeaways")}</span>
+                </div>
+              </button>
+            {:else}
+              <button
+                class="suggestion-card"
+                on:click={handleLearnClick}
+              >
+                <div class="suggestion-icon">📚</div>
+                <div class="suggestion-text">
+                  <strong>{$_("prompt_learn_title", {}, "Learn a Document")}</strong>
+                  <span>{$_("prompt_learn_desc", {}, "Upload or pick a file so AI can search and summarize it")}</span>
+                </div>
+              </button>
+            {/if}
 
             <button
               class="suggestion-card"

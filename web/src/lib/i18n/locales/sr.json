@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Kreiraj nacrte, pisma i recenzije",
   "prompt_draft_sample": "Pomozite mi da kreiram sažimate ažuriranje projekta za tim",
   "prompt_draft_title": "Nacrtovanje i kolaboracija",
+  "prompt_learn_desc": "Отпремите или изаберите датотеку да би је AI могао претраживати и сажети",
+  "prompt_learn_title": "Научи документ",
   "prompt_p2p_desc": "Podaci nikada napuštaju vaš suvereni kontrolu",
   "prompt_p2p_sample": "Kako P2P inferenca čuva privatnost mojih podataka?",
   "prompt_p2p_title": "Privatno i decentralizovano",

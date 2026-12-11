@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Twórz szkice, listy i recenzje",
   "prompt_draft_sample": "Pomóż mi sporządzić zwięzły raport o projekcie dla zespołu",
   "prompt_draft_title": "Szkic i współpraca",
+  "prompt_learn_desc": "Prześlij lub wybierz plik, aby AI mogła go przeszukiwać i podsumowywać",
+  "prompt_learn_title": "Poznaj dokument",
   "prompt_p2p_desc": "Dane nigdy nie opuszczają Twojej suwerennej kontroli",
   "prompt_p2p_sample": "Jak inferencja P2P chroni moją prywatność danych?",
   "prompt_p2p_title": "Prywatne i zdecentralizowane",

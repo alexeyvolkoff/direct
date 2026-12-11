@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Ustvarj povzete, pisma in recenzije",
   "prompt_draft_sample": "Pomagaj mi sestaviti krazen povzetek projekta za ekipo",
   "prompt_draft_title": "Predpisovanje in sodelovanje",
+  "prompt_learn_desc": "Naložite ali izberite datoteko, da jo bo AI lahko iskal in povzel",
+  "prompt_learn_title": "Nauči dokument",
   "prompt_p2p_desc": "Podatki nikoli zapusti vaše suvereno upravljanje",
   "prompt_p2p_sample": "Kako ohranjajo zaključitev P2P zasebnost mojših podatkov?",
   "prompt_p2p_title": "Zasebno in decentralizirano",

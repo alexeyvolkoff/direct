@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Erstelle Gliederungen, Briefe und Überprüfungen",
   "prompt_draft_sample": "Hilf mir beim Entwurf eines prägnanten Projekt-Überblicks für das Team",
   "prompt_draft_title": "Entwurf & Zusammenarbeit",
+  "prompt_learn_desc": "Datei hochladen oder auswählen, damit die KI sie durchsuchen und zusammenfassen kann",
+  "prompt_learn_title": "Dokument lernen",
   "prompt_p2p_desc": "Daten verlassen niemals Ihre souveräne Kontrolle",
   "prompt_p2p_sample": "Wie bewahrt P2P-Inferenzen meine Datenprivatsphäre?",
   "prompt_p2p_title": "Privat & Dezentralisiert",

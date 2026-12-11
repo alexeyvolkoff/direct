@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Crea bozze, lettere e recensioni",
   "prompt_draft_sample": "Aiutami a redigere un aggiornamento conciso sulla revisione del progetto per il team",
   "prompt_draft_title": "Bozza & Collabora",
+  "prompt_learn_desc": "Carica o scegli un file affinché l'IA possa cercarlo e riassumerlo",
+  "prompt_learn_title": "Impara un documento",
   "prompt_p2p_desc": "I dati non lasciano mai il tuo controllo sovrano",
   "prompt_p2p_sample": "Come l'inferenza P2P preserva la privacy dei miei dati?",
   "prompt_p2p_title": "Privato e Decentralizzato",

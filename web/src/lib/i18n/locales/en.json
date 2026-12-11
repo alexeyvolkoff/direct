@@ -1466,6 +1466,8 @@
   "prompt_draft_desc": "Create outlines, letters, and reviews",
   "prompt_draft_sample": "Help me draft a concise project review update for the team",
   "prompt_draft_title": "Draft & Collaborate",
+  "prompt_learn_desc": "Upload or pick a file so AI can search and summarize it",
+  "prompt_learn_title": "Learn a Document",
   "prompt_p2p_desc": "Data never leaves your sovereign control",
   "prompt_p2p_sample": "How does P2P inference preserve my data privacy?",
   "prompt_p2p_title": "Private & Decentralized",

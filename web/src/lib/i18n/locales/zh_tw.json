@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "建立大綱、信件和評論",
   "prompt_draft_sample": "幫我為團隊起草一份簡潔的專案回顧更新",
   "prompt_draft_title": "草稿與協作",
+  "prompt_learn_desc": "上傳或選擇檔案，讓 AI 可以搜尋並總結其內容",
+  "prompt_learn_title": "學習文件",
   "prompt_p2p_desc": "資料永不離開您主權的控制範圍",
   "prompt_p2p_sample": "P2P 推理如何保護我的資料隱私？",
   "prompt_p2p_title": "私密與去中心化",

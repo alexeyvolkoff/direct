@@ -1464,6 +1464,8 @@
   "prompt_draft_desc": "Maak schetsen, brieven en beoordelingen",
   "prompt_draft_sample": "Help me een beknopte projectbeoordelingsupdate voor het team opstellen",
   "prompt_draft_title": "Concept & Samenwerken",
+  "prompt_learn_desc": "Upload of kies een bestand zodat AI het kan doorzoeken en samenvatten",
+  "prompt_learn_title": "Document leren",
   "prompt_p2p_desc": "Gegevens verlaten nooit uw soevereine controle",
   "prompt_p2p_sample": "Hoe behoudt P2P inferentie mijn gegevensprivacy?",
   "prompt_p2p_title": "Privé & Gedecentraliseerd",

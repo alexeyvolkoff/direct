@@ -453,3 +453,67 @@ export async function searchClientKnowledgeChunks(chatStore, queryEmb, opts = {}
   return deduped;
 }
 
+const BROAD_KNOWLEDGE_OVERVIEW_RE = new RegExp(
+  [
+    // Explicit overview/summary/list of files, docs, notes, memory cards (EN)
+    "\\b(?:indexed\\s+files?|my\\s+(?:files?|documents?|docs?|notes?|photos?|images?|memories|memory\\s+cards?)|knowledge\\s+base|memory\\s+cards?)\\b",
+    "\\b(?:what|which|list|show|summarize|summarise|overview\\s+of)\\b.{0,32}\\b(?:files?|documents?|docs?|notes?|photos?|indexed|memory|knowledge)\\b",
+    // Russian & Ukrainian
+    "(?:проиндексирован|індексован|мо[иехй]\\s+(?:файл|документ|заметк|нотатк|фото|карточ)|карточк[аиуе]\\s+памят|баз[ауеы]\\s+знан|какие\\s+(?:файл|документ|фото|карточ)|список\\s+(?:файл|документ)|что\\s+(?:в\\s+памят|проиндексировано|у\\s+меня\\s+в\\s+(?:файл|баз|памят)))",
+    // Other supported UI locales (matches prompt_doc_sample wording)
+    "(?:indizierten\\s+dateien|fichiers\\s+indexés|archivos\\s+indexados|file\\s+indicizzati|arquivos\\s+indexados|indeksowanych\\s+plików|indexovaných\\s+súborov|geindiceerde\\s+bestanden|indeksiranih\\s+datotek|indekslenmiş\\s+dosyalar|索引|المמונדקסים|نمایه‌سازی)",
+  ].join("|"),
+  "i"
+);
+
+/**
+ * Returns true when a user query asks broadly about their indexed files / knowledge base
+ * (where cosine similarity against a specific document's content is typically below threshold).
+ */
+export function isBroadKnowledgeOverviewQuery(queryText = "") {
+  const q = String(queryText || "").trim();
+  if (!q) return false;
+  if (/^\/(explore|exlore|research)\s*$/i.test(q)) return true;
+  return BROAD_KNOWLEDGE_OVERVIEW_RE.test(q);
+}
+
+/**
+ * Return up to maxCards most-recent personal knowledge cards marked with `overview: true`
+ * so the backend keeps them past cosine filtering for broad "summarize/list my files" queries.
+ */
+export function selectOverviewKnowledgeCards(chatStore, maxCards = 8) {
+  if (!chatStore || typeof chatStore.listKnowledge !== "function") return [];
+  const allCards = (chatStore.listKnowledge() || []).filter(
+    (c) => c && !c.deleted && ((c.text || "").trim() || (c.title || "").trim() || (c.document_id || "").trim())
+  );
+  if (!allCards.length) return [];
+
+  const sorted = [...allCards].sort((a, b) => {
+    const ta = String(a.updated || a.created || "");
+    const tb = String(b.updated || b.created || "");
+    return tb.localeCompare(ta);
+  });
+
+  const seen = new Set();
+  const out = [];
+  for (const card of sorted) {
+    const dedupKey = card.content_hash || card.document_id || card._id || card.id || "";
+    if (dedupKey && seen.has(dedupKey)) continue;
+    if (dedupKey) seen.add(dedupKey);
+    const text = (card.text || card.title || card.document_id || "").trim();
+    if (!text) continue;
+    out.push({
+      id: card._id || card.memory_id || card.id || "",
+      title: card.title || "",
+      document_id: card.document_id || "",
+      content_hash: card.content_hash || "",
+      tags: Array.isArray(card.tags) ? card.tags : [],
+      text,
+      score: 1.0,
+      overview: true,
+    });
+    if (out.length >= maxCards) break;
+  }
+  return out;
+}
+
