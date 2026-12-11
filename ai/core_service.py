@@ -7419,7 +7419,11 @@ async def generate_krea2_image(
             logging.info(f"[Krea2] Base model: Official Anima Aesthetic (Model: {unet_model}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     elif requested_base in ["semi_realism", "muse", "semirealism", "semi-realism", "yogi"]:
         _muse_pool = local_diffusion_files if force_local_krea else available_unets
-        matched_unet = next((u for u in _muse_pool if "muse" in str(u).lower() or "yogi" in str(u).lower()), "museByStableYogi_v35Int8Extended.safetensors")
+        _muse_cands = [u for u in _muse_pool if "muse" in str(u).lower() or "yogi" in str(u).lower()]
+        matched_unet = next(
+            (u for u in _muse_cands if "v40" in str(u).lower() or "v4.0" in str(u).lower()),
+            next(iter(_muse_cands), "museByStableYogi_v35Int8Extended.safetensors"),
+        )
         unet_model = matched_unet
         sampler_name = "euler"
         scheduler = "simple"
@@ -7428,8 +7432,13 @@ async def generate_krea2_image(
         logging.info(f"[Krea2] Base model: Semi-Realism (Muse by Stable Yogi: {unet_model}, local={force_local_krea}, sampler={sampler_name}, steps={steps}, cfg={cfg})")
     elif requested_base in ["sick_ollie", "raw", "ollie", "candid"]:
         _ollie_pool = local_diffusion_files if force_local_krea else available_unets
-        matched_unet = next(
-            (u for u in _ollie_pool if "ollie" in str(u).lower()),
+        _ollie_cands = [u for u in _ollie_pool if "ollie" in str(u).lower()]
+        matched_unet = (
+            next((u for u in _ollie_cands if "bf16" in str(u).lower()), "")
+            if (force_local_krea and has_local_strata_ring)
+            else ""
+        ) or next(
+            iter(_ollie_cands),
             "SICK_OLLIE_Krea2-nvfp4.safetensors",
         )
         unet_model = matched_unet
@@ -7739,12 +7748,10 @@ async def generate_krea2_image(
         }
 
     strata_ring_nodes = {}
-    if (
-        force_local_krea
-        and has_local_strata_ring
-        and "bf16" in str(unet_model).lower()
-        and not any(q in str(unet_model).lower() for q in ("nvfp4", "fp8", "int8", "gguf"))
-    ):
+    _unet_low = str(unet_model).lower()
+    _is_full_bf16_unet = ("bf16" in _unet_low and not any(q in _unet_low for q in ("nvfp4", "fp8", "int8", "gguf")))
+    _is_large_int8_unet = ("int8" in _unet_low and ("muse" in _unet_low or "yogi" in _unet_low or "convrot" in _unet_low))
+    if force_local_krea and has_local_strata_ring and (_is_full_bf16_unet or _is_large_int8_unet):
         strata_ring_nodes["88"] = {
             "class_type": "StrataRingOffload",
             "inputs": {
@@ -7757,7 +7764,7 @@ async def generate_krea2_image(
             },
         }
         active_model_link = ["88", 0]
-        logging.info(f"[Krea2] Attached StrataRingOffload to full BF16 model {unet_model}")
+        logging.info(f"[Krea2] Attached StrataRingOffload to {unet_model}")
 
     krea_workflow = {
         "1": {
@@ -8640,6 +8647,10 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         (u for u in unets if u.lower() == "minimax_h3_fl2va_pruned_bf16.safetensors"),
         next((u for u in unets if "minimax_h3_fl2va" in u.lower() and "bf16" in u.lower()), ""),
     )
+    unet_ref2va_bf16 = next(
+        (u for u in unets if u.lower() == "minimax_h3_ref2va_pruned_bf16.safetensors"),
+        next((u for u in unets if "minimax_h3_ref2va" in u.lower() and "bf16" in u.lower()), ""),
+    )
     clip_h3 = next(
         (c for c in clips if "minimax_h3" in c.lower() or "qwen3vl_32b_minimax" in c.lower()),
         "",
@@ -8652,8 +8663,22 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         (v for v in vaes if v.lower() == "minimax_h3_audio_vae_fp32.safetensors"),
         next((v for v in vaes if "minimax_h3_audio_vae" in v.lower()), ""),
     )
-    lora_8step = next((l for l in loras if "minimax_h3_fl2v_turbo_8step" in l.lower()), "")
+    # Prefer official 8-step LoRAs (mixed-aspect v1.0 for portrait/square, latest v1.2_768p for landscape 768p)
+    lora_8step_mixed = next(
+        (l for l in loras if l.lower() == "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"),
+        next((l for l in loras if "minimax_h3_fl2v_turbo_8step" in l.lower() and "768p" not in l.lower()), ""),
+    )
+    lora_8step_768p = next(
+        (l for l in loras if "minimax_h3_fl2v_turbo_8step_v1.2" in l.lower()),
+        next((l for l in loras if "minimax_h3_fl2v_turbo_8step" in l.lower() and "768p" in l.lower()), ""),
+    )
+    lora_8step = lora_8step_mixed or lora_8step_768p
     lora_4step = next((l for l in loras if "minimax_h3_fl2v_turbo_4step" in l.lower()), "")
+    lora_ref2v_8step = next(
+        (l for l in loras if "minimax_h3_ref2v_turbo_8step_v1.1" in l.lower()),
+        next((l for l in loras if "minimax_h3_ref2v_turbo_8step" in l.lower()), ""),
+    )
+    lora_ref2v_4step = next((l for l in loras if "minimax_h3_ref2v_turbo_4step" in l.lower()), "")
     lora_unlocked = next((l for l in loras if "minimax_h3_unlocked" in l.lower()), "")
 
     if not (unet_bf16 and clip_h3 and video_vae and audio_vae and (lora_8step or lora_4step)):
@@ -8662,11 +8687,16 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
 
     assets = {
         "unet": unet_bf16,
+        "unet_ref2va": unet_ref2va_bf16,
         "clip": clip_h3,
         "video_vae": video_vae,
         "audio_vae": audio_vae,
         "lora_8step": lora_8step,
+        "lora_8step_mixed": lora_8step_mixed,
+        "lora_8step_768p": lora_8step_768p,
         "lora_4step": lora_4step,
+        "lora_ref2v_8step": lora_ref2v_8step,
+        "lora_ref2v_4step": lora_ref2v_4step,
         "lora_unlocked": lora_unlocked,
     }
     _local_h3_strataring_assets_cache["assets"] = assets
@@ -8684,11 +8714,12 @@ async def _generate_video_via_local_strataring_bf16(
     seed: int,
     comfy_ref_names: list[str],
     assets: dict,
+    use_ref2va: bool = False,
     is_uncensored: bool = False,
 ) -> tuple[bytes, str, bytes | None]:
     """
-    Runs full-precision MiniMax-H3 FL2VA BF16 video + stereo audio locally on ComfyUI (:8190)
-    using StrataRingOffload (pure_ring_min_vram) in a single seamless pass (up to 15s / 362 frames).
+    Runs full-precision MiniMax-H3 (FL2VA or Ref2VA) BF16 video + stereo audio locally on ComfyUI (:8190)
+    using StrataRingOffload (pure_ring_min_vram) with 8-step Turbo LoRA (falls back to 4-step only if 8-step is absent).
     """
     await emit_generation_progress("generating", phase="loading_models", step=0)
     await unload_ollama_models()
@@ -8701,22 +8732,41 @@ async def _generate_video_via_local_strataring_bf16(
 
     dur_clamped = max(3.0, min(16.0, float(duration or 5.0)))
     total_frames = align_minimax_h3_frames(dur_clamped)
-    is_fast_q = str(quality or "hd").strip().lower() in ("fast", "std", "standard", "480p", "sd")
-    want_8step = (not is_fast_q) and int(steps or 8) >= 8 and bool(assets.get("lora_8step"))
-    if want_8step:
-        turbo_lora = assets["lora_8step"]
-        eff_steps = 8
-        shift_video, shift_audio = 12.0, 3.0
-    elif assets.get("lora_4step"):
-        turbo_lora = assets["lora_4step"]
-        eff_steps = 4
-        # 4step_v1.0_768p Turbo LoRA uses shift 6.0/3.0; mixed-aspect v1.0 uses 12.0/3.0
-        shift_video = 6.0 if "768p" in turbo_lora.lower() else 12.0
-        shift_audio = 3.0
+    is_landscape = int(width or 1024) > int(height or 768)
+
+    if use_ref2va and assets.get("unet_ref2va") and (assets.get("lora_ref2v_8step") or assets.get("lora_ref2v_4step")):
+        unet_name = assets["unet_ref2va"]
+        if assets.get("lora_ref2v_8step"):
+            turbo_lora = assets["lora_ref2v_8step"]
+            eff_steps = 8
+            shift_video = 6.0 if "768p" in turbo_lora.lower() else 12.0
+            shift_audio = 3.0
+        else:
+            turbo_lora = assets["lora_ref2v_4step"]
+            eff_steps = 4
+            shift_video, shift_audio = 12.0, 3.0
     else:
-        turbo_lora = assets["lora_8step"]
-        eff_steps = 8
-        shift_video, shift_audio = 12.0, 3.0
+        use_ref2va = False
+        unet_name = assets["unet"]
+        # Always prefer 8-step Turbo LoRAs over 4-step to avoid shiny skin / over-sharpened highlights
+        if is_landscape and assets.get("lora_8step_768p"):
+            turbo_lora = assets["lora_8step_768p"]
+            eff_steps = 8
+            shift_video, shift_audio = 6.0, 3.0
+        elif assets.get("lora_8step_mixed"):
+            turbo_lora = assets["lora_8step_mixed"]
+            eff_steps = 8
+            shift_video, shift_audio = 12.0, 3.0
+        elif assets.get("lora_8step"):
+            turbo_lora = assets["lora_8step"]
+            eff_steps = 8
+            shift_video = 6.0 if "768p" in turbo_lora.lower() else 12.0
+            shift_audio = 3.0
+        else:
+            turbo_lora = assets["lora_4step"]
+            eff_steps = 4
+            shift_video = 6.0 if "768p" in turbo_lora.lower() else 12.0
+            shift_audio = 3.0
 
     wf: dict = {
         "_force_local": True,
@@ -8724,7 +8774,7 @@ async def _generate_video_via_local_strataring_bf16(
         "1": {
             "class_type": "UNETLoader",
             "inputs": {
-                "unet_name": assets["unet"],
+                "unet_name": unet_name,
                 "weight_dtype": "default",
             },
         },
@@ -8792,29 +8842,53 @@ async def _generate_video_via_local_strataring_bf16(
         },
     }
 
-    i2v_inputs: dict = {
-        "clip": ["3", 0],
-        "vae": ["4", 0],
-        "prompt": prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
-        "width": int(width),
-        "height": int(height),
-        "length": int(total_frames),
-    }
-    for idx_r, c_name in enumerate(comfy_ref_names[:2]):
-        nid_img = f"ref_img_{idx_r}"
-        wf[nid_img] = {
-            "class_type": "LoadImage",
-            "inputs": {"image": c_name},
+    if use_ref2va:
+        ref_inputs: dict = {}
+        for idx_r, c_name in enumerate(comfy_ref_names[:3]):
+            nid_img = f"ref_img_{idx_r}"
+            wf[nid_img] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": c_name},
+            }
+            ref_inputs[f"ref_images.ref_image_{idx_r}"] = [nid_img, 0]
+        wf["8"] = {
+            "class_type": "MiniMaxH3ReferenceToVideo",
+            "inputs": {
+                "clip": ["3", 0],
+                "vae": ["4", 0],
+                "audio_vae": ["5", 0],
+                "prompt": prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
+                "width": int(width),
+                "height": int(height),
+                "length": int(total_frames),
+                "ref_image_size": "match",
+                **ref_inputs,
+            },
         }
-        if idx_r == 0:
-            i2v_inputs["first_frame"] = [nid_img, 0]
-        elif idx_r == 1:
-            i2v_inputs["last_frame"] = [nid_img, 0]
+    else:
+        i2v_inputs: dict = {
+            "clip": ["3", 0],
+            "vae": ["4", 0],
+            "prompt": prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
+            "width": int(width),
+            "height": int(height),
+            "length": int(total_frames),
+        }
+        for idx_r, c_name in enumerate(comfy_ref_names[:2]):
+            nid_img = f"ref_img_{idx_r}"
+            wf[nid_img] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": c_name},
+            }
+            if idx_r == 0:
+                i2v_inputs["first_frame"] = [nid_img, 0]
+            elif idx_r == 1:
+                i2v_inputs["last_frame"] = [nid_img, 0]
 
-    wf["8"] = {
-        "class_type": "MiniMaxH3ImageToVideo",
-        "inputs": i2v_inputs,
-    }
+        wf["8"] = {
+            "class_type": "MiniMaxH3ImageToVideo",
+            "inputs": i2v_inputs,
+        }
     wf["9"] = {
         "class_type": "RandomNoise",
         "inputs": {"noise_seed": int(seed)},
@@ -8882,9 +8956,9 @@ async def _generate_video_via_local_strataring_bf16(
     }
 
     logging.info(
-        f"[MiniMax-H3 StrataRing BF16] Launching {width}x{height}, {total_frames} frames "
-        f"(~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, shift={shift_video}/{shift_audio}, "
-        f"unet={assets['unet']}, lora={turbo_lora}, refs={len(comfy_ref_names[:2])}, fun={is_uncensored}"
+        f"[MiniMax-H3 StrataRing BF16] Launching {'Ref2VA' if use_ref2va else 'FL2VA'} {width}x{height}, "
+        f"{total_frames} frames (~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, shift={shift_video}/{shift_audio}, "
+        f"unet={unet_name}, lora={turbo_lora}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
     )
     t0 = time.time()
     try:
@@ -9700,12 +9774,12 @@ async def generate_krea_video(
     desc_task = None
     is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
 
-    # Prefer full-precision MiniMax-H3 FL2VA BF16 via local ComfyUI + StrataRingOffload
-    # for standard T2V / I2V / First+Last keyframe clips (up to 15s single-pass).
-    # Keep FreeVideo Agent API for Subject (Ref2VA), Extend (continue_from), and Character Swap.
+    # Prefer full-precision MiniMax-H3 BF16 via local ComfyUI + StrataRingOffload:
+    # - FL2VA (T2V / I2V / First+Last keyframe) always uses StrataRing BF16 when present
+    # - Ref2VA (Subject) uses StrataRing BF16 once minimax_h3_ref2va_pruned_bf16 + ref2v LoRA are present
+    # Keep FreeVideo Agent API for Extend (continue_from) and Character Swap (alissonerdx).
     can_use_strataring_bf16 = (
-        not use_ref2va
-        and ext_source_bytes is None
+        ext_source_bytes is None
         and req_ref_mode != "swap"
     )
     strataring_h3_assets = (
@@ -9713,6 +9787,12 @@ async def generate_krea_video(
         if can_use_strataring_bf16
         else None
     )
+    if strataring_h3_assets and use_ref2va:
+        if not (
+            strataring_h3_assets.get("unet_ref2va")
+            and (strataring_h3_assets.get("lora_ref2v_8step") or strataring_h3_assets.get("lora_ref2v_4step"))
+        ):
+            strataring_h3_assets = None
 
     if strataring_h3_assets:
         video_data, raw_fn, cover_bytes = await _generate_video_via_local_strataring_bf16(
@@ -9725,6 +9805,7 @@ async def generate_krea_video(
             seed=seed,
             comfy_ref_names=comfy_ref_names,
             assets=strataring_h3_assets,
+            use_ref2va=use_ref2va,
             is_uncensored=is_fun_video,
         )
         # Generate title/description AFTER StrataRing released GPU so Ollama never competes for VRAM
@@ -14128,8 +14209,10 @@ _BUILTIN_CHECKPOINT_VIDS: dict[str, tuple[int, str]] = {
     _norm_lora_key("krea2_turbo_bf16.safetensors"): (3072332, "Krea 2 Turbo BF16"),
     _norm_lora_key("krea2_turbo_nvfp4.safetensors"): (3064058, "Krea 2 Turbo NVFP4"),
     _norm_lora_key("krea2_turbo_int8_convrot.safetensors"): (3091481, "Krea 2 Turbo INT8"),
+    _norm_lora_key("SICK_OLLIE_Krea2_BF16.safetensors"): (3154408, "Sick Ollie Krea2"),
     _norm_lora_key("SICK_OLLIE_Krea2-nvfp4.safetensors"): (3154408, "Sick Ollie Krea2"),
     _norm_lora_key("SICK_OLLIE_Krea2-int8_convrot.safetensors"): (3154408, "Sick Ollie Krea2"),
+    _norm_lora_key("museByStableYogi_v40Int8Extended.safetensors"): (3425119, "Muse Krea 2 v4.0"),
     _norm_lora_key("museByStableYogi_v35Int8Extended.safetensors"): (3258954, "Muse Krea 2 v3.5"),
     _norm_lora_key("cyberrealisticAnima_v70Turbo_bf16.safetensors"): (3287420, "CyberRealistic Anima V7.0"),
     _norm_lora_key("anima_aestheticV11.safetensors"): (3126581, "Anima Aesthetic V1.1"),
