@@ -681,6 +681,7 @@
   let isSyncingHash = false;
   let hashSyncTimeout = null;
   let _folderNavigationSeq = 0;
+  let pendingSharedHashPath = "";
 
   function updateUrlHash(newHash, replace = false) {
     if (typeof window === "undefined" || isSharedRoute) return;
@@ -711,9 +712,13 @@
 
     const queryIndex = rawHash.indexOf("?");
     let hashPath = queryIndex !== -1 ? rawHash.slice(0, queryIndex) : rawHash;
+    try { hashPath = decodeURIComponent(hashPath); } catch (_) {}
     if (!hashPath.startsWith("/")) hashPath = "/" + hashPath;
     if (hashPath.length > 1 && hashPath.endsWith("/")) {
       hashPath = hashPath.slice(0, -1);
+    }
+    if (!hashPath.startsWith("/shared-to-me/") && !hashPath.startsWith("/shared-by-me/")) {
+      pendingSharedHashPath = "";
     }
 
     const mySeq = ++_folderNavigationSeq;
@@ -890,9 +895,21 @@
         if (currentApp !== "filemanager") currentApp = "filemanager";
         currentFolderId = hashPath;
         if (hashPath === "/shared-by-me") {
+          pendingSharedHashPath = "";
           await reloadSharedByMe();
         } else {
-          await ensureSharedFolder(hashPath);
+          if (!sharedByMeNodes.length) {
+            await reloadSharedByMe();
+          }
+          if (mySeq !== _folderNavigationSeq) return;
+          const resolved = resolveSharedPath(hashPath);
+          if (!resolved || !resolved.rootShareNode) {
+            // Share list not yet loaded (identity/GunDB still hydrating) — restore once it arrives.
+            pendingSharedHashPath = hashPath;
+            return;
+          }
+          pendingSharedHashPath = "";
+          await ensureSharedFolderChain(hashPath);
         }
         if (mySeq !== _folderNavigationSeq) return;
         if (fmApi) {
@@ -903,9 +920,21 @@
         if (currentApp !== "filemanager") currentApp = "filemanager";
         currentFolderId = hashPath;
         if (hashPath === "/shared-to-me") {
+          pendingSharedHashPath = "";
           await reloadSharedToMe();
         } else {
-          await ensureSharedFolder(hashPath);
+          if (!sharedToMeNodes.length) {
+            await reloadSharedToMe();
+          }
+          if (mySeq !== _folderNavigationSeq) return;
+          const resolved = resolveSharedPath(hashPath);
+          if (!resolved || !resolved.rootShareNode) {
+            // Share list not yet loaded (identity/GunDB still hydrating) — restore once it arrives.
+            pendingSharedHashPath = hashPath;
+            return;
+          }
+          pendingSharedHashPath = "";
+          await ensureSharedFolderChain(hashPath);
         }
         if (mySeq !== _folderNavigationSeq) return;
         if (fmApi) {
@@ -3718,6 +3747,44 @@
     }
   }
 
+  async function ensureSharedFolderChain(id) {
+    const resolved = resolveSharedPath(id);
+    if (!resolved || !resolved.rootShareNode) return;
+    const rootId = `/${resolved.section}/${resolved.rootName}`;
+    const subParts = resolved.relativeSubPath
+      ? resolved.relativeSubPath.split("/").filter(Boolean)
+      : [];
+    let curr = rootId;
+    await ensureSharedFolder(curr);
+    for (const part of subParts) {
+      curr += "/" + part;
+      await ensureSharedFolder(curr);
+    }
+  }
+
+  async function restorePendingSharedPath() {
+    const target = pendingSharedHashPath;
+    if (!target || !fmApi) return;
+    const resolved = resolveSharedPath(target);
+    if (!resolved || !resolved.rootShareNode) return;
+    pendingSharedHashPath = "";
+    const mySeq = ++_folderNavigationSeq;
+    isSyncingHash = true;
+    try {
+      if (currentApp !== "filemanager") currentApp = "filemanager";
+      currentFolderId = target;
+      await ensureSharedFolderChain(target);
+      if (mySeq !== _folderNavigationSeq) return;
+      if (fmApi) {
+        fmApi.exec("set-path", { id: target });
+      }
+    } finally {
+      setTimeout(() => {
+        if (mySeq === _folderNavigationSeq) isSyncingHash = false;
+      }, 100);
+    }
+  }
+
   // ── Service Sections Architecture (Shared to me & Shared by me at bottom) ──
   const SERVICE_SECTIONS = [
     {
@@ -3838,8 +3905,9 @@
         fmApi.exec("provide-data", { id: "/shared-by-me", data: cleanSharedByMe });
 
         if (window._folderItems) {
-          for (const [folderId, items] of Object.entries(window._folderItems)) {
-            if (folderId !== "/" && !folderId.startsWith("/shared-") && Array.isArray(items)) {
+          const sortedEntries = Object.entries(window._folderItems).sort(([a], [b]) => a.length - b.length);
+          for (const [folderId, items] of sortedEntries) {
+            if (folderId !== "/" && folderId !== "/shared-to-me" && folderId !== "/shared-by-me" && Array.isArray(items)) {
               const cleanItems = items
                 .filter(i => i && typeof i === "object" && i.id)
                 .map(i => ({ ...i, type: i.type || (i.isDir ? "folder" : "file") }));
@@ -3900,10 +3968,8 @@
         };
       });
 
-    if (fmApi) {
-      fmApi.exec("provide-data", { id: "/shared-by-me", data: sharedByMeNodes });
-    }
     updateRootFilesData();
+    restorePendingSharedPath();
   }
 
   async function reloadSharedByMe() {
@@ -3964,6 +4030,7 @@
         });
       updateRootFilesData();
       warmUpShareDrives();
+      restorePendingSharedPath();
     } catch (err) {
       console.error("[App] reloadSharedToMe error:", err);
     }
@@ -3986,9 +4053,6 @@
         })
           .then(() => {
             updateRootFilesData();
-            try {
-              if (fmApi) fmApi.exec("provide-data", { id: "/shared-to-me", data: sharedToMeNodes });
-            } catch (_) {}
           })
           .catch((err) => {
             console.warn("[App] Share drive warm-up failed:", n.shareId, err && err.message ? err.message : err);
@@ -5679,6 +5743,7 @@
         currentFolderId = id;
         lastFileManagerFolderId = id;
         if (currentApp === "filemanager" && !isSyncingHash) {
+          pendingSharedHashPath = "";
           updateUrlHash(filesHash(id));
         }
 
