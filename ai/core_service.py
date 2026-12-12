@@ -8349,6 +8349,25 @@ def _lookup_freevideo_library_id(ctx: UserContext | None, raw_extend_ref: str) -
     return None
 
 
+_H3_NSFW_PROMPT_RE = re.compile(
+    r"\b("
+    r"nude|naked|nudity|topless|bottomless|nsfw|explicit|erotic|porn|sex|sexual|"
+    r"nipples?|areola|breasts?|boobs?|tits?|pussy|vulva|vagina|penis|cock|dick|genitals?|"
+    r"intercourse|orgasm|masturbat\w*|blowjob|oral\s+sex|anal|threesome|fetish|bdsm|lingerie\s+off|"
+    r"undress\w*|strip\w*\s+(?:naked|nude|clothes|off)|bare\s+(?:chest|breasts?|butt|ass)|"
+    r"голая|голый|обнаж\w*|без\s+одежд\w*|секс\w*|эроти\w*|порно|грудь|соск\w*"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _video_prompt_needs_unlocked_lora(prompt: str) -> bool:
+    """Attach Minimax_H3_Unlocked_V3 only when the prompt actually requests adult/NSFW content.
+    Attaching Unlocked_V3 at 0.95 unconditionally on SFW scenes adds strong waxy/glossy skin shine.
+    """
+    return bool(prompt and _H3_NSFW_PROMPT_RE.search(prompt))
+
+
 async def _generate_video_via_local_freevideo(
     *,
     prompt: str,
@@ -8501,10 +8520,12 @@ async def _generate_video_via_local_freevideo(
     if media_obj:
         payload["media"] = media_obj
 
-    if is_uncensored:
+    if is_uncensored and _video_prompt_needs_unlocked_lora(prompt):
         h3_unlocked_path = "/home/alexey/models/comfyui_models/loras/Minimax_H3_Unlocked_V3.safetensors"
+        if not os.path.isfile(h3_unlocked_path):
+            h3_unlocked_path = "/home/alexey/ai-disk/models/comfyui_models/loras/Minimax_H3_Unlocked_V3.safetensors"
         if os.path.isfile(h3_unlocked_path):
-            loras_list.append({"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.95})
+            loras_list.append({"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.65})
 
     if loras_list:
         payload["loras"] = loras_list
@@ -8789,13 +8810,13 @@ async def _generate_video_via_local_strataring_bf16(
     }
     model_src = ["2", 0]
 
-    if is_uncensored and assets.get("lora_unlocked"):
+    if is_uncensored and assets.get("lora_unlocked") and _video_prompt_needs_unlocked_lora(prompt):
         wf["2_unlock"] = {
             "class_type": "LoraLoaderModelOnly",
             "inputs": {
                 "model": model_src,
                 "lora_name": assets["lora_unlocked"],
-                "strength_model": 0.95,
+                "strength_model": 0.65,
             },
         }
         model_src = ["2_unlock", 0]
