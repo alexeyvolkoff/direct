@@ -4032,22 +4032,6 @@
         }
       }
 
-      if (!hasSpecificDevice && (!rawList || rawList.length === 0) && httpDrive && typeof httpDrive.fetch === "function") {
-        for (const cand of candidateFolders.slice(0, 2)) {
-          try {
-            const res = await httpDrive.fetch(`/api/v1/files?path=${encodeURIComponent(cand)}`);
-            if (res && res.ok) {
-              const data = await res.json();
-              const list = data.list || data.files || [];
-              if (Array.isArray(list) && list.length > 0) {
-                rawList = list;
-                effectiveFolder = cand;
-                break;
-              }
-            }
-          } catch (e) {}
-        }
-      }
       const dirItems = (rawList || []).filter((f) => {
         const name = f.name || f.value || "";
         return name && !name.startsWith(".") && (f.isDir || f.type === "folder");
@@ -4064,12 +4048,6 @@
               let sfFiles = [];
               if (activeDrive && typeof activeDrive.getFiles === "function") {
                 sfFiles = (await activeDrive.getFiles(sfPath).catch(() => [])) || [];
-              } else if (httpDrive && typeof httpDrive.fetch === "function") {
-                const r = await httpDrive.fetch(`/api/v1/files?path=${encodeURIComponent(sfPath)}`).catch(() => null);
-                if (r && r.ok) {
-                  const dj = await r.json();
-                  sfFiles = dj.list || dj.files || [];
-                }
               }
               const firstImg = sfFiles.find((x) => {
                 const nm = x.name || x.value || "";
@@ -6420,12 +6398,6 @@
       let rawFiles = [];
       if (drive && typeof drive.getFiles === "function") {
         rawFiles = (await drive.getFiles(folderReal).catch(() => [])) || [];
-      } else if (httpDrive && typeof httpDrive.fetch === "function") {
-        const r = await httpDrive.fetch(`/api/v1/files?path=${encodeURIComponent(folderReal)}`).catch(() => null);
-        if (r && r.ok) {
-          const dj = await r.json();
-          rawFiles = dj.list || dj.files || [];
-        }
       }
       candidateImages = rawFiles
         .filter((f) => {

@@ -1926,6 +1926,27 @@ def clean_assistant_response(text: str) -> str:
         
     return "\n".join(cleaned_lines).strip()
 
+_NEGATED_TOOL_PLAN_RE = re.compile(
+    r"\b(?:none of (?:the )?(?:available )?tools?|no (?:available )?tools?|no file operations?|"
+    r"not applicable|inapplicable|cannot|can't|unable to|outside (?:my|the) scope|"
+    r"impossible|does not require|do not need|don't need|without calling)\b",
+    re.IGNORECASE,
+)
+
+
+def _plan_mentions_tool_action(todos: list, tool_names: tuple[str, ...]) -> bool:
+    if not todos:
+        return False
+    for t in todos:
+        text = str(t.get("content", "") if isinstance(t, dict) else t)
+        if not any(k in text for k in tool_names):
+            continue
+        if _NEGATED_TOOL_PLAN_RE.search(text):
+            continue
+        return True
+    return False
+
+
 async def check_and_execute_mcp(
     ctx: UserContext,
     message: str,
@@ -1966,6 +1987,7 @@ async def check_and_execute_mcp(
     changed_files = []
     requires_read = False
     was_write_planned = False
+    write_nudge_count = 0
     success = True
     tool_error_msg = ""
     final_agent_response = ""
@@ -2075,8 +2097,8 @@ async def check_and_execute_mcp(
         yield {"type": "status", "content": "performing"}
         
         # Dynamically determine if read or write tools were planned in todos
-        requires_read = any("read_omd_file" in str(t.get("content", "")) for t in todos) if todos else False
-        was_write_planned = any(k in str(t.get("content", "")) for t in todos for k in ("write_omd_file", "create_document_from_template")) if todos else False
+        requires_read = _plan_mentions_tool_action(todos, ("read_omd_file",))
+        was_write_planned = _plan_mentions_tool_action(todos, ("write_omd_file", "create_document_from_template"))
 
         # [TURN-SPECIFIC GUIDANCE]
         guidance = "You are an autonomous agent. "
@@ -2410,9 +2432,10 @@ async def check_and_execute_mcp(
                        logging.warning(f"[MCP][Turn {turn+1}] Agent attempted to stop without reading (User Intent: READ). Blocking.")
                        continue
                   
-                  if was_write_planned and not changed_files and turn < max_turns - 1:
-                       messages.append({"role": "user", "content": "Wait! Your plan includes creating or modifying a document (`create_document_from_template` or `write_omd_file`), but no document has been created or saved yet. You MUST call `create_document_from_template` now with template_path, target_path, and replacements. Do NOT reply with conversational text or apologies. Output ONLY the tool call."})
-                       logging.warning(f"[MCP][Turn {turn+1}] Agent attempted to stop without writing document. Blocking.")
+                  if was_write_planned and not changed_files and write_nudge_count < 1 and turn < max_turns - 1:
+                       write_nudge_count += 1
+                       messages.append({"role": "user", "content": "Wait! Your plan includes creating or modifying a file (`write_omd_file` or `create_document_from_template`), but no file has been saved yet. If a file operation is actually needed, call the appropriate write tool now; if the user's request cannot be fulfilled with file tools, reply directly explaining why."})
+                       logging.warning(f"[MCP][Turn {turn+1}] Agent attempted to stop without writing document. Nudging once.")
                        continue
                   
                   if final_candidate:
@@ -2437,9 +2460,10 @@ async def check_and_execute_mcp(
                  continue
 
 
-            if was_write_planned and not changed_files and turn < max_turns - 1:
-                 messages.append({"role": "user", "content": "Wait! You have not created the requested document yet. Execute the next step: call `create_document_from_template` with template_path, target_path, and replacements. Do NOT reply with conversational text or apologies. Output ONLY the tool call."})
-                 logging.warning(f"[MCP][Turn {turn+1}] Agent stopped with no tool calls before document creation. Nudging.")
+            if was_write_planned and not changed_files and write_nudge_count < 1 and turn < max_turns - 1:
+                 write_nudge_count += 1
+                 messages.append({"role": "user", "content": "Wait! You have not created the requested file yet. Call the appropriate write tool (`write_omd_file` or `create_document_from_template`), or explain clearly why no file was created."})
+                 logging.warning(f"[MCP][Turn {turn+1}] Agent stopped with no tool calls before document creation. Nudging once.")
                  continue
 
             # If we reach here and there are no tool calls, and it wasn't a plan on turn 0,
@@ -2856,7 +2880,7 @@ async def check_and_execute_mcp(
              all_tool_results += "\nSYSTEM NOTICE: Discovery succeeded, but no file content was read. The requested details (totals/items) are NOT in this tool output."
         
     # Strict validation: if document generation was planned or requested, but no files were actually modified, mark as failure.
-    was_write_planned = any(k in str(t.get("content", "")) for t in todos for k in ("write_omd_file", "create_document_from_template")) if todos else False
+    was_write_planned = _plan_mentions_tool_action(todos, ("write_omd_file", "create_document_from_template"))
     is_modify_attempted = "write_omd_file" in all_tool_results or "create_document_from_template" in all_tool_results
     if (was_write_planned or is_modify_attempted) and not changed_files and success:
         success = False
@@ -11641,6 +11665,39 @@ async def _perform_prompt_gen(ctx: UserContext,
                     if not final_content.strip() and accumulated_thinking and not allow_thinking:
                         # Fallback if model put everything in thought tag
                         final_content = accumulated_thinking
+                    elif not final_content.strip() and accumulated_thinking and allow_thinking and not is_horde_request:
+                        # Thinking exhausted the output budget (e.g. huge prompt + done_reason=length)
+                        # leaving content empty. Retry once with thinking disabled so the user
+                        # always receives a visible answer instead of a blank bubble.
+                        logging.warning(
+                            f"[stream] Thinking exhausted output budget (done_reason={done_reason}, "
+                            f"eval_count={eval_count}, thinking_len={len(accumulated_thinking)}); "
+                            "retrying once with thinking disabled."
+                        )
+                        try:
+                            retry_msgs = [dict(m) for m in main_payload["messages"]]
+                            if retry_msgs and retry_msgs[0].get("role") == "system":
+                                sys_c = retry_msgs[0].get("content") or ""
+                                if "gemma4" in str(model).lower() and not sys_c.startswith("<|nothink|>"):
+                                    sys_c = f"<|nothink|>\n{sys_c}"
+                                sys_c += "\n\nCRITICAL: Reply directly to the user with a concise, helpful answer. Do NOT output internal thinking."
+                                retry_msgs[0]["content"] = sys_c
+                            retry_payload = {
+                                **main_payload,
+                                "messages": retry_msgs,
+                                "stream": False,
+                                "think": False,
+                            }
+                            retry_data = await llm_request(retry_payload)
+                            retry_txt = clean_response(((retry_data or {}).get("message") or {}).get("content") or "")
+                            if retry_txt:
+                                final_content = retry_txt
+                                yield {"delta": retry_txt, "done": False}
+                        except Exception as retry_err:
+                            logging.warning(f"[stream] No-think retry failed: {retry_err}")
+                        if not final_content.strip():
+                            final_content = accumulated_thinking
+                            yield {"delta": final_content, "done": False}
                     if not final_content.strip() and leak_guard.suppressed_any and intent in ("show", "view"):
                         logging.warning(
                             f"[stream] Post-image reply was 100% leaked prompt JSON (eval_count={eval_count}); "
@@ -11895,10 +11952,9 @@ def pick_title_emoji(message: str) -> str:
 
 
 _CHAT_TITLE_L1_SYSTEM_PROMPT = (
-    "Generate a short (2-4 words) chat title based on the user message. "
-    "Match the language of the message. "
-    "Start with one suitable emoji followed by a space and 2-4 words. "
-    "Return ONLY the title, no quotes, no explanations."
+    "Reply with a 2-4 word chat title matching the language of the user message. "
+    "Output ONLY the short title text, no quotes, no labels, no explanations. "
+    "Example: How do I bake sourdough bread? -> Sourdough Bread Recipe"
 )
 
 
@@ -11943,8 +11999,11 @@ async def _generate_chat_title_with_tiny_router(message: str) -> str | None:
 
 def _normalize_chat_title(raw_title: str, source_message: str) -> str:
     title = next((ln.strip() for ln in (raw_title or "").splitlines() if ln.strip()), "")
-    title = re.sub(r"^(?:title|заголовок)\s*:\s*", "", title, flags=re.IGNORECASE).strip()
-    title = title.strip().strip('"').strip("'").strip()
+    # Strip echoed prompt artifacts from tiny L1 router models (e.g. "ChatGPT Clone Title: ... Emoji Space")
+    title = re.sub(r"\s+(?:title|заголовок)\s*:.*$", "", title, flags=re.IGNORECASE).strip()
+    title = re.sub(r"^(?:title|заголовок|example)\s*:\s*", "", title, flags=re.IGNORECASE).strip()
+    title = re.sub(r"\bemoji\s+space\b.*$", "", title, flags=re.IGNORECASE).strip()
+    title = title.strip().strip('"').strip("'").strip(" -:,;.")
     if len(title) > 48:
         title = title[:45].rstrip(" -:,;.") + "..."
     if not title:

@@ -1123,16 +1123,6 @@ export async function scanDirectCreationsFolder({
         if (Array.isArray(res) && res.length > 0) return res;
       } catch (_) {}
     }
-    if (httpDrive && typeof httpDrive.fetch === "function") {
-      try {
-        const res = await httpDrive.fetch(`/api/v1/files?path=${encodeURIComponent(dirPath)}`);
-        if (res && res.ok) {
-          const data = await res.json();
-          const arr = data.list || data.files || [];
-          if (Array.isArray(arr) && arr.length > 0) return arr;
-        }
-      } catch (_) {}
-    }
     return [];
   };
 

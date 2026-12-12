@@ -107,27 +107,9 @@
   }
 
   async function loadSavedAvatars() {
-    if (!httpDrive) return;
-    try {
-      const storagePath = defaultStorage || "/Private/Data";
-      const listPath = `${storagePath}/generated/avatars`.replace(/\/+/g, "/");
-      const res = await httpDrive.fetch(`/api/v1/files?path=${encodeURIComponent(listPath)}`);
-      if (res.ok) {
-        const data = await res.json();
-        const items = (data.list || data.files || []).filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name || ""));
-        for (const it of items) {
-          const fileUrl = `${listPath}/${it.name}`.replace(/\/+/g, "/");
-          candidates.push({
-            url: `/api/v1/download?path=${encodeURIComponent(fileUrl)}`,
-            name: it.name,
-            isCurrent: false,
-          });
-        }
-        candidates = candidates;
-      }
-    } catch (_) {
-      // Gracefully ignore file listing errors
-    }
+    // AI node does not expose a /api/v1/files listing endpoint; generated avatars
+    // are pushed directly to the user's own device storage via P2P.
+    return;
   }
 
   function prevCandidate() {

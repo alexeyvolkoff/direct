@@ -4993,7 +4993,14 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                 # [LEGACY HISTORY] Backend-side history saving removed - handled by frontend/OrbitDB
                 return
 
-            elif check_intent in ("tools", "doc"):
+            elif check_intent in ("tools", "doc") and not (
+                ctx.settings.get("content_mode", "work") == "fun"
+                and not any(
+                    prompt.strip().lower().startswith(c)
+                    and (len(prompt.strip()) == len(c) or prompt.strip()[len(c)].isspace())
+                    for c in ("/mcp", "/tools", "/doc", "/docs")
+                )
+            ):
                 r_tool_group, r_first_tool = core_service.parse_router_tool_hint(raw_intent)
                 logging.info(f"[MCP ROUTE] Routing to check_and_execute_mcp (group={r_tool_group or 'default'}, first_tool={r_first_tool or 'none'}). Prompt: {prompt[:50]}...")
                 yield f"data: {json.dumps({'status': 'executing'})}\n\n"
