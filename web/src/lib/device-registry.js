@@ -1,3 +1,17 @@
+export function isDeviceOnline(d) {
+  if (!d) return false;
+  if (d.local === true) return true;
+  if (d.drive) {
+    if (d.drive._disposed) return false;
+    if (d.drive.dc && d.drive.dc.readyState === "open") return true;
+    if (d.drive.isConnected === true) return true;
+    if (typeof d.drive.isConnected === "boolean") {
+      return false;
+    }
+  }
+  return d.status === "connected" || d.status === "online" || d.online === true;
+}
+
 export class DeviceRegistry {
   constructor() {
     this.devices = new Map();

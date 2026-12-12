@@ -14,7 +14,7 @@
   import {
     issueConsent, getClientDeviceServer,
   } from "../lib/client-device-server.js";
-  import { deviceRegistry } from "../lib/device-registry.js";
+  import { deviceRegistry, isDeviceOnline } from "../lib/device-registry.js";
   import { isFileSystemAccessAvailable, addShareFromPicker, addOpfsShare } from "../lib/local-client.js";
   import { parseStoragePath } from "../lib/storage-path.js";
   import { aiNodeStore, aiOnmychatHeaders } from "../lib/ai-node.js";
@@ -854,10 +854,11 @@
   $: userStorageDevice = (
     registryVersion,
     (parsedStorage?.device && !parsedStorage.device.isAiNode ? parsedStorage.device : null)
-      || (canBrowseOwnFiles(targetDevice) ? targetDevice : null)
-      || deviceRegistry.list().find((d) => d && !d.isAiNode && canBrowseOwnFiles(d))
-      || (ownLinkIds && ownLinkIds.length ? deviceRegistry.list().find((d) => d && !d.isAiNode && ownLinkIds.includes(d.linkId) && d.drive) : null)
+      || (canBrowseOwnFiles(targetDevice) && isDeviceOnline(targetDevice) ? targetDevice : null)
+      || deviceRegistry.list().find((d) => d && !d.isAiNode && isDeviceOnline(d) && canBrowseOwnFiles(d))
+      || (ownLinkIds && ownLinkIds.length ? deviceRegistry.list().find((d) => d && !d.isAiNode && isDeviceOnline(d) && ownLinkIds.includes(d.linkId) && d.drive) : null)
       || localDeviceEntry()
+      || (canBrowseOwnFiles(targetDevice) ? targetDevice : null)
       || null
   );
 
@@ -880,6 +881,7 @@
     const seen = new Set();
     const push = (d) => {
       if (!d || !d.drive) return;
+      if (!isDeviceOnline(d)) return;
       const id = d.linkId || d.deviceId;
       if (!id || seen.has(id)) return;
       seen.add(id);

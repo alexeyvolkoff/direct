@@ -2,7 +2,7 @@
   import { createEventDispatcher, onMount, onDestroy } from "svelte";
   import { locale, _, translate, SUPPORTED_LANGUAGES, setLocale } from "../lib/i18n/index.js";
   import { profileStore } from "../lib/profile-store.js";
-  import { deviceRegistry } from "../lib/device-registry.js";
+  import { deviceRegistry, isDeviceOnline } from "../lib/device-registry.js";
   import { omdKeyStore, storeOmdKey, clearOmdKey, isValidOmdKey, getGatewayBase } from "../lib/omd-key.js";
   import { getDidTag } from "../lib/identity/persistent.js";
   import { isNativeMobilePlatform, signInWithGoogleMobile, isGoogleSignInCanceledError } from "../lib/identity/googleMobileAuth.js";
@@ -854,13 +854,6 @@
   };
   let showSyncFolderPicker = false;
 
-  function isDeviceOnline(dev) {
-    if (!dev) return false;
-    if (dev.status === "connected" || dev.status === "online") return true;
-    if (dev.drive && (dev.drive.isConnected || dev.drive.dc?.readyState === "open")) return true;
-    return dev.online === true;
-  }
-
   function handleFilterChange() {
     updateSettings({ timeRange: selectedTimeRange, sources: syncSources });
     cameraSyncManager.scanCameraRoll({ timeRange: selectedTimeRange, sources: syncSources });
@@ -870,12 +863,9 @@
   $: if (!selectedSyncTarget && devices && devices.length > 0) {
     // Sync destination is storage only: AI pseudo nodes (public node) are
     // never offered as backup destinations.
-    const onlineDev = devices.find(d => isDeviceOnline(d) && !d.isLocal && !d.isAiNode);
+    const onlineDev = devices.find(d => isDeviceOnline(d) && !d.local && !d.isLocal && !d.isAiNode);
     if (onlineDev) {
       selectedSyncTarget = onlineDev.linkId;
-    } else {
-      const anyRemote = devices.find(d => !d.isLocal && !d.isAiNode);
-      if (anyRemote) selectedSyncTarget = anyRemote.linkId;
     }
   }
 
@@ -993,6 +983,7 @@
     const seen = new Set();
     const push = (d) => {
       if (!d) return;
+      if (!isDeviceOnline(d)) return;
       const id = d.linkId || d.deviceId || (d.local ? "local" : d.name);
       if (!id || seen.has(id)) return;
       seen.add(id);
@@ -1003,7 +994,7 @@
       if (d.local === true || d.isAiNode === true) continue;
       if (d.type === "ai" || d.type === "ai-node") continue;
       const pubName = $_("public_ai_node_name", {}, "AI Assistant Public Node");
-      if (d.name === pubName || d.name === "AI Assistant Public Node" || d.name === "AI Assistant Public Node") continue;
+      if (d.name === pubName || d.name === "AI Assistant Public Node") continue;
       push(d);
     }
     const local = getLocalDevice() || devices.find(d => d.local) || deviceRegistry.list().find(d => d.local);
@@ -1015,8 +1006,11 @@
     refreshDevices();
     const sources = buildStorageSources();
     storageSources = sources;
-    if (sources.length > 0) {
+    if (sources.length > 1) {
       showStorageSourceChooser = true;
+    } else if (sources.length === 1) {
+      storagePickerDevice = sources[0];
+      showAssistantFolderPicker = true;
     } else {
       storagePickerDevice = currentAiNodeDevice || getLocalDevice() || null;
       showAssistantFolderPicker = true;
@@ -1735,7 +1729,10 @@
         if (!s) s = DEFAULT_STORAGE_PATH;
         const parsed = parseStoragePath(s);
         if (!parsed.isDeviceQualified) {
-          const autoDev = currentAiNodeDevice || (devices && devices.find(d => !d.local && !d.isAiNode)) || deviceRegistry.list().find(d => !d.local && !d.isAiNode);
+          const autoDev = currentAiNodeDevice
+            || (devices && devices.find(d => !d.local && !d.isAiNode && isDeviceOnline(d)))
+            || deviceRegistry.list().find(d => !d.local && !d.isAiNode && isDeviceOnline(d))
+            || getLocalDevice();
           if (autoDev && autoDev.name) {
             s = formatStoragePath(autoDev, parsed.folder || s);
           }
@@ -3008,8 +3005,8 @@
                 </div>
                 <div class="row-input-wrap">
                   <select class="text-input select-input" bind:value={selectedSyncTarget} disabled={$syncState.isSyncing}>
-                    {#if devices && devices.filter(d => !d.isLocal && !d.isAiNode).length > 0}
-                      {#each devices.filter(d => !d.isLocal && !d.isAiNode) as dev}
+                    {#if devices && devices.filter(d => !d.local && !d.isLocal && !d.isAiNode && (isDeviceOnline(d) || d.linkId === selectedSyncTarget)).length > 0}
+                      {#each devices.filter(d => !d.local && !d.isLocal && !d.isAiNode && (isDeviceOnline(d) || d.linkId === selectedSyncTarget)) as dev}
                         <option value={dev.linkId}>
                           {dev.name || dev.linkId} {isDeviceOnline(dev) ? "🟢 (Online)" : "⚪ (Offline)"}
                         </option>
@@ -4430,7 +4427,7 @@
 {/if}
 
 {#if showAssistantFolderPicker}
-  {@const targetDev = storagePickerDevice || (isNodeOwner ? currentAiNodeDevice : (devices.find(d => !d.local) || getLocalDevice() || devices[0]))}
+  {@const targetDev = storagePickerDevice || (isNodeOwner ? currentAiNodeDevice : (devices.find(d => !d.local && isDeviceOnline(d)) || getLocalDevice() || devices.find(d => isDeviceOnline(d))))}
   {#if targetDev}
     <FolderPicker
       device={targetDev}

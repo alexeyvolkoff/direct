@@ -13,7 +13,7 @@
   import AssistantAvatarModal from "./AssistantAvatarModal.svelte";
   import ReportContentModal from "./ReportContentModal.svelte";
   import { getViewerSettings } from "../lib/viewer-settings.js";
-  import { deviceRegistry } from "../lib/device-registry.js";
+  import { deviceRegistry, isDeviceOnline } from "../lib/device-registry.js";
   import { profileStore, resolveChatUserName } from "../lib/profile-store.js";
   import DocumentPicker from "./DocumentPicker.svelte";
   import ImagePicker from "./ImagePicker.svelte";
@@ -324,7 +324,6 @@
 
   // Владелец ходит в общие шары ноды (файл остаётся на ФС), гость — аплоад байтов
   $: isOwnerMode = ragScope === "all";
-  $: hasIndexedKnowledge = Boolean(isOwnerMode || (selectedKnowledgeContext && selectedKnowledgeContext.length > 0));
   $: isVoicePrivileged = Boolean(isPrivateMode || isOwnerMode || ($profileStore && $profileStore.studio));
   // Chat Voice Mode (Kokoro & Chatterbox TTS + Whisper STT) is available to all chat users.
   // Dedicated Persona Voice Call dialer (/ai/voice) stays strictly owner-only.
@@ -603,6 +602,7 @@
     const push = (d) => {
       if (!d || !d.drive) return;
       if (d.isAiNode === true) return;
+      if (!isDeviceOnline(d)) return;
       const id = d.linkId || d.deviceId;
       const mine = d.local === true || d.isOwner === true || own.has(id);
       if (!mine) return;
@@ -5877,29 +5877,16 @@ function lastFreshTitle(messages) {
               </div>
             </button>
 
-            {#if hasIndexedKnowledge}
-              <button
-                class="suggestion-card"
-                on:click={() => setQuickPrompt($_("prompt_doc_sample", {}, "Summarize the key decisions and notes from my indexed files"))}
-              >
-                <div class="suggestion-icon">📄</div>
-                <div class="suggestion-text">
-                  <strong>{$_("prompt_doc_title", {}, "Summarize Documents")}</strong>
-                  <span>{$_("prompt_doc_desc", {}, "Extract facts and key takeaways")}</span>
-                </div>
-              </button>
-            {:else}
-              <button
-                class="suggestion-card"
-                on:click={handleLearnClick}
-              >
-                <div class="suggestion-icon">📚</div>
-                <div class="suggestion-text">
-                  <strong>{$_("prompt_learn_title", {}, "Learn a Document")}</strong>
-                  <span>{$_("prompt_learn_desc", {}, "Upload or pick a file so AI can search and summarize it")}</span>
-                </div>
-              </button>
-            {/if}
+            <button
+              class="suggestion-card"
+              on:click={handleLearnClick}
+            >
+              <div class="suggestion-icon">📚</div>
+              <div class="suggestion-text">
+                <strong>{$_("prompt_learn_title", {}, "Learn a Document")}</strong>
+                <span>{$_("prompt_learn_desc", {}, "Upload or pick a file so AI can search and summarize it")}</span>
+              </div>
+            </button>
 
             <button
               class="suggestion-card"
