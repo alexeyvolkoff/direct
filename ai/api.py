@@ -6175,28 +6175,48 @@ async def describe_persona_face(request: Request, data: PersonaDescribeFaceInput
     if "," in raw_img:
         raw_img = raw_img.split(",", 1)[1]
 
-    # Ищем подходящую vision-модель в ollama
+    # Downscale large phone photos to <=1024px JPEG so vision encoding is fast and never stalls VRAM
+    try:
+        from PIL import Image
+        img_bytes = base64.b64decode(raw_img)
+        with Image.open(io.BytesIO(img_bytes)) as pil_img:
+            if max(pil_img.size) > 1024 or pil_img.mode not in ("RGB",):
+                pil_img = pil_img.convert("RGB")
+                pil_img.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                pil_img.save(buf, format="JPEG", quality=88)
+                raw_img = base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception as img_err:
+        logging.debug(f"[/personas/describe-face] image resize skipped: {img_err}")
+
+    # Evict idle ComfyUI checkpoints from VRAM before loading Ollama Vision
+    await core_service.unload_comfy_models()
+
+    # Ищем подходящую vision-модель в ollama (приоритет: настроенный VISION_MODEL)
     vision_model = (core_service.VISION_MODEL or "").strip()
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0)) as session:
             async with session.get(f"{core_service.OLLAMA_URL}/api/tags") as resp:
                 if resp.status == 200:
                     tags = await resp.json()
-                    available_vision = [
-                        m["name"] for m in tags.get("models", [])
-                        if "vision" in m.get("capabilities", [])
-                    ]
-                    if "qwen3.5-32k:latest" in available_vision:
-                        vision_model = "qwen3.5-32k:latest"
-                    elif "gemma4-work:latest" in available_vision:
-                        vision_model = "gemma4-work:latest"
-                    elif available_vision:
-                        vision_model = available_vision[0]
+                    installed = [m.get("name", "") for m in tags.get("models", []) if m.get("name")]
+                    if not vision_model or (installed and vision_model not in installed):
+                        for pref in ("gemma4:latest", "gemma4-work:latest", "qwen3.5-32k:latest"):
+                            if pref in installed:
+                                vision_model = pref
+                                break
+                        else:
+                            avail_vis = [
+                                m["name"] for m in tags.get("models", [])
+                                if "vision" in m.get("capabilities", []) or "gemma4" in m.get("name", "").lower() or "vl" in m.get("name", "").lower()
+                            ]
+                            if avail_vis:
+                                vision_model = avail_vis[0]
     except Exception as e:
         logging.warning(f"Error checking vision tags: {e}")
 
     if not vision_model:
-        vision_model = "qwen3.5-32k:latest"
+        vision_model = "gemma4:latest"
 
     sys_prompt = (
         "You are an expert character facial analyst for text-to-image diffusion models (Krea 2 / CyberRealistic). "
@@ -6206,6 +6226,8 @@ async def describe_persona_face(request: Request, data: PersonaDescribeFaceInput
         "Output ONLY the descriptive prompt in English in 2-3 sentences, starting with the subject description (e.g. 'A 25-year-old woman with...'). "
         "Do not include commentary, markdown headers, or preambles."
     )
+    if "gemma4" in vision_model.lower():
+        sys_prompt = f"<|nothink|>\n{sys_prompt}"
 
     payload = {
         "model": vision_model,
@@ -6214,30 +6236,36 @@ async def describe_persona_face(request: Request, data: PersonaDescribeFaceInput
             {"role": "user", "content": "Analyze this face for diffusion character passport.", "images": [raw_img]}
         ],
         "stream": False,
-        "options": {"temperature": 0.2}
+        "think": False,
+        "options": {"temperature": 0.2, "num_predict": 256}
     }
 
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60.0)) as session:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90.0)) as session:
             async with session.post(f"{core_service.OLLAMA_URL}/api/chat", json=payload) as resp:
                 if resp.status != 200:
                     err_text = await resp.text()
                     raise HTTPException(status_code=resp.status, detail=f"Ollama vision error: {err_text}")
                 res = await resp.json()
-                passport = res.get("message", {}).get("content", "").strip()
+                passport = (res.get("message") or {}).get("content", "").strip()
+                # Clean any <think>...</think> or Gemma 4 thought tags if emitted
+                passport = re.sub(r"<think>[\s\S]*?</think>", "", passport)
+                passport = re.sub(r"<\|channel>thought[\s\S]*?<channel\|>", "", passport).strip()
                 if not passport:
                     raise HTTPException(status_code=500, detail="Empty vision response")
-
-                # Clean any <think>...</think> if model output thought tags
-                passport = re.sub(r"<think>[\s\S]*?</think>", "", passport).strip()
 
                 return {
                     "prompt": passport,
                     "title": "Custom Character"
                 }
+    except HTTPException:
+        raise
+    except asyncio.TimeoutError:
+        logging.error(f"Timeout in /personas/describe-face (model={vision_model}, timeout=90s)")
+        raise HTTPException(status_code=504, detail="Face analysis timed out. Please try again.")
     except Exception as e:
-        logging.error(f"Error in /personas/describe-face: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.error(f"Error in /personas/describe-face (model={vision_model}): {type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}" if str(e) else type(e).__name__)
 
 
 _SAFE_PERSONA_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
