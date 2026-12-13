@@ -28,6 +28,7 @@ logger = logging.getLogger("direct.openai_compat")
 
 _MODELS_CACHE: dict[str, tuple[float, list[str]]] = {}
 _MODELS_CACHE_TTL = 15.0
+_UNLOAD_CAP_CACHE: dict[str, tuple[float, bool]] = {}
 
 _GEMMA_CTRL_PREFIX_RE = re.compile(r"^\s*<\|(?:no)?think\|>\s*", re.IGNORECASE)
 
@@ -174,6 +175,78 @@ def list_openai_models_sync(
         models = []
     _MODELS_CACHE[base] = (now, models)
     return list(models)
+
+
+async def supports_strata_unload_async(
+    base_url: str,
+    api_key: str = "",
+    force_refresh: bool = False,
+    timeout_s: float = 1.5,
+) -> bool:
+    """Returns True when the Strata/PolyStrata server supports dynamic VRAM unloading (`POST /unload?wait=1`),
+    detected via `GET /health` returning `{"service": "strata", "loaded": <bool>}`."""
+    base = _normalize_base_url(base_url)
+    if not base:
+        return False
+    now = time.time()
+    cached = _UNLOAD_CAP_CACHE.get(base)
+    if not force_refresh and cached and (now - cached[0]) < _MODELS_CACHE_TTL:
+        return cached[1]
+    capable = False
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout_s, connect=1.0)) as session:
+            async with session.get(f"{base}/health", headers=_auth_headers(api_key)) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    if isinstance(data, dict) and data.get("service") == "strata" and isinstance(data.get("loaded"), bool):
+                        capable = True
+    except Exception:
+        capable = False
+    _UNLOAD_CAP_CACHE[base] = (now, capable)
+    return capable
+
+
+async def unload_strata_async(
+    base_url: str,
+    api_key: str = "",
+    wait_s: float = 30.0,
+) -> bool:
+    """Cleanly unloads a PolyStrata/Strata server from VRAM via `POST /unload?wait=1`.
+    Checks `GET /health` first so an already-unloaded or offline server returns immediately (<5ms).
+    Returns True if the model was loaded and successfully unloaded."""
+    base = _normalize_base_url(base_url)
+    if not base:
+        return False
+    hdrs = _auth_headers(api_key)
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0, connect=1.0)) as session:
+            async with session.get(f"{base}/health", headers=hdrs) as h_resp:
+                if h_resp.status != 200:
+                    return False
+                h_data = await h_resp.json()
+                if h_data.get("service") != "strata":
+                    return False
+                if h_data.get("loaded") is False:
+                    return False
+    except Exception:
+        return False
+
+    try:
+        timeout = aiohttp.ClientTimeout(total=max(5.0, float(wait_s) + 5.0), connect=2.0)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(
+                f"{base}/unload?wait={int(wait_s)}",
+                headers=hdrs,
+                json={},
+            ) as u_resp:
+                if u_resp.status == 200:
+                    logger.info(f"[VRAM] Unloaded Strata/PolyStrata model at {base}")
+                    return True
+                err_txt = await u_resp.text()
+                logger.warning(f"[VRAM] Strata /unload returned HTTP {u_resp.status}: {err_txt[:160]}")
+    except Exception as exc:
+        logger.debug(f"[VRAM] unload_strata_async skipped ({base}): {exc}")
+    return False
 
 
 async def resolve_effective_backend_async(
@@ -436,6 +509,11 @@ async def openai_chat_stream(
                             logger.warning(f"[OpenAI/Strata] Server rejected reasoning_effort ({err_txt[:160]}), retrying without it")
                             continue
                         yield {"error": f"LLM HTTP 400: {err_txt[:240]}", "done": True}
+                        return
+                    if resp.status == 503:
+                        err_txt = await resp.text()
+                        logger.warning(f"[OpenAI/Strata] HTTP 503 (GPU busy/loading) from {url}: {err_txt[:240]}")
+                        yield {"error": "⏳ GPU is currently busy with an active render — please try again in a few seconds.", "done": True}
                         return
                     if resp.status != 200:
                         err_txt = await resp.text()

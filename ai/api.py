@@ -6189,34 +6189,43 @@ async def describe_persona_face(request: Request, data: PersonaDescribeFaceInput
     except Exception as img_err:
         logging.debug(f"[/personas/describe-face] image resize skipped: {img_err}")
 
-    # Evict idle ComfyUI checkpoints from VRAM before loading Ollama Vision
+    # Check if Strata / PolyStrata (OpenAI-compatible backend with vision) is active first
+    eff_backend, eff_url, eff_key, eff_model = await core_service.openai_compat.resolve_effective_backend_async(
+        core_service.VISION_MODEL or core_service.DEFAULT_MODEL,
+        core_service.SETTINGS,
+    )
+
+    # Evict idle ComfyUI checkpoints from VRAM before loading Vision model
     await core_service.unload_comfy_models()
 
-    # Ищем подходящую vision-модель в ollama (приоритет: настроенный VISION_MODEL)
-    vision_model = (core_service.VISION_MODEL or "").strip()
-    try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0)) as session:
-            async with session.get(f"{core_service.OLLAMA_URL}/api/tags") as resp:
-                if resp.status == 200:
-                    tags = await resp.json()
-                    installed = [m.get("name", "") for m in tags.get("models", []) if m.get("name")]
-                    if not vision_model or (installed and vision_model not in installed):
-                        for pref in ("gemma4:latest", "gemma4-work:latest", "qwen3.5-32k:latest"):
-                            if pref in installed:
-                                vision_model = pref
-                                break
-                        else:
-                            avail_vis = [
-                                m["name"] for m in tags.get("models", [])
-                                if "vision" in m.get("capabilities", []) or "gemma4" in m.get("name", "").lower() or "vl" in m.get("name", "").lower()
-                            ]
-                            if avail_vis:
-                                vision_model = avail_vis[0]
-    except Exception as e:
-        logging.warning(f"Error checking vision tags: {e}")
+    if eff_backend == "openai":
+        vision_model = eff_model or "strata"
+    else:
+        # Ищем подходящую vision-модель в ollama (приоритет: настроенный VISION_MODEL)
+        vision_model = (core_service.VISION_MODEL or "").strip()
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0)) as session:
+                async with session.get(f"{core_service.OLLAMA_URL}/api/tags") as resp:
+                    if resp.status == 200:
+                        tags = await resp.json()
+                        installed = [m.get("name", "") for m in tags.get("models", []) if m.get("name")]
+                        if not vision_model or (installed and vision_model not in installed):
+                            for pref in ("gemma4:latest", "gemma4-work:latest", "qwen3.5-32k:latest"):
+                                if pref in installed:
+                                    vision_model = pref
+                                    break
+                            else:
+                                avail_vis = [
+                                    m["name"] for m in tags.get("models", [])
+                                    if "vision" in m.get("capabilities", []) or "gemma4" in m.get("name", "").lower() or "vl" in m.get("name", "").lower()
+                                ]
+                                if avail_vis:
+                                    vision_model = avail_vis[0]
+        except Exception as e:
+            logging.warning(f"Error checking vision tags: {e}")
 
-    if not vision_model:
-        vision_model = "gemma4:latest"
+        if not vision_model:
+            vision_model = "gemma4:latest"
 
     sys_prompt = (
         "You are an expert character facial analyst for text-to-image diffusion models (Krea 2 / CyberRealistic). "
@@ -6226,7 +6235,7 @@ async def describe_persona_face(request: Request, data: PersonaDescribeFaceInput
         "Output ONLY the descriptive prompt in English in 2-3 sentences, starting with the subject description (e.g. 'A 25-year-old woman with...'). "
         "Do not include commentary, markdown headers, or preambles."
     )
-    if "gemma4" in vision_model.lower():
+    if eff_backend != "openai" and "gemma4" in vision_model.lower():
         sys_prompt = f"<|nothink|>\n{sys_prompt}"
 
     payload = {
@@ -6241,23 +6250,34 @@ async def describe_persona_face(request: Request, data: PersonaDescribeFaceInput
     }
 
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90.0)) as session:
-            async with session.post(f"{core_service.OLLAMA_URL}/api/chat", json=payload) as resp:
-                if resp.status != 200:
-                    err_text = await resp.text()
-                    raise HTTPException(status_code=resp.status, detail=f"Ollama vision error: {err_text}")
-                res = await resp.json()
-                passport = (res.get("message") or {}).get("content", "").strip()
-                # Clean any <think>...</think> or Gemma 4 thought tags if emitted
-                passport = re.sub(r"<think>[\s\S]*?</think>", "", passport)
-                passport = re.sub(r"<\|channel>thought[\s\S]*?<channel\|>", "", passport).strip()
-                if not passport:
-                    raise HTTPException(status_code=500, detail="Empty vision response")
+        if eff_backend == "openai":
+            res = await core_service.openai_compat.openai_chat_request(
+                base_url=eff_url,
+                payload=payload,
+                resolved_model=vision_model,
+                api_key=eff_key,
+                timeout_s=90.0,
+            )
+            if not res:
+                raise HTTPException(status_code=502, detail="Strata/OpenAI vision request failed")
+        else:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90.0)) as session:
+                async with session.post(f"{core_service.OLLAMA_URL}/api/chat", json=payload) as resp:
+                    if resp.status != 200:
+                        err_text = await resp.text()
+                        raise HTTPException(status_code=resp.status, detail=f"Ollama vision error: {err_text}")
+                    res = await resp.json()
+        passport = (res.get("message") or {}).get("content", "").strip()
+        # Clean any <think>...</think> or Gemma 4 thought tags if emitted
+        passport = re.sub(r"<think>[\s\S]*?</think>", "", passport)
+        passport = re.sub(r"<\|channel>thought[\s\S]*?<channel\|>", "", passport).strip()
+        if not passport:
+            raise HTTPException(status_code=500, detail="Empty vision response")
 
-                return {
-                    "prompt": passport,
-                    "title": "Custom Character"
-                }
+        return {
+            "prompt": passport,
+            "title": "Custom Character"
+        }
     except HTTPException:
         raise
     except asyncio.TimeoutError:

@@ -3329,10 +3329,23 @@ async def is_ollama_model_loaded() -> bool:
     return False
 
 
+async def unload_strata_models() -> bool:
+    """Immediately unloads any loaded PolyStrata/Strata engine from VRAM via POST /unload?wait=1
+    before heavy GPU tasks (ComfyUI renders). Fast no-op when Strata is offline or already unloaded."""
+    cfg = openai_compat.get_backend_config(SETTINGS)
+    base_url = cfg.get("base_url") or STRATA_URL
+    if not base_url:
+        return False
+    return await openai_compat.unload_strata_async(base_url, cfg.get("api_key") or STRATA_API_KEY)
+
+
 async def unload_ollama_models() -> list[str]:
-    """Immediately evicts any GPU-loaded Ollama models from VRAM (keep_alive=0) before heavy GPU tasks (FreeVideo/ZIT).
+    """Immediately evicts any GPU-loaded Ollama models (keep_alive=0) AND any loaded PolyStrata/Strata
+    model from VRAM before heavy GPU tasks (FreeVideo/ZIT/Krea2).
     Leaves CPU-only models (size_vram == 0, e.g. direct-intent-router) warm in RAM."""
     unloaded: list[str] = []
+    if await unload_strata_models():
+        unloaded.append("strata")
     if not OLLAMA_URL:
         return unloaded
     try:
@@ -10661,9 +10674,10 @@ async def inject_facts(ctx: UserContext, query: str, collection: str = "", mem_i
     return dedup, list(sources_map.values())
 
 async def is_strata_media_disabled_async() -> tuple[bool, str]:
-    """Returns `(True, reason)` when Strata MoE owns the local GPU.
-    In Strata mode, `/generate` and Studio image/video generation are disabled
-    to avoid VRAM collisions, while gallery viewing remains available."""
+    """Returns `(True, reason)` when a non-unloadable Strata MoE owns the local GPU.
+    When PolyStrata/Strata supports dynamic VRAM unloading (`POST /unload?wait=1`, detected via
+    `/health` returning `loaded: bool`), ComfyUI Studio stays enabled and `unload_ollama_models()`
+    hands off VRAM cleanly before every render."""
     cfg = openai_compat.get_backend_config(SETTINGS)
     backend = cfg["backend"]
     active = False
@@ -10675,6 +10689,9 @@ async def is_strata_media_disabled_async() -> tuple[bool, str]:
             active = True
     if not active:
         return False, ""
+    if str(SETTINGS.get("STRATA_DISABLE_MEDIA") or "").strip().lower() not in ("1", "true", "yes"):
+        if await openai_compat.supports_strata_unload_async(cfg["base_url"], cfg["api_key"]):
+            return False, ""
     return (
         True,
         "Image & video generation is disabled while Strata MoE is active on the GPU (viewing your gallery remains available).",
