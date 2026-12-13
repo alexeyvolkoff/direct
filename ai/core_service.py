@@ -11056,9 +11056,10 @@ async def _perform_prompt_gen(ctx: UserContext,
             "messages": prep_messages,
             "model": model,
             "stream": False,
+            "think": False,
             "keep_alive": LLM_KEEP_ALIVE,
             "options": {
-               "temperature": 0.1,
+               "temperature": 0.25,
                "num_ctx": LLM_NUM_CTX,
                "num_predict": LLM_NUM_PREDICT,
             }
@@ -11080,9 +11081,10 @@ async def _perform_prompt_gen(ctx: UserContext,
         if strict_fact:
             # Strip any accidental heading marks inside bullet points (e.g. '• # Title' -> '• Title')
             strict_fact = re.sub(r'([•\-\*]\s*)#+\s*', r'\1', strict_fact)
-            # Strip redundant asterisks and doubled slashes from filenames/paths (e.g. '• ****//path**: desc' -> '• /path: desc')
-            strict_fact = re.sub(r'([•\-\*]\s*)\*+\/*([^*:\n]+?)\*+:\s*(.*)', r'\1/\2: \3', strict_fact)
-            strict_fact = re.sub(r'([•\-\*]\s*)\*+\/*([^*\n]+?)\*+', r'\1/\2', strict_fact)
+            # Strip redundant asterisks and doubled slashes ONLY around actual file paths (requiring a leading `/`),
+            # never mangling normal bold markdown headings like `*   **Privacy:**` into `*   /Privacy:`.
+            strict_fact = re.sub(r'([•\-\*]\s*)\*+(/+[^*:\n]+?)\*+:\s*(.*)', r'\1\2: \3', strict_fact)
+            strict_fact = re.sub(r'([•\-\*]\s*)\*+(/+[^*\n]+?)\*+', r'\1\2', strict_fact)
             strict_fact = re.sub(r'(?<=[\s•\-\*])/{2,}(?=[a-zA-Z0-9_])', '/', strict_fact)
             strict_fact = re.sub(r'([•\-\*]\s*)(/[^:\n]+?)\*+:\s*', r'\1\2: ', strict_fact)
             facts_text += f"\n\n*Strict facts:*\n{strict_fact}"

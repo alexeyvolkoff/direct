@@ -408,17 +408,36 @@ def _convert_messages_to_openai(messages: list[dict[str, Any]]) -> list[dict[str
     return out
 
 
+def _extract_gemma_think_hint(messages: list[dict[str, Any]]) -> bool | None:
+    """Inspects system messages for Gemma4 `<|nothink|>` / `<|think|>` prefixes before stripping them."""
+    for msg in messages or []:
+        if not isinstance(msg, dict) or str(msg.get("role") or "").strip() != "system":
+            continue
+        raw = msg.get("content")
+        if not isinstance(raw, str):
+            continue
+        m = _GEMMA_CTRL_PREFIX_RE.match(raw)
+        if m:
+            tok = m.group(0).strip().lower()
+            return tok == "<|think|>"
+    return None
+
+
 def ollama_to_openai_payload(
     payload: dict[str, Any],
     resolved_model: str,
     include_reasoning_effort: bool = True,
 ) -> dict[str, Any]:
     opts = payload.get("options") if isinstance(payload.get("options"), dict) else {}
+    raw_messages = payload.get("messages") or []
+    think_hint = _extract_gemma_think_hint(raw_messages)
     oai: dict[str, Any] = {
         "model": resolved_model,
-        "messages": _convert_messages_to_openai(payload.get("messages") or []),
+        "messages": _convert_messages_to_openai(raw_messages),
         "stream": bool(payload.get("stream", False)),
     }
+
+    is_gemma4_model = "gemma-4" in str(resolved_model or "").lower() or "gemma4" in str(resolved_model or "").lower()
 
     if "temperature" in opts and opts["temperature"] is not None:
         oai["temperature"] = float(opts["temperature"])
@@ -426,19 +445,25 @@ def ollama_to_openai_payload(
         oai["top_p"] = float(opts["top_p"])
     if "num_predict" in opts and opts["num_predict"] is not None and int(opts["num_predict"]) > 0:
         oai["max_tokens"] = int(opts["num_predict"])
-    if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
-        oai["frequency_penalty"] = float(opts["frequency_penalty"])
-    if "presence_penalty" in opts and opts["presence_penalty"] is not None:
-        oai["presence_penalty"] = float(opts["presence_penalty"])
+    # Gemma 4 models degrade into rare-token loops (e.g. `[RE_SQL]`) when aggressive frequency/presence
+    # penalties tuned for older models are applied; omit them for Gemma 4 to match official sampling guidance.
+    if not is_gemma4_model:
+        if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
+            oai["frequency_penalty"] = float(opts["frequency_penalty"])
+        if "presence_penalty" in opts and opts["presence_penalty"] is not None:
+            oai["presence_penalty"] = float(opts["presence_penalty"])
     if "stop" in opts and opts["stop"]:
         oai["stop"] = opts["stop"]
 
     if payload.get("tools"):
         oai["tools"] = payload["tools"]
 
-    if include_reasoning_effort and "think" in payload and payload["think"] is not None:
-        # Strata maps reasoning_effort="none" -> enable_thinking=false
-        oai["reasoning_effort"] = "medium" if bool(payload["think"]) else "none"
+    if include_reasoning_effort:
+        if "think" in payload and payload["think"] is not None:
+            # Strata maps reasoning_effort="none" -> enable_thinking=false
+            oai["reasoning_effort"] = "medium" if bool(payload["think"]) else "none"
+        elif think_hint is not None:
+            oai["reasoning_effort"] = "medium" if think_hint else "none"
 
     return oai
 
