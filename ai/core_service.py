@@ -10854,8 +10854,6 @@ async def llm_request(payload: dict, headers: dict = None):
                             for k in ("ggml_assert", "ggml_sched_max_split_inputs", "llama-server process has terminated", "out of memory", "cuda error")
                         ):
                             if await unload_comfy_models():
-                                logging.warning(f"Ollama VRAM split/OOM error ({err_msg}), evicted idle ComfyUI models and retrying...")
-                                await asyncio.sleep(0.6)
                                 retry_payload = {**payload, "_vram_retried": True}
                                 return await llm_request(retry_payload, headers=headers)
                         if "not found" in err_msg.lower():
