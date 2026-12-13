@@ -11291,7 +11291,9 @@ async def _perform_prompt_gen(ctx: UserContext,
 
     # === Gemma 4 Thinking Mode ===
     is_gemma4 = "gemma4" in model.lower() or "gemma-4" in model.lower()
-    thinking_intents = ["explain", "think"]
+    # Keep Thinking Mode strictly for deep `think` intents: `explain` RAG queries already have
+    # synthesized *Strict facts*, and Gemma 4's 1024-token sliding window degrades when thinking loops.
+    thinking_intents = ["think"]
     allow_thinking = (not fun_mode) and (intent in thinking_intents)
 
     if is_gemma4:
