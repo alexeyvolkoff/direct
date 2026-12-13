@@ -19,7 +19,7 @@
   import { setSshIdentity, clearSshIdentity } from "./lib/identity/ssh-credentials.js";
   import { setMcpKeysIdentity, clearMcpKeysIdentity } from "./lib/mcp-keys.js";
   import { getSharedGatewayChannel } from "./lib/gateway-channel.js";
-  import { aiNodeStore, hydrateAiNodeState, refreshPublicAiNode, setAiNodeChoice, acceptPublicAiAgreement, applyRemotePublicAiAck, aiOnmychatHeaders, isVirtualAiNodeChoice, AI_NODE_MODE_AUTO, AI_NODE_MODE_PUBLIC, AI_NODE_MODE_HORDE, AI_NODE_AGREEMENT_VERSION } from "./lib/ai-node.js";
+  import { aiNodeStore, hydrateAiNodeState, refreshPublicAiNode, setAiNodeChoice, acceptPublicAiAgreement, applyRemotePublicAiAck, aiOnmychatHeaders, isVirtualAiNodeChoice, addCustomAiNode, connectGuestAiNode, AI_NODE_MODE_AUTO, AI_NODE_MODE_PUBLIC, AI_NODE_MODE_HORDE, AI_NODE_AGREEMENT_VERSION } from "./lib/ai-node.js";
   import { ensureAssistantDefaults } from "./lib/assistant-defaults.js";
   import { setOmdKeyIdentity, clearOmdKeyIdentity, getStoredOmdKey, storeOmdKey, getGatewayBase } from "./lib/omd-key.js";
   import PdfViewer from "./components/PdfViewer.svelte";
@@ -1216,9 +1216,27 @@
       if (gwUrl) openGatewaySwitchWithUrl(gwUrl);
     }
     try {
-      const initGwParam = new URLSearchParams(window.location.search).get("gateway");
+      const initParams = new URLSearchParams(window.location.search);
+      const initGwParam = initParams.get("gateway");
       if (initGwParam) {
         openGatewaySwitchWithUrl(initGwParam);
+      }
+      const initAiNodeParam = (initParams.get("ai_node") || "").trim();
+      if (initAiNodeParam && /^[a-zA-Z0-9_-]{6,80}$/.test(initAiNodeParam)) {
+        addCustomAiNode({ linkId: initAiNodeParam, name: `Cloud GPU (${initAiNodeParam.slice(0, 6)})` });
+        setAiNodeChoice(initAiNodeParam);
+        connectGuestAiNode(initAiNodeParam, getStoredOmdKey() || "").then((res) => {
+          if (res && res.linkId) {
+            addCustomAiNode({ linkId: res.linkId, name: res.name });
+            setAiNodeChoice(res.linkId);
+          }
+        }).catch((err) => {
+          console.warn("[App] ?ai_node deep-link connect deferred:", err?.message || err);
+        });
+        initParams.delete("ai_node");
+        const restSearch = initParams.toString();
+        const cleanedUrl = window.location.pathname + (restSearch ? `?${restSearch}` : "") + window.location.hash;
+        window.history.replaceState({}, "", cleanedUrl);
       }
     } catch (_) {}
 
