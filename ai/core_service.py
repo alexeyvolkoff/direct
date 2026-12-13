@@ -10732,7 +10732,7 @@ async def llm_request_stream(payload: dict, headers: dict = None):
         SETTINGS,
     )
     if eff_backend == "openai":
-        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key)
+        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key, before_switch=unload_comfy_models)
         logging.debug(f"[LLM:Strata/OpenAI] stream -> {eff_url}/v1/chat/completions (model={eff_model})")
         async for chunk in openai_compat.openai_chat_stream(
             base_url=eff_url,
@@ -10813,7 +10813,7 @@ async def llm_request(payload: dict, headers: dict = None):
         SETTINGS,
     )
     if eff_backend == "openai":
-        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key)
+        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key, before_switch=unload_comfy_models)
         logging.debug(f"[LLM:Strata/OpenAI] request -> {eff_url}/v1/chat/completions (model={eff_model})")
         return await openai_compat.openai_chat_request(
             base_url=eff_url,
@@ -15235,8 +15235,9 @@ async def krea_director_rewrite_prompt(
         "SURGICAL EDITING RULES:\n"
         "1. IF CURRENT PROMPT IS PROVIDED: Modify ONLY the parts that need to change for the user's new instruction while preserving everything else verbatim in spirit and detail.\n"
         "2. IF CURRENT PROMPT IS EMPTY: Create a complete, vivid, cinematic English prompt from scratch following the user's vision.\n"
+        "3. CONCISENESS: Keep `prompt` focused and punchy (60-140 words). NEVER repeat phrases, adjectives, or sentences.\n"
         f"{_DIRECTOR_SHARED_RULES}\n"
-        f"3. Output STRICT JSON ONLY with two keys:\n"
+        f"4. Output STRICT JSON ONLY with two keys:\n"
         '{\n'
         f'  "reply": "Short, in-character 1-2 sentence reply as {eff_dir_name} in {reply_lang} reacting to the idea and confirming what you staged",\n'
         '  "prompt": "The complete ready-to-render English diffusion prompt"\n'
@@ -15346,9 +15347,10 @@ async def krea_director_rewrite_prompt(
         "think": False,
         "options": {
             "num_ctx": 4096,
-            "temperature": 0.75,
-            "top_p": 0.92,
-            "num_predict": 1100,
+            "temperature": 0.85,
+            "top_p": 0.95,
+            "presence_penalty": 0.35,
+            "num_predict": 700,
         },
     }
 
@@ -15374,11 +15376,39 @@ async def krea_director_rewrite_prompt(
         new_prompt = parsed["prompt"].strip()
         reply = str(parsed.get("reply") or "").strip()
     else:
-        # Clean fallback if model output plain text instead of JSON
+        # Recover cleanly even if JSON was truncated at max_tokens so raw `{"reply": ...}` never leaks into composer
         cleaned_raw = re.sub(r"<think>[\s\S]*?</think>", "", raw).strip()
         cleaned_raw = re.sub(r"^```(?:json|text)?\s*|\s*```$", "", cleaned_raw).strip()
-        new_prompt = cleaned_raw or current_prompt
-        reply = "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
+        m_prompt = re.search(r'"prompt"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
+        m_reply = re.search(r'"reply"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
+        if m_prompt and m_prompt.group(1).strip():
+            def _unescape_json_str(s: str) -> str:
+                try:
+                    return json.loads(f'"{s}"')
+                except Exception:
+                    return s.replace('\\n', '\n').replace('\\"', '"').replace('\\\\', '\\')
+            new_prompt = _unescape_json_str(m_prompt.group(1)).strip()
+            reply = _unescape_json_str(m_reply.group(1)).strip() if (m_reply and m_reply.group(1).strip()) else (
+                "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
+            )
+        else:
+            new_prompt = cleaned_raw or current_prompt
+            reply = "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
+
+    # Strip runaway duplicate trailing sentences if the model ever starts repeating itself
+    if new_prompt:
+        _sents = re.split(r"(?<=[.!?])\s+", new_prompt)
+        _dedup_sents: list[str] = []
+        _seen_sents: set[str] = set()
+        for _s in _sents:
+            _norm_s = re.sub(r"\W+", " ", _s.lower()).strip()
+            if _norm_s and len(_norm_s) > 12 and _norm_s in _seen_sents:
+                break
+            if _norm_s:
+                _seen_sents.add(_norm_s)
+            _dedup_sents.append(_s)
+        if _dedup_sents:
+            new_prompt = " ".join(_dedup_sents).strip()
 
     # Re-attach preserved <lora:...> or <Tag> tokens if model accidentally dropped them and user didn't ask to clear LoRAs
     if preserved_tags and not any(k in instruction.lower() for k in ("убери лор", "удали лор", "без лор", "remove lora", "no lora")):

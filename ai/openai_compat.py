@@ -281,9 +281,12 @@ async def ensure_strata_model_loaded_async(
     target_model: str,
     api_key: str = "",
     timeout_s: float = 90.0,
+    before_switch=None,
 ) -> bool:
     """Hot-swaps PolyStrata to `target_model` via `POST /api/models/load` when another model is currently active.
-    Fast <1ms no-op when `target_model` is already the current model or server is a plain OpenAI endpoint."""
+    Fast <1ms no-op when `target_model` is already the current model or server is a plain OpenAI endpoint.
+    Calls optional `before_switch()` (e.g. `unload_comfy_models`) right before switching so PolyStrata
+    always gets full GPU VRAM for its expert cache (2500+ experts instead of falling back to CPU)."""
     base = _normalize_base_url(base_url)
     target = str(target_model or "").strip()
     if not base or not target or target.lower() in ("strata", "auto", "default"):
@@ -313,6 +316,12 @@ async def ensure_strata_model_loaded_async(
                             return True
         except Exception:
             return False
+
+        if callable(before_switch):
+            try:
+                await before_switch()
+            except Exception as b_exc:
+                logger.debug(f"[Strata] before_switch hook skipped: {b_exc}")
 
         logger.info(f"[Strata] Switching PolyStrata model -> {target} at {base}")
         try:
@@ -595,11 +604,15 @@ def ollama_to_openai_payload(
         oai["top_p"] = float(opts["top_p"])
     if "num_predict" in opts and opts["num_predict"] is not None and int(opts["num_predict"]) > 0:
         oai["max_tokens"] = int(opts["num_predict"])
-    # Gemma 4 models degrade into rare-token loops (e.g. `[RE_SQL]`) when aggressive frequency/presence
-    # penalties tuned for older models are applied; use Google's top_k=64 + gentle repetition_penalty=1.05 instead.
+    # Gemma 4 models degrade into rare-token loops (e.g. `[RE_SQL]`) when aggressive frequency_penalty
+    # tuned for older models is applied; use Google's top_k=64 + repetition_penalty=1.10 + gentle capped presence_penalty.
     if is_gemma4_model:
         oai["top_k"] = 64
-        oai["repetition_penalty"] = 1.05
+        oai["repetition_penalty"] = 1.10
+        if "presence_penalty" in opts and opts["presence_penalty"] is not None:
+            pp_val = float(opts["presence_penalty"])
+            if 0.0 < pp_val <= 0.4:
+                oai["presence_penalty"] = pp_val
     else:
         if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
             oai["frequency_penalty"] = float(opts["frequency_penalty"])
