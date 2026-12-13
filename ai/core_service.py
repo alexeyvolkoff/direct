@@ -14296,6 +14296,8 @@ _BUILTIN_CHECKPOINT_VIDS: dict[str, tuple[int, str]] = {
     _norm_lora_key("museByStableYogi_v35Int8Extended.safetensors"): (3258954, "Muse Krea 2 v3.5"),
     _norm_lora_key("cyberrealisticAnima_v70Turbo_bf16.safetensors"): (3287420, "CyberRealistic Anima V7.0"),
     _norm_lora_key("anima_aestheticV11.safetensors"): (3126581, "Anima Aesthetic V1.1"),
+    _norm_lora_key("minimax_h3_fl2va_pruned_bf16.safetensors"): (3216500, "MiniMax H3"),
+    _norm_lora_key("minimax_h3_ref2va_pruned_bf16.safetensors"): (3216500, "MiniMax H3"),
     _norm_lora_key("minimax_h3_fl2va_pruned_int8_convrot.safetensors"): (3216500, "MiniMax H3"),
     _norm_lora_key("minimax_h3_t2va_pruned_int8_convrot.safetensors"): (3216500, "MiniMax H3"),
 }
@@ -14305,7 +14307,20 @@ _BUILTIN_UTILITY_LORA_VIDS: dict[str, tuple[int, str]] = {
     _norm_lora_key("krea2_identity_edit_v2.safetensors"): (3409322, "Krea 2 Identity Edit v2.0"),
     _norm_lora_key("minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors"): (3202732, "MiniMax H3 Turbo 4-step"),
     _norm_lora_key("minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"): (3454204, "MiniMax H3 Turbo 8-step"),
+    _norm_lora_key("minimax_h3_fl2v_turbo_8step_v1.2_768p_comfyui_bf16.safetensors"): (3454204, "MiniMax H3 Turbo 8-step"),
+    _norm_lora_key("minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors"): (3454204, "MiniMax H3 Turbo 8-step"),
 }
+
+_STRATARING_CIVITAI_VID = 3514070  # https://civitai.com/models/3081627 (StrataRing v0.1.4 Workflows)
+
+
+def _comfy_graph_uses_strataring(comfy_graph: dict | None) -> bool:
+    if not isinstance(comfy_graph, dict):
+        return False
+    for node in comfy_graph.values():
+        if isinstance(node, dict) and str(node.get("class_type") or "").startswith("StrataRing"):
+            return True
+    return False
 
 
 def _is_civitai_server_owner(ctx: UserContext | None) -> bool:
@@ -14667,6 +14682,11 @@ def _build_civitai_image_meta(
             w = round(float(l_entry.get("weight", 0.8) or 0.8), 2)
             civitai_resources.append({"type": "lora", "modelVersionId": vid, "weight": w})
             linked_labels.append(f"{label} ({w})")
+
+    if _comfy_graph_uses_strataring(comfy_graph_dict) and _STRATARING_CIVITAI_VID not in seen_vids:
+        seen_vids.add(_STRATARING_CIVITAI_VID)
+        civitai_resources.append({"type": "workflow", "modelVersionId": _STRATARING_CIVITAI_VID})
+        linked_labels.append("StrataRing")
 
     meta: dict = {}
     if prompt_val:
