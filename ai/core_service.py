@@ -15259,11 +15259,14 @@ async def krea_director_rewrite_prompt(
 
     messages = [{"role": "system", "content": system_prompt}]
     if history and isinstance(history, list):
-        for h in history[-6:]:
+        for h in history[-4:]:
             role = h.get("role")
             content = (h.get("content") or "").strip()
+            if role == "assistant" and "\nPrompt:" in content:
+                # Active prompt is already passed in CURRENT PROMPT IN COMPOSER; avoid bloating context with stale prompt snapshots
+                content = content.split("\nPrompt:", 1)[0].strip()
             if role in ("user", "assistant") and content:
-                messages.append({"role": role, "content": content[:1200]})
+                messages.append({"role": role, "content": content[:450]})
 
     # Resolve attached visual references (+ last frame of extend_video if continuing a clip)
     # so the multimodal Director LLM (Gemma4-26B-A4B Vision) sees the exact scene/outfit/colors/props
@@ -15271,7 +15274,7 @@ async def krea_director_rewrite_prompt(
     vision_b64_list: list[str] = []
     vision_labels: list[str] = []
 
-    def _shrink_to_vision_b64(img_bytes: bytes, max_side: int = 768) -> str | None:
+    def _shrink_to_vision_b64(img_bytes: bytes, max_side: int = 512) -> str | None:
         if not img_bytes:
             return None
         try:
