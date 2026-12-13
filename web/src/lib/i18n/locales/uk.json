@@ -766,6 +766,8 @@
   "krea_dir_thinking_rewrite": "Director is rewriting the scene...",
   "krea_dir_title": "Режисерське крісло",
   "krea_dir_to_composer": "To composer",
+  "krea_dir_rework": "Переробити",
+  "krea_dir_rework_hint": "Перегенерувати цю відповідь і промпт Режисера",
   "krea_dir_undo": "Undo",
   "krea_dir_undo_hint": "Restore previous prompt in composer",
   "krea_dir_update_prompt": "Оновити промпт",

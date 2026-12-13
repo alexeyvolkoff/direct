@@ -768,6 +768,8 @@
   "krea_dir_thinking_rewrite": "Режиссёр переписывает мизансцену...",
   "krea_dir_title": "Режиссёрское кресло",
   "krea_dir_to_composer": "В композер",
+  "krea_dir_rework": "Переделать",
+  "krea_dir_rework_hint": "Перегенерировать этот ответ и промпт Режиссёра",
   "krea_dir_undo": "Откат",
   "krea_dir_undo_hint": "Вернуть предыдущий вариант промпта в композере",
   "krea_dir_update_prompt": "Обновить промпт",

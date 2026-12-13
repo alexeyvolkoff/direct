@@ -766,6 +766,8 @@
   "krea_dir_thinking_rewrite": "Director is rewriting the scene...",
   "krea_dir_title": "AI 导演席",
   "krea_dir_to_composer": "To composer",
+  "krea_dir_rework": "重做",
+  "krea_dir_rework_hint": "重新生成导演的此条回复和提示词",
   "krea_dir_undo": "Undo",
   "krea_dir_undo_hint": "Restore previous prompt in composer",
   "krea_dir_update_prompt": "Update prompt",

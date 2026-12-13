@@ -766,6 +766,8 @@
   "krea_dir_thinking_rewrite": "Director is rewriting the scene...",
   "krea_dir_title": "Silla del Director",
   "krea_dir_to_composer": "To composer",
+  "krea_dir_rework": "Rehacer",
+  "krea_dir_rework_hint": "Regenerar esta respuesta y prompt del Director",
   "krea_dir_undo": "Undo",
   "krea_dir_undo_hint": "Restore previous prompt in composer",
   "krea_dir_update_prompt": "Actualizar prompt",

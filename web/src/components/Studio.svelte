@@ -7009,23 +7009,27 @@
 
   let isDirectorImportingCivitai = false;
 
-  async function askDirectorPrompt(andGenerate = false) {
-    const instr = (directorInput || "").trim();
+  async function askDirectorPrompt(andGenerate = false, opts = {}) {
+    const isRework = Boolean(opts?.isRework);
+    const instr = (isRework ? (opts?.overrideInstruction || "") : (directorInput || "")).trim();
     if (!instr || isDirectorThinking) return;
     isDirectorThinking = true;
-    isDirectorImportingCivitai = CIVITAI_URL_REGEX.test(instr) || CIVITAI_URL_REGEX.test(promptText || "");
+    const basePrompt = typeof opts?.basePrompt === "string" ? opts.basePrompt.trim() : (promptText || "").trim();
+    isDirectorImportingCivitai = CIVITAI_URL_REGEX.test(instr) || CIVITAI_URL_REGEX.test(basePrompt);
 
     const activeSeatKey = activeDirector?.seatKey || "default";
     const activeDirName = activeDirector?.name || "June";
-    const userMsg = {
-      id: "dm_" + Date.now(),
-      role: "user",
-      text: instr,
-      ts: Date.now()
-    };
-    directorMessages = [...directorMessages, userMsg];
-    persistDirectorHistory(activeSeatKey, directorMessages);
-    directorInput = "";
+    if (!isRework) {
+      const userMsg = {
+        id: "dm_" + Date.now(),
+        role: "user",
+        text: instr,
+        ts: Date.now()
+      };
+      directorMessages = [...directorMessages, userMsg];
+      persistDirectorHistory(activeSeatKey, directorMessages);
+      directorInput = "";
+    }
     await tick();
     resizeDirectorTextarea();
     if (directorFeedEl) directorFeedEl.scrollTop = directorFeedEl.scrollHeight;
@@ -7037,6 +7041,7 @@
       const mcpPayload = getMcpPayload();
       const chatHist = directorMessages
         .slice(-7, -1)
+        .filter((m) => !m.isError)
         .map((m) => ({
           role: m.role,
           content: m.role === "assistant" && m.promptSnapshot ? `${m.text}\nPrompt: ${m.promptSnapshot}` : m.text
@@ -7053,7 +7058,7 @@
         body: JSON.stringify({
           omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
           instruction: instr,
-          current_prompt: (promptText || "").trim(),
+          current_prompt: basePrompt,
           base_model: sliders.base_model || "realism",
           persona_name: selectedPersonas.map((p) => p.name).join(", "),
           persona_prompt: selectedPersonas.map((p) => p.prompt || p.passport || "").join("; "),
@@ -7107,6 +7112,8 @@
           role: "assistant",
           text: data.reply || $_("krea_dir_prompt_updated", {}, "Prompt updated!"),
           promptSnapshot: (data.prompt || promptText || "").trim(),
+          prevPrompt: basePrompt,
+          sourceInstruction: instr,
           appliedSettings: data.applied_settings || null,
           directorName: activeDirName,
           ts: Date.now()
@@ -7127,6 +7134,8 @@
           id: "de_" + Date.now(),
           role: "assistant",
           isError: true,
+          prevPrompt: basePrompt,
+          sourceInstruction: instr,
           text: $_("krea_dir_error_prefix", { err: err.message || err }, `Error: ${err.message || err}`)
         }
       ];
@@ -7134,6 +7143,53 @@
       isDirectorThinking = false;
       isDirectorImportingCivitai = false;
     }
+  }
+
+  async function reworkDirectorMessage(msgId) {
+    if (isDirectorThinking) return;
+    const msgIdx = directorMessages.findIndex((m) => m.id === msgId);
+    if (msgIdx < 0) return;
+    const targetMsg = directorMessages[msgIdx];
+    let userIdx = -1;
+    for (let i = msgIdx - 1; i >= 0; i--) {
+      if (directorMessages[i]?.role === "user") {
+        userIdx = i;
+        break;
+      }
+    }
+    const instr = (targetMsg?.sourceInstruction || (userIdx >= 0 ? directorMessages[userIdx]?.text : "") || "").trim();
+    if (!instr) return;
+
+    let basePrompt = "";
+    if (typeof targetMsg?.prevPrompt === "string") {
+      basePrompt = targetMsg.prevPrompt;
+    } else {
+      for (let i = (userIdx >= 0 ? userIdx : msgIdx) - 1; i >= 0; i--) {
+        if (directorMessages[i]?.role === "assistant" && directorMessages[i]?.promptSnapshot) {
+          basePrompt = directorMessages[i].promptSnapshot;
+          break;
+        }
+      }
+    }
+
+    const activeSeatKey = activeDirector?.seatKey || "default";
+    // Keep up through the triggering user message and drop the old reply (and any turns after it)
+    const cutEnd = userIdx >= 0 ? userIdx + 1 : msgIdx;
+    directorMessages = directorMessages.slice(0, cutEnd);
+    persistDirectorHistory(activeSeatKey, directorMessages);
+
+    if (basePrompt !== (promptText || "").trim()) {
+      pushPromptUndo(promptText);
+      promptText = basePrompt;
+      await tick();
+      resizeTextarea();
+    }
+
+    await askDirectorPrompt(false, {
+      isRework: true,
+      overrideInstruction: instr,
+      basePrompt
+    });
   }
 
   function saveSettingPreset() {
@@ -11576,6 +11632,15 @@
                       <button type="button" class="mini-act-btn" on:click={() => applyDirectorSnapshot(msg.promptSnapshot, msg.appliedSettings)}>
                         ✓ {$_("krea_dir_to_composer", {}, "To composer")}
                       </button>
+                      <button
+                        type="button"
+                        class="mini-act-btn"
+                        disabled={isDirectorThinking}
+                        title={$_("krea_dir_rework_hint", {}, "Regenerate this Director reply and prompt")}
+                        on:click={() => reworkDirectorMessage(msg.id)}
+                      >
+                        ↻ {$_("krea_dir_rework", {}, "Rework")}
+                      </button>
                       <button type="button" class="mini-act-btn" on:click={() => copyPrompt(msg.promptSnapshot, msg.id)}>
                         {copiedPromptId === msg.id ? $_("krea_copied", {}, "Copied!") : $_("krea_copy", {}, "Copy")}
                       </button>
@@ -11603,28 +11668,39 @@
                       {/if}
                     </div>
                   </div>
-                {:else if msg.role === "assistant" && !msg.isError && !isPrivateMode && studioTier !== "owner"}
+                {:else if msg.role === "assistant"}
                   <div class="msg-prompt-actions" style="margin-top: 4px;">
                     <button
                       type="button"
                       class="mini-act-btn"
-                      title={$_("report_ai_content", {}, "Report offensive content")}
-                      aria-label={$_("report_ai_content", {}, "Report offensive content")}
-                      on:click={() => {
-                        reportStudioItem = {
-                          kind: "chat",
-                          messageId: msg.id || "",
-                          contentExcerpt: String(msg.text || "").slice(0, 500),
-                          prompt: String(msg.text || ""),
-                          model: "director",
-                        };
-                      }}
+                      disabled={isDirectorThinking}
+                      title={$_("krea_dir_rework_hint", {}, "Regenerate this Director reply and prompt")}
+                      on:click={() => reworkDirectorMessage(msg.id)}
                     >
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -1px;">
-                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                        <line x1="4" y1="22" x2="4" y2="15" />
-                      </svg>
+                      ↻ {$_("krea_dir_rework", {}, "Rework")}
                     </button>
+                    {#if !msg.isError && !isPrivateMode && studioTier !== "owner"}
+                      <button
+                        type="button"
+                        class="mini-act-btn"
+                        title={$_("report_ai_content", {}, "Report offensive content")}
+                        aria-label={$_("report_ai_content", {}, "Report offensive content")}
+                        on:click={() => {
+                          reportStudioItem = {
+                            kind: "chat",
+                            messageId: msg.id || "",
+                            contentExcerpt: String(msg.text || "").slice(0, 500),
+                            prompt: String(msg.text || ""),
+                            model: "director",
+                          };
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -1px;">
+                          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                          <line x1="4" y1="22" x2="4" y2="15" />
+                        </svg>
+                      </button>
+                    {/if}
                   </div>
                 {/if}
               </div>
@@ -19038,6 +19114,7 @@
 
   .msg-prompt-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     margin-top: 6px;
   }
@@ -19050,6 +19127,17 @@
     background: rgba(255, 255, 255, 0.06);
     color: #F2E5ED;
     cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .mini-act-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .mini-act-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 
   .mini-act-btn.primary {
@@ -20012,6 +20100,21 @@
   .krea-studio-root.light-theme .director-subtitle,
   .krea-studio-root.light-theme .director-msg-author {
     color: #664D5F;
+  }
+  .krea-studio-root.light-theme .mini-act-btn {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .mini-act-btn:hover:not(:disabled) {
+    background: #F7ECF2;
+    border-color: #c4b5fd;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .mini-act-btn.primary {
+    background: #8b5cf6;
+    border-color: transparent;
+    color: #ffffff;
   }
   .krea-studio-root.light-theme .director-seat-trigger:hover,
   .krea-studio-root.light-theme .director-seat-trigger.open {
