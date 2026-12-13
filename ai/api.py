@@ -6251,6 +6251,7 @@ async def describe_persona_face(request: Request, data: PersonaDescribeFaceInput
 
     try:
         if eff_backend == "openai":
+            await core_service.openai_compat.ensure_strata_model_loaded_async(eff_url, vision_model, eff_key)
             res = await core_service.openai_compat.openai_chat_request(
                 base_url=eff_url,
                 payload=payload,

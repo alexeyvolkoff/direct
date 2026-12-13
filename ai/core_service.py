@@ -10732,6 +10732,7 @@ async def llm_request_stream(payload: dict, headers: dict = None):
         SETTINGS,
     )
     if eff_backend == "openai":
+        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key)
         logging.debug(f"[LLM:Strata/OpenAI] stream -> {eff_url}/v1/chat/completions (model={eff_model})")
         async for chunk in openai_compat.openai_chat_stream(
             base_url=eff_url,
@@ -10812,6 +10813,7 @@ async def llm_request(payload: dict, headers: dict = None):
         SETTINGS,
     )
     if eff_backend == "openai":
+        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key)
         logging.debug(f"[LLM:Strata/OpenAI] request -> {eff_url}/v1/chat/completions (model={eff_model})")
         return await openai_compat.openai_chat_request(
             base_url=eff_url,
@@ -11059,7 +11061,7 @@ async def _perform_prompt_gen(ctx: UserContext,
             "think": False,
             "keep_alive": LLM_KEEP_ALIVE,
             "options": {
-               "temperature": 0.25,
+               "temperature": 0.5,
                "num_ctx": LLM_NUM_CTX,
                "num_predict": LLM_NUM_PREDICT,
             }
@@ -13342,9 +13344,13 @@ def _extract_json_object(raw_text: str) -> dict | None:
     return None
 
 
-def _get_director_model() -> str:
-    """Uses the uncensored creative FUN_MODEL when configured, falling back to DEFAULT_MODEL."""
-    return (FUN_MODEL or DEFAULT_MODEL or "gemma4:latest").strip()
+def _get_director_model(is_fun: bool = True) -> str:
+    """Selects Director LLM according to effective Work/Fun mode:
+    FUN -> uncensored FUN_MODEL (maps to PolyStrata Heretic when installed);
+    WORK -> SFW WORK_MODEL (maps to standard PolyStrata Gemma 4 when installed)."""
+    if is_fun:
+        return (FUN_MODEL or DEFAULT_MODEL or "gemma4:latest").strip()
+    return (WORK_MODEL or DEFAULT_MODEL or "gemma4:latest").strip()
 
 
 _DIRECTOR_LANG_NAMES = {
@@ -15091,7 +15097,6 @@ async def krea_director_rewrite_prompt(
             instruction = leftover_cp
 
     reply_lang, is_ru = _resolve_director_language(instruction or current_prompt, ctx)
-    model = _get_director_model()
 
     applied_settings = None
     civitai_meta = None
@@ -15135,6 +15140,7 @@ async def krea_director_rewrite_prompt(
     is_anima = base_lower in ("anima", "anime", "cyberrealistic_anima", "animaturbo", "turbo_anima")
     is_sdxl = is_sdxl_base_model(base_lower)
     is_fun_director = await resolve_effective_fun_mode(ctx, {})
+    model = _get_director_model(is_fun=is_fun_director)
     if is_video_h3:
         fun_video_extra = (
             "\n- FUN / AUTEUR EROTIC CINEMA MODE ACTIVE (Tinto Brass / Bernardo Bertolucci sensual artistry): "
@@ -15426,7 +15432,8 @@ async def krea_director_storyboard(
     if existing_scenes:
         combined_sample += " " + " ".join(str(s.get("narrative", "")) for s in existing_scenes[:2])
     story_lang, is_ru = _resolve_director_language(combined_sample, ctx)
-    model = _get_director_model()
+    is_fun_director = await resolve_effective_fun_mode(ctx, {})
+    model = _get_director_model(is_fun=is_fun_director)
 
     base_lower = str(base_model or "").lower()
     is_video_h3 = base_lower in ("minimax_h3", "video", "h3")

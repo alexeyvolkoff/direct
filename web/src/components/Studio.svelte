@@ -2461,8 +2461,7 @@
     return `/${base}/upload`;
   }
 
-  async function handleRefFileSelected(e) {
-    const file = e.target.files?.[0];
+  async function attachRefFile(file) {
     if (!file) return;
     if (attachedReferences.length >= maxAttachedRefs) {
       generationError = $_("krea_err_max_refs_dyn", { max: maxAttachedRefs }, `Максимум ${maxAttachedRefs} референса для выбранной модели.`);
@@ -2477,7 +2476,8 @@
         reader.readAsDataURL(file);
       });
       const dataUrl = await downscaleImage(rawDataUrl, 1024);
-      const cleanName = `ref_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const rawName = (file.name && file.name.trim()) ? file.name.trim() : `clipboard_${Date.now()}.png`;
+      const cleanName = `ref_${Date.now()}_${rawName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const uploadFolder = getUploadFolder();
       const drive = getTargetDrive();
       if (drive && (drive.isConnected || drive.status === "connected")) {
@@ -2493,7 +2493,7 @@
         ...attachedReferences,
         {
           id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: file.name,
+          name: rawName,
           path: `${uploadFolder}/${cleanName}`,
           preview: dataUrl,
           dataUrl: dataUrl
@@ -2501,10 +2501,37 @@
       ];
     } catch (err) {
       console.error("[KreaStudio] Error reading reference image:", err);
-      alert($_("krea_err_load_ref", { error: err.message }, `Ошибка загрузки референса: ${err.message}`));
+      generationError = $_("krea_err_load_ref", { error: err.message }, `Ошибка загрузки референса: ${err.message}`);
     } finally {
       isUploadingRef = false;
+    }
+  }
+
+  async function handleRefFileSelected(e) {
+    const file = e.target.files?.[0];
+    try {
+      if (file) await attachRefFile(file);
+    } finally {
       if (e.target) e.target.value = "";
+    }
+  }
+
+  async function handleComposerPaste(e) {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItems = items.filter((it) => it && it.kind === "file" && String(it.type || "").startsWith("image/"));
+    if (imgItems.length === 0) return;
+    e.preventDefault();
+    for (const item of imgItems) {
+      if (attachedReferences.length >= maxAttachedRefs) {
+        generationError = $_("krea_err_max_refs_dyn", { max: maxAttachedRefs }, `Максимум ${maxAttachedRefs} референса для выбранной модели.`);
+        break;
+      }
+      const blob = item.getAsFile();
+      if (!blob) continue;
+      const ext = (String(blob.type || "image/png").split("/")[1] || "png").replace(/[^a-z0-9]/gi, "") || "png";
+      const fileName = (blob.name && blob.name !== "image.png") ? blob.name : `pasted_${Date.now()}.${ext}`;
+      const namedFile = new File([blob], fileName, { type: blob.type || "image/png" });
+      await attachRefFile(namedFile);
     }
   }
 
@@ -11290,6 +11317,7 @@
         class="prompt-textarea"
         disabled={mediaGenDisabled}
         on:input={resizeTextarea}
+        on:paste={handleComposerPaste}
         on:keydown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
@@ -11628,6 +11656,7 @@
             class="director-textarea"
             placeholder={$_("krea_dir_input_placeholder", {}, "CivitAI link + tweak or any scene idea...")}
             on:input={resizeDirectorTextarea}
+            on:paste={handleComposerPaste}
             on:keydown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();

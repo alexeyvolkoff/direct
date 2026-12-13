@@ -847,6 +847,52 @@
     }
   }
 
+  // Вставка картинки из буфера обмена (Ctrl+V) прямо в поле ввода чата:
+  // аплоадит изображение на AI-ноду (/rag/recognize/raw), сохраняет карточку знаний
+  // и сразу прикрепляет к текущему чату (attachedDocs) для последующих вопросов.
+  let isUploadingPastedImage = false;
+  async function handleChatPaste(e) {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItem = items.find((it) => it && it.kind === "file" && String(it.type || "").startsWith("image/"));
+    if (!imgItem) return;
+    if (!httpDrive || isStreaming || isUploadingPastedImage) return;
+    e.preventDefault();
+    const blob = imgItem.getAsFile();
+    if (!blob) return;
+    const ext = (String(blob.type || "image/png").split("/")[1] || "png").replace(/[^a-z0-9]/gi, "") || "png";
+    const fileName = (blob.name && blob.name !== "image.png") ? blob.name : `pasted_${Date.now()}.${ext}`;
+    const namedFile = new File([blob], fileName, { type: blob.type || "image/png" });
+    isUploadingPastedImage = true;
+    try {
+      activePhaseStatus = "recognizing";
+      const data = await recognizeUploadedImage(httpDrive, namedFile, {
+        tags: [],
+        scope: isOwnerMode ? "private" : "public",
+        owner: userName || "anonymous",
+      });
+      await saveLearnCard(data, namedFile.name, []);
+      const docId = data.docId || data.documentId || namedFile.name;
+      await attachDoc(
+        docId,
+        data.title || namedFile.name,
+        data.tags || [],
+        data.annotation || "",
+        data.imagePreview || "",
+        false,
+      );
+      renderImportedCard(data, namedFile.name, true);
+      lastGuestRecognized = { name: namedFile.name, payload: data };
+      await tick();
+      textareaEl?.focus();
+    } catch (err) {
+      console.error("[chat] clipboard image paste error:", err);
+      chatAppend("assistant", [{ type: "text", text: "⚠️ " + (err.message || err) }]);
+    } finally {
+      activePhaseStatus = "";
+      isUploadingPastedImage = false;
+    }
+  }
+
   // Владелец выбрал картинку в пикере на ноде — вставляем /recognize /path в ввод
   async function handleRecognizeFileSelected(e) {
     showRecognizePicker = false;
@@ -1092,7 +1138,7 @@
   }
 
   // Показать в чате локальный блок с результатом импорта (аннотация + теги)
-  function renderImportedCard(data, source) {
+  function renderImportedCard(data, source, attached = false) {
     if (!chat || !data) return;
     const title = data.title || source.split("/").pop() || "Imported document";
     const annotation = data.annotation || "";
@@ -1107,7 +1153,7 @@
         imagePreview: data.imagePreview || "",
         isImage: !!data.imagePreview,
         isDeviceImage: false,
-        attached: false,
+        attached: Boolean(attached),
         loading: false,
       },
     }]);
@@ -7240,6 +7286,7 @@ function lastFreshTitle(messages) {
           rows="1"
           placeholder={showImageToolpanel ? $_("image_prompt_placeholder", {}, "Describe the image to generate...") : $_("ask_anything", {}, "Ask anything…")}
           on:input={onComposerInput}
+          on:paste={handleChatPaste}
           on:keydown={handleKeydown}
           disabled={!chat || isStreaming}
         ></textarea>

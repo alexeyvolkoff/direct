@@ -13,6 +13,7 @@ vision, and WebRTC voice calls work transparently with zero VRAM overhead.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -29,6 +30,37 @@ logger = logging.getLogger("direct.openai_compat")
 _MODELS_CACHE: dict[str, tuple[float, list[str]]] = {}
 _MODELS_CACHE_TTL = 15.0
 _UNLOAD_CAP_CACHE: dict[str, tuple[float, bool]] = {}
+_REGISTRY_CACHE: dict[str, tuple[float, list[str]]] = {}
+_SWITCH_LOCK: asyncio.Lock | None = None
+
+_UNCENSORED_KEYWORDS = ("heretic", "uncensored", "abliterated", "meromero", "josie", "dolph", "dark", "nsfw")
+
+
+def _get_switch_lock() -> asyncio.Lock:
+    global _SWITCH_LOCK
+    if _SWITCH_LOCK is None:
+        _SWITCH_LOCK = asyncio.Lock()
+    return _SWITCH_LOCK
+
+
+def _is_uncensored_name(name: str) -> bool:
+    low = str(name or "").strip().lower()
+    return any(k in low for k in _UNCENSORED_KEYWORDS)
+
+
+def _wants_fun_model(requested: str, settings: dict[str, Any] | None = None) -> bool:
+    req = str(requested or "").strip()
+    req_low = req.lower()
+    if not req_low:
+        return False
+    if _is_uncensored_name(req_low) or "fun" in req_low:
+        return True
+    s = settings or {}
+    fun_m = str(s.get("FUN_MODEL") or "").strip().lower()
+    work_m = str(s.get("WORK_MODEL") or s.get("DEFAULT_MODEL") or "").strip().lower()
+    if fun_m and fun_m != work_m and req_low == fun_m:
+        return True
+    return False
 
 _GEMMA_CTRL_PREFIX_RE = re.compile(r"^\s*<\|(?:no)?think\|>\s*", re.IGNORECASE)
 
@@ -193,17 +225,108 @@ async def supports_strata_unload_async(
     if not force_refresh and cached and (now - cached[0]) < _MODELS_CACHE_TTL:
         return cached[1]
     capable = False
+    responded = False
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout_s, connect=1.0)) as session:
             async with session.get(f"{base}/health", headers=_auth_headers(api_key)) as resp:
                 if resp.status == 200:
+                    responded = True
                     data = await resp.json()
                     if isinstance(data, dict) and data.get("service") == "strata" and isinstance(data.get("loaded"), bool):
                         capable = True
     except Exception:
         capable = False
-    _UNLOAD_CAP_CACHE[base] = (now, capable)
+    if responded:
+        _UNLOAD_CAP_CACHE[base] = (now, capable)
+    elif cached:
+        # Preserve last known capability during brief engine restarts
+        return cached[1]
     return capable
+
+
+async def list_strata_registry_models_async(
+    base_url: str,
+    api_key: str = "",
+    force_refresh: bool = False,
+    timeout_s: float = 2.0,
+) -> list[str]:
+    """Lists ALL installed models on a PolyStrata server via `GET /api/models` (not just the currently loaded one)."""
+    base = _normalize_base_url(base_url)
+    if not base:
+        return []
+    now = time.time()
+    cached = _REGISTRY_CACHE.get(base)
+    if not force_refresh and cached and (now - cached[0]) < _MODELS_CACHE_TTL:
+        return list(cached[1])
+    models: list[str] = []
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout_s, connect=1.0)) as session:
+            async with session.get(f"{base}/api/models", headers=_auth_headers(api_key)) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    for item in (data.get("models") or []):
+                        if isinstance(item, dict) and not item.get("problem"):
+                            mid = str(item.get("id") or "").strip()
+                            if mid:
+                                models.append(mid)
+    except Exception:
+        models = []
+    if models:
+        _REGISTRY_CACHE[base] = (now, models)
+    return list(models)
+
+
+async def ensure_strata_model_loaded_async(
+    base_url: str,
+    target_model: str,
+    api_key: str = "",
+    timeout_s: float = 90.0,
+) -> bool:
+    """Hot-swaps PolyStrata to `target_model` via `POST /api/models/load` when another model is currently active.
+    Fast <1ms no-op when `target_model` is already the current model or server is a plain OpenAI endpoint."""
+    base = _normalize_base_url(base_url)
+    target = str(target_model or "").strip()
+    if not base or not target or target.lower() in ("strata", "auto", "default"):
+        return False
+    hdrs = _auth_headers(api_key)
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0, connect=1.0)) as session:
+            async with session.get(f"{base}/api/models/current", headers=hdrs) as resp:
+                if resp.status != 200:
+                    return False
+                cur = await resp.json()
+                cur_id = str(cur.get("name") or (cur.get("model") or {}).get("id") or "").strip()
+                if cur_id == target:
+                    return True
+    except Exception:
+        return False
+
+    async with _get_switch_lock():
+        # Re-check inside lock in case another concurrent request already switched
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0, connect=1.0)) as session:
+                async with session.get(f"{base}/api/models/current", headers=hdrs) as resp:
+                    if resp.status == 200:
+                        cur = await resp.json()
+                        cur_id = str(cur.get("name") or (cur.get("model") or {}).get("id") or "").strip()
+                        if cur_id == target:
+                            return True
+        except Exception:
+            return False
+
+        logger.info(f"[Strata] Switching PolyStrata model -> {target} at {base}")
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout_s, connect=3.0)) as session:
+                async with session.post(f"{base}/api/models/load", headers=hdrs, json={"model": target}) as resp:
+                    if resp.status == 200:
+                        _MODELS_CACHE.pop(base, None)
+                        logger.info(f"[Strata] Switched active PolyStrata model to {target}")
+                        return True
+                    err_txt = await resp.text()
+                    logger.warning(f"[Strata] /api/models/load ({target}) returned HTTP {resp.status}: {err_txt[:180]}")
+        except Exception as exc:
+            logger.warning(f"[Strata] Failed to switch PolyStrata model to {target}: {exc}")
+    return False
 
 
 async def unload_strata_async(
@@ -275,8 +398,10 @@ async def resolve_effective_backend_async(
     if not use_openai:
         return "ollama", cfg["ollama_url"], "", clean_model
 
-    avail = await list_openai_models_async(cfg["base_url"], cfg["api_key"], timeout_s=2.0)
-    resolved_model = _pick_openai_model(clean_model, avail)
+    avail = await list_strata_registry_models_async(cfg["base_url"], cfg["api_key"], timeout_s=1.5)
+    if not avail:
+        avail = await list_openai_models_async(cfg["base_url"], cfg["api_key"], timeout_s=2.0)
+    resolved_model = _pick_openai_model(clean_model, avail, settings=settings)
     return "openai", cfg["base_url"], cfg["api_key"], resolved_model
 
 
@@ -309,7 +434,11 @@ def resolve_effective_backend_sync(
     return "openai", cfg["base_url"], cfg["api_key"], resolved_model
 
 
-def _pick_openai_model(requested: str, available: list[str]) -> str:
+def _pick_openai_model(
+    requested: str,
+    available: list[str],
+    settings: dict[str, Any] | None = None,
+) -> str:
     req = str(requested or "").strip()
     if available:
         if req and req in available:
@@ -318,6 +447,27 @@ def _pick_openai_model(requested: str, available: list[str]) -> str:
         for a in available:
             if a.lower() == req_low:
                 return a
+        # Work vs Fun automatic selection when multiple PolyStrata models (e.g. standard + heretic) are installed
+        s = settings or {}
+        if len(available) > 1:
+            wants_fun = _wants_fun_model(req, s)
+            explicit_cfg = str(
+                (s.get("STRATA_FUN_MODEL") or os.environ.get("STRATA_FUN_MODEL") or "")
+                if wants_fun
+                else (s.get("STRATA_WORK_MODEL") or os.environ.get("STRATA_WORK_MODEL") or "")
+            ).strip()
+            if explicit_cfg:
+                for a in available:
+                    if a.lower() == explicit_cfg.lower() or explicit_cfg.lower() in a.lower():
+                        return a
+            if wants_fun:
+                for a in available:
+                    if _is_uncensored_name(a):
+                        return a
+            else:
+                for a in available:
+                    if not _is_uncensored_name(a):
+                        return a
         # Fuzzy match (e.g. 'qwen4' -> 'Qwen4-35B-A3B-Strata-Compact')
         if req_low and req_low not in ("strata", "auto", "default"):
             for a in available:
@@ -446,8 +596,11 @@ def ollama_to_openai_payload(
     if "num_predict" in opts and opts["num_predict"] is not None and int(opts["num_predict"]) > 0:
         oai["max_tokens"] = int(opts["num_predict"])
     # Gemma 4 models degrade into rare-token loops (e.g. `[RE_SQL]`) when aggressive frequency/presence
-    # penalties tuned for older models are applied; omit them for Gemma 4 to match official sampling guidance.
-    if not is_gemma4_model:
+    # penalties tuned for older models are applied; use Google's top_k=64 + gentle repetition_penalty=1.05 instead.
+    if is_gemma4_model:
+        oai["top_k"] = 64
+        oai["repetition_penalty"] = 1.05
+    else:
         if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
             oai["frequency_penalty"] = float(opts["frequency_penalty"])
         if "presence_penalty" in opts and opts["presence_penalty"] is not None:
