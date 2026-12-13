@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "Privzeto",
   "krea_dir_empty_greeting": "Zamisli si prizore skupaj z {name}!",
   "krea_dir_thinking_named": "{name} pripravlja prizor...",
-  "krea_dir_thinking_civitai_named": "{name} razpakira CivitAI prednastavitev..."
+  "krea_dir_thinking_civitai_named": "{name} razpakira CivitAI prednastavitev...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "Poveži oddaljeno GPU vozlišče za upodabljanje (Vast.ai / RunPod LinkID)",
+  "krea_render_node_header": "GPU vozlišče",
+  "krea_render_node_online": "Na spletu",
+  "krea_render_node_sleeping": "V mirovanju",
+  "krea_render_node_desc": "Klepetalni LLM in galerija v brskalniku ostaneta tukaj, ustvarjanje slik in videa pa poteka na vašem oblačnem GPU vozlišču prek LinkID.",
+  "krea_render_node_placeholder": "Prilepi LinkID GPU vozlišča...",
+  "krea_render_node_connect": "Poveži",
+  "krea_render_node_check": "Preveri",
+  "krea_render_node_disconnect": "Prekini",
+  "krea_render_node_invalid": "Neveljavna oblika LinkID",
+  "krea_render_node_sleeping_hint": "Vozlišče trenutno spi ali ni dosegljivo. Zaženite primerek na Vast.ai in poskusite znova.",
+  "krea_render_node_launch_vast": "Zaženi GPU vozlišče na Vast.ai"
 }

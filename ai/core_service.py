@@ -230,7 +230,14 @@ def get_fast_model(ctx: UserContext | None = None) -> str:
     return FAST_MODEL or (get_llm_model(ctx) if ctx else DEFAULT_MODEL)
 
 # Imaging settings #
+import p2p_comfy_client
+
 COMFY_API_URL = SETTINGS["COMFY_API_URL"]
+
+
+def get_effective_comfy_url() -> str:
+    """Returns active remote P2P Render Node ComfyUI URL when scoped, otherwise local COMFY_API_URL."""
+    return p2p_comfy_client.get_active_render_comfy_url() or COMFY_API_URL
 
 WORKFLOW_PATH = SETTINGS["WORKFLOW_PATH"]
 COMFY_OUTPUT_DIR = SETTINGS["COMFY_OUTPUT_DIR"]
@@ -3462,6 +3469,8 @@ async def _ensure_vram_for_ollama(target_model: str = "") -> None:
 
 async def is_comfy_available() -> bool:
     global _comfy_last_check, _comfy_available_cache
+    if p2p_comfy_client.is_render_node_active():
+        return True
     if not COMFY_API_URL:
         return False
     now = time.time()
@@ -3633,9 +3642,16 @@ async def generate_image_workflow(workflow) -> bytes:
             wf_timeout = int(workflow.pop("_timeout", 0) or 0)
         except Exception:
             wf_timeout = 0
-    await unload_ollama_models()
+    active_rn = p2p_comfy_client.get_active_render_node()
+    effective_comfy_url = active_rn["comfy_url"] if active_rn else COMFY_API_URL
+    if active_rn:
+        logging.info(f"[RenderNode] Dispatching ComfyUI workflow to P2P GPU node {active_rn['link_id']} ({effective_comfy_url})")
+        workflow = p2p_comfy_client.adapt_workflow_for_remote_comfy(workflow, active_rn.get("info") or {})
+        await emit_generation_progress("generating", phase="loading_models", step=0)
+    else:
+        await unload_ollama_models()
     client_id = str(uuid.uuid4())
-    ws_url = f"{COMFY_API_URL.replace('http', 'ws')}/ws?clientId={client_id}"
+    ws_url = f"{effective_comfy_url.replace('http', 'ws')}/ws?clientId={client_id}"
     
     try:
         async with aiohttp.ClientSession() as session:
@@ -3645,7 +3661,7 @@ async def generate_image_workflow(workflow) -> bytes:
                     "prompt": workflow,
                     "client_id": client_id
                 }
-                async with session.post(f"{COMFY_API_URL}/prompt", json=payload) as resp:
+                async with session.post(f"{effective_comfy_url}/prompt", json=payload) as resp:
                     resp_data = await resp.json()
                     prompt_id = resp_data.get("prompt_id")
                     logging.info(f"Prompt ID: {prompt_id}")
@@ -3720,14 +3736,14 @@ async def generate_image_workflow(workflow) -> bytes:
                                         #logging.info(f"Fetching image: {filename} [{img_type}]")
                                         
                                         params = {"filename": filename, "subfolder": subfolder, "type": img_type}
-                                        async with session.get(f"{COMFY_API_URL}/view", params=params) as img_resp:
+                                        async with session.get(f"{effective_comfy_url}/view", params=params) as img_resp:
                                             if img_resp.status == 200:
                                                 final_image_data = await img_resp.read()
                                                 final_filename = filename
                                                 logging.info(f"Image fetched: {len(final_image_data)} bytes")
                                                 
-                                                # Clean up ComfyUI temp file so it doesn't linger on host disk
-                                                comfy_base = os.path.dirname(COMFY_OUTPUT_DIR) if COMFY_OUTPUT_DIR else ""
+                                                # Clean up local ComfyUI temp file only when rendering locally
+                                                comfy_base = (os.path.dirname(COMFY_OUTPUT_DIR) if COMFY_OUTPUT_DIR else "") if not active_rn else ""
                                                 if comfy_base:
                                                     for temp_cand in [os.path.join(comfy_base, "temp", filename), os.path.join("/tmp", filename)]:
                                                         if os.path.isfile(temp_cand):
@@ -3753,7 +3769,7 @@ async def generate_image_workflow(workflow) -> bytes:
                                 if "OutOfMemory" in exc_type or "out of memory" in exc_msg.lower():
                                     try:
                                         async with session.post(
-                                            f"{COMFY_API_URL}/free",
+                                            f"{effective_comfy_url}/free",
                                             json={"unload_models": True, "free_memory": True},
                                         ) as _:
                                             logging.info("[ComfyUI] Triggered /free after CUDA OOM")
@@ -3789,12 +3805,13 @@ async def generate_image_workflow(workflow) -> bytes:
 
                 return final_image_data, final_filename
 
+    except p2p_comfy_client.RenderNodeOfflineError:
+        raise
     except Exception as e:
         logging.error(f"Error in generate_image_workflow: {e}")
-        return None, None
-
-    except Exception as e:
-        logging.error(f"Error in generate_image_workflow: {e}")
+        if active_rn:
+            p2p_comfy_client.invalidate_render_node_cache(active_rn["link_id"])
+            raise p2p_comfy_client.RenderNodeOfflineError(active_rn["link_id"], str(e)) from e
         return None, None
 
 
@@ -4230,13 +4247,14 @@ async def upload_reference_image_to_comfy(img_bytes: bytes, filename: str | None
     _cache_reference_image_bytes(filename, img_bytes)
 
     # 1. ComfyUI /upload/image API (только если локальный/удаленный ComfyUI реально запущен)
+    effective_comfy = get_effective_comfy_url()
     if await is_comfy_available():
         try:
             data = aiohttp.FormData()
             data.add_field("image", img_bytes, filename=filename, content_type="image/png")
             data.add_field("overwrite", "true")
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10.0)) as session:
-                async with session.post(f"{COMFY_API_URL}/upload/image", data=data) as resp:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15.0)) as session:
+                async with session.post(f"{effective_comfy}/upload/image", data=data) as resp:
                     if resp.status == 200:
                         resp_data = await resp.json()
                         uploaded_name = resp_data.get("name", filename)
@@ -4245,6 +4263,9 @@ async def upload_reference_image_to_comfy(img_bytes: bytes, filename: str | None
                         return uploaded_name
         except Exception as e:
             logging.warning(f"[Krea2] ComfyUI /upload/image failed: {e}")
+
+    if p2p_comfy_client.is_render_node_active():
+        return filename
 
     # 2. Прямая запись в ComfyUI input директорию при локальной доступности
     comfy_base = os.path.dirname(COMFY_OUTPUT_DIR) if COMFY_OUTPUT_DIR else ""
@@ -6355,9 +6376,12 @@ _local_strata_ring_cache: dict = {"ts": 0.0, "available": False}
 
 
 async def _local_comfy_has_strata_ring() -> bool:
-    """Check whether local ComfyUI (:8190) has `StrataRingOffload` loaded.
+    """Check whether active ComfyUI (local or remote P2P Render Node) has `StrataRingOffload` loaded.
     Caches positive hits permanently and re-checks negative hits every 60s
     so restarting ComfyUI with the plugin activates it automatically."""
+    if p2p_comfy_client.is_render_node_active():
+        active_rn = p2p_comfy_client.get_active_render_node() or {}
+        return bool((active_rn.get("info") or {}).get("has_strataring"))
     if _local_strata_ring_cache.get("available"):
         return True
     now_ts = time.time()
@@ -7015,6 +7039,31 @@ async def generate_krea2_image(
     **kwargs
 ) -> tuple[str, str, str, bytes]:
     """Генерация изображения через универсальный пайплайн Creative Studio (Krea 2 / Anima или локальный SDXL)."""
+    rn_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
+    if rn_id and not p2p_comfy_client.is_render_node_active():
+        await emit_generation_progress("warming", phase="connecting_p2p", render_node=rn_id)
+        async with p2p_comfy_client.render_node_scope(rn_id, token=getattr(ctx, "omd_key", "") or ""):
+            return await generate_krea2_image(
+                ctx=ctx,
+                prompt=prompt,
+                persona_prompt=persona_prompt,
+                persona_lora=persona_lora,
+                persona_id=persona_id,
+                persona_name=persona_name,
+                force_avatar_ref=force_avatar_ref,
+                sliders=sliders,
+                reference_image=reference_image,
+                reference_images=reference_images,
+                width=width,
+                height=height,
+                steps=steps,
+                cfg=cfg,
+                seed=seed,
+                upload_storage=upload_storage,
+                save_local=save_local,
+                **kwargs,
+            )
+
     has_any_ref = bool(reference_image or (isinstance(reference_images, list) and any(reference_images)))
     if not prompt and not persona_prompt and not has_any_ref:
         raise Exception("Укажите промпт или выберите персону для генерации.")
@@ -9049,11 +9098,12 @@ async def generate_video_workflow(
     """
     local_wf = json.loads(json.dumps(workflow))
     local_wf.setdefault("_timeout", 1800)
-    # Graceful fallback if local ComfyUI does not have Ref2VAVSAGatePatch installed
+    # Graceful fallback if active ComfyUI does not have Ref2VAVSAGatePatch installed
+    effective_comfy = get_effective_comfy_url()
     if "2_vsa" in local_wf:
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3.0)) as sess:
-                async with sess.get(f"{COMFY_API_URL}/object_info/Ref2VAVSAGatePatch") as r:
+                async with sess.get(f"{effective_comfy}/object_info/Ref2VAVSAGatePatch") as r:
                     has_vsa = (r.status == 200) and bool(await r.json())
             if not has_vsa:
                 local_wf.pop("2_vsa", None)
@@ -9151,6 +9201,27 @@ async def generate_krea_video(
         and seamlessly stitches +5.0s (119 new frames) onto the original clip.
     Returns (mp4_filename, title, description, mp4_bytes, cover_jpeg_bytes).
     """
+    rn_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
+    if rn_id and not p2p_comfy_client.is_render_node_active():
+        await emit_generation_progress("warming", phase="connecting_p2p", render_node=rn_id)
+        async with p2p_comfy_client.render_node_scope(rn_id, token=getattr(ctx, "omd_key", "") or ""):
+            return await generate_krea_video(
+                ctx=ctx,
+                prompt=prompt,
+                persona_prompt=persona_prompt,
+                persona_name=persona_name,
+                reference_image=reference_image,
+                reference_images=reference_images,
+                width=width,
+                height=height,
+                duration=duration,
+                quality=quality,
+                steps=steps,
+                seed=seed,
+                save_local=save_local,
+                **kwargs,
+            )
+
     raw_extend_ref = str(kwargs.get("extend_video") or "").strip()
     persona_id = str(kwargs.get("persona_id") or "").strip()
     req_ref_mode = str(kwargs.get("video_ref_mode") or "auto").strip().lower()
@@ -16162,6 +16233,19 @@ def resolve_local_target_dir(ctx: UserContext, subfolder: str = "generated") -> 
 async def generate_image(ctx: UserContext, prompt, chat: str = 'default', update_history: bool = True, use_default_lora: bool = True, prompt_id: str | None = None, upload_storage: bool = True) -> tuple[str, str, str, bytes]:
     if not prompt:
         raise Exception("Please explain what do you want to see.")
+
+    rn_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
+    if rn_id and not p2p_comfy_client.is_render_node_active():
+        async with p2p_comfy_client.render_node_scope(rn_id, token=getattr(ctx, "omd_key", "") or ""):
+            return await generate_image(
+                ctx=ctx,
+                prompt=prompt,
+                chat=chat,
+                update_history=update_history,
+                use_default_lora=use_default_lora,
+                prompt_id=prompt_id,
+                upload_storage=upload_storage,
+            )
 
     if ctx is not None:
         ctx._last_desc_sensitive = False

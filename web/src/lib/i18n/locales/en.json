@@ -2189,5 +2189,18 @@
   "krea_dir_seat_default_badge": "Default",
   "krea_dir_empty_greeting": "Brainstorm scenes with {name}!",
   "krea_dir_thinking_named": "{name} is staging the scene...",
-  "krea_dir_thinking_civitai_named": "{name} is unpacking the CivitAI preset..."
+  "krea_dir_thinking_civitai_named": "{name} is unpacking the CivitAI preset...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "Connect a remote GPU Render Node (Vast.ai / RunPod LinkID)",
+  "krea_render_node_header": "GPU Render Node",
+  "krea_render_node_online": "Online",
+  "krea_render_node_sleeping": "Sleeping",
+  "krea_render_node_desc": "Keep your chat LLM and browser gallery here while routing image & video rendering to your cloud GPU node by LinkID.",
+  "krea_render_node_placeholder": "Paste GPU Node LinkID...",
+  "krea_render_node_connect": "Connect",
+  "krea_render_node_check": "Check",
+  "krea_render_node_disconnect": "Disconnect",
+  "krea_render_node_invalid": "Invalid LinkID format",
+  "krea_render_node_sleeping_hint": "Node is currently sleeping or offline. Start your Vast.ai / cloud instance and retry.",
+  "krea_render_node_launch_vast": "Launch GPU node on Vast.ai"
 }

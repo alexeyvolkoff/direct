@@ -49,6 +49,7 @@ export function isVirtualAiNodeChoice(choice) {
 const CHOICE_KEY = "omd_ai_node_choice";
 const AI_MODE_KEY = "omd_ai_mode";
 const INFERENCE_NODE_KEY = "omd_ai_infer_node";
+const RENDER_NODE_KEY = "omd_render_node_id";
 const CUSTOM_AI_NODES_KEY = "omd_custom_ai_nodes";
 
 export function readCustomAiNodesFromStorage() {
@@ -186,6 +187,11 @@ function readInferenceNodeFromStorage() {
   return (localStorage.getItem(INFERENCE_NODE_KEY) || "").trim();
 }
 
+function readRenderNodeFromStorage() {
+  if (typeof localStorage === "undefined") return "";
+  return (localStorage.getItem(RENDER_NODE_KEY) || "").trim();
+}
+
 function readAckFromStorage() {
   if (typeof localStorage === "undefined") return false;
   try {
@@ -208,6 +214,7 @@ export const aiNodeStore = writable({
   info: null,      // {linkID, name, shareName, owner} from gateway
   aiMode: readAiModeFromStorage(),
   inferenceNodeId: readInferenceNodeFromStorage(),
+  renderNodeId: readRenderNodeFromStorage(),
   customNodes: readCustomAiNodesFromStorage(),
   hydrated: false,
 });
@@ -223,19 +230,24 @@ export function isHordeAiActive(state) {
 // Routing headers for onmychat requests.
 export function aiOnmychatHeaders(state) {
   if (!state) return {};
+  const headers = {};
+  if (state.renderNodeId) {
+    headers["X-OMD-Render-Node"] = state.renderNodeId;
+  }
   if (state.choice === AI_NODE_MODE_HORDE || state.aiMode === AI_MODE_HORDE) {
-    return { "X-OMD-Ai-Mode": "horde" };
+    headers["X-OMD-Ai-Mode"] = "horde";
+    return headers;
   }
   if (state.aiMode === AI_MODE_HYBRID) {
-    return { "X-OMD-Ai-Mode": "hybrid" };
+    headers["X-OMD-Ai-Mode"] = "hybrid";
+    return headers;
   }
   if (state.aiMode === AI_MODE_AGENTIC && state.inferenceNodeId) {
-    return {
-      "X-OMD-Ai-Mode": "agentic",
-      "X-OMD-Ai-Node": state.inferenceNodeId,
-    };
+    headers["X-OMD-Ai-Mode"] = "agentic";
+    headers["X-OMD-Ai-Node"] = state.inferenceNodeId;
+    return headers;
   }
-  return {};
+  return headers;
 }
 
 // Effective AI node + Horde credentials merged into chat/studio request settings.
@@ -268,6 +280,7 @@ export function getClientHordeSettings(baseSettings = null) {
   };
   if (hordeApiKey) out.horde_api_key = hordeApiKey;
   if (hordeModel) out.horde_model = hordeModel;
+  if (st.renderNodeId) out.render_node = st.renderNodeId;
   return out;
 }
 
@@ -278,6 +291,7 @@ export function hydrateAiNodeState() {
     ack: readAckFromStorage(),
     aiMode: readAiModeFromStorage(),
     inferenceNodeId: readInferenceNodeFromStorage(),
+    renderNodeId: readRenderNodeFromStorage(),
     customNodes: readCustomAiNodesFromStorage(),
     hydrated: true,
   }));
@@ -305,6 +319,19 @@ export function setInferenceNode(linkId) {
     else localStorage.removeItem(INFERENCE_NODE_KEY);
   }
   aiNodeStore.update((s) => ({ ...s, inferenceNodeId: id }));
+}
+
+export function setRenderNode(linkId) {
+  const id = (linkId || "").trim();
+  if (typeof localStorage !== "undefined") {
+    if (id) localStorage.setItem(RENDER_NODE_KEY, id);
+    else localStorage.removeItem(RENDER_NODE_KEY);
+  }
+  aiNodeStore.update((s) => ({ ...s, renderNodeId: id }));
+}
+
+export function clearRenderNode() {
+  setRenderNode("");
 }
 
 export function acceptPublicAiAgreement() {

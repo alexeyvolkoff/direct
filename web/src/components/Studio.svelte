@@ -26,7 +26,7 @@
     hasSensitiveTag,
     stripSensitiveHashtags
   } from "../lib/content-mode.js";
-  import { aiNodeStore, aiOnmychatHeaders, getClientHordeSettings } from "../lib/ai-node.js";
+  import { aiNodeStore, aiOnmychatHeaders, getClientHordeSettings, setRenderNode, clearRenderNode } from "../lib/ai-node.js";
   import {
     pushSubViewHistory,
     dismissSubViewHistory,
@@ -107,13 +107,80 @@
 
   let _lastSyncedAiNodeSig = "";
   $: {
-    const sig = `${$aiNodeStore?.choice || ""}:${$aiNodeStore?.aiMode || ""}`;
+    const sig = `${$aiNodeStore?.choice || ""}:${$aiNodeStore?.aiMode || ""}:${$aiNodeStore?.renderNodeId || ""}`;
     if (statusLoadedOnce && sig !== _lastSyncedAiNodeSig) {
       _lastSyncedAiNodeSig = sig;
       refreshStudioStatusAndPresets();
     } else if (!statusLoadedOnce) {
       _lastSyncedAiNodeSig = sig;
     }
+  }
+
+  let showRenderNodePopup = false;
+  let renderNodeInput = "";
+  let renderNodeInfo = null;
+  let isProbingRenderNode = false;
+  let renderNodeError = "";
+
+  $: activeRenderNodeId = ($aiNodeStore?.renderNodeId || "").trim();
+  $: renderNodeShortLabel = (() => {
+    if (!activeRenderNodeId) return $_("krea_render_node_btn", {}, "GPU");
+    if (renderNodeInfo?.online && renderNodeInfo?.gpu_name) {
+      const shortGpu = String(renderNodeInfo.gpu_name).replace(/NVIDIA GeForce\s+/i, "").replace(/NVIDIA\s+/i, "").trim();
+      return shortGpu.length > 16 ? shortGpu.slice(0, 16) : shortGpu;
+    }
+    return activeRenderNodeId.slice(0, 8);
+  })();
+
+  async function probeAndSaveRenderNode(targetId = null, force = true) {
+    const cleanId = String(targetId !== null ? targetId : renderNodeInput || activeRenderNodeId || "").trim();
+    if (!cleanId) return;
+    if (!/^[a-zA-Z0-9_-]{6,80}$/.test(cleanId)) {
+      renderNodeError = $_("krea_render_node_invalid", {}, "Invalid LinkID format");
+      return;
+    }
+    isProbingRenderNode = true;
+    renderNodeError = "";
+    try {
+      const fetchFn = getKreaFetch();
+      const res = await fetchFn("/krea/render-node/probe", {
+        method: "POST",
+        headers: buildAuthHeaders(),
+        body: JSON.stringify({
+          omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
+          link_id: cleanId,
+          force,
+          settings: getClientHordeSettings(),
+        }),
+      });
+      setRenderNode(cleanId);
+      renderNodeInput = cleanId;
+      if (res && res.ok) {
+        const info = await res.json();
+        renderNodeInfo = info;
+        if (!info.online) {
+          renderNodeError = $_("krea_render_node_sleeping_hint", {}, "Node is currently sleeping or offline. Start your Vast.ai / cloud instance and retry.");
+        }
+      } else {
+        renderNodeInfo = { link_id: cleanId, online: false, state: "offline" };
+        renderNodeError = $_("krea_render_node_sleeping_hint", {}, "Node is currently sleeping or offline. Start your Vast.ai / cloud instance and retry.");
+      }
+      await refreshStudioStatusAndPresets();
+    } catch (err) {
+      renderNodeInfo = { link_id: cleanId, online: false, state: "offline" };
+      renderNodeError = err?.message || $_("krea_render_node_sleeping_hint", {}, "Node is currently sleeping or offline. Start your Vast.ai / cloud instance and retry.");
+    } finally {
+      isProbingRenderNode = false;
+    }
+  }
+
+  async function disconnectRenderNode() {
+    clearRenderNode();
+    renderNodeInfo = null;
+    renderNodeInput = "";
+    renderNodeError = "";
+    showRenderNodePopup = false;
+    await refreshStudioStatusAndPresets();
   }
 
   function toggleStudioContentMode() {
@@ -5874,6 +5941,9 @@
     if (showAdvancedSettings && !e.target.closest(".advanced-settings-control")) {
       closeAdvancedSettings();
     }
+    if (showRenderNodePopup && !e.target.closest(".render-node-control")) {
+      showRenderNodePopup = false;
+    }
     if (activeRefPopoverIdx !== null && !e.target.closest(".ref-chip-wrap")) {
       activeRefPopoverIdx = null;
     }
@@ -8331,8 +8401,13 @@
         mediaGenDisabled = Boolean(data && data.media_generation_disabled === true);
         _lastSyncedPresetsMode = effectiveContentMode;
         if (data && data.tier) studioTier = data.tier;
-        if (data && (data.krea_backend === "local" || data.krea_backend === "modal")) {
+        if (data && (data.krea_backend === "local" || data.krea_backend === "modal" || data.krea_backend === "render_node")) {
           kreaBackendMode = data.krea_backend;
+        }
+        if (data && data.render_node && typeof data.render_node === "object") {
+          renderNodeInfo = data.render_node;
+        } else if (!activeRenderNodeId) {
+          renderNodeInfo = null;
         }
         uncensoredEntitled = Boolean((data && data.uncensored === true) || isPrivateMode);
         kreaAllowed = Boolean(data && data.krea_allowed === true);
@@ -9784,6 +9859,125 @@
           <span class="pill-chevron">{showSlidersPanel ? "▼" : "▲"}</span>
         </button>
 
+        <!-- GPU Render Node Control (P2P Vast.ai / Cloud GPU by LinkID) -->
+        <div class="render-node-control" class:active={showRenderNodePopup}>
+          <button
+            type="button"
+            class="render-node-pill"
+            class:connected={Boolean(activeRenderNodeId && renderNodeInfo?.online)}
+            class:sleeping={Boolean(activeRenderNodeId && !renderNodeInfo?.online)}
+            class:open={showRenderNodePopup}
+            title={activeRenderNodeId
+              ? (renderNodeInfo?.online
+                ? `${renderNodeInfo.gpu_name || "GPU"} (${activeRenderNodeId})`
+                : $_("krea_render_node_sleeping_hint", {}, "Node is currently sleeping or offline. Start your Vast.ai / cloud instance and retry."))
+              : $_("krea_render_node_title", {}, "Connect a remote GPU Render Node (Vast.ai / RunPod LinkID)")}
+            on:click={(e) => {
+              e.stopPropagation();
+              showRenderNodePopup = !showRenderNodePopup;
+              if (showRenderNodePopup) {
+                renderNodeInput = activeRenderNodeId || renderNodeInput;
+                showAdvancedSettings = false;
+                showStyleDropdown = false;
+                showArchetypeDropdown = false;
+              }
+            }}
+          >
+            <span class="rn-dot" class:online={Boolean(activeRenderNodeId && renderNodeInfo?.online)} class:offline={Boolean(activeRenderNodeId && !renderNodeInfo?.online)}></span>
+            <span class="pill-label-desktop">{renderNodeShortLabel}</span>
+            <span class="pill-label-mobile">⚡</span>
+            <span class="pill-chevron">{showRenderNodePopup ? "▼" : "▲"}</span>
+          </button>
+
+          {#if showRenderNodePopup}
+            <!-- svelte-ignore a11y-click-events-have-key-events -->
+            <!-- svelte-ignore a11y-no-static-element-interactions -->
+            <div class="dropdown-popup-menu render-node-popup" transition:fade={{ duration: 100 }} on:click|stopPropagation>
+              <div class="popup-menu-header">
+                <span>{$_("krea_render_node_header", {}, "GPU Render Node")}</span>
+                {#if activeRenderNodeId}
+                  <span class="rn-status-badge" class:online={Boolean(renderNodeInfo?.online)} class:offline={!renderNodeInfo?.online}>
+                    {renderNodeInfo?.online ? $_("krea_render_node_online", {}, "Online") : $_("krea_render_node_sleeping", {}, "Sleeping")}
+                  </span>
+                {/if}
+              </div>
+              <p class="rn-desc">
+                {$_("krea_render_node_desc", {}, "Keep your chat LLM and browser gallery here while routing image & video rendering to your cloud GPU node by LinkID.")}
+              </p>
+              <div class="rn-input-row">
+                <input
+                  type="text"
+                  class="rn-link-input"
+                  placeholder={$_("krea_render_node_placeholder", {}, "Paste GPU Node LinkID...")}
+                  bind:value={renderNodeInput}
+                  on:keydown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      probeAndSaveRenderNode(renderNodeInput, true);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  class="rn-connect-btn"
+                  disabled={isProbingRenderNode || !renderNodeInput.trim()}
+                  on:click={() => probeAndSaveRenderNode(renderNodeInput, true)}
+                >
+                  {isProbingRenderNode ? "..." : $_("krea_render_node_connect", {}, "Connect")}
+                </button>
+              </div>
+              {#if activeRenderNodeId && renderNodeInfo}
+                <div class="rn-details-box" class:online={Boolean(renderNodeInfo.online)}>
+                  {#if renderNodeInfo.online}
+                    <div class="rn-gpu-line">
+                      <strong>{renderNodeInfo.gpu_name || "Cloud GPU"}</strong>
+                      {#if renderNodeInfo.vram_gb}
+                        <span>• {renderNodeInfo.vram_gb} GB</span>
+                      {/if}
+                    </div>
+                    <div class="rn-tags">
+                      {#if renderNodeInfo.has_strataring}<span class="rn-chip">StrataRing</span>{/if}
+                      {#if renderNodeInfo.has_krea2}<span class="rn-chip">Krea 2 BF16</span>{/if}
+                      {#if renderNodeInfo.has_zimage}<span class="rn-chip">Z-Image</span>{/if}
+                      {#if renderNodeInfo.has_minimax_h3}<span class="rn-chip">MiniMax H3</span>{/if}
+                      {#if renderNodeInfo.has_sdxl}<span class="rn-chip">SDXL</span>{/if}
+                    </div>
+                  {:else}
+                    <div class="rn-offline-text">
+                      {$_("krea_render_node_sleeping_hint", {}, "Node is currently sleeping or offline. Start your Vast.ai / cloud instance and retry.")}
+                    </div>
+                  {/if}
+                  <div class="rn-footer-actions">
+                    <button
+                      type="button"
+                      class="mini-act-btn"
+                      disabled={isProbingRenderNode}
+                      on:click={() => probeAndSaveRenderNode(activeRenderNodeId, true)}
+                    >
+                      ↻ {$_("krea_render_node_check", {}, "Check")}
+                    </button>
+                    <button
+                      type="button"
+                      class="mini-act-btn"
+                      on:click={disconnectRenderNode}
+                    >
+                      {$_("krea_render_node_disconnect", {}, "Disconnect")}
+                    </button>
+                  </div>
+                </div>
+              {/if}
+              {#if renderNodeError && (!renderNodeInfo || renderNodeInfo.online)}
+                <div class="rn-error-msg">{renderNodeError}</div>
+              {/if}
+              <div class="rn-template-link">
+                <a href="https://cloud.vast.ai/create/?template_id=716252ccb1c0cbafc79d89f0e2577c43" target="_blank" rel="noopener noreferrer">
+                  ↗ {$_("krea_render_node_launch_vast", {}, "Launch GPU node on Vast.ai")}
+                </a>
+              </div>
+            </div>
+          {/if}
+        </div>
+
         <!-- Gear Settings Control (Extreme Right) -->
         <div class="advanced-settings-control" class:active={showAdvancedSettings}>
           <button
@@ -9795,6 +9989,7 @@
               e.stopPropagation();
               showAdvancedSettings = !showAdvancedSettings;
               if (showAdvancedSettings) {
+                showRenderNodePopup = false;
                 showStyleDropdown = false;
                 showArchetypeDropdown = false;
               }
@@ -20115,6 +20310,246 @@
     background: #8b5cf6;
     border-color: transparent;
     color: #ffffff;
+  }
+
+  /* GPU Render Node pill & popup (dark + light themes) */
+  .render-node-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .render-node-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e6d5e0;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .render-node-pill:hover,
+  .render-node-pill.open {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(167, 139, 250, 0.55);
+  }
+  .render-node-pill.connected {
+    border-color: rgba(16, 185, 129, 0.5);
+    background: rgba(16, 185, 129, 0.12);
+    color: #a7f3d0;
+  }
+  .render-node-pill.sleeping {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fde68a;
+  }
+  .rn-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+  }
+  .rn-dot.online {
+    background: #10b981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+  }
+  .rn-dot.offline {
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+  }
+  .render-node-popup {
+    right: 0;
+    left: auto;
+    width: 310px;
+    max-width: calc(100vw - 24px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 60;
+  }
+  .rn-status-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .rn-status-badge.online {
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+  }
+  .rn-status-badge.offline {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+  }
+  .rn-desc {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #b79eb0;
+  }
+  .rn-input-row {
+    display: flex;
+    gap: 6px;
+  }
+  .rn-link-input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(15, 10, 16, 0.7);
+    color: #f8edf4;
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .rn-connect-btn {
+    padding: 6px 11px;
+    border-radius: 7px;
+    border: none;
+    background: #8b5cf6;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .rn-connect-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .rn-details-box {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rn-details-box.online {
+    border-color: rgba(16, 185, 129, 0.38);
+    background: rgba(16, 185, 129, 0.08);
+  }
+  .rn-gpu-line {
+    font-size: 12px;
+    color: #f2e5ed;
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .rn-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .rn-chip {
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(139, 92, 246, 0.22);
+    color: #ddd6fe;
+  }
+  .rn-offline-text {
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: #fde68a;
+  }
+  .rn-footer-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .rn-error-msg {
+    font-size: 11.5px;
+    color: #fca5a5;
+  }
+  .rn-template-link {
+    font-size: 11.5px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .rn-template-link a {
+    color: #c4b5fd;
+    text-decoration: none;
+  }
+  .rn-template-link a:hover {
+    text-decoration: underline;
+  }
+
+  .krea-studio-root.light-theme .render-node-pill {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .render-node-pill:hover,
+  .krea-studio-root.light-theme .render-node-pill.open {
+    background: #F7ECF2;
+    border-color: #8b5cf6;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .render-node-pill.connected {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .render-node-pill.sleeping {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #92400e;
+  }
+  .krea-studio-root.light-theme .rn-dot {
+    background: #b8a3b2;
+  }
+  .krea-studio-root.light-theme .rn-status-badge.online {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .rn-status-badge.offline {
+    background: #fef3c7;
+    color: #92400e;
+  }
+  .krea-studio-root.light-theme .rn-desc {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .rn-link-input {
+    background: #ffffff;
+    border-color: #D8C4D1;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .rn-details-box {
+    background: #fffbeb;
+    border-color: #fbbf24;
+  }
+  .krea-studio-root.light-theme .rn-details-box.online {
+    background: #ecfdf5;
+    border-color: #34d399;
+  }
+  .krea-studio-root.light-theme .rn-gpu-line {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .rn-chip {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .rn-offline-text {
+    color: #92400e;
+  }
+  .krea-studio-root.light-theme .rn-error-msg {
+    color: #b91c1c;
+  }
+  .krea-studio-root.light-theme .rn-template-link {
+    border-top-color: #E6D3DF;
+  }
+  .krea-studio-root.light-theme .rn-template-link a {
+    color: #6d28d9;
   }
   .krea-studio-root.light-theme .director-seat-trigger:hover,
   .krea-studio-root.light-theme .director-seat-trigger.open {

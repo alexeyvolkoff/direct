@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "預設",
   "krea_dir_empty_greeting": "和 {name} 一起構思精彩場景！",
   "krea_dir_thinking_named": "{name} 正在構思場景...",
-  "krea_dir_thinking_civitai_named": "{name} 正在解析 CivitAI 預設..."
+  "krea_dir_thinking_civitai_named": "{name} 正在解析 CivitAI 預設...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "透過 LinkID 連線遠端 GPU 算圖節點（Vast.ai / RunPod）",
+  "krea_render_node_header": "GPU 算圖節點",
+  "krea_render_node_online": "在線",
+  "krea_render_node_sleeping": "休眠",
+  "krea_render_node_desc": "聊天 LLM 與瀏覽器圖庫保留在此，影像與影片算圖透過 LinkID 導向你的雲端 GPU 節點。",
+  "krea_render_node_placeholder": "貼上 GPU 節點 LinkID...",
+  "krea_render_node_connect": "連線",
+  "krea_render_node_check": "檢查",
+  "krea_render_node_disconnect": "中斷",
+  "krea_render_node_invalid": "LinkID 格式無效",
+  "krea_render_node_sleeping_hint": "節點目前休眠或離線。請啟動 Vast.ai 實例後再重試。",
+  "krea_render_node_launch_vast": "在 Vast.ai 啟動 GPU 節點"
 }

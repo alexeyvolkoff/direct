@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "Domyślna",
   "krea_dir_empty_greeting": "Wymyślaj sceny razem z {name}!",
   "krea_dir_thinking_named": "{name} układa scenę...",
-  "krea_dir_thinking_civitai_named": "{name} rozpakowuje preset z CivitAI..."
+  "krea_dir_thinking_civitai_named": "{name} rozpakowuje preset z CivitAI...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "Podłącz zdalny węzeł renderujący GPU (LinkID Vast.ai / RunPod)",
+  "krea_render_node_header": "Węzeł renderujący GPU",
+  "krea_render_node_online": "Online",
+  "krea_render_node_sleeping": "Uśpiony",
+  "krea_render_node_desc": "Czat LLM i galeria w przeglądarce zostają tutaj, a generowanie obrazów i wideo trafia do Twojego węzła GPU w chmurze przez LinkID.",
+  "krea_render_node_placeholder": "Wklej LinkID węzła GPU...",
+  "krea_render_node_connect": "Połącz",
+  "krea_render_node_check": "Sprawdź",
+  "krea_render_node_disconnect": "Rozłącz",
+  "krea_render_node_invalid": "Nieprawidłowy format LinkID",
+  "krea_render_node_sleeping_hint": "Węzeł jest uśpiony lub offline. Uruchom instancję na Vast.ai i spróbuj ponownie.",
+  "krea_render_node_launch_vast": "Uruchom węzeł GPU na Vast.ai"
 }

@@ -19,7 +19,7 @@
   import { setSshIdentity, clearSshIdentity } from "./lib/identity/ssh-credentials.js";
   import { setMcpKeysIdentity, clearMcpKeysIdentity } from "./lib/mcp-keys.js";
   import { getSharedGatewayChannel } from "./lib/gateway-channel.js";
-  import { aiNodeStore, hydrateAiNodeState, refreshPublicAiNode, setAiNodeChoice, acceptPublicAiAgreement, applyRemotePublicAiAck, aiOnmychatHeaders, isVirtualAiNodeChoice, addCustomAiNode, connectGuestAiNode, AI_NODE_MODE_AUTO, AI_NODE_MODE_PUBLIC, AI_NODE_MODE_HORDE, AI_NODE_AGREEMENT_VERSION } from "./lib/ai-node.js";
+  import { aiNodeStore, hydrateAiNodeState, refreshPublicAiNode, setAiNodeChoice, setRenderNode, acceptPublicAiAgreement, applyRemotePublicAiAck, aiOnmychatHeaders, isVirtualAiNodeChoice, addCustomAiNode, connectGuestAiNode, AI_NODE_MODE_AUTO, AI_NODE_MODE_PUBLIC, AI_NODE_MODE_HORDE, AI_NODE_AGREEMENT_VERSION } from "./lib/ai-node.js";
   import { ensureAssistantDefaults } from "./lib/assistant-defaults.js";
   import { setOmdKeyIdentity, clearOmdKeyIdentity, getStoredOmdKey, storeOmdKey, getGatewayBase } from "./lib/omd-key.js";
   import PdfViewer from "./components/PdfViewer.svelte";
@@ -1234,6 +1234,15 @@
           console.warn("[App] ?ai_node deep-link connect deferred:", err?.message || err);
         });
         initParams.delete("ai_node");
+        const restSearch = initParams.toString();
+        const cleanedUrl = window.location.pathname + (restSearch ? `?${restSearch}` : "") + window.location.hash;
+        window.history.replaceState({}, "", cleanedUrl);
+      }
+      const initRenderNodeParam = (initParams.get("render_node") || initParams.get("gpu_node") || "").trim();
+      if (initRenderNodeParam && /^[a-zA-Z0-9_-]{6,80}$/.test(initRenderNodeParam)) {
+        setRenderNode(initRenderNodeParam);
+        initParams.delete("render_node");
+        initParams.delete("gpu_node");
         const restSearch = initParams.toString();
         const cleanedUrl = window.location.pathname + (restSearch ? `?${restSearch}` : "") + window.location.hash;
         window.history.replaceState({}, "", cleanedUrl);

@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "پیش‌فرض",
   "krea_dir_empty_greeting": "همراه با {name} صحنه‌پردازی کنید!",
   "krea_dir_thinking_named": "{name} در حال طراحی صحنه است...",
-  "krea_dir_thinking_civitai_named": "{name} در حال استخراج تنظیمات CivitAI است..."
+  "krea_dir_thinking_civitai_named": "{name} در حال استخراج تنظیمات CivitAI است...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "اتصال به نود رندر GPU از راه دور (LinkID از Vast.ai / RunPod)",
+  "krea_render_node_header": "نود رندر GPU",
+  "krea_render_node_online": "آنلاین",
+  "krea_render_node_sleeping": "خواب",
+  "krea_render_node_desc": "چت LLM و گالری مرورگر اینجا می‌ماند و تولید تصویر و ویدیو با LinkID به نود GPU ابری شما ارسال می‌شود.",
+  "krea_render_node_placeholder": "LinkID نود GPU را وارد کنید...",
+  "krea_render_node_connect": "اتصال",
+  "krea_render_node_check": "بررسی",
+  "krea_render_node_disconnect": "قطع اتصال",
+  "krea_render_node_invalid": "قالب LinkID نامعتبر است",
+  "krea_render_node_sleeping_hint": "نود در حال حاضر خاموش یا در حالت خواب است. نمونه Vast.ai را روشن کرده و دوباره بررسی کنید.",
+  "krea_render_node_launch_vast": "راه‌اندازی نود GPU در Vast.ai"
 }

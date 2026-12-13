@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "Zadano",
   "krea_dir_empty_greeting": "Osmišljavajte scene zajedno s {name}!",
   "krea_dir_thinking_named": "{name} priprema scenu...",
-  "krea_dir_thinking_civitai_named": "{name} raspakirava CivitAI preset..."
+  "krea_dir_thinking_civitai_named": "{name} raspakirava CivitAI preset...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "Poveži udaljeni GPU render čvor (Vast.ai / RunPod LinkID)",
+  "krea_render_node_header": "GPU render čvor",
+  "krea_render_node_online": "Na mreži",
+  "krea_render_node_sleeping": "Spava",
+  "krea_render_node_desc": "Zadrži chat LLM i galeriju preglednika ovdje dok se generiranje slika i videa usmjerava na tvoj cloud GPU čvor putem LinkID-a.",
+  "krea_render_node_placeholder": "Zalijepi LinkID GPU čvora...",
+  "krea_render_node_connect": "Poveži",
+  "krea_render_node_check": "Provjeri",
+  "krea_render_node_disconnect": "Odspoji",
+  "krea_render_node_invalid": "Neispravan format LinkID-a",
+  "krea_render_node_sleeping_hint": "Čvor trenutno spava ili nije na mreži. Pokreni svoju Vast.ai instancu i pokušaj ponovno.",
+  "krea_render_node_launch_vast": "Pokreni GPU čvor na Vast.ai"
 }

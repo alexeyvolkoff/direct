@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "За замовчуванням",
   "krea_dir_empty_greeting": "Пофантазуй разом із {name}!",
   "krea_dir_thinking_named": "{name} вигадує сцену...",
-  "krea_dir_thinking_civitai_named": "{name} розбирає пресет із CivitAI..."
+  "krea_dir_thinking_civitai_named": "{name} розбирає пресет із CivitAI...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "Підключити віддалений GPU-вузол рендеру (LinkID з Vast.ai / RunPod)",
+  "krea_render_node_header": "GPU-вузол рендеру",
+  "krea_render_node_online": "Онлайн",
+  "krea_render_node_sleeping": "Спить",
+  "krea_render_node_desc": "Чат-LLM і галерея в браузері залишаються тут, а генерація зображень і відео йде на ваш хмарний GPU-вузол за LinkID.",
+  "krea_render_node_placeholder": "Вставте LinkID GPU-вузла...",
+  "krea_render_node_connect": "Підключити",
+  "krea_render_node_check": "Перевірити",
+  "krea_render_node_disconnect": "Відключити",
+  "krea_render_node_invalid": "Невірний формат LinkID",
+  "krea_render_node_sleeping_hint": "Вузол зараз спить або офлайн. Запустіть інстанс на Vast.ai і повторіть перевірку.",
+  "krea_render_node_launch_vast": "Запустити GPU-вузол на Vast.ai"
 }

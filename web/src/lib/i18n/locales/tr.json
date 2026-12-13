@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "Varsayılan",
   "krea_dir_empty_greeting": "{name} ile birlikte sahneler hayal et!",
   "krea_dir_thinking_named": "{name} sahneyi hazırlıyor...",
-  "krea_dir_thinking_civitai_named": "{name} CivitAI ön ayarını çözümlüyor..."
+  "krea_dir_thinking_civitai_named": "{name} CivitAI ön ayarını çözümlüyor...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "Uzak GPU Render Düğümü bağla (Vast.ai / RunPod LinkID)",
+  "krea_render_node_header": "GPU Render Düğümü",
+  "krea_render_node_online": "Çevrimiçi",
+  "krea_render_node_sleeping": "Uykuda",
+  "krea_render_node_desc": "Sohbet LLM ve tarayıcı galerisi burada kalırken görsel ve video oluşturma LinkID üzerinden bulut GPU düğümünüze yönlendirilir.",
+  "krea_render_node_placeholder": "GPU Düğümü LinkID yapıştırın...",
+  "krea_render_node_connect": "Bağlan",
+  "krea_render_node_check": "Kontrol et",
+  "krea_render_node_disconnect": "Bağlantıyı kes",
+  "krea_render_node_invalid": "Geçersiz LinkID biçimi",
+  "krea_render_node_sleeping_hint": "Düğüm şu anda uykuda veya çevrimdışı. Vast.ai örneğinizi başlatıp tekrar deneyin.",
+  "krea_render_node_launch_vast": "Vast.ai üzerinde GPU düğümü başlat"
 }

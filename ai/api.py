@@ -111,6 +111,7 @@ import core_service
 import user_context
 import horde_client
 import agentic_tunnel
+import p2p_comfy_client
 
 # Create a global session for proxying to avoid socket exhaustion
 _proxy_session = None
@@ -4320,6 +4321,20 @@ def _apply_request_ai_headers(request: Request, ctx, explicit_settings: dict | N
     hdr_horde_model = (request.headers.get("X-OMD-Horde-Model") or "").strip()
     if hdr_horde_model and "horde_model" not in explicit:
         ctx.settings["horde_model"] = hdr_horde_model
+    # Remote P2P GPU Render Node (e.g. Vast.ai / RunPod ComfyUI+StrataRing by LinkID)
+    raw_hdr_rn = request.headers.get("X-OMD-Render-Node")
+    if raw_hdr_rn is not None:
+        clean_rn = p2p_comfy_client.sanitize_render_node_id(raw_hdr_rn)
+        ctx.render_node_id = clean_rn
+        ctx.settings["render_node"] = clean_rn
+    elif isinstance(explicit, dict) and ("render_node" in explicit or "render_node_id" in explicit):
+        clean_rn = p2p_comfy_client.sanitize_render_node_id(
+            explicit.get("render_node") if "render_node" in explicit else explicit.get("render_node_id")
+        )
+        ctx.render_node_id = clean_rn
+        ctx.settings["render_node"] = clean_rn
+    else:
+        ctx.render_node_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
 
 
 def _can_bypass_guest_prompt_safety(ctx) -> bool:
@@ -4347,6 +4362,39 @@ async def _check_effective_krea_status(ctx) -> dict:
         res["horde_only"] = True
         res["uncensored"] = bool(res.get("uncensored") or core_service.is_personal_horde_uncensored_allowed(ctx))
         res["krea_notice"] = ""
+        return res
+
+    rn_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
+    if rn_id:
+        rn_info = await p2p_comfy_client.probe_render_node(rn_id, token=getattr(ctx, "omd_key", "") or "")
+        res = dict(res)
+        res["render_node"] = {
+            "link_id": rn_id,
+            "online": bool(rn_info.get("online")),
+            "state": rn_info.get("state", "offline"),
+            "gpu_name": rn_info.get("gpu_name", ""),
+            "vram_gb": rn_info.get("vram_gb", 0.0),
+            "has_strataring": bool(rn_info.get("has_strataring")),
+            "has_krea2": bool(rn_info.get("has_krea2")),
+            "has_zimage": bool(rn_info.get("has_zimage")),
+            "has_minimax_h3": bool(rn_info.get("has_minimax_h3")),
+            "has_sdxl": bool(rn_info.get("has_sdxl")),
+            "error": rn_info.get("error", ""),
+        }
+        res["krea_backend"] = "render_node"
+        res["gpu_warm"] = bool(rn_info.get("online"))
+        if rn_info.get("online"):
+            res["allowed"] = True
+            res["studio_enabled"] = True
+            res["director_allowed"] = True
+            if rn_info.get("has_krea2") or rn_info.get("has_zimage") or rn_info.get("unets"):
+                res["krea_allowed"] = True
+            if rn_info.get("has_minimax_h3"):
+                res["video_allowed"] = True
+            if rn_info.get("has_sdxl"):
+                res["sdxl_allowed"] = True
+            res["media_generation_disabled"] = False
+            res["media_generation_disabled_reason"] = ""
     return res
 
 
@@ -6454,7 +6502,9 @@ async def check_krea_status_endpoint(request: Request, data: Optional[KreaStatus
             logging.debug(f"[Krea] sdxl_models label lookup skipped: {e}")
         _kb_cfg = str(core_service.SETTINGS.get("KREA_BACKEND") or "").strip().lower()
         _has_modal = bool(str(core_service.SETTINGS.get("MODAL_COMFY_URL") or "").strip())
-        if _kb_cfg in ("local", "turbo", "freevideo"):
+        if res.get("krea_backend") == "render_node":
+            pass
+        elif _kb_cfg in ("local", "turbo", "freevideo"):
             res["krea_backend"] = "local"
         elif _kb_cfg in ("modal", "cloud", "remote"):
             res["krea_backend"] = "modal"
@@ -6465,15 +6515,50 @@ async def check_krea_status_endpoint(request: Request, data: Optional[KreaStatus
                 res["civitai_accounts"] = await core_service.list_civitai_publish_accounts(ctx)
             except Exception as e:
                 logging.debug(f"[CivitAI] Accounts lookup in status skipped: {e}")
-        try:
-            media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
-            res["media_generation_disabled"] = media_disabled
-            res["media_generation_disabled_reason"] = media_reason
-            if media_disabled:
-                res["llm_backend"] = "strata"
-        except Exception as e:
-            logging.debug(f"[Strata] media_generation_disabled check skipped: {e}")
+        if res.get("krea_backend") != "render_node":
+            try:
+                media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+                res["media_generation_disabled"] = media_disabled
+                res["media_generation_disabled_reason"] = media_reason
+                if media_disabled:
+                    res["llm_backend"] = "strata"
+            except Exception as e:
+                logging.debug(f"[Strata] media_generation_disabled check skipped: {e}")
     return res
+
+
+class RenderNodeProbeInput(BaseModel):
+    omd_key: Optional[str] = ""
+    link_id: str = ""
+    force: Optional[bool] = True
+    settings: Optional[dict] = None
+
+
+@app.post("/krea/render-node/probe")
+async def krea_render_node_probe_endpoint(request: Request, data: RenderNodeProbeInput):
+    """Probes a remote P2P GPU Render Node (ComfyUI + StrataRing) by LinkID."""
+    ctx = _build_krea_ctx(request, data)
+    clean_id = p2p_comfy_client.sanitize_render_node_id(data.link_id) or p2p_comfy_client.resolve_render_node_id(ctx=ctx)
+    if not clean_id:
+        return {"online": False, "state": "unconfigured", "link_id": "", "error": "Invalid LinkID"}
+    info = await p2p_comfy_client.probe_render_node(
+        clean_id,
+        token=getattr(ctx, "omd_key", "") or "",
+        force=bool(data.force),
+    )
+    return {
+        "link_id": clean_id,
+        "online": bool(info.get("online")),
+        "state": info.get("state", "offline"),
+        "gpu_name": info.get("gpu_name", ""),
+        "vram_gb": info.get("vram_gb", 0.0),
+        "has_strataring": bool(info.get("has_strataring")),
+        "has_krea2": bool(info.get("has_krea2")),
+        "has_zimage": bool(info.get("has_zimage")),
+        "has_minimax_h3": bool(info.get("has_minimax_h3")),
+        "has_sdxl": bool(info.get("has_sdxl")),
+        "error": info.get("error", ""),
+    }
 
 
 class DirectorPromptInput(BaseModel):

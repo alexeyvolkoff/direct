@@ -2183,5 +2183,18 @@
   "krea_dir_seat_default_badge": "Padrão",
   "krea_dir_empty_greeting": "Crie cenas junto com {name}!",
   "krea_dir_thinking_named": "{name} está montando a cena...",
-  "krea_dir_thinking_civitai_named": "{name} está extraindo o preset do CivitAI..."
+  "krea_dir_thinking_civitai_named": "{name} está extraindo o preset do CivitAI...",
+  "krea_render_node_btn": "GPU",
+  "krea_render_node_title": "Conectar nó de renderização GPU remoto (LinkID Vast.ai / RunPod)",
+  "krea_render_node_header": "Nó de render GPU",
+  "krea_render_node_online": "Online",
+  "krea_render_node_sleeping": "Dormindo",
+  "krea_render_node_desc": "Mantenha seu LLM e a galeria do navegador aqui enquanto a geração de imagens e vídeos vai para seu nó GPU na nuvem via LinkID.",
+  "krea_render_node_placeholder": "Cole o LinkID do nó GPU...",
+  "krea_render_node_connect": "Conectar",
+  "krea_render_node_check": "Verificar",
+  "krea_render_node_disconnect": "Desconectar",
+  "krea_render_node_invalid": "Formato de LinkID inválido",
+  "krea_render_node_sleeping_hint": "O nó está dormindo ou offline. Inicie sua instância na Vast.ai e tente novamente.",
+  "krea_render_node_launch_vast": "Iniciar nó GPU na Vast.ai"
 }
