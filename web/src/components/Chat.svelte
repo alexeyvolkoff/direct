@@ -125,24 +125,25 @@
         continue;
       }
 
-      // Очищаем избыточные звёздочки и сдвоенные слэши в путях:
-      // "• ****//beelink/path.jpg**: desc" -> "• /beelink/path.jpg: desc"
-      // "• **/beelink/path.jpg**: desc" -> "• /beelink/path.jpg: desc"
-      t = t.replace(/^(?:•\s*)?\*+\/*([^*:\n]+?)\*+:\s*(.*)/, (match, path, rest) => {
+      // Очищаем избыточные звёздочки и сдвоенные слэши ТОЛЬКО вокруг реальных путей (с ведущим `/`):
+      // "• ****//beelink/path.jpg**: desc" -> "- /beelink/path.jpg: desc"
+      // "• **/beelink/path.jpg**: desc" -> "- /beelink/path.jpg: desc"
+      // Обычный жирный markdown (`**RAG 3.0**`, `* **Приватность:** ...`) не трогаем!
+      t = t.replace(/^(?:[•\-]\s*)?\*+(\/+[^*:\n]+?)\*+:\s*(.*)/, (match, path, rest) => {
         let cleanPath = "/" + path.replace(/^\/+/, "");
         if (!isPrivateMode && !isOwnerMode) cleanPath = cleanPath.replace(/^\/[^\/]+(?=\/)/, "");
-        return `• ${cleanPath}: ${rest}`;
+        return `- \`${cleanPath}\`: ${rest}`;
       });
-      t = t.replace(/^(?:•\s*)?\*+\/*([^*\n]+?)\*+/, (match, path) => {
+      t = t.replace(/^(?:[•\-]\s*)?\*+(\/+[^*\n]+?)\*+(?=\s|$)/, (match, path) => {
         let cleanPath = "/" + path.replace(/^\/+/, "");
         if (!isPrivateMode && !isOwnerMode) cleanPath = cleanPath.replace(/^\/[^\/]+(?=\/)/, "");
-        return `• ${cleanPath}`;
+        return `- \`${cleanPath}\``;
       });
       t = t.replace(/(?:^|(?<=[•\s]))\/{2,}(?=[a-zA-Z0-9_])/g, "/");
-      t = t.replace(/^(?:•\s*)(\/[^:\n]+?)\*+:\s*(.*)/, (match, pth, rest) => {
+      t = t.replace(/^(?:[•\-]\s*)(\/[^:\n]+?)\*+:\s*(.*)/, (match, pth, rest) => {
         let cleanPath = pth;
         if (!isPrivateMode && !isOwnerMode) cleanPath = cleanPath.replace(/^\/[^\/]+(?=\/)/, "");
-        return `• ${cleanPath}: ${rest}`;
+        return `- \`${cleanPath}\`: ${rest}`;
       });
 
       // "• [File: X] (Path: /path)": путь с описанием
@@ -194,6 +195,13 @@
         lastFile = "";
         continue;
       }
+      // Чистые строки с путями `• /path/to/file.ext: # Заголовок` -> аккуратный markdown-список
+      t = t.replace(/^•\s*(\/[^:\s\n]+):\s*(?:#{1,6}\s+)?(.*)$/, (match, pth, rest) => {
+        let cleanPath = pth;
+        if (!isPrivateMode && !isOwnerMode) cleanPath = cleanPath.replace(/^\/[^\/]+(?=\/)/, "");
+        return `- \`${cleanPath}\`: ${rest}`;
+      });
+      t = t.replace(/^•\s+/, "- ");
       out.push(t);
     }
     return out.join("\n");
