@@ -755,7 +755,7 @@
   "krea_dir_hint_plot": "Invent an atmospheric storyline and detailed scene tailored to the active model, style, and persona: ",
   "krea_dir_hint_pose": "Change pose and camera angle: make ",
   "krea_dir_hint_setting": "Move the scene to this location and lighting: ",
-  "krea_dir_input_placeholder": "CivitAI link + tweak or any scene idea...",
+  "krea_dir_input_placeholder": "Bilo koja ideja, slika ili referentna poveznica...",
   "krea_dir_prompt_updated": "Prompt updated!",
   "krea_dir_resize_hint": "Drag edge to resize (double-click to reset)",
   "krea_dir_shoot_now": "Shoot",

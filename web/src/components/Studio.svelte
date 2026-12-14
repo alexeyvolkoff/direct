@@ -11952,7 +11952,7 @@
             bind:value={directorInput}
             rows="1"
             class="director-textarea"
-            placeholder={$_("krea_dir_input_placeholder", {}, "CivitAI link + tweak or any scene idea...")}
+            placeholder={$_("krea_dir_input_placeholder", {}, "Any idea, image or link to refer...")}
             on:input={resizeDirectorTextarea}
             on:paste={handleComposerPaste}
             on:keydown={(e) => {
