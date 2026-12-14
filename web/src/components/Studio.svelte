@@ -11616,28 +11616,61 @@
                   <stop offset="0%" stop-color="#8B5CF6" />
                   <stop offset="100%" stop-color="#DB2777" />
                 </linearGradient>
+                <!-- 5 seamless clockwise fading comet-tail segments behind the orbiting star at -38° -->
+                <linearGradient id="studioComet0" x1="12.16" y1="12.59" x2="-3.64" y2="17.12" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#A855F7" stop-opacity="0" />
+                  <stop offset="100%" stop-color="#C084FC" stop-opacity="0.08" />
+                </linearGradient>
+                <linearGradient id="studioComet1" x1="-3.64" y1="17.12" x2="-16.23" y2="6.56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#C084FC" stop-opacity="0.08" />
+                  <stop offset="100%" stop-color="#C084FC" stop-opacity="0.24" />
+                </linearGradient>
+                <linearGradient id="studioComet2" x1="-16.23" y1="6.56" x2="-14.51" y2="-9.79" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#C084FC" stop-opacity="0.24" />
+                  <stop offset="100%" stop-color="#D946EF" stop-opacity="0.48" />
+                </linearGradient>
+                <linearGradient id="studioComet3" x1="-14.51" y1="-9.79" x2="-0.61" y2="-17.49" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#D946EF" stop-opacity="0.48" />
+                  <stop offset="100%" stop-color="#EC4899" stop-opacity="0.76" />
+                </linearGradient>
+                <linearGradient id="studioComet4" x1="-0.61" y1="-17.49" x2="12.59" y2="-12.16" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#EC4899" stop-opacity="0.76" />
+                  <stop offset="72%" stop-color="#F472B6" stop-opacity="0.94" />
+                  <stop offset="100%" stop-color="#FDE047" stop-opacity="1" />
+                </linearGradient>
               </defs>
               <g transform="translate(22, 22)">
-                <g class="imagine-ring-spin">
-                  <circle
-                    cx="0"
-                    cy="0"
-                    r="17.5"
-                    stroke="url(#studioGenRingGrad)"
-                    stroke-width="2.9"
-                    stroke-dasharray="90 20"
-                    stroke-linecap="round"
-                    transform="rotate(-38)"
-                  />
-                </g>
+                <!-- Canonical open brand ring (idle state) -->
+                <circle
+                  class="imagine-ring-idle"
+                  cx="0"
+                  cy="0"
+                  r="17.5"
+                  stroke="url(#studioGenRingGrad)"
+                  stroke-width="2.9"
+                  stroke-dasharray="90 20"
+                  stroke-linecap="round"
+                  transform="rotate(-38)"
+                />
+                <!-- Central 4-point brand star -->
                 <path
                   class="imagine-star-main"
                   d="M0 -12.5 C1.3 -4.2 4.2 -1.3 12.5 0 C4.2 1.3 1.3 4.2 0 12.5 C-1.3 4.2 -4.2 1.3 -12.5 0 C-4.2 -1.3 -1.3 -4.2 0 -12.5 Z"
                 />
-                <path
-                  class="imagine-star-accent"
-                  d="M12.5 -14.5 C13.0 -11.9 13.9 -11.0 16.5 -10.5 C13.9 -10.0 13.0 -9.1 12.5 -6.5 C12.0 -9.1 11.1 -10.0 8.5 -10.5 C11.1 -11.0 12.0 -11.9 12.5 -14.5 Z"
-                />
+                <!-- Orbiting golden star + fading comet trail (spins smoothly during generation) -->
+                <g class="imagine-orbit-spin">
+                  <g class="imagine-comet-tail" stroke-linecap="round">
+                    <path d="M 12.16 12.59 A 17.5 17.5 0 0 1 -3.64 17.12" stroke="url(#studioComet0)" stroke-width="1.5" />
+                    <path d="M -3.64 17.12 A 17.5 17.5 0 0 1 -16.23 6.56" stroke="url(#studioComet1)" stroke-width="1.9" />
+                    <path d="M -16.23 6.56 A 17.5 17.5 0 0 1 -14.51 -9.79" stroke="url(#studioComet2)" stroke-width="2.3" />
+                    <path d="M -14.51 -9.79 A 17.5 17.5 0 0 1 -0.61 -17.49" stroke="url(#studioComet3)" stroke-width="2.7" />
+                    <path d="M -0.61 -17.49 A 17.5 17.5 0 0 1 12.59 -12.16" stroke="url(#studioComet4)" stroke-width="3.0" />
+                  </g>
+                  <path
+                    class="imagine-star-accent"
+                    d="M 13.79 -14.87 C 14.32 -12.15 15.20 -11.27 17.89 -10.77 C 15.20 -10.27 14.32 -9.39 13.79 -6.67 C 13.26 -9.39 12.38 -10.27 9.69 -10.77 C 12.38 -11.27 13.26 -12.15 13.79 -14.87 Z"
+                  />
+                </g>
               </g>
             </svg>
           </button>
@@ -11670,53 +11703,6 @@
               type="button"
               class="director-seat-trigger"
               class:open={showDirectorSeatMenu}
-              title={$_("krea_dir_switch_hint", {}, "Выбрать, кто сидит в кресле режиссёра")}
-              on:click|stopPropagation={() => { showDirectorSeatMenu = !showDirectorSeatMenu; }}
-            >
-              <img
-                src={activeDirector.avatar}
-                alt={activeDirector.name}
-                class="director-header-avatar"
-                on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
-              />
-              <div class="director-seat-meta">
-                <div class="director-title-row">
-                  <span class="director-title">{activeDirector.name}</span>
-                  <svg class="director-seat-chevron" class:open={showDirectorSeatMenu} viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                  </svg>
-                </div>
-                <div class="director-subtitle">{activeDirector.title}</div>
-              </div>
-            </button>
-
-            {#if showDirectorSeatMenu}
-              <!-- svelte-ignore a11y-click-events-have-key-events -->
-              <!-- svelte-ignore a11y-no-static-element-interactions -->
-              <div class="director-seat-menu" transition:fade={{ duration: 100 }} on:click|stopPropagation>
-                <div class="director-seat-menu-header">
-                  {$_("krea_dir_seat_menu_title", {}, "В кресле режиссёра")}
-                </div>
-                <button
-                  type="button"
-                  class="director-seat-option"
-                  class:active={!activeDirector.isCustom}
-                  on:click={() => selectDirectorSeat("default")}
-                >
-                  <img
-                    src={defaultDirectorProfile.avatarUrl || "/img/june.png"}
-                    alt={defaultDirectorProfile.name || "June"}
-                    class="director-seat-opt-avatar"
-                    on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
-                  />
-                  <div class="director-seat-opt-info">
-                    <div class="director-seat-opt-name">
-                      <span>{defaultDirectorProfile.name || "June"}</span>
-                      <span class="director-seat-badge">{$_("krea_dir_seat_default_badge", {}, "По умолчанию")}</span>
-                    </div>
-                    <div class="director-seat-opt-desc">{$_("krea_dir_role_default", {}, "Ассистент режиссёра")}</div>
-                  </div>
-                  {#if !activeDirector.isCustom}
                     <span class="director-seat-check">✓</span>
                   {/if}
                 </button>
@@ -16524,8 +16510,18 @@
     transition: filter 0.18s ease, transform 0.18s ease;
   }
 
-  .generate-submit-btn .imagine-ring-spin {
+  .generate-submit-btn .imagine-ring-idle {
+    opacity: 1;
+    transition: opacity 0.28s ease;
+  }
+
+  .generate-submit-btn .imagine-orbit-spin {
     transform-origin: 0px 0px;
+  }
+
+  .generate-submit-btn .imagine-comet-tail {
+    opacity: 0;
+    transition: opacity 0.28s ease;
   }
 
   .generate-submit-btn .imagine-star-main {
@@ -16535,7 +16531,8 @@
 
   .generate-submit-btn .imagine-star-accent {
     fill: #FDE047;
-    transform-origin: 12.5px -10.5px;
+    transform-origin: 13.79px -10.77px;
+    transition: transform 0.25s ease, filter 0.25s ease;
   }
 
   .generate-submit-btn:hover:not(:disabled) {
@@ -16566,26 +16563,35 @@
     filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.65));
   }
 
-  .generate-submit-btn.busy .imagine-ring-spin {
-    animation: imagineRingSpin 1.3s linear infinite;
+  .generate-submit-btn.busy .imagine-ring-idle {
+    opacity: 0;
+  }
+
+  .generate-submit-btn.busy .imagine-comet-tail {
+    opacity: 1;
+  }
+
+  .generate-submit-btn.busy .imagine-orbit-spin {
+    animation: imagineOrbitSpin 1.35s linear infinite;
   }
 
   .generate-submit-btn.busy .imagine-star-main {
-    animation: imagineStarPulse 1.6s ease-in-out infinite;
+    animation: imagineStarPulse 1.8s ease-in-out infinite;
   }
 
   .generate-submit-btn.busy .imagine-star-accent {
-    animation: imagineStarPulse 1.6s ease-in-out infinite 0.35s;
+    transform: scale(1.16);
+    filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.95));
   }
 
-  @keyframes imagineRingSpin {
+  @keyframes imagineOrbitSpin {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
   }
 
   @keyframes imagineStarPulse {
     0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(0.84); opacity: 0.72; }
+    50% { transform: scale(0.88); opacity: 0.78; }
   }
 
   .spinner {
