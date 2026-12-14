@@ -11616,7 +11616,7 @@
                   <stop offset="0%" stop-color="#8B5CF6" />
                   <stop offset="100%" stop-color="#DB2777" />
                 </linearGradient>
-                <!-- 5 seamless clockwise fading comet-tail segments behind the orbiting star at -38° -->
+                <!-- 5 seamless clockwise fading comet-tail segments behind the orbiting star at -38 deg -->
                 <linearGradient id="studioComet0" x1="12.16" y1="12.59" x2="-3.64" y2="17.12" gradientUnits="userSpaceOnUse">
                   <stop offset="0%" stop-color="#A855F7" stop-opacity="0" />
                   <stop offset="100%" stop-color="#C084FC" stop-opacity="0.08" />
@@ -11703,4 +11703,10811 @@
               type="button"
               class="director-seat-trigger"
               class:open={showDirectorSeatMenu}
-... [truncated for diff preview]
+              title={$_("krea_dir_switch_hint", {}, "Выбрать, кто сидит в кресле режиссёра")}
+              on:click|stopPropagation={() => { showDirectorSeatMenu = !showDirectorSeatMenu; }}
+            >
+              <img
+                src={activeDirector.avatar}
+                alt={activeDirector.name}
+                class="director-header-avatar"
+                on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+              />
+              <div class="director-seat-meta">
+                <div class="director-title-row">
+                  <span class="director-title">{activeDirector.name}</span>
+                  <svg class="director-seat-chevron" class:open={showDirectorSeatMenu} viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                  </svg>
+                </div>
+                <div class="director-subtitle">{activeDirector.title}</div>
+              </div>
+            </button>
+
+            {#if showDirectorSeatMenu}
+              <!-- svelte-ignore a11y-click-events-have-key-events -->
+              <!-- svelte-ignore a11y-no-static-element-interactions -->
+              <div class="director-seat-menu" transition:fade={{ duration: 100 }} on:click|stopPropagation>
+                <div class="director-seat-menu-header">
+                  {$_("krea_dir_seat_menu_title", {}, "В кресле режиссёра")}
+                </div>
+                <button
+                  type="button"
+                  class="director-seat-option"
+                  class:active={!activeDirector.isCustom}
+                  on:click={() => selectDirectorSeat("default")}
+                >
+                  <img
+                    src={defaultDirectorProfile.avatarUrl || "/img/june.png"}
+                    alt={defaultDirectorProfile.name || "June"}
+                    class="director-seat-opt-avatar"
+                    on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                  />
+                  <div class="director-seat-opt-info">
+                    <div class="director-seat-opt-name">
+                      <span>{defaultDirectorProfile.name || "June"}</span>
+                      <span class="director-seat-badge">{$_("krea_dir_seat_default_badge", {}, "По умолчанию")}</span>
+                    </div>
+                    <div class="director-seat-opt-desc">{$_("krea_dir_role_default", {}, "Ассистент режиссёра")}</div>
+                  </div>
+                  {#if !activeDirector.isCustom}
+                    <span class="director-seat-check">✓</span>
+                  {/if}
+                </button>
+                {#each personas as p (p.id)}
+                  <button
+                    type="button"
+                    class="director-seat-option"
+                    class:active={activeDirector.isCustom && activeDirector.id === p.id}
+                    on:click={() => selectDirectorSeat(`persona:${p.id}`)}
+                  >
+                    <img
+                      src={p.avatar || p.avatarData || "/img/june.png"}
+                      alt={p.name}
+                      class="director-seat-opt-avatar"
+                      on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                    />
+                    <div class="director-seat-opt-info">
+                      <div class="director-seat-opt-name"><span>{p.name}</span></div>
+                      <div class="director-seat-opt-desc">{(p.personality || p.passport || p.prompt || $_("krea_dir_role_persona", {}, "Персона")).slice(0, 60)}</div>
+                    </div>
+                    {#if activeDirector.isCustom && activeDirector.id === p.id}
+                      <span class="director-seat-check">✓</span>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {:else}
+            <div class="director-title-group">
+              <img
+                src={activeDirector.avatar}
+                alt={activeDirector.name}
+                class="director-header-avatar"
+                on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+              />
+              <div>
+                <div class="director-title">{activeDirector.name}</div>
+                <div class="director-subtitle">{activeDirector.title}</div>
+              </div>
+            </div>
+          {/if}
+        </div>
+        <button type="button" class="director-close-btn" title={$_("krea_dir_hide_panel", {}, "Hide panel")} on:click={toggleDirectorPanel}>✕</button>
+      </div>
+
+      {#if canShowDirectorStoryboard}
+        <div class="director-mode-tabs">
+          <button
+            type="button"
+            class="director-tab-btn"
+            class:active={directorTab === "prompt"}
+            on:click={() => { directorTab = "prompt"; scrollDirectorFeedToBottom(); }}
+          >
+            ✍️ {$_("krea_dir_tab_prompt", {}, "Prompt Co-Pilot")}
+          </button>
+          <button
+            type="button"
+            class="director-tab-btn"
+            class:active={directorTab === "storyboard"}
+            on:click={() => { directorTab = "storyboard"; loadSavedStories().catch(() => {}); }}
+          >
+            🎞️ {$_("krea_storyboard_tab", {}, "Storyboard")}
+            {#if storyScenes.length > 0}
+              <span class="director-tab-badge">{storyScenes.length}</span>
+            {/if}
+          </button>
+        </div>
+      {/if}
+
+      {#if directorTab === "prompt"}
+        <!-- TAB 1: PROMPT CO-PILOT -->
+        <div class="director-context-bar">
+          {#if selectedPersonas.length > 0}
+            <span class="ctx-chip persona">👤 {selectedPersonas.map((p) => p.name).join(", ")}</span>
+          {/if}
+          <span class="ctx-chip muted">
+            {promptText.trim() ? $_("krea_dir_char_count", { count: promptText.trim().length }, `${promptText.trim().length} chars`) : $_("krea_dir_empty_prompt", {}, "Empty prompt")}
+          </span>
+          {#if promptUndoStack.length > 0}
+            <button type="button" class="ctx-undo-btn" title={$_("krea_dir_undo_hint", {}, "Restore previous prompt in composer")} on:click={undoDirectorPrompt}>
+              ↶ {$_("krea_dir_undo", {}, "Undo")}
+            </button>
+          {/if}
+        </div>
+
+        <div class="director-quick-chips">
+          {#if studioEngineMode === "video" && canShowDirectorStoryboard}
+            <button
+              type="button"
+              class="quick-chip video-story-chip"
+              disabled={isPlanningStory}
+              title={$_("krea_dir_auto_storyboard_hint", {}, "Turn your video idea into a multi-shot Storyboard with keyframes and clips")}
+              on:click={() => planVideoStoryboardFromPrompt()}
+            >
+              🎞️ {$_("krea_dir_auto_storyboard", {}, "Auto-Storyboard")}
+            </button>
+          {/if}
+          <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_plot", {}, "Invent an atmospheric storyline and detailed scene tailored to the active model, style, and persona: "))}>✨ {$_("krea_dir_chip_plot", {}, "Invent plot")}</button>
+          <button type="button" class="quick-chip" title={$_("krea_dir_chip_civitai_hint", {}, "Paste a CivitAI image link (.com / .red) + optional edit — model, LoRAs, and prompt will be imported automatically!")} on:click={() => applyDirectorQuickHint("https://civitai.red/images/ — ")}>🔗 {$_("krea_dir_chip_civitai", {}, "CivitAI link")}</button>
+          <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_pose", {}, "Change pose and camera angle: make "))}>🧍‍♀️ {$_("krea_dir_chip_pose", {}, "Pose / angle")}</button>
+          <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_outfit", {}, "Change the outfit to: "))}>👗 {$_("krea_dir_chip_outfit", {}, "Outfit")}</button>
+          <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_setting", {}, "Move the scene to this location and lighting: "))}>🌆 {$_("krea_dir_chip_setting", {}, "Setting & light")}</button>
+          <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_emotion", {}, "Add vivid emotion, playful gaze, and sensual charm while keeping the composition"))}>🔥 {$_("krea_dir_chip_emotion", {}, "Emotion / charm")}</button>
+          <button type="button" class="quick-chip" on:click={() => applyDirectorQuickHint($_("krea_dir_hint_adapt", {}, "Translate into English and adapt the prompt structure ideally for the selected base model"))}>🎯 {$_("krea_dir_chip_adapt", {}, "Fit model")}</button>
+        </div>
+
+        <div class="director-feed" bind:this={directorFeedEl}>
+          {#if directorMessages.length === 0}
+            <div class="director-empty-hint">
+              <img
+                src={activeDirector.avatar}
+                alt={activeDirector.name}
+                class="empty-director-avatar"
+                on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+              />
+              <div class="empty-director-greeting">
+                {$_("krea_dir_empty_greeting", { name: activeDirector.name }, `Пофантазируй вместе с ${activeDirector.name}!`)}
+              </div>
+              <p><strong>{$_("krea_dir_empty_p1_bold", {}, "Drop a CivitAI link")}</strong> ({$_("krea_dir_empty_p1_eg", {}, "e.g.")} <code>civitai.red/images/...</code> + <em>{$_("krea_dir_empty_p1_ex", {}, "\"holding a sword\"")}</em>) — {$_("krea_dir_empty_p1_rest", {}, "the model, LoRA weights, and prompt will be pulled in automatically!")}</p>
+              <p>{$_("krea_dir_empty_p2", {}, "Or describe an idea from scratch or tweak the composer prompt in plain words.")}</p>
+            </div>
+          {:else}
+            {#each directorMessages as msg (msg.id)}
+              <div class="director-msg {msg.role}" class:error={msg.isError}>
+                {#if msg.role === "assistant"}
+                  <div class="director-msg-author">
+                    <img
+                      src={activeDirector.avatar}
+                      alt=""
+                      class="director-msg-avatar"
+                      on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                    />
+                    <span>{msg.directorName || activeDirector.name}</span>
+                  </div>
+                {/if}
+                <div class="msg-bubble">{msg.text}</div>
+                {#if msg.role === "assistant" && msg.promptSnapshot}
+                  <div class="msg-prompt-preview">
+                    <div class="msg-prompt-text">{msg.promptSnapshot}</div>
+                    <div class="msg-prompt-actions">
+                      <button type="button" class="mini-act-btn" on:click={() => applyDirectorSnapshot(msg.promptSnapshot, msg.appliedSettings)}>
+                        ✓ {$_("krea_dir_to_composer", {}, "To composer")}
+                      </button>
+                      <button
+                        type="button"
+                        class="mini-act-btn"
+                        disabled={isDirectorThinking}
+                        title={$_("krea_dir_rework_hint", {}, "Regenerate this Director reply and prompt")}
+                        on:click={() => reworkDirectorMessage(msg.id)}
+                      >
+                        ↻ {$_("krea_dir_rework", {}, "Rework")}
+                      </button>
+                      <button type="button" class="mini-act-btn" on:click={() => copyPrompt(msg.promptSnapshot, msg.id)}>
+                        {copiedPromptId === msg.id ? $_("krea_copied", {}, "Copied!") : $_("krea_copy", {}, "Copy")}
+                      </button>
+                      {#if !isPrivateMode && studioTier !== "owner"}
+                        <button
+                          type="button"
+                          class="mini-act-btn"
+                          title={$_("report_ai_content", {}, "Report offensive content")}
+                          aria-label={$_("report_ai_content", {}, "Report offensive content")}
+                          on:click={() => {
+                            reportStudioItem = {
+                              kind: "chat",
+                              messageId: msg.id || "",
+                              contentExcerpt: [msg.text, msg.promptSnapshot].filter(Boolean).join("\n").slice(0, 500),
+                              prompt: msg.promptSnapshot || msg.text || "",
+                              model: "director",
+                            };
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -1px;">
+                            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                            <line x1="4" y1="22" x2="4" y2="15" />
+                          </svg>
+                        </button>
+                      {/if}
+                    </div>
+                  </div>
+                {:else if msg.role === "assistant"}
+                  <div class="msg-prompt-actions" style="margin-top: 4px;">
+                    <button
+                      type="button"
+                      class="mini-act-btn"
+                      disabled={isDirectorThinking}
+                      title={$_("krea_dir_rework_hint", {}, "Regenerate this Director reply and prompt")}
+                      on:click={() => reworkDirectorMessage(msg.id)}
+                    >
+                      ↻ {$_("krea_dir_rework", {}, "Rework")}
+                    </button>
+                    {#if !msg.isError && !isPrivateMode && studioTier !== "owner"}
+                      <button
+                        type="button"
+                        class="mini-act-btn"
+                        title={$_("report_ai_content", {}, "Report offensive content")}
+                        aria-label={$_("report_ai_content", {}, "Report offensive content")}
+                        on:click={() => {
+                          reportStudioItem = {
+                            kind: "chat",
+                            messageId: msg.id || "",
+                            contentExcerpt: String(msg.text || "").slice(0, 500),
+                            prompt: String(msg.text || ""),
+                            model: "director",
+                          };
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -1px;">
+                          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                          <line x1="4" y1="22" x2="4" y2="15" />
+                        </svg>
+                      </button>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          {/if}
+          {#if isDirectorThinking}
+            <div class="director-msg assistant">
+              <div class="director-msg-author">
+                <img
+                  src={activeDirector.avatar}
+                  alt=""
+                  class="director-msg-avatar"
+                  on:error={(e) => { if (e.currentTarget.src !== "/img/june.png") e.currentTarget.src = "/img/june.png"; }}
+                />
+                <span>{activeDirector.name}</span>
+              </div>
+              <div class="msg-bubble thinking-bubble">
+                <span class="dot-pulse"></span> {isDirectorImportingCivitai ? $_("krea_dir_thinking_civitai_named", { name: activeDirector.name }, `${activeDirector.name} разбирает пресет с CivitAI...`) : $_("krea_dir_thinking_named", { name: activeDirector.name }, `${activeDirector.name} придумывает сцену...`)}
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        <div class="director-composer">
+          <textarea
+            bind:this={directorInputEl}
+            bind:value={directorInput}
+            rows="1"
+            class="director-textarea"
+            placeholder={$_("krea_dir_input_placeholder", {}, "Any idea, image or link to refer...")}
+            on:input={resizeDirectorTextarea}
+            on:paste={handleComposerPaste}
+            on:keydown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                askDirectorPrompt(true);
+              } else if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                askDirectorPrompt(false);
+              }
+            }}
+          ></textarea>
+          <div class="director-composer-btns">
+            {#if directorMessages.length > 0}
+              <button
+                type="button"
+                class="dir-clear-btn"
+                title={$_("krea_dir_clear_chat_hint", {}, "Clear chat with Director")}
+                on:click={clearCurrentDirectorChat}
+              >
+                {$_("krea_clear", {}, "Clear")}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="dir-rewrite-btn"
+              disabled={isDirectorThinking || !directorInput.trim()}
+              on:click={() => askDirectorPrompt(false)}
+              title={$_("krea_dir_update_prompt_hint", {}, "Build or update prompt in Studio (Enter)")}
+            >
+              ✍️ {$_("krea_dir_update_prompt", {}, "Update prompt")}
+            </button>
+            {#if studioEngineMode === "video" && canShowDirectorStoryboard}
+              <button
+                type="button"
+                class="dir-storyboard-btn"
+                disabled={isPlanningStory || isDirectorThinking}
+                on:click={() => planVideoStoryboardFromPrompt()}
+                title={$_("krea_dir_auto_storyboard_hint", {}, "Turn your video idea into a multi-shot Storyboard with keyframes and clips")}
+              >
+                🎞️ {$_("krea_storyboard_tab", {}, "Storyboard")}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="dir-shoot-now-btn"
+              disabled={isDirectorThinking || isGenerating || !directorInput.trim()}
+              on:click={() => askDirectorPrompt(true)}
+              title={$_("krea_dir_shoot_now_hint", {}, "Update prompt and shoot immediately (Ctrl+Enter)")}
+            >
+              ⚡ {$_("krea_dir_shoot_now", {}, "Shoot")}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <!-- TAB 2: MULTI-SCENE STORYBOARD & COMICS -->
+        <div class="storyboard-body">
+          {#if pendingStorySeedConflict}
+            <div class="story-seed-banner">
+              <div class="story-seed-banner-title">
+                📖 {$_("krea_story_seed_exists_title", { count: storyScenes.length }, `Storyboard already has ${storyScenes.length} scene(s)`)}
+              </div>
+              <div class="story-seed-banner-actions">
+                <button
+                  type="button"
+                  class="story-seed-append-btn"
+                  on:click={() => appendSeedToStory(pendingStorySeedConflict)}
+                >
+                  ➕ {$_("krea_story_seed_append", { num: storyScenes.length + 1 }, `Add as scene #${storyScenes.length + 1}`)}
+                </button>
+                <button
+                  type="button"
+                  class="story-seed-new-btn"
+                  on:click={() => startStoryFromSeed(pendingStorySeedConflict)}
+                >
+                  📖 {$_("krea_story_seed_new", {}, "Start new story")}
+                </button>
+                <button
+                  type="button"
+                  class="story-seed-cancel-btn"
+                  on:click={() => (pendingStorySeedConflict = null)}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          {/if}
+          <!-- Saved Stories & New Story Bar -->
+          <div class="story-projects-bar">
+            <select
+              class="story-select"
+              value={storySlug}
+              on:change={(e) => {
+                const val = e.target.value;
+                if (!val) return;
+                const found = savedStoriesList.find((x) => x.story_slug === val);
+                if (found) openSavedStory(found);
+              }}
+            >
+              <option value="">📂 {$_("krea_story_saved_list", { count: savedStoriesList.length }, `Saved stories (${savedStoriesList.length})`)}</option>
+              {#each savedStoriesList as st}
+                <option value={st.story_slug}>{st.story_title} ({$_("krea_story_scenes_short", { count: st.scene_count || (st.story?.scenes?.length || 0) }, `${st.scene_count || (st.story?.scenes?.length || 0)} sc.`)})</option>
+              {/each}
+            </select>
+            <button type="button" class="story-new-btn" title={$_("krea_story_new_hint", {}, "Start a brand-new story")} on:click={() => startFreshStory(false)}>
+              {$_("krea_story_new_btn", {}, "+ New")}
+            </button>
+            {#if storySetting.trim() && storyScenes.length > 0}
+              <button type="button" class="story-new-btn subtle" title={$_("krea_story_same_world_hint", {}, "New story in the same world/setting")} on:click={() => startFreshStory(true)}>
+                {$_("krea_story_same_world_btn", {}, "Same world")}
+              </button>
+            {/if}
+          </div>
+
+          <!-- NLE Production Pipeline Stepper -->
+          {#if storyTotalShots > 0}
+            <div class="story-pipeline-bar" role="navigation" aria-label={$_("krea_story_pipeline_label", {}, "Production stages")}>
+              <button
+                type="button"
+                class="pipeline-step"
+                class:done={storyTotalShots > 0}
+                class:active={!isSetupCollapsed}
+                title={$_("krea_story_stage_shots_hint", {}, "Edit story setup or replan shot list")}
+                on:click={() => (isSetupCollapsed = !isSetupCollapsed)}
+              >
+                <span class="pipe-num">1</span>
+                <span class="pipe-lbl">{$_("krea_story_stage_shots", { count: storyTotalShots }, `Shots (${storyTotalShots})`)}</span>
+              </button>
+              <span class="pipe-arrow" aria-hidden="true">›</span>
+              <button
+                type="button"
+                class="pipeline-step"
+                class:done={storyKeyframesCount >= storyTotalShots}
+                class:active={isShootingSeries || (storyKeyframesCount < storyTotalShots && storyTotalShots > 0)}
+                disabled={mediaGenDisabled || isGenerating || storyKeyframesCount >= storyTotalShots}
+                title={$_("krea_story_stage_keyframes_hint", {}, "Shoot all remaining keyframe stills")}
+                on:click={shootAllRemainingScenes}
+              >
+                <span class="pipe-num">2</span>
+                <span class="pipe-lbl">{$_("krea_story_stage_keyframes", { done: storyKeyframesCount, total: storyTotalShots }, `Frames ${storyKeyframesCount}/${storyTotalShots}`)}</span>
+              </button>
+              {#if canShowVideoTab}
+                <span class="pipe-arrow" aria-hidden="true">›</span>
+                <button
+                  type="button"
+                  class="pipeline-step"
+                  class:done={storyClipsCount >= storyTotalShots}
+                  class:active={isAnimatingSeries || (storyKeyframesCount > 0 && storyClipsCount < storyTotalShots)}
+                  disabled={mediaGenDisabled || isGenerating || storyKeyframesCount === 0 || storyClipsCount >= storyTotalShots}
+                  title={$_("krea_story_stage_clips_hint", {}, "Animate remaining shots into MiniMax H3 clips")}
+                  on:click={animateAllRemainingScenes}
+                >
+                  <span class="pipe-num">3</span>
+                  <span class="pipe-lbl">{$_("krea_story_stage_clips", { done: storyClipsCount, total: storyTotalShots }, `Clips ${storyClipsCount}/${storyTotalShots}`)}</span>
+                </button>
+                <span class="pipe-arrow" aria-hidden="true">›</span>
+                <button
+                  type="button"
+                  class="pipeline-step"
+                  class:done={!!stitchedMovieItem}
+                  class:active={storyClipsCount >= 2 && !stitchedMovieItem}
+                  disabled={isStitchingStory || isAnimatingSeries || isGenerating || storyClipsCount < 2}
+                  title={$_("krea_story_stitch_hint", {}, "Stitch generated scene video clips into one MP4 movie via FFmpeg")}
+                  on:click={() => stitchStoryMovie(0)}
+                >
+                  <span class="pipe-num">4</span>
+                  <span class="pipe-lbl">{$_("krea_story_stage_stitch", {}, "MP4")}</span>
+                </button>
+                <span class="pipeline-runtime" title={$_("krea_story_runtime_hint", {}, "Estimated total movie duration")}>~{storyTotalDurationSec}s</span>
+              {/if}
+            </div>
+          {/if}
+
+          <!-- Collapsible Setting & Plot Card -->
+          <div class="story-setup-card">
+            <button type="button" class="setup-card-toggle" on:click={() => (isSetupCollapsed = !isSetupCollapsed)}>
+              <span class="setup-toggle-title">
+                🌍 {storyTitle.trim() || $_("krea_story_setup_header", {}, "Setting & Premise")}
+                {#if storySlug}
+                  <span class="slug-pill">/{storySlug}</span>
+                {/if}
+              </span>
+              <span>{isSetupCollapsed ? "▼" : "▲"}</span>
+            </button>
+
+            {#if !isSetupCollapsed}
+              <div class="setup-fields">
+                <input
+                  type="text"
+                  class="dir-input"
+                  placeholder={$_("krea_story_title_placeholder", {}, "Story title (or let the Director invent one)")}
+                  bind:value={storyTitle}
+                  on:input={saveActiveDraftStoryToLocal}
+                />
+
+                <div class="field-label-row">
+                  <span>{$_("krea_story_setting_label", {}, "Setting / world & atmosphere:")}</span>
+                  {#if storySetting.trim()}
+                    <button type="button" class="text-link-btn" on:click={saveSettingPreset}>📌 {$_("krea_story_save_preset", {}, "Save preset")}</button>
+                  {/if}
+                </div>
+                {#if savedSettingPresets.length > 0}
+                  <div class="setting-presets-row">
+                    {#each savedSettingPresets as sp (sp.id)}
+                      <div class="preset-chip-wrap">
+                        <button type="button" class="preset-chip" on:click={() => { storySetting = sp.setting; saveActiveDraftStoryToLocal(); }} title={sp.setting}>
+                          {sp.label}
+                        </button>
+                        <button type="button" class="preset-chip-x" on:click={() => deleteSettingPreset(sp.id)}>✕</button>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+                <textarea
+                  rows="2"
+                  class="dir-textarea"
+                  placeholder={$_("krea_story_setting_placeholder", {}, "E.g.: Rainy evening in a penthouse above neon Tokyo, warm fireplace glow...")}
+                  bind:value={storySetting}
+                  on:input={saveActiveDraftStoryToLocal}
+                ></textarea>
+
+                <div class="field-label-row">
+                  <span>{storyScenes.length > 0 ? $_("krea_story_next_label", {}, "What happens next (or new premise):") : $_("krea_story_premise_label", {}, "Plot premise in a few words:")}</span>
+                </div>
+                <textarea
+                  rows="2"
+                  class="dir-textarea"
+                  placeholder={$_("krea_story_idea_placeholder", {}, "Describe the idea or plot twist in plain words...")}
+                  bind:value={storyIdea}
+                  on:input={saveActiveDraftStoryToLocal}
+                ></textarea>
+
+                <div class="plan-controls-row">
+                  <label class="scene-count-label">
+                    {$_("krea_story_frames_label", {}, "Frames:")}
+                    <select bind:value={storySceneCount} class="count-select">
+                      <option value={2}>2</option>
+                      <option value={3}>3</option>
+                      <option value={4}>4</option>
+                      <option value={5}>5</option>
+                      <option value={6}>6</option>
+                    </select>
+                  </label>
+
+                  {#if storyScenes.length > 0}
+                    <button
+                      type="button"
+                      class="plan-btn secondary"
+                      disabled={isPlanningStory}
+                      on:click={() => planOrContinueStory("plan")}
+                    >
+                      🔄 {$_("krea_story_replan_btn", {}, "Replan")}
+                    </button>
+                    <button
+                      type="button"
+                      class="plan-btn primary"
+                      disabled={isPlanningStory}
+                      on:click={() => planOrContinueStory("continue")}
+                    >
+                      {isPlanningStory ? $_("krea_story_writing", {}, "Writing...") : $_("krea_story_continue_count", { count: storySceneCount }, `➕ Continue (+${storySceneCount})`)}
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="plan-btn primary full"
+                      disabled={isPlanningStory}
+                      on:click={() => planOrContinueStory("plan")}
+                    >
+                      {isPlanningStory ? $_("krea_story_planning", {}, "🎬 Director is scripting scenes...") : $_("krea_story_plan_count", { count: storySceneCount }, `🎬 Plan ${storySceneCount} scenes`)}
+                    </button>
+                  {/if}
+                </div>
+              </div>
+            {/if}
+          </div>
+
+          <!-- Scenes List -->
+          <div class="story-scenes-list">
+            {#if storyScenes.length === 0 && !isPlanningStory}
+              <div class="director-empty-hint compact">
+                <p>{$_("krea_story_empty_hint", {}, "Enter a Setting and a brief Premise above (and select a Persona if starring in the story) — the Director will write literary narrative, dialogue, and visual frame prompts.")}</p>
+              </div>
+            {:else}
+              {#each storyScenes as sc, idx (sc.id || idx)}
+                <div class="scene-card" class:shooting={shootingSceneIdx === idx} class:done={!!sc.image_name}>
+                  <div class="scene-card-head">
+                    <span class="scene-num">#{sc.scene_number || idx + 1}</span>
+                    <input
+                      type="text"
+                      class="scene-title-input"
+                      bind:value={sc.title}
+                      on:change={saveActiveDraftStoryToLocal}
+                    />
+                    {#if canShowVideoTab}
+                      <select
+                        class="scene-duration-select"
+                        value={VALID_VIDEO_DURATIONS.includes(Number(sc.duration)) ? Number(sc.duration) : (videoDuration || 5)}
+                        on:change={(e) => {
+                          sc.duration = Number(e.target.value) || 5;
+                          storyScenes = [...storyScenes];
+                          saveActiveDraftStoryToLocal();
+                        }}
+                        title={$_("krea_story_shot_duration_hint", {}, "Clip duration for this shot")}
+                      >
+                        {#each VALID_VIDEO_DURATIONS as dSec}
+                          <option value={dSec}>{dSec}s</option>
+                        {/each}
+                      </select>
+                    {/if}
+                    <select
+                      class="scene-aspect-select"
+                      bind:value={sc.aspect}
+                      on:change={saveActiveDraftStoryToLocal}
+                      title={$_("krea_story_frame_aspect_hint", {}, "Frame aspect ratio")}
+                    >
+                      <option value="768x1344">9:16</option>
+                      <option value="864x1152">3:4</option>
+                      <option value="1024x1024">1:1</option>
+                      <option value="1152x864">4:3</option>
+                      <option value="1344x768">16:9</option>
+                    </select>
+                    <button type="button" class="scene-del-btn" title={$_("krea_story_del_scene_hint", {}, "Delete scene")} on:click={() => removeStoryScene(idx)}>✕</button>
+                  </div>
+
+                  {#if sc.blobUrl || sc.image_path}
+                    <div class="scene-thumb-box">
+                      <img
+                        src={sc.blobUrl || getThumbnailUrl({ path: sc.image_path, name: sc.image_name })}
+                        alt={sc.title}
+                        class="scene-thumb-img"
+                      />
+                      <span class="scene-done-badge">✓ {$_("krea_story_shot_done", {}, "Shot")}</span>
+                    </div>
+                  {/if}
+
+                  <textarea
+                    rows="3"
+                    class="scene-narrative-box"
+                    placeholder={$_("krea_story_narrative_placeholder", {}, "Scene literary prose & dialogue...")}
+                    bind:value={sc.narrative}
+                    on:change={saveActiveDraftStoryToLocal}
+                  ></textarea>
+
+                  <div class="scene-sub-toggles">
+                    <button type="button" class="scene-sub-link" on:click={() => { sc.showPrompt = !sc.showPrompt; storyScenes = [...storyScenes]; }}>
+                      🎥 {$_("krea_story_frame_prompt_btn", {}, "Frame prompt")} {sc.showPrompt ? "▲" : "▼"}
+                    </button>
+                    <button type="button" class="scene-sub-link" on:click={() => { sc.showRefine = !sc.showRefine; storyScenes = [...storyScenes]; }}>
+                      🪄 {$_("krea_story_ai_refine_btn", {}, "AI tweak")}
+                    </button>
+                    <button
+                      type="button"
+                      class="scene-sub-link"
+                      title={$_("krea_story_send_composer_hint", {}, "Send this scene's prompt to main Studio composer")}
+                      on:click={() => { pushPromptUndo(promptText); promptText = sc.visual_prompt; tick().then(resizeTextarea); }}
+                    >
+                      ↗ {$_("krea_dir_to_composer", {}, "To composer")}
+                    </button>
+                    {#if idx > 0 && studioEngineMode !== "sdxl" && studioEngineMode !== "anima" && studioEngineMode !== "video"}
+                      <button
+                        type="button"
+                        class="scene-sub-link"
+                        class:active-ref={!!sc.usePrevRef}
+                        title={$_("krea_story_use_prev_ref_hint", {}, "Use previous frame as outfit/setting reference (follows Studio ref_boost)")}
+                        on:click={() => { sc.usePrevRef = !sc.usePrevRef; storyScenes = [...storyScenes]; }}
+                      >
+                        {sc.usePrevRef ? "🔗" : "⛓️‍💥"} {$_("krea_story_use_prev_ref", {}, "Ref #1")}
+                      </button>
+                    {/if}
+                  </div>
+
+                  {#if sc.showPrompt}
+                    <textarea
+                      rows="3"
+                      class="scene-vprompt-box"
+                      placeholder={$_("krea_story_vprompt_placeholder", {}, "English diffusion visual prompt...")}
+                      bind:value={sc.visual_prompt}
+                      on:change={saveActiveDraftStoryToLocal}
+                    ></textarea>
+                  {/if}
+
+                  {#if sc.showRefine}
+                    <div class="scene-refine-row">
+                      <input
+                        type="text"
+                        class="dir-input small"
+                        placeholder={$_("krea_story_refine_placeholder", {}, "What should change in this scene?")}
+                        bind:value={sc.refineText}
+                        on:keydown={(e) => e.key === "Enter" && refineSingleScene(idx)}
+                      />
+                      <button
+                        type="button"
+                        class="mini-act-btn primary"
+                        disabled={refiningSceneIdx !== -1 || !(sc.refineText || "").trim()}
+                        on:click={() => refineSingleScene(idx)}
+                      >
+                        {refiningSceneIdx === idx ? "..." : $_("krea_ok", {}, "OK")}
+                      </button>
+                    </div>
+                  {/if}
+
+                  {#if sc.videoBlobUrl || sc.video_path}
+                    <div class="scene-video-box">
+                      <video
+                        src={sc.videoBlobUrl || getFullImageUrl({ path: sc.video_path, name: sc.video_name })}
+                        controls
+                        muted
+                        playsinline
+                        preload="metadata"
+                        class="scene-video-player"
+                      ></video>
+                      <span class="scene-video-badge">🎥 {$_("krea_story_video_done", {}, "Clip")}</span>
+                    </div>
+                  {/if}
+
+                  <div class="scene-actions-row">
+                    <button
+                      type="button"
+                      class="shoot-scene-btn"
+                      disabled={isGenerating}
+                      on:click={() => shootSingleScene(idx)}
+                    >
+                      {#if shootingSceneIdx === idx}
+                        ⏳ {$_("krea_story_shooting_elapsed", { sec: generationElapsed }, `Shooting (${generationElapsed}s)...`)}
+                      {:else if sc.image_name}
+                        🔄 {$_("krea_story_reshoot_btn", {}, "Reshoot frame")}
+                      {:else}
+                        🎬 {$_("krea_story_shoot_frame_btn", {}, "Shoot frame")}
+                      {/if}
+                    </button>
+                    {#if canShowVideoTab && (sc.image_name || sc.blobUrl || sc.image_path || (idx > 0 && (storyScenes[idx - 1]?.video_name || storyScenes[idx - 1]?.video_path || storyScenes[idx - 1]?.image_name || storyScenes[idx - 1]?.blobUrl || storyScenes[idx - 1]?.image_path)))}
+                      <button
+                        type="button"
+                        class="animate-scene-btn"
+                        disabled={isGenerating}
+                        on:click={() => animateSingleScene(idx, false)}
+                        title={$_("krea_story_animate_hint", {}, "Animate this keyframe into a MiniMax H3 video clip")}
+                      >
+                        {#if animatingSceneIdx === idx}
+                          ⏳ {$_("krea_story_animating_elapsed", { sec: generationElapsed }, `Video (${generationElapsed}s)...`)}
+                        {:else if sc.video_name}
+                          🔄 {$_("krea_story_revideo_btn", {}, "Re-video")}
+                        {:else}
+                          🎥 {$_("krea_story_animate_btn", {}, "Video")}
+                        {/if}
+                      </button>
+                      {#if storyScenes[idx + 1] && (storyScenes[idx + 1].image_name || storyScenes[idx + 1].blobUrl || storyScenes[idx + 1].image_path)}
+                        <button
+                          type="button"
+                          class="transition-scene-btn"
+                          disabled={isGenerating}
+                          on:click={() => animateSingleScene(idx, true)}
+                          title={$_("krea_story_transition_hint", { next: idx + 2 }, `Generate keyframe transition video to scene #${idx + 2}`)}
+                        >
+                          🎞️ → #{idx + 2}
+                        </button>
+                      {/if}
+                    {/if}
+                  </div>
+                </div>
+              {/each}
+
+              <div class="story-continue-inline">
+                <button type="button" class="add-scene-inline-btn" on:click={addManualStoryScene}>{$_("krea_story_add_empty_scene", {}, "+ Empty scene")}</button>
+                <button
+                  type="button"
+                  class="add-scene-inline-btn highlight"
+                  disabled={isPlanningStory}
+                  on:click={() => { isSetupCollapsed = false; }}
+                >
+                  ➕ {$_("krea_story_continue_plot_btn", {}, "Continue story...")}
+                </button>
+              </div>
+            {/if}
+          </div>
+
+          <!-- Sticky Storyboard Footer -->
+          {#if storyScenes.length > 0}
+            <div class="storyboard-footer">
+              {#if stitchedMovieItem}
+                <div class="stitched-movie-box">
+                  <div class="stitched-movie-header">
+                    <span>🎬 {$_("krea_story_full_movie", {}, "Full Movie")} ({stitchedMovieItem.duration}s)</span>
+                    <a
+                      class="stitched-movie-dl"
+                      href={stitchedMovieItem.blobUrl || getFullImageUrl(stitchedMovieItem)}
+                      download={stitchedMovieItem.name || "movie.mp4"}
+                      title={$_("krea_download", {}, "Download")}
+                    >⬇ MP4</a>
+                  </div>
+                  <!-- svelte-ignore a11y-media-has-caption -->
+                  <video
+                    src={stitchedMovieItem.blobUrl || getFullImageUrl(stitchedMovieItem)}
+                    controls
+                    playsinline
+                    preload="metadata"
+                    class="stitched-movie-player"
+                  ></video>
+                </div>
+              {/if}
+              {#if isShootingSeries}
+                <button type="button" class="series-stop-btn" on:click={() => (stopSeriesRequested = true)}>
+                  ⏹ {$_("krea_story_stop_after_frame", {}, "Stop after current frame")}
+                </button>
+              {:else if isAnimatingSeries}
+                <button type="button" class="series-stop-btn" on:click={() => (stopVideoSeriesRequested = true)}>
+                  ⏹ {$_("krea_story_stop_after_clip", {}, "Stop after current clip")}
+                </button>
+              {:else}
+                <div class="series-primary-row">
+                  <button
+                    type="button"
+                    class="series-shoot-all-btn"
+                    disabled={isGenerating}
+                    on:click={shootAllRemainingScenes}
+                  >
+                    ▶️ {$_("krea_story_shoot_series", { count: storyScenes.filter((s) => !s.image_name).length || storyScenes.length }, `Shoot series (${storyScenes.filter((s) => !s.image_name).length || storyScenes.length})`)}
+                  </button>
+                  {#if canShowVideoTab && storyScenes.some((s) => s.image_name || s.blobUrl || s.image_path)}
+                    <button
+                      type="button"
+                      class="series-animate-btn"
+                      disabled={isGenerating}
+                      on:click={animateAllRemainingScenes}
+                      title={$_("krea_story_animate_all_hint", {}, "Animate all shot keyframes into MiniMax H3 video clips")}
+                    >
+                      🎥 {$_("krea_story_animate_series", { count: storyScenes.filter((s) => !s.video_name).length || storyScenes.length }, `Animate (${storyScenes.filter((s) => !s.video_name).length || storyScenes.length})`)}
+                    </button>
+                  {/if}
+                </div>
+              {/if}
+              <div class="storyboard-footer-sub">
+                <button
+                  type="button"
+                  class="story-util-btn"
+                  disabled={isSavingStory}
+                  on:click={() => persistCurrentStory(false)}
+                  title={$_("krea_story_save_md_hint", {}, "Save illustrated Readme.md and story.json into story folder")}
+                >
+                  {isSavingStory ? "💾..." : "💾 Story.md"}
+                </button>
+                {#if storySlug}
+                  <button
+                    type="button"
+                    class="story-util-btn"
+                    on:click={() => selectStorySubfolder(storySlug)}
+                    title={$_("krea_story_open_gallery_hint", {}, "Show this story folder in Gallery")}
+                  >
+                    📁 {$_("krea_story_in_gallery", {}, "In gallery")}
+                  </button>
+                {/if}
+                {#if storyScenes.filter((s) => s.video_name || s.video_path).length >= 2}
+                  <button
+                    type="button"
+                    class="story-util-btn stitch"
+                    disabled={isStitchingStory || isAnimatingSeries || isGenerating}
+                    on:click={() => stitchStoryMovie(0)}
+                    title={$_("krea_story_stitch_hint", {}, "Stitch generated scene video clips into one MP4 movie via FFmpeg")}
+                  >
+                    {#if isStitchingStory}
+                      ⏳ {$_("krea_story_stitching", {}, "Stitching...")}
+                    {:else}
+                      🎞️ {$_("krea_story_stitch_btn", { count: storyScenes.filter((s) => s.video_name || s.video_path).length }, `Stitch (${storyScenes.filter((s) => s.video_name || s.video_path).length})`)}
+                    {/if}
+                  </button>
+                {/if}
+                <button
+                  type="button"
+                  class="story-util-btn"
+                  disabled={isExportingStory}
+                  on:click={() => exportStoryPack(false)}
+                  title={$_("krea_story_zip_hint", {}, "Download ZIP archive with all frames and Story.md")}
+                >
+                  {isExportingStory ? "📦..." : "📦 ZIP"}
+                </button>
+                {#if canPublishCivitai}
+                  <button
+                    type="button"
+                    class="story-util-btn civitai"
+                    disabled={isPublishingCivitai}
+                    on:click={openPublishStoryToCivitai}
+                    title={$_("krea_story_civitai_direct_hint", {}, "Publish shot frames and story text directly to CivitAI")}
+                  >
+                    🚀 {$_("krea_story_to_civitai", {}, "Publish")}
+                  </button>
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </aside>
+  {/if}
+  </div>
+
+  <!-- Modal: Manual Create/Edit Persona -->
+  {#if showPersonaModal}
+    <div class="modal-backdrop" on:click={() => closePersonaModal(false)}>
+      <!-- svelte-ignore a11y-click-events-have-key-events -->
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div class="persona-modal-card" on:click|stopPropagation>
+        <div class="modal-header">
+          <h3>{editingPersonaId ? $_("krea_edit_persona", {}, "Редактировать персону") : $_("krea_new_persona", {}, "Новая персона")}</h3>
+          <button class="modal-close-btn" on:click={() => closePersonaModal(false)}>✕</button>
+        </div>
+
+        <div class="persona-modal-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="persona-modal-tab"
+            class:active={personaModalTab === "profile"}
+            aria-selected={personaModalTab === "profile"}
+            on:click={() => (personaModalTab = "profile")}
+          >
+            👤 {$_("krea_persona_tab_profile", {}, "Профиль")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="persona-modal-tab"
+            class:active={personaModalTab === "render"}
+            aria-selected={personaModalTab === "render"}
+            on:click={() => (personaModalTab = "render")}
+          >
+            🎨 {$_("krea_persona_tab_render", {}, "Стиль и LoRA")}
+            {#if personaFormPresetEnabled}
+              <span class="persona-tab-dot"></span>
+            {/if}
+          </button>
+          {#if isNodeOwner}
+            <button
+              type="button"
+              role="tab"
+              class="persona-modal-tab"
+              class:active={personaModalTab === "voice"}
+              aria-selected={personaModalTab === "voice"}
+              on:click={() => (personaModalTab = "voice")}
+            >
+              🎙️ {$_("krea_persona_tab_voice", {}, "Голос")}
+            </button>
+          {/if}
+        </div>
+
+        <div class="modal-body">
+          {#if personaModalTab === "profile"}
+            <div class="persona-modal-row-2">
+              <div class="modal-field">
+                <label for="p-name">{$_("krea_persona_name", {}, "Имя персоны:")}</label>
+                <input
+                  id="p-name"
+                  type="text"
+                  placeholder={$_("krea_persona_name_placeholder", {}, "например: Кира, Alex, June...")}
+                  bind:value={personaFormName}
+                  class="modal-input"
+                />
+              </div>
+
+              <div class="modal-field">
+                <label for="p-title">{$_("krea_persona_role", {}, "Амплуа / Роль:")}</label>
+                <input
+                  id="p-title"
+                  type="text"
+                  placeholder={$_("krea_persona_role_placeholder", {}, "например: Alt Girl, Tech Lead, Фотомодель...")}
+                  bind:value={personaFormTitle}
+                  class="modal-input"
+                />
+              </div>
+            </div>
+
+            <div class="modal-field">
+              <label for="p-avatar">{$_("krea_avatar_face_ref", {}, "Аватар / Референс лица:")}</label>
+              <div class="avatar-generator-card">
+                <div class="avatar-preview-container">
+                  {#if isGeneratingAvatar}
+                    <div class="avatar-loading-box">
+                      <span class="avatar-spinner">⏳</span>
+                      <span>{canShowStudioTab && !isSdxlModel(sliders.base_model) ? "Krea 2..." : $_("krea_creating", {}, "Создание...")}</span>
+                    </div>
+                  {:else if personaFormAvatarPreview}
+                    <img src={personaFormAvatarPreview} alt="Avatar" class="avatar-preview-box" />
+                  {:else}
+                    <div class="avatar-empty-box">👤</div>
+                  {/if}
+                </div>
+
+                <div class="avatar-actions-col">
+                  <div class="avatar-controls-row">
+                    <select bind:value={avatarGenArchetype} class="select-styled archetype-select" disabled={isGeneratingAvatar}>
+                      <option value="prompt">{$_("krea_from_passport", {}, "По словесному паспорту")}</option>
+                      {#each aiArchetypes as arch}
+                        <option value={arch.id}>{arch.name}</option>
+                      {/each}
+                    </select>
+
+                    <button
+                      type="button"
+                      class="generate-avatar-btn"
+                      disabled={isGeneratingAvatar || (!personaFormPrompt.trim() && avatarGenArchetype === "prompt")}
+                      on:click={generateAvatarForPersona}
+                    >
+                      {#if isGeneratingAvatar}
+                        🎨 {$_("krea_creating", {}, "Создание...")}
+                      {:else}
+                        ✨ {$_("krea_generate_btn", {}, "Сгенерировать")}
+                      {/if}
+                    </button>
+                  </div>
+
+                  <div class="avatar-manual-upload">
+                    <span class="upload-hint">{$_("krea_upload_photo_ref", {}, "Или загрузите фото лица (референс):")}</span>
+                    <input
+                      id="p-avatar"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      on:change={handleAvatarUpload}
+                      class="file-input"
+                      disabled={isGeneratingAvatar || isAnalyzingFace}
+                    />
+                    {#if personaFormAvatarPreview}
+                      <button
+                        type="button"
+                        class="vision-analyze-btn"
+                        disabled={isAnalyzingFace}
+                        on:click={() => analyzeFaceForPassport(personaFormAvatarData || personaFormAvatarPreview)}
+                      >
+                        {#if isAnalyzingFace}
+                          ⏳ {$_("krea_analyzing_face", {}, "Распознавание лица через Vision...")}
+                        {:else}
+                          ✨ {$_("krea_recognize_features", {}, "Распознать черты лица с фото (Vision)")}
+                        {/if}
+                      </button>
+                    {/if}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-field">
+              <div class="modal-label-row">
+                <label for="p-prompt">{$_("krea_verbal_passport", {}, "Словесный паспорт (черты лица, прическа, особенности):")}</label>
+                {#if personaFormAvatarPreview}
+                  <button
+                    type="button"
+                    class="vision-inline-link"
+                    disabled={isAnalyzingFace}
+                    on:click={() => analyzeFaceForPassport(personaFormAvatarData || personaFormAvatarPreview)}
+                  >
+                    {#if isAnalyzingFace}
+                      ⏳ {$_("krea_analyzing_face", {}, "Анализируем лицо...")}
+                    {:else}
+                      🔍 {$_("krea_autofill_photo", {}, "Заполнить по фото")}
+                    {/if}
+                  </button>
+                {/if}
+              </div>
+              <textarea
+                id="p-prompt"
+                rows="3"
+                placeholder={$_("krea_persona_prompt_placeholder", {}, "детальное словесное описание внешности для фиксации лица во всех генерациях...")}
+                bind:value={personaFormPrompt}
+                class="modal-textarea"
+              ></textarea>
+              <span class="field-hint">{$_("krea_passport_hint", {}, "Фиксирует внешность персонажа во всех генерациях. Фотография лица анализируется Vision-нейросетью для извлечения черт.")}</span>
+            </div>
+
+            <div class="modal-field">
+              <label for="p-personality">{$_("krea_persona_personality", {}, "Характер, биография и манера речи (Lore & Voice):")}</label>
+              <textarea
+                id="p-personality"
+                rows="3"
+                placeholder={$_("krea_persona_personality_placeholder", {}, "например: 23 года, графический дизайнер, самоирония, любит утренний чёрный кофе, винтаж и плёночное зерно, пишет просто и тепло от первого лица...")}
+                bind:value={personaFormPersonality}
+                class="modal-textarea"
+              ></textarea>
+              <span class="field-hint">{$_("krea_personality_hint", {}, "Инжектится в контекст LLM для Режиссёра, реплик в раскадровке, постов от лица персоны и будущих диалогов в чате.")}</span>
+            </div>
+          {:else if personaModalTab === "voice" && isNodeOwner}
+            <div class="modal-field persona-voice-section">
+              <div class="persona-voice-header">
+                <span class="persona-voice-title">🎙️ {$_("krea_persona_voice_section", {}, "Голос персоны (звонки и озвучка)")}</span>
+                {#if isLoadingNodeVoices}
+                  <span class="persona-voice-badge">{$_("loading", {}, "Загрузка...")}</span>
+                {/if}
+              </div>
+
+              <div class="persona-voice-field">
+                <label for="p-voice-engine" class="persona-voice-sublabel">{$_("krea_persona_voice_engine", {}, "Движок речи:")}</label>
+                <select
+                  id="p-voice-engine"
+                  bind:value={personaFormVoiceEngine}
+                  on:change={() => { voiceDeleteConfirm = false; stopVoicePreview(); }}
+                  class="select-styled modal-input persona-voice-select-full"
+                >
+                  <option value="direct_chatterbox">Ollama + Chatterbox Turbo (EN · laughs/sighs)</option>
+                  <option value="direct_silero_ru">Ollama + Silero v5 (RU · ultra-fast)</option>
+                  <option value="direct_qwen3_tts">Ollama + Qwen3-TTS 0.6B (RU / 10 langs)</option>
+                  <option value="direct_chatterbox_ml">Ollama + Chatterbox Multilingual (RU / 23 langs)</option>
+                  <option value="direct">Ollama + Kokoro 82M (ultra-fast)</option>
+                  <option value="personaplex">PersonaPlex 4-bit</option>
+                </select>
+              </div>
+
+              <div class="persona-voice-grid">
+                <div class="persona-voice-col">
+                  <label for="p-voice-lang" class="persona-voice-sublabel">{$_("krea_persona_voice_lang", {}, "Язык речи:")}</label>
+                  <select
+                    id="p-voice-lang"
+                    bind:value={personaFormVoiceLanguage}
+                    class="select-styled modal-input persona-voice-select-full"
+                  >
+                    <option value="auto">Auto-detect</option>
+                    <option value="ru">Русский (RU)</option>
+                    <option value="en">English (EN)</option>
+                    <option value="de">Deutsch (DE)</option>
+                    <option value="it">Italiano (IT)</option>
+                    <option value="fr">Français (FR)</option>
+                    <option value="es">Español (ES)</option>
+                  </select>
+                </div>
+
+                <div class="persona-voice-col">
+                  <label for="p-voice-select" class="persona-voice-sublabel">{$_("krea_persona_voice_select", {}, "Голос:")}</label>
+                  <div class="persona-voice-select-row">
+                    <select
+                      id="p-voice-select"
+                      value={activePersonaVoiceId}
+                      on:change={(e) => handleActivePersonaVoiceChange(e.currentTarget.value)}
+                      class="select-styled modal-input persona-voice-select-full"
+                    >
+                      {#if personaVoiceOptionsForEngine.length === 0}
+                        <option value={activePersonaVoiceId}>{activePersonaVoiceId || "default"}</option>
+                      {:else}
+                        {#each personaVoiceOptionsForEngine as v (v.id)}
+                          <option value={v.id}>{v.name}</option>
+                        {/each}
+                      {/if}
+                    </select>
+                    {#if canDeleteSelectedVoice}
+                      {#if voiceDeleteConfirm}
+                        <button
+                          type="button"
+                          class="persona-voice-mini-btn danger"
+                          on:click={confirmDeleteSelectedVoice}
+                        >
+                          {$_("confirm_delete", {}, "Удалить?")}
+                        </button>
+                        <button
+                          type="button"
+                          class="persona-voice-mini-btn"
+                          on:click={() => (voiceDeleteConfirm = false)}
+                        >
+                          ✕
+                        </button>
+                      {:else}
+                        <button
+                          type="button"
+                          class="persona-voice-mini-btn danger"
+                          title={$_("krea_persona_voice_delete", {}, "Удалить пользовательский голос")}
+                          on:click={() => (voiceDeleteConfirm = true)}
+                        >
+                          🗑
+                        </button>
+                      {/if}
+                    {/if}
+                  </div>
+                </div>
+              </div>
+
+              <div class="persona-voice-actions">
+                <input
+                  type="file"
+                  accept="audio/*,.wav,.mp3,.ogg,.m4a,.webm,.flac"
+                  bind:this={voiceFileInputEl}
+                  on:change={handleVoiceSampleUpload}
+                  style="display: none;"
+                />
+                <button
+                  type="button"
+                  class="persona-voice-action-btn"
+                  disabled={isUploadingVoice}
+                  on:click={() => voiceFileInputEl && voiceFileInputEl.click()}
+                >
+                  {#if isUploadingVoice}
+                    ⏳ {$_("krea_persona_voice_uploading", {}, "Загрузка...")}
+                  {:else}
+                    ⬆️ {$_("krea_persona_voice_upload", {}, "Загрузить образец голоса")}
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="persona-voice-action-btn preview"
+                  class:active={isPreviewingVoice}
+                  on:click={togglePreviewPersonaVoice}
+                >
+                  {#if isPreviewingVoice}
+                    ⏹ {$_("krea_persona_voice_stop", {}, "Остановить")}
+                  {:else}
+                    ▶ {$_("krea_persona_voice_preview", {}, "Прослушать")}
+                  {/if}
+                </button>
+              </div>
+
+              {#if voiceStatusMsg}
+                <div class="persona-voice-status {voiceStatusType}">{voiceStatusMsg}</div>
+              {/if}
+              <span class="field-hint">{$_("krea_persona_voice_upload_hint", {}, "Загрузите чистую запись голоса (5–15 сек, WAV/MP3/OGG/M4A) для zero-shot клонирования в Chatterbox. Доступно только владельцу ноды.")}</span>
+            </div>
+          {:else if personaModalTab === "render"}
+            <div class="modal-field persona-render-section">
+              <div class="modal-label-row" style="align-items: center; justify-content: space-between; display: flex; gap: 8px; flex-wrap: wrap;">
+                <label style="display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer;">
+                  <input type="checkbox" bind:checked={personaFormPresetEnabled} />
+                  <span>🎛️ {$_("krea_persona_native_preset", {}, "Закрепить родную модель и веса LoRA за персоной")}</span>
+                </label>
+                <button
+                  type="button"
+                  class="vision-inline-link"
+                  on:click={captureStudioSettingsIntoPersonaForm}
+                >
+                  📥 {$_("krea_capture_studio_settings", {}, "Взять текущие из Студии")}
+                </button>
+              </div>
+              {#if personaFormPresetEnabled}
+                <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 9px;">
+                  <div class="persona-modal-row-2" style="align-items: end;">
+                    <div style="min-width: 0;">
+                      <label for="p-base-model" style="display: block; font-size: 11.5px; opacity: 0.85; margin-bottom: 4px;">{$_("krea_base_engine", {}, "Базовая модель:")}</label>
+                      <select id="p-base-model" bind:value={personaFormBaseModel} class="select-styled modal-input persona-voice-select-full">
+                        <option value="sdxl_realistic">⚡ Express · Realistic</option>
+                        <option value="sdxl_perfect">⚡ Express · Perfect</option>
+                        <option value="sdxl_fantasy">⚡ Express · Fantasy</option>
+                        <option value="sdxl_tooned">⚡ Express · Tooned</option>
+                        {#if canShowStudioTab}
+                          <option value="realism">🎬 Studio · Krea 2 Realism</option>
+                          <option value="semi_realism">🎬 Studio · Muse Semi-Realism</option>
+                          <option value="anima">🎬 Studio · Anima Aesthetic 2D</option>
+                        {/if}
+                      </select>
+                    </div>
+                    <div style="display: flex; align-items: center; min-height: 38px;">
+                      <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; margin: 0;">
+                        <input type="checkbox" bind:checked={personaFormUseFaceRef} style="margin: 0;" />
+                        <span>📸 {$_("krea_persona_face_lock", {}, "Face Lock from avatar")}</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="persona-combo-wrap">
+                    <div class="persona-combo-header">
+                      <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_archetypes", {}, "Characters (LoRA):")}</span>
+                      {#if canImportCivitaiLoras}
+                        <button
+                          type="button"
+                          class="civitai-add-inline-btn"
+                          on:click={() => openCivitaiLoraModal("character", "persona_form")}
+                        >
+                          {$_("krea_civitai_add_char_btn", {}, "+ Add Character from CivitAI")}
+                        </button>
+                      {/if}
+                    </div>
+                    <button
+                      type="button"
+                      class="persona-combo-trigger"
+                      class:open={personaLoraDropdownOpen === "character"}
+                      on:click={() => (personaLoraDropdownOpen = personaLoraDropdownOpen === "character" ? null : "character")}
+                    >
+                      <div class="persona-combo-tags">
+                        {#if personaFormArchetypes.length === 0}
+                          <span class="persona-combo-placeholder">{$_("none", {}, "None")}</span>
+                        {:else}
+                          {#each personaFormArchetypes as aid (aid)}
+                            {@const arch = personaModalArchetypes.find((a) => a.id === aid)}
+                            <span class="persona-combo-tag">
+                              {#if arch?.image_url}
+                                <img src={arch.image_url} alt="" class="persona-combo-tag-thumb" />
+                              {:else if arch?.icon}
+                                <span>{arch.icon}</span>
+                              {/if}
+                              <span class="persona-combo-tag-name">{arch?.name || aid}</span>
+                              <!-- svelte-ignore a11y-click-events-have-key-events -->
+                              <!-- svelte-ignore a11y-no-static-element-interactions -->
+                              <span
+                                class="persona-combo-tag-rm"
+                                on:click|stopPropagation={() => togglePersonaFormArchetype(aid)}
+                              >×</span>
+                            </span>
+                          {/each}
+                        {/if}
+                      </div>
+                      <span class="persona-combo-caret">▾</span>
+                    </button>
+                    {#if personaLoraDropdownOpen === "character"}
+                      <div class="persona-combo-menu">
+                        {#each personaModalArchetypes as arch (arch.id)}
+                          {@const isSel = personaFormArchetypes.includes(arch.id)}
+                          <button
+                            type="button"
+                            class="persona-combo-item"
+                            class:active={isSel}
+                            on:click={() => togglePersonaFormArchetype(arch.id)}
+                          >
+                            <span class="persona-combo-check">{isSel ? "✓" : ""}</span>
+                            {#if arch.image_url}
+                              <img src={arch.image_url} alt="" class="persona-combo-item-thumb" loading="lazy" />
+                            {:else if arch.icon}
+                              <span class="persona-combo-item-icon">{arch.icon}</span>
+                            {/if}
+                            <span class="persona-combo-item-name" title={arch.name}>{arch.name}</span>
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
+                    {#each personaFormArchetypes as aid (aid)}
+                      {@const arch = personaModalArchetypes.find((a) => a.id === aid)}
+                      <div class="persona-combo-weight-row">
+                        <span class="persona-combo-weight-label" title={arch?.name || aid}>{arch?.name || aid}</span>
+                        <input
+                          type="range"
+                          min="0.1"
+                          max="1.4"
+                          step="0.05"
+                          value={personaFormArchetypeWeights[aid] ?? 0.8}
+                          on:input={(ev) => { personaFormArchetypeWeights = { ...personaFormArchetypeWeights, [aid]: parseFloat(ev.target.value) }; }}
+                          style="flex: 1;"
+                        />
+                        <span class="persona-combo-weight-val">{(personaFormArchetypeWeights[aid] ?? 0.8).toFixed(2)}</span>
+                      </div>
+                    {/each}
+                  </div>
+
+                  <div class="persona-combo-wrap">
+                    <div class="persona-combo-header">
+                      <span style="font-size: 11.5px; opacity: 0.85;">{$_("krea_persona_styles", {}, "Style / Concept LoRAs (optional):")}</span>
+                      {#if canImportCivitaiLoras}
+                        <button
+                          type="button"
+                          class="civitai-add-inline-btn"
+                          on:click={() => openCivitaiLoraModal("style", "persona_form")}
+                        >
+                          {$_("krea_civitai_add_style_short", {}, "+ Add Style from CivitAI")}
+                        </button>
+                      {/if}
+                    </div>
+                    <button
+                      type="button"
+                      class="persona-combo-trigger"
+                      class:open={personaLoraDropdownOpen === "style"}
+                      on:click={() => (personaLoraDropdownOpen = personaLoraDropdownOpen === "style" ? null : "style")}
+                    >
+                      <div class="persona-combo-tags">
+                        {#if personaFormStyles.length === 0}
+                          <span class="persona-combo-placeholder">{$_("none", {}, "None")}</span>
+                        {:else}
+                          {#each personaFormStyles as sid (sid)}
+                            {@const st = personaModalStyles.find((s) => s.id === sid)}
+                            <span class="persona-combo-tag">
+                              {#if st?.image_url}
+                                <img src={st.image_url} alt="" class="persona-combo-tag-thumb" />
+                              {:else if st?.icon}
+                                <span>{st.icon}</span>
+                              {/if}
+                              <span class="persona-combo-tag-name">{st?.name || sid}</span>
+                              <!-- svelte-ignore a11y-click-events-have-key-events -->
+                              <!-- svelte-ignore a11y-no-static-element-interactions -->
+                              <span
+                                class="persona-combo-tag-rm"
+                                on:click|stopPropagation={() => togglePersonaFormStyle(sid)}
+                              >×</span>
+                            </span>
+                          {/each}
+                        {/if}
+                      </div>
+                      <span class="persona-combo-caret">▾</span>
+                    </button>
+                    {#if personaLoraDropdownOpen === "style"}
+                      <div class="persona-combo-menu">
+                        {#each personaModalStyles as st (st.id)}
+                          {@const isSel = personaFormStyles.includes(st.id)}
+                          <button
+                            type="button"
+                            class="persona-combo-item"
+                            class:active={isSel}
+                            on:click={() => togglePersonaFormStyle(st.id)}
+                          >
+                            <span class="persona-combo-check">{isSel ? "✓" : ""}</span>
+                            {#if st.image_url}
+                              <img src={st.image_url} alt="" class="persona-combo-item-thumb" loading="lazy" />
+                            {:else if st.icon}
+                              <span class="persona-combo-item-icon">{st.icon}</span>
+                            {/if}
+                            <span class="persona-combo-item-name" title={st.name}>{st.name}</span>
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
+                    {#each personaFormStyles as sid (sid)}
+                      {@const st = personaModalStyles.find((s) => s.id === sid)}
+                      <div class="persona-combo-weight-row">
+                        <span class="persona-combo-weight-label" title={st?.name || sid}>{st?.name || sid}</span>
+                        <input
+                          type="range"
+                          min="0.1"
+                          max="1.4"
+                          step="0.05"
+                          value={personaFormStyleWeights[sid] ?? 0.8}
+                          on:input={(ev) => { personaFormStyleWeights = { ...personaFormStyleWeights, [sid]: parseFloat(ev.target.value) }; }}
+                          style="flex: 1;"
+                        />
+                        <span class="persona-combo-weight-val">{(personaFormStyleWeights[sid] ?? 0.8).toFixed(2)}</span>
+                      </div>
+                    {/each}
+                  </div>
+                  <span class="field-hint">{$_("krea_persona_native_preset_hint", {}, "When this persona is selected, Studio automatically applies her model and LoRA weights. For a dedicated character LoRA (e.g. Domi), disable Face Lock.")}</span>
+                </div>
+              {/if}
+            </div>
+
+            {#if effectiveCivitaiAccounts.length > 0}
+              <div class="modal-field">
+                <label for="p-civitai-acc">{$_("civitai_persona_acc_label", {}, "CivitAI publishing account (MCP):")}</label>
+                <select id="p-civitai-acc" bind:value={personaFormCivitaiAccount} class="select-styled modal-input persona-voice-select-full">
+                  <option value="">{$_("civitai_default_acc", {}, "Default")}</option>
+                  {#each effectiveCivitaiAccounts as acc}
+                    <option value={acc.id}>{acc.label}</option>
+                  {/each}
+                </select>
+              </div>
+            {/if}
+          {/if}
+        </div>
+
+        <div class="modal-footer">
+          <button class="cancel-btn" on:click={() => closePersonaModal(false)}>{$_("krea_cancel", {}, "Cancel")}</button>
+          <div class="modal-footer-actions">
+            <button
+              class="chat-save-btn"
+              disabled={isSavingPersona || !personaFormName.trim() || !personaFormPrompt.trim()}
+              on:click={() => savePersona(true)}
+            >
+              💬 {$_("krea_save_and_chat", {}, "Save & Chat")}
+            </button>
+            <button
+              class="save-btn"
+              disabled={isSavingPersona || !personaFormName.trim() || !personaFormPrompt.trim()}
+              on:click={() => savePersona(false)}
+            >
+              {isSavingPersona ? $_("krea_saving", {}, "Saving...") : $_("krea_save", {}, "Save")}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Modal: Direct CivitAI API Publish -->
+  {#if showCivitaiPublishModal}
+    <!-- svelte-ignore a11y-click-events-have-key-events -->
+    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <div class="modal-backdrop" on:click={() => { if (!isPublishingCivitai) showCivitaiPublishModal = false; }}>
+      <!-- svelte-ignore a11y-click-events-have-key-events -->
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div class="persona-modal-card civitai-publish-modal" on:click|stopPropagation>
+        <div class="modal-header">
+          <h3>🚀 {$_("civitai_pub_modal_title", {}, "Publish to CivitAI")} {civitaiPubMode === "story" ? $_("civitai_pub_frames_count", { count: civitaiPubItems.length }, `(${civitaiPubItems.length} frames)`) : ""}</h3>
+          <button class="modal-close-btn" disabled={isPublishingCivitai} on:click={() => (showCivitaiPublishModal = false)}>✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-field">
+            <label for="civ-pub-acc">{$_("civitai_pub_acc_label", {}, "Publishing account (from your MCP keys):")}</label>
+            <select id="civ-pub-acc" bind:value={civitaiPubAccountId} class="select-styled modal-input" disabled={isPublishingCivitai}>
+              {#each effectiveCivitaiAccounts as acc}
+                <option value={acc.id}>{acc.label}</option>
+              {/each}
+              <option value="custom">{$_("civitai_pub_custom_acc_opt", {}, "➕ Add / use another CivitAI API key...")}</option>
+            </select>
+          </div>
+
+          {#if civitaiPubAccountId === "custom"}
+            <div class="modal-field">
+              <label for="civ-pub-tok">{$_("civitai_pub_token_label", {}, "CivitAI API Key (Bearer):")}</label>
+              <input
+                id="civ-pub-tok"
+                type="password"
+                placeholder={$_("civitai_pub_token_placeholder", {}, "Paste the API key for your CivitAI account...")}
+                bind:value={civitaiPubCustomToken}
+                class="modal-input"
+                disabled={isPublishingCivitai}
+              />
+              <label class="civitai-check-row" style="margin-top: 6px;">
+                <input type="checkbox" bind:checked={civitaiPubSaveKey} disabled={isPublishingCivitai} />
+                <span>{$_("civitai_pub_save_key_check", {}, "Save this account in my MCP keys (encrypted with DID)")}</span>
+              </label>
+            </div>
+          {/if}
+
+          <div class="modal-field">
+            <label for="civ-pub-title">{$_("civitai_pub_title_label", {}, "Post title:")}</label>
+            <input
+              id="civ-pub-title"
+              type="text"
+              placeholder={$_("civitai_pub_title_placeholder", {}, "Artwork or story title...")}
+              bind:value={civitaiPubTitle}
+              class="modal-input"
+              disabled={isPublishingCivitai}
+            />
+          </div>
+
+          <div class="modal-field">
+            <label for="civ-pub-detail">{$_("civitai_pub_detail_label", {}, "Description / story:")}</label>
+            <textarea
+              id="civ-pub-detail"
+              rows={civitaiPubMode === "story" ? 5 : 3}
+              placeholder={$_("civitai_pub_detail_placeholder", {}, "Post caption on CivitAI (optional)...")}
+              bind:value={civitaiPubDetail}
+              class="modal-textarea"
+              disabled={isPublishingCivitai}
+            ></textarea>
+          </div>
+
+          <div class="modal-field">
+            <label for="civ-pub-tags">{$_("civitai_pub_tags_label", {}, "Tags (comma-separated, optional):")}</label>
+            <input
+              id="civ-pub-tags"
+              type="text"
+              placeholder={$_("civitai_pub_tags_placeholder", {}, "e.g.: anime, portrait, cyberpunk")}
+              bind:value={civitaiPubTags}
+              class="modal-input"
+              disabled={isPublishingCivitai}
+            />
+          </div>
+
+          <div class="civitai-pub-toggles">
+            <label class="civitai-check-row">
+              <input type="checkbox" bind:checked={civitaiPubIncludeMeta} disabled={isPublishingCivitai} />
+              <span>{$_("civitai_pub_include_meta", {}, "Attach prompt, checkpoint & LoRAs (for model gallery indexing)")}</span>
+            </label>
+            <label class="civitai-check-row">
+              <input type="checkbox" bind:checked={civitaiPubImmediate} disabled={isPublishingCivitai} />
+              <span>{$_("civitai_pub_immediate", {}, "Publish immediately (uncheck to save as draft on your account)")}</span>
+            </label>
+          </div>
+
+          {#if civitaiPubError}
+            <div class="civitai-pub-alert error">⚠️ {civitaiPubError}</div>
+          {/if}
+
+          {#if civitaiPubResult}
+            <div class="civitai-pub-alert success">
+              <div class="civitai-pub-success-head">
+                <strong>
+                  {civitaiPubResult.published ? $_("civitai_pub_done_live", {}, "✅ Post published!") : $_("civitai_pub_done_draft", {}, "📝 Draft saved!")}
+                </strong>
+                {#if civitaiPubResult.username}
+                  <span class="civitai-user-pill">@{civitaiPubResult.username}</span>
+                {/if}
+              </div>
+              {#if civitaiPubResult.linked_resources && civitaiPubResult.linked_resources.length > 0}
+                <div class="civitai-linked-res">
+                  {$_("civitai_pub_linked_res", { list: civitaiPubResult.linked_resources.join(" • ") }, `Linked resources: ${civitaiPubResult.linked_resources.join(" • ")}`)}
+                </div>
+              {/if}
+              <div class="civitai-pub-links">
+                <a href={civitaiPubResult.post_url} target="_blank" rel="noopener noreferrer" class="civitai-open-post-btn">
+                  {$_("civitai_pub_open_btn", {}, "Open on CivitAI ↗")}
+                </a>
+                {#if civitaiPubResult.published && civitaiPubResult.edit_url}
+                  <a href={civitaiPubResult.edit_url} target="_blank" rel="noopener noreferrer" class="civitai-edit-post-link">
+                    {$_("krea_persona_edit", {}, "Edit")}
+                  </a>
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        <div class="modal-footer">
+          <button class="cancel-btn" disabled={isPublishingCivitai} on:click={() => (showCivitaiPublishModal = false)}>
+            {civitaiPubResult ? $_("krea_done", {}, "Done") : $_("krea_cancel", {}, "Cancel")}
+          </button>
+          {#if !civitaiPubResult}
+            <button
+              class="save-btn civitai-submit-btn"
+              disabled={isPublishingCivitai}
+              on:click={submitCivitaiPublish}
+            >
+              {#if isPublishingCivitai}
+                ⏳ {$_("civitai_pub_uploading", {}, "Uploading to CivitAI...")}
+              {:else}
+                {civitaiPubImmediate ? $_("civitai_pub_submit_live", {}, "🚀 Publish") : $_("civitai_pub_submit_draft", {}, "📝 Save draft")}
+              {/if}
+            </button>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if reportStudioItem}
+    <ReportContentModal
+      open={true}
+      {isDarkTheme}
+      {httpDrive}
+      kind={reportStudioItem.kind || (reportStudioItem.isVideo ? "video" : "image")}
+      messageId={reportStudioItem.messageId || ""}
+      contentExcerpt={reportStudioItem.contentExcerpt || ""}
+      prompt={reportStudioItem.prompt || reportStudioItem.title || ""}
+      itemPath={reportStudioItem.path || ""}
+      model={reportStudioItem.model || ""}
+      on:close={() => { reportStudioItem = null; }}
+    />
+  {/if}
+
+  <ShareStoryModal
+    show={showKreaShareStoryModal}
+    {isDarkTheme}
+    items={kreaShareStoryItems}
+    albumTitle={kreaShareStoryTitle}
+    explicitParentFolderId={`/${activeDevSegment || getDevSegment()}${getTargetFolder()}`.replace(/\/+/g, "/")}
+    isCreations={true}
+    targetDevice={resolveDevice()}
+    storageDevice={resolveDevice()}
+    deviceDrive={getTargetDrive()}
+    {httpDrive}
+    {defaultStorage}
+    {omdKey}
+    on:close={() => (showKreaShareStoryModal = false)}
+    on:story-created={(e) => {
+      const sub = e?.detail?.subfolderName;
+      if (sub && !storyFolders.includes(sub)) {
+        storyFolders = [...storyFolders, sub].sort();
+      }
+    }}
+    on:open-story={(e) => {
+      const sub = e?.detail?.subfolderName;
+      if (sub) {
+        setKreaGalleryMode("timeline");
+        selectStorySubfolder(sub);
+      }
+    }}
+    on:share-folder={(e) => {
+      const sub = e?.detail?.subfolderName;
+      if (sub) shareKreaStoryFolder(sub);
+    }}
+    on:publish-civitai={(e) => {
+      const sub = e?.detail?.subfolderName;
+      if (sub) openPublishStoryFolderToCivitai(sub);
+    }}
+  />
+
+  <!-- Modal: AI Persona Factory (Scenario A + B combined) -->
+  {#if showAiFactoryModal}
+    <div class="modal-backdrop" on:click={() => (showAiFactoryModal = false)}>
+      <!-- svelte-ignore a11y-click-events-have-key-events -->
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div class="persona-modal-card ai-factory-modal" on:click|stopPropagation>
+        <div class="modal-header">
+          <div class="ai-factory-title">
+            <span class="ai-icon">✨</span>
+            <h3>{$_("krea_factory_title", {}, "AI Фабрика персон")}</h3>
+          </div>
+          <button class="modal-close-btn" on:click={() => (showAiFactoryModal = false)}>✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-field">
+            <div class="factory-section-head">
+              <label style="margin: 0;">{$_("krea_select_archetype", {}, "Character:")}</label>
+              {#if canImportCivitaiLoras}
+                <button
+                  type="button"
+                  class="civitai-add-inline-btn"
+                  on:click={() => openCivitaiLoraModal("character", "factory")}
+                >
+                  {$_("krea_civitai_add_char_btn", {}, "+ Add Character from CivitAI")}
+                </button>
+              {/if}
+            </div>
+            <div class="archetype-grid visual-lora-grid">
+              {#each aiArchetypes as arch}
+                <button
+                  type="button"
+                  class="archetype-card visual-arch-card"
+                  class:active={aiFactoryArchetype === arch.id}
+                  on:click={() => (aiFactoryArchetype = arch.id)}
+                >
+                  {#if arch.image_url}
+                    <img src={arch.image_url} alt="" class="factory-lora-thumb" loading="lazy" />
+                  {/if}
+                  <div class="factory-lora-meta">
+                    <span class="arch-name">{arch.name}</span>
+                    <span class="arch-hint">{arch.hint}</span>
+                  </div>
+                </button>
+              {/each}
+              {#if canImportCivitaiLoras}
+                <button
+                  type="button"
+                  class="archetype-card add-civitai-factory-card"
+                  on:click={() => openCivitaiLoraModal("character", "factory")}
+                >
+                  <span class="add-plus-circle">+</span>
+                  <span class="arch-name">{$_("krea_civitai_add_card_title", {}, "Add from CivitAI")}</span>
+                  <span class="arch-hint">{currentBaseCategory === "zit" ? "Z-Image Turbo LoRAs" : (currentBaseCategory === "anima" ? "Anima LoRAs" : (currentBaseCategory === "krea2" ? "Krea 2 LoRAs" : $_("krea_civitai_add_card_hint", {}, "Browse SDXL character LoRAs")))}</span>
+                </button>
+              {/if}
+            </div>
+          </div>
+
+          {#if aiStyles.length > 0}
+            <div class="modal-field">
+              <div class="factory-section-head">
+                <label style="margin: 0;">{$_("krea_persona_styles", {}, "Style / Concept LoRAs (optional):")}</label>
+                {#if canImportCivitaiLoras}
+                  <button
+                    type="button"
+                    class="civitai-add-inline-btn"
+                    on:click={() => openCivitaiLoraModal("style", "factory")}
+                  >
+                    {$_("krea_civitai_add_style_short", {}, "+ Add Style from CivitAI")}
+                  </button>
+                {/if}
+              </div>
+              <div class="persona-lora-chip-grid">
+                {#each aiStyles as st}
+                  <button
+                    type="button"
+                    class="persona-lora-chip-btn"
+                    class:active={aiFactoryStyles.includes(st.id)}
+                    on:click={() => toggleAiFactoryStyle(st.id)}
+                  >
+                    {#if st.image_url}
+                      <img src={st.image_url} alt="" class="persona-chip-thumb" loading="lazy" />
+                    {/if}
+                    <span>{st.name}</span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
+
+          <div class="ai-factory-action-row">
+            <button
+              class="generate-ai-persona-btn"
+              class:busy={isGeneratingAiPersona}
+              disabled={isGeneratingAiPersona}
+              on:click={generateAiPersona}
+            >
+              {#if isGeneratingAiPersona}
+                <div class="spinner"></div>
+                <span>{$_("krea_creating", {}, "Generating portrait...")}</span>
+              {:else}
+                <span>🎲 {$_("krea_factory_generate_btn", {}, "Сгенерировать паспорт и портрет")}</span>
+              {/if}
+            </button>
+          </div>
+
+          <!-- Generated Persona Preview -->
+          {#if generatedAiPersona}
+            <div class="generated-persona-card" in:fade={{ duration: 150 }}>
+              <div class="gen-avatar-col">
+                {#if generatedAiPersona.avatar}
+                  <img src={generatedAiPersona.avatar} alt="Avatar" class="gen-avatar-img" />
+                {:else}
+                  <div class="gen-avatar-empty">👤</div>
+                {/if}
+              </div>
+              <div class="gen-info-col">
+                <div class="gen-field">
+                  <span class="gen-label">{$_("krea_name_label", {}, "Имя:")}</span>
+                  <input type="text" bind:value={generatedAiPersona.name} class="modal-input small" />
+                </div>
+                <div class="gen-field">
+                  <span class="gen-label">{$_("krea_role_label", {}, "Роль:")}</span>
+                  <input type="text" bind:value={generatedAiPersona.title} class="modal-input small" />
+                </div>
+                <div class="gen-field">
+                  <span class="gen-label">{$_("krea_verbal_passport", {}, "Словесный паспорт:")}</span>
+                  <textarea rows="3" bind:value={generatedAiPersona.prompt} class="modal-textarea small"></textarea>
+                </div>
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        <div class="modal-footer">
+          <button class="cancel-btn" on:click={() => (showAiFactoryModal = false)}>{$_("krea_close", {}, "Закрыть")}</button>
+          {#if generatedAiPersona}
+            <div class="modal-footer-actions">
+              <button class="chat-save-btn" on:click={() => saveAiGeneratedPersona(true)}>
+                💬 {$_("krea_save_and_chat", {}, "Сохранить и в чат")}
+              </button>
+              <button class="save-btn" on:click={() => saveAiGeneratedPersona(false)}>
+                💾 {$_("krea_save_to_personas", {}, "Сохранить в мои персоны")}
+              </button>
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Modal: CivitAI LoRA Browser (Characters & Styles/Concepts) -->
+  {#if showCivitaiLoraModal && canImportCivitaiLoras}
+    <!-- svelte-ignore a11y-click-events-have-key-events -->
+    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <div class="modal-backdrop" on:click={() => { showCivitaiSortMenu = false; showCivitaiLoraModal = false; }}>
+      <!-- svelte-ignore a11y-click-events-have-key-events -->
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div class="persona-modal-card civitai-browser-modal" on:click|stopPropagation={() => (showCivitaiSortMenu = false)}>
+        <div class="modal-header">
+          <div class="civitai-browser-head-left">
+            <h3>{civitaiModalEcosystem === "sdxl" ? $_("krea_civitai_modal_title", {}, "Add SDXL LoRA from CivitAI") : `${civitaiModalEcoLabel} · CivitAI LoRA`}</h3>
+            {#if (canShowStudioTab || canShowTurboTab) && studioEngineMode !== "sdxl"}
+              <div class="civitai-mode-pills">
+                {#if canShowTurboTab}
+                  <button
+                    type="button"
+                    class="civitai-mode-pill"
+                    class:active={civitaiModalEcosystem === "zit"}
+                    on:click={() => switchCivitaiModalEcosystem("zit")}
+                  >
+                    ZIT
+                  </button>
+                {/if}
+                {#if canShowStudioTab}
+                  <button
+                    type="button"
+                    class="civitai-mode-pill"
+                    class:active={civitaiModalEcosystem === "krea2"}
+                    on:click={() => switchCivitaiModalEcosystem("krea2")}
+                  >
+                    Krea 2
+                  </button>
+                {/if}
+                <button
+                  type="button"
+                  class="civitai-mode-pill"
+                  class:active={civitaiModalEcosystem === "anima"}
+                  on:click={() => switchCivitaiModalEcosystem("anima")}
+                >
+                  Anima
+                </button>
+              </div>
+            {/if}
+            <div class="civitai-mode-pills">
+              <button
+                type="button"
+                class="civitai-mode-pill"
+                class:active={civitaiModalMode === "character"}
+                on:click={() => switchCivitaiModalMode("character")}
+              >
+                {$_("krea_civitai_tab_characters", {}, "Characters")}
+              </button>
+              <button
+                type="button"
+                class="civitai-mode-pill"
+                class:active={civitaiModalMode === "style"}
+                on:click={() => switchCivitaiModalMode("style")}
+              >
+                {$_("krea_civitai_tab_styles", {}, "Styles / Concepts")}
+              </button>
+            </div>
+          </div>
+          <button class="modal-close-btn" on:click={() => (showCivitaiLoraModal = false)}>✕</button>
+        </div>
+
+        <div class="civitai-search-toolbar">
+          <input
+            type="text"
+            class="modal-input civitai-search-input"
+            placeholder={civitaiModalMode === "character"
+              ? $_("krea_civitai_search_char_ph", {}, "Search character name or paste CivitAI model link / ID...")
+              : $_("krea_civitai_search_style_ph", {}, "Search art style, aesthetic, lighting, or paste CivitAI link / ID...")}
+            bind:value={civitaiSearchQuery}
+            on:keydown={(e) => { if (e.key === "Enter") searchCivitaiCatalog(); }}
+          />
+          <!-- svelte-ignore a11y-click-events-have-key-events -->
+          <!-- svelte-ignore a11y-no-static-element-interactions -->
+          <div class="civitai-sort-dropdown" on:click|stopPropagation>
+            <button
+              type="button"
+              class="civitai-sort-trigger"
+              class:open={showCivitaiSortMenu}
+              aria-haspopup="listbox"
+              aria-expanded={showCivitaiSortMenu}
+              on:click={() => (showCivitaiSortMenu = !showCivitaiSortMenu)}
+            >
+              <span class="civitai-sort-label">
+                {civitaiSearchSort === "Highest Rated"
+                  ? $_("krea_civitai_sort_rated", {}, "Highest Rated")
+                  : civitaiSearchSort === "Newest"
+                    ? $_("krea_civitai_sort_newest", {}, "Newest")
+                    : $_("krea_civitai_sort_downloads", {}, "Most Downloaded")}
+              </span>
+              <span class="civitai-sort-caret" aria-hidden="true">▾</span>
+            </button>
+            {#if showCivitaiSortMenu}
+              <div class="civitai-sort-menu" role="listbox">
+                {#each [
+                  { value: "Most Downloaded", label: $_("krea_civitai_sort_downloads", {}, "Most Downloaded") },
+                  { value: "Highest Rated", label: $_("krea_civitai_sort_rated", {}, "Highest Rated") },
+                  { value: "Newest", label: $_("krea_civitai_sort_newest", {}, "Newest") }
+                ] as opt}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={civitaiSearchSort === opt.value}
+                    class="civitai-sort-option"
+                    class:active={civitaiSearchSort === opt.value}
+                    on:click={() => {
+                      civitaiSearchSort = opt.value;
+                      showCivitaiSortMenu = false;
+                      searchCivitaiCatalog();
+                    }}
+                  >
+                    <span>{opt.label}</span>
+                    {#if civitaiSearchSort === opt.value}
+                      <span class="civitai-sort-check">✓</span>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+          <button
+            type="button"
+            class="save-btn civitai-search-go-btn"
+            disabled={isSearchingCivitaiLoras}
+            on:click={searchCivitaiCatalog}
+          >
+            {isSearchingCivitaiLoras ? "..." : $_("krea_civitai_search_btn", {}, "Search")}
+          </button>
+        </div>
+
+        <div class="modal-body civitai-browser-body">
+          {#if isSearchingCivitaiLoras}
+            <div class="civitai-browser-empty">
+              <div class="spinner"></div>
+              <span>{civitaiModalEcosystem === "sdxl" ? $_("krea_civitai_searching", {}, "Searching SDXL-compatible CivitAI LoRAs...") : `Searching ${civitaiModalEcoLabel} CivitAI LoRAs...`}</span>
+            </div>
+          {:else if civitaiSearchError}
+            <div class="civitai-browser-empty">
+              <span>{$_("krea_civitai_error", { error: civitaiSearchError }, `Could not query CivitAI: ${civitaiSearchError}`)}</span>
+            </div>
+          {:else if civitaiSearchResults.length === 0}
+            <div class="civitai-browser-empty">
+              <span>{civitaiModalEcosystem === "sdxl" ? $_("krea_civitai_empty", {}, "No matching SDXL LoRAs (under 400 MB) found. Try another keyword or paste a CivitAI link.") : `No matching ${civitaiModalEcoLabel} LoRAs found. Try another keyword or paste a CivitAI link.`}</span>
+            </div>
+          {:else}
+            <div class="civitai-results-grid">
+              {#each civitaiSearchResults as item (item.id)}
+                {@const alreadyAdded = isCustomLoraAdded(item.id)}
+                <div class="civitai-lora-card" class:added={alreadyAdded}>
+                  <div class="civitai-card-media">
+                    {#if item.image_url}
+                      <img src={item.image_url} alt={item.name} loading="lazy" />
+                    {/if}
+                    <span class="civitai-card-base">{item.base_model.replace(" 1.0", "")}</span>
+                    <span class="civitai-card-size">{Math.round(item.size_mb)} MB</span>
+                  </div>
+                  <div class="civitai-card-info">
+                    <div class="civitai-card-title" title={item.name}>{item.name}</div>
+                    {#if item.trained_words && item.trained_words.length > 0}
+                      <div class="civitai-card-trigger" title={item.trained_words.join(", ")}>
+                        {$_("krea_civitai_trigger", {}, "Trigger")}: {item.trained_words[0]}
+                      </div>
+                    {:else}
+                      <div class="civitai-card-trigger muted">{$_("krea_civitai_no_trigger", {}, "No trigger word needed")}</div>
+                    {/if}
+                    <div class="civitai-card-actions">
+                      {#if item.url}
+                        <a href={item.url} target="_blank" rel="noopener noreferrer" class="civitai-ext-link" title={$_("krea_civitai_open_link", {}, "View on CivitAI")}>↗</a>
+                      {/if}
+                      <button
+                        type="button"
+                        class="civitai-pick-btn"
+                        class:added={alreadyAdded}
+                        on:click={() => addCustomCivitaiLora(item)}
+                      >
+                        {alreadyAdded ? $_("krea_civitai_select_btn", {}, "✓ Select") : $_("krea_civitai_add_select_btn", {}, "+ Add & Select")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Delete Confirmation Modal (Native OMD Style) -->
+  {#if deleteConfirmTarget}
+    <!-- svelte-ignore a11y-click-events-have-key-events -->
+    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <div
+      class="confirm-modal-overlay"
+      transition:fade={{ duration: 150 }}
+      on:click|self={() => (deleteConfirmTarget = null)}
+    >
+      <div class="confirm-modal-box" transition:fly={{ y: 20, duration: 200 }}>
+        <div class="confirm-modal-header">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#f85149" stroke-width="2" class="confirm-danger-icon">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <h3>{deleteConfirmTarget.title}</h3>
+        </div>
+        <div class="confirm-modal-body">
+          <p>
+            {$_("krea_delete_confirm_text", { name: deleteConfirmTarget.name }, `Вы уверены, что хотите удалить «${deleteConfirmTarget.name}»?`)}
+          </p>
+          {#if deleteConfirmTarget.subtext}
+            <p class="confirm-modal-subtext">{deleteConfirmTarget.subtext}</p>
+          {/if}
+        </div>
+        <div class="confirm-modal-actions">
+          <button
+            class="confirm-btn cancel"
+            on:click={() => (deleteConfirmTarget = null)}
+            disabled={isDeletingItem}
+          >
+            {$_("cancel", {}, "Отмена")}
+          </button>
+          <button
+            class="confirm-btn danger"
+            on:click={executeConfirmDelete}
+            disabled={isDeletingItem}
+          >
+            {isDeletingItem ? $_("krea_deleting", {}, "Удаление...") : $_("delete", {}, "Удалить")}
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .krea-studio-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    background: var(--bg-primary, #0F0A10);
+    color: #F7ECF2;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Header */
+  .studio-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 14px 0 14px;
+    background: rgba(15, 10, 16, 0.95);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px);
+    z-index: 20;
+    gap: 12px;
+    box-sizing: border-box;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .sidebar-toggle-btn {
+    background: transparent;
+    border: none;
+    color: #998094;
+    cursor: pointer;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .sidebar-toggle-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+
+  .header-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .studio-badge {
+    font-size: 16px;
+    font-weight: 700;
+    background: var(--accent-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .turbo-pill {
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(167, 139, 250, 0.15);
+    color: #c4b5fd;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    padding: 2px 7px;
+    border-radius: 10px;
+  }
+
+  .header-subtitle {
+    font-size: 11px;
+    color: #998094;
+    margin-top: 1px;
+  }
+
+  /* Header Tabs */
+  .header-tabs {
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.05);
+    padding: 3px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 4px;
+  }
+
+  .tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 16px;
+    background: transparent;
+    border: none;
+    color: #998094;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .tab-btn:hover {
+    color: #fff;
+  }
+
+  .tab-btn.active {
+    background: linear-gradient(135deg, #9333EA 0%, #7c3aed 100%);
+    color: #ffffff;
+    box-shadow: 0 2px 10px rgba(124, 58, 237, 0.35);
+  }
+
+  .tab-btn .badge {
+    font-size: 10px;
+    background: rgba(0, 0, 0, 0.3);
+    padding: 1px 6px;
+    border-radius: 8px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .icon-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #998094;
+    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+
+  .sort-order-btn {
+    position: relative;
+  }
+
+  .sort-order-btn:hover {
+    color: var(--accent-blue, #F472B6);
+  }
+
+  .sort-order-btn.is-active {
+    color: var(--accent-blue, #F472B6);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  .icon-btn.spinning svg {
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    100% { transform: rotate(360deg); }
+  }
+
+  /* Main Area */
+  .studio-main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 24px calc(var(--composer-h, 220px) + 28px) 24px;
+    scroll-padding-bottom: calc(var(--composer-h, 220px) + 28px);
+  }
+
+  /* Personas View */
+  .personas-section {
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .section-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    gap: 16px;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-desc h3 {
+    margin: 0 0 4px 0;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .section-desc p {
+    margin: 0;
+    font-size: 13px;
+    color: #998094;
+  }
+
+  .ai-factory-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: var(--accent-gradient);
+    color: #fff;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
+    transition: all 0.2s;
+  }
+
+  .ai-factory-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+
+  .create-persona-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: var(--accent-gradient);
+    color: #fff;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent);
+    transition: all 0.2s;
+  }
+
+  .create-persona-btn:hover {
+    opacity: 0.95;
+    transform: translateY(-1px);
+  }
+
+  .personas-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 18px;
+  }
+
+  .persona-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+  }
+
+  .persona-card:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(167, 139, 250, 0.3);
+    transform: translateY(-2px);
+  }
+
+  .persona-card.selected {
+    border-color: #8b5cf6;
+    background: rgba(139, 92, 246, 0.08);
+    box-shadow: 0 0 20px rgba(139, 92, 246, 0.25);
+  }
+
+  .persona-avatar-wrap {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .persona-avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .persona-avatar-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 20px;
+    color: #c4b5fd;
+    background: linear-gradient(135deg, #581C87 0%, #4c1d95 100%);
+  }
+
+  .active-check-badge {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    background: #10b981;
+    color: #fff;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: bold;
+    border: 2px solid var(--bg-primary, #0F0A10);
+  }
+
+  .persona-header-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .persona-name {
+    font-weight: 700;
+    font-size: 16px;
+  }
+
+  .persona-title-chip {
+    font-size: 11px;
+    color: #a78bfa;
+    background: rgba(167, 139, 250, 0.12);
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+
+  .persona-ref-chip {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent-hover);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    padding: 2px 6px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .persona-passport {
+    font-size: 12px;
+    color: #998094;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+  }
+
+  .persona-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .card-action-btn {
+    border: none;
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.08);
+    color: #F2E5ED;
+    transition: all 0.15s;
+  }
+
+  .card-action-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
+
+  .card-action-btn.select-btn.active {
+    background: #8b5cf6;
+    color: #fff;
+  }
+
+  .card-action-btn.chat-btn {
+    background: rgba(139, 92, 246, 0.16);
+    border: 1px solid rgba(167, 139, 250, 0.32);
+    color: #e9d5ff;
+  }
+
+  .card-action-btn.chat-btn:hover {
+    background: #7c3aed;
+    border-color: #7c3aed;
+    color: #ffffff;
+  }
+
+  .card-action-btn.call-btn {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.34);
+    color: #a7f3d0;
+  }
+
+  .card-action-btn.call-btn:hover {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+  }
+
+  .persona-modal-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 20px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+  }
+
+  .persona-modal-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    background: transparent;
+    color: rgba(242, 229, 237, 0.7);
+    transition: all 0.15s;
+  }
+
+  .persona-modal-tab:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #F2E5ED;
+  }
+
+  .persona-modal-tab.active {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(167, 139, 250, 0.36);
+    color: #ffffff;
+  }
+
+  .persona-tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #a78bfa;
+  }
+
+  .persona-modal-row-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .persona-modal-row-2 > * {
+    min-width: 0;
+  }
+
+  .persona-render-section {
+    background: rgba(120, 140, 255, 0.05);
+    border: 1px solid rgba(120, 140, 255, 0.18);
+    border-radius: 10px;
+    padding: 12px;
+  }
+
+  .persona-combo-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .persona-combo-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .persona-combo-trigger {
+    width: 100%;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #F2E5ED;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .persona-combo-trigger:hover,
+  .persona-combo-trigger.open {
+    border-color: rgba(167, 139, 250, 0.55);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .persona-combo-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .persona-combo-placeholder {
+    font-size: 12.5px;
+    opacity: 0.55;
+  }
+
+  .persona-combo-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 210px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(139, 92, 246, 0.24);
+    border: 1px solid rgba(167, 139, 250, 0.42);
+    color: #f3e8ff;
+  }
+
+  .persona-combo-tag-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-tag-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .persona-combo-tag-rm {
+    font-size: 13px;
+    line-height: 1;
+    opacity: 0.75;
+    padding: 0 2px;
+    cursor: pointer;
+  }
+
+  .persona-combo-tag-rm:hover {
+    opacity: 1;
+    color: #fca5a5;
+  }
+
+  .persona-combo-caret {
+    font-size: 12px;
+    opacity: 0.7;
+    flex-shrink: 0;
+    transition: transform 0.15s;
+  }
+
+  .persona-combo-trigger.open .persona-combo-caret {
+    transform: rotate(180deg);
+  }
+
+  .persona-combo-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 210px;
+    overflow-y: auto;
+    padding: 5px;
+    border-radius: 9px;
+    border: 1px solid rgba(167, 139, 250, 0.32);
+    background: #1a1320;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .persona-combo-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #F2E5ED;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+
+  .persona-combo-item:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .persona-combo-item.active {
+    background: rgba(139, 92, 246, 0.22);
+    color: #ffffff;
+  }
+
+  .persona-combo-check {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-item.active .persona-combo-check {
+    background: #8b5cf6;
+    border-color: #8b5cf6;
+    color: #ffffff;
+  }
+
+  .persona-combo-item-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-item-icon {
+    width: 22px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .persona-combo-item-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .persona-combo-weight-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    padding: 2px 4px;
+  }
+
+  .persona-combo-weight-label {
+    max-width: 140px;
+    min-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.85;
+  }
+
+  .persona-combo-weight-val {
+    min-width: 34px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .persona-voice-section {
+    background: rgba(16, 185, 129, 0.06);
+    border: 1px solid rgba(52, 211, 153, 0.22);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .persona-voice-field,
+  .persona-voice-col {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .persona-voice-select-full {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .persona-voice-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .persona-voice-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #F2E5ED;
+  }
+
+  .persona-voice-badge {
+    font-size: 11px;
+    opacity: 0.75;
+    color: #a7f3d0;
+  }
+
+  .persona-voice-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: end;
+  }
+
+  @media (max-width: 600px) {
+    .persona-voice-grid,
+    .persona-modal-row-2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .persona-modal-tabs {
+      padding: 0 14px 10px;
+      overflow-x: auto;
+    }
+  }
+
+  .persona-voice-sublabel {
+    display: block;
+    font-size: 11.5px;
+    opacity: 0.85;
+    margin-bottom: 4px;
+  }
+
+  .persona-voice-select-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .persona-voice-select-row select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .persona-voice-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .persona-voice-action-btn {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.07);
+    color: #F2E5ED;
+    transition: all 0.15s;
+  }
+
+  .persona-voice-action-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .persona-voice-action-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  .persona-voice-action-btn.preview {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.34);
+    color: #a7f3d0;
+  }
+
+  .persona-voice-action-btn.preview:hover,
+  .persona-voice-action-btn.preview.active {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+  }
+
+  .persona-voice-mini-btn {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.08);
+    color: #F2E5ED;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+
+  .persona-voice-mini-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fca5a5;
+  }
+
+  .persona-voice-status {
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+  }
+
+  .persona-voice-status.success {
+    background: rgba(16, 185, 129, 0.14);
+    color: #6ee7b7;
+  }
+
+  .persona-voice-status.error {
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+  }
+
+  .card-action-btn.icon-only {
+    padding: 5px 8px;
+  }
+
+  .card-action-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+  }
+
+  .add-new-slot {
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed rgba(255, 255, 255, 0.12);
+    background: transparent;
+    min-height: 180px;
+  }
+
+  .add-slot-circle {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    color: #a78bfa;
+    margin-bottom: 6px;
+  }
+
+  .add-slot-label {
+    font-size: 14px;
+    font-weight: 600;
+    color: #F2E5ED;
+  }
+
+  .add-slot-hint {
+    font-size: 11px;
+    color: #7D6376;
+  }
+
+  /* Gallery View */
+  .gallery-section {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    box-sizing: border-box;
+  }
+
+  .gallery-section.has-desktop-scrubber {
+    padding-right: 56px;
+  }
+
+  .empty-gallery {
+    text-align: center;
+    padding: 60px 20px;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+
+  .loading-gallery {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 80px 20px;
+  }
+
+  .gallery-load-spinner {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid rgba(139, 92, 246, 0.2);
+    border-top-color: #8b5cf6;
+    animation: gallerySpin 0.8s linear infinite;
+  }
+
+  .krea-studio-root.light-theme .gallery-load-spinner {
+    border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+    border-top-color: var(--accent);
+  }
+
+  .loading-gallery-text {
+    margin: 0 !important;
+    font-size: 13.5px;
+    color: #998094;
+  }
+
+  @keyframes gallerySpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  .empty-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+  }
+
+  .empty-gallery h3 {
+    margin: 0 0 8px 0;
+    font-size: 20px;
+  }
+
+  .empty-gallery p {
+    color: #998094;
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+
+  .empty-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .sug-pill {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #c4b5fd;
+    padding: 6px 12px;
+    border-radius: 16px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .sug-pill:hover {
+    background: rgba(167, 139, 250, 0.15);
+    border-color: rgba(167, 139, 250, 0.4);
+  }
+
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+  }
+
+  .gallery-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .gallery-card.placeholder-card {
+    position: relative;
+  }
+
+  /* Dynamic Generating Placeholder Card */
+  .placeholder-card {
+    position: relative;
+    border: 1px solid rgba(139, 92, 246, 0.45);
+    box-shadow: 0 0 25px rgba(139, 92, 246, 0.2);
+    animation: placeholderBorderGlow 3s ease-in-out infinite alternate;
+  }
+
+  @keyframes placeholderBorderGlow {
+    0% {
+      border-color: rgba(139, 92, 246, 0.35);
+      box-shadow: 0 0 15px rgba(139, 92, 246, 0.15);
+    }
+    100% {
+      border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+      box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+  }
+
+  .placeholder-preview {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, #1a102f 0%, #0F0A10 70%, #0F0A10 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+  }
+
+  .shimmer-mesh {
+    position: absolute;
+    inset: -60%;
+    background: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.25), transparent 55%),
+                radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 45%),
+                radial-gradient(circle at 20% 80%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 45%);
+    animation: rotateMesh 10s linear infinite;
+  }
+
+  @keyframes rotateMesh {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  .glow-orb {
+    position: absolute;
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 35%, transparent) 0%, transparent 70%);
+    filter: blur(20px);
+    animation: floatOrb 4s ease-in-out infinite alternate;
+  }
+
+  @keyframes floatOrb {
+    0% { transform: translate(-20px, -15px) scale(0.9); }
+    100% { transform: translate(20px, 15px) scale(1.15); }
+  }
+
+  .placeholder-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 9999px;
+    background: rgba(15, 10, 16, 0.75);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    font-size: 12px;
+    font-weight: 600;
+    color: #FCF7FA;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+  }
+
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 10px #10b981;
+    animation: pulseDotAnim 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulseDotAnim {
+    0%, 100% { transform: scale(0.85); opacity: 0.6; }
+    50% { transform: scale(1.35); opacity: 1; }
+  }
+
+  .placeholder-prompt {
+    font-size: 13px;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.9);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 0;
+    font-weight: 500;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    max-width: 90%;
+  }
+
+  .placeholder-progress-bar {
+    width: 75%;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 9999px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .progress-bar-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 35%;
+    border-radius: 9999px;
+    background: var(--accent-gradient);
+    animation: indeterminateProgress 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .progress-bar-fill.downloading {
+    background: linear-gradient(90deg, var(--accent), #10b981);
+    animation: indeterminateProgress 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .progress-bar-fill.determinate {
+    left: 0;
+    animation: none;
+    transition: width 0.22s ease;
+  }
+
+  @keyframes indeterminateProgress {
+    0% { left: -35%; width: 35%; }
+    50% { left: 40%; width: 45%; }
+    100% { left: 100%; width: 35%; }
+  }
+
+  .placeholder-footer {
+    opacity: 0.85;
+  }
+
+  .krea-studio-root.light-theme .placeholder-preview {
+    background: radial-gradient(circle at 50% 40%, #ede9fe 0%, #F2E5ED 70%, #F7ECF2 100%);
+  }
+
+  .krea-studio-root.light-theme .status-pill {
+    background: rgba(255, 255, 255, 0.9);
+    color: #0F0A10;
+    border-color: rgba(0, 0, 0, 0.12);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+  }
+
+  .krea-studio-root.light-theme .placeholder-prompt {
+    color: #1A121D;
+    text-shadow: none;
+  }
+
+  .krea-studio-root.light-theme .placeholder-progress-bar {
+    background: rgba(15, 10, 16, 0.12);
+  }
+
+  .gallery-card:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+    transform: translateY(-2px);
+  }
+
+  .gallery-card-thumb-wrap {
+    display: block;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    background: linear-gradient(145deg, #1A121D 0%, #221727 100%);
+    cursor: pointer;
+    position: relative;
+  }
+
+  .krea-studio-root.light-theme .gallery-card-thumb-wrap {
+    background: linear-gradient(145deg, #F2E5ED 0%, #F7ECF2 100%);
+  }
+
+  .gallery-card-thumb-wrap::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid rgba(153, 128, 148, 0.18);
+    border-top-color: rgba(167, 139, 250, 0.6);
+    opacity: 0;
+    animation: none;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  .krea-studio-root.light-theme .gallery-card-thumb-wrap::before {
+    border-color: rgba(153, 128, 148, 0.16);
+    border-top-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+
+  .gallery-card-thumb-wrap.thumb-loading::before {
+    opacity: 1;
+    animation: gallerySpin 0.9s linear infinite;
+  }
+
+  .gallery-card-thumb-wrap.thumb-ready {
+    background: rgba(15, 10, 16, 0.4);
+  }
+
+  .krea-studio-root.light-theme .gallery-card-thumb-wrap.thumb-ready {
+    background: #F7ECF2;
+  }
+
+  .gallery-card-thumb-wrap.thumb-ready::before {
+    opacity: 0;
+    animation: none;
+  }
+
+  .gallery-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 0.24s ease, transform 0.3s ease;
+    position: relative;
+    z-index: 1;
+  }
+
+  .gallery-thumb.thumb-loaded {
+    opacity: 1;
+  }
+
+  .gallery-thumb[src=""] {
+    opacity: 0;
+  }
+
+  .gallery-card:hover .gallery-thumb.thumb-loaded {
+    transform: scale(1.03);
+  }
+
+  .card-footer-info {
+    padding: 8px 8px 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    gap: 0;
+    min-height: 40px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .card-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #E6D3DF;
+    font-weight: 500;
+    font-size: 11.5px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card-thumb-badges {
+    position: absolute;
+    left: 7px;
+    right: 7px;
+    bottom: 7px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .ai-gen-badge {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    background: rgba(15, 10, 16, 0.72);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #f3e8ff;
+    padding: 2px 5px;
+    border-radius: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .persona-tag {
+    font-size: 10px;
+    background: rgba(30, 27, 75, 0.78);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(167, 139, 250, 0.35);
+    color: #ede9fe;
+    padding: 2px 6px;
+    border-radius: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .card-time-tag {
+    font-size: 10px;
+    background: rgba(15, 10, 16, 0.78);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #FCF7FA;
+    padding: 2px 6px;
+    border-radius: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .card-time-tag .gpu-sub {
+    color: #c4b5fd;
+    font-size: 9.5px;
+    font-weight: 600;
+  }
+
+  .card-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    flex-shrink: 0;
+    margin-left: 5px;
+  }
+
+  @media (hover: hover) {
+    .gallery-card .card-toolbar {
+      max-width: 0;
+      margin-left: 0;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+    .gallery-card:hover .card-toolbar,
+    .gallery-card:focus-within .card-toolbar {
+      max-width: 240px;
+      margin-left: 4px;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .gallery-card:hover .card-title,
+    .gallery-card:focus-within .card-title {
+      text-overflow: clip;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 16px), transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 16px), transparent 100%);
+    }
+  }
+
+  @media (hover: none) {
+    .gallery-card .card-title {
+      text-overflow: clip;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 16px), transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 16px), transparent 100%);
+    }
+  }
+
+  .card-toolbar .toolbar-btn {
+    background: transparent;
+    border: none;
+    color: #998094;
+    width: 21px;
+    height: 23px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    padding: 0;
+    font-size: 11px;
+    opacity: 0.78;
+    flex-shrink: 0;
+  }
+
+  .gallery-card:hover .card-toolbar .toolbar-btn {
+    opacity: 0.92;
+  }
+
+  .card-toolbar .toolbar-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    opacity: 1;
+  }
+
+  .card-toolbar .toolbar-btn.copied {
+    color: #10b981;
+    opacity: 1;
+  }
+
+  .card-toolbar .card-delete-btn:hover {
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.18);
+  }
+
+  /* Sticky Composer */
+  .studio-composer {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(15, 10, 16, 0.96);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(16px);
+    padding: 14px 20px;
+    z-index: 30;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+  }
+
+  .composer-controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+    gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .composer-controls-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+    flex: 1;
+  }
+
+  .pill-label-mobile {
+    display: none;
+  }
+
+  .active-persona-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(139, 92, 246, 0.18);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    padding: 0 10px;
+    border-radius: 12px;
+    height: 26px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    box-sizing: border-box;
+    white-space: nowrap;
+  }
+
+  .pill-name {
+    font-weight: 500;
+    font-size: 11px;
+    font-family: inherit;
+    color: #e9d5ff;
+  }
+
+  .pill-hint {
+    color: #a78bfa;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .pill-clear-btn {
+    background: transparent;
+    border: none;
+    color: #c4b5fd;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0 2px;
+  }
+
+  .pick-persona-btn,
+  .add-photo-pill {
+    background: transparent;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    color: #c4b5fd;
+    padding: 0 9px;
+    height: 26px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    box-sizing: border-box;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pick-persona-btn:hover,
+  .add-photo-pill:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.15);
+    border-color: rgba(167, 139, 250, 0.5);
+    color: #ede9fe;
+  }
+
+  .add-photo-pill.active {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.5);
+    color: #ede9fe;
+  }
+
+  .add-photo-pill:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .composer-controls-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-left: auto;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .toggle-history-pill,
+  .toggle-tokens-btn,
+  .toggle-sliders-btn {
+    background: transparent;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    color: #c4b5fd;
+    padding: 0 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    box-sizing: border-box;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+
+  .toggle-history-pill:hover,
+  .toggle-tokens-btn:hover,
+  .toggle-sliders-btn:hover {
+    background: rgba(139, 92, 246, 0.15);
+    border-color: rgba(167, 139, 250, 0.5);
+    color: #ede9fe;
+  }
+
+  .toggle-history-pill.open,
+  .toggle-history-pill.active,
+  .toggle-tokens-btn.open,
+  .toggle-tokens-btn.active,
+  .toggle-sliders-btn.open {
+    color: #c4b5fd;
+    border-color: rgba(167, 139, 250, 0.3);
+    background: rgba(139, 92, 246, 0.15);
+  }
+
+  .pill-chevron {
+    font-size: 10px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 2px;
+    color: currentColor;
+    font-weight: 600;
+  }
+
+  /* Sliders Panel & Param Cards */
+  .sliders-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+    padding: 12px 14px;
+    background: rgba(0, 0, 0, 0.35);
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    margin-bottom: 12px;
+  }
+
+  .param-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-height: 56px;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .param-card.aspect-settings-card {
+    justify-content: flex-start;
+  }
+
+  .card-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin-bottom: 6px;
+    min-height: 18px;
+  }
+
+  .card-header-row .select-label {
+    margin: 0;
+    line-height: 1;
+    font-size: 11px;
+    color: #998094;
+  }
+
+  .advanced-settings-control {
+    position: relative;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    min-width: 0 !important;
+    width: auto !important;
+    flex-shrink: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
+  .composer-controls-right :global(.dropdown-control) {
+    min-width: 0 !important;
+    width: auto !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    gap: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .advanced-gear-btn {
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 9px;
+    background: transparent;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    border-radius: 12px;
+    color: #c4b5fd;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .advanced-gear-btn svg {
+    color: #a78bfa;
+    flex-shrink: 0;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .advanced-gear-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(167, 139, 250, 0.3);
+    color: #F7ECF2;
+  }
+
+  .advanced-gear-btn:hover svg {
+    transform: rotate(45deg);
+  }
+
+  .advanced-gear-btn.active {
+    background: rgba(139, 92, 246, 0.15);
+    border-color: #8b5cf6;
+    color: #ede9fe;
+    box-shadow: 0 0 10px rgba(139, 92, 246, 0.25);
+  }
+
+  .advanced-gear-btn.active svg {
+    transform: rotate(90deg);
+    color: #c4b5fd;
+  }
+
+  .gear-summary-text {
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+
+  .dropdown-popup-menu.advanced-popup {
+    left: auto !important;
+    right: 0 !important;
+    bottom: calc(100% + 8px);
+    width: 320px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 0 6px 0;
+    box-sizing: border-box;
+  }
+
+  .advanced-popup-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 8px 14px 10px;
+  }
+
+  .advanced-setting-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .setting-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+
+  .setting-name {
+    font-weight: 500;
+    color: #F2E5ED;
+  }
+
+  .setting-val-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.2);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    padding: 1px 7px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .advanced-slider {
+    width: 100%;
+    height: 5px;
+    margin: 2px 0 0;
+    accent-color: #8b5cf6;
+    cursor: pointer;
+  }
+
+  .setting-subtext {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: #7D6376;
+    line-height: 1;
+    margin-top: 2px;
+  }
+
+  .slider-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: opacity 0.2s ease;
+  }
+
+  .slider-control.disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+
+  .slider-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #998094;
+  }
+
+  .slider-val {
+    font-weight: 600;
+    color: #c4b5fd;
+  }
+
+  .slider-input {
+    width: 100%;
+    accent-color: #8b5cf6;
+    height: 4px;
+    cursor: pointer;
+  }
+
+  .slider-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: #7D6376;
+  }
+
+  /* Model Pill Toggle Control */
+  .model-pill-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .model-pill-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #998094;
+    min-height: 18px;
+    margin-bottom: 2px;
+  }
+
+  .model-pill-hint {
+    font-size: 10px;
+    font-weight: 600;
+    color: #a78bfa;
+    background: rgba(167, 139, 250, 0.12);
+    padding: 1px 6px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  .pill-toggle-wrapper {
+    display: flex;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .pill-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px 3px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: #998094;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .pill-btn span:not(.pill-icon) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .pill-btn:hover {
+    color: #F2E5ED;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .pill-btn.active {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(124, 58, 237, 0.35);
+  }
+
+  .pill-icon {
+    font-size: 12px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .select-control {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .select-label {
+    font-size: 11px;
+    color: #998094;
+  }
+
+  /* Dropdown Controls */
+  .dropdown-control {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .dropdown-trigger-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #E6D3DF;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    height: 32px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  .dropdown-trigger-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+
+  .dropdown-trigger-btn.active {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: #8b5cf6;
+    color: #f3e8ff;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.25);
+  }
+
+  .dropdown-trigger-btn.has-style {
+    background: rgba(139, 92, 246, 0.15);
+    border-color: rgba(139, 92, 246, 0.45);
+    color: #f3e8ff;
+    font-weight: 600;
+  }
+
+  .dropdown-trigger-btn.has-style.active {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.25);
+  }
+
+  .dropdown-trigger-btn.has-archetype {
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+    color: #fdf2f8;
+    font-weight: 600;
+  }
+
+  .dropdown-trigger-btn.has-archetype.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+
+  .trigger-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+  }
+
+  .chevron {
+    flex-shrink: 0;
+    color: #998094;
+    transition: transform 0.2s ease;
+  }
+
+  .chevron.open {
+    transform: rotate(180deg);
+    color: inherit;
+  }
+
+  /* Floating Dropdown Popup Menu */
+  .dropdown-popup-menu {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 300px;
+    max-width: calc(100vw - 32px);
+    background: var(--bg-secondary, #1A121D);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(20px);
+    z-index: 100;
+    overflow: hidden;
+    padding: 6px 0;
+  }
+
+  .archetype-popup {
+    left: auto;
+    right: 0;
+  }
+
+  @media (max-width: 600px) {
+    .dropdown-popup-menu {
+      left: 0;
+      right: auto;
+      width: calc(100vw - 40px);
+    }
+  }
+
+  .popup-menu-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #998094;
+    margin-bottom: 4px;
+  }
+
+  .popup-reset-link {
+    background: transparent;
+    border: none;
+    color: var(--accent-hover);
+    font-size: 10px;
+    cursor: pointer;
+    padding: 0;
+    text-transform: none;
+    font-weight: 500;
+  }
+
+  .popup-reset-link:hover {
+    text-decoration: underline;
+  }
+
+  .popup-options-list {
+    max-height: 350px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 4px;
+  }
+
+  .popup-option-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: 8px;
+    background: transparent;
+    transition: background 0.12s ease;
+    border: 1px solid transparent;
+  }
+
+  .popup-option-card:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .popup-option-card.selected {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(139, 92, 246, 0.35);
+  }
+
+  .archetype-popup .popup-option-card.selected {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+
+  .popup-option-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 8px 10px 4px;
+    background: transparent;
+    border: none;
+    color: #F7ECF2;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .option-inline-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 12px 10px 34px;
+    box-sizing: border-box;
+    min-height: 26px;
+  }
+
+  .inline-weight-slider {
+    flex: 1;
+    height: 6px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+    accent-color: #8b5cf6;
+    margin: 0;
+  }
+
+  .inline-weight-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #8b5cf6;
+    border: 2px solid #ffffff;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+
+  .inline-weight-slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #8b5cf6;
+    border: 2px solid #ffffff;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+
+  .archetype-popup .inline-weight-slider {
+    accent-color: var(--accent);
+  }
+
+  .archetype-popup .inline-weight-slider::-webkit-slider-thumb {
+    background: var(--accent);
+  }
+
+  .archetype-popup .inline-weight-slider::-moz-range-thumb {
+    background: var(--accent);
+  }
+
+  .inline-weight-val {
+    font-size: 12px;
+    font-weight: 700;
+    color: #c4b5fd;
+    min-width: 32px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .archetype-popup .inline-weight-val {
+    color: var(--accent-hover);
+  }
+
+  .popup-option-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: transparent;
+    border: none;
+    color: #F7ECF2;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s ease;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .popup-option-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .popup-option-item.selected {
+    background: rgba(139, 92, 246, 0.18);
+    color: #f3e8ff;
+  }
+
+  .archetype-popup .popup-option-item.selected {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: #fdf2f8;
+  }
+
+  .option-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .option-label {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .option-desc {
+    font-size: 10px;
+    color: #998094;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .popup-option-item.selected .option-desc {
+    color: #E6D3DF;
+  }
+
+  .option-check {
+    font-size: 13px;
+    font-weight: 700;
+    color: #a78bfa;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .active-personas-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .add-more-personas-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    color: #998094;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .add-more-personas-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+
+  .go-gallery-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(139, 92, 246, 0.2);
+    border: 1.5px solid #8b5cf6;
+    color: #f3e8ff;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(139, 92, 246, 0.25);
+    transition: all 0.2s;
+  }
+
+  .go-gallery-btn:hover {
+    background: #8b5cf6;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(139, 92, 246, 0.4);
+    transform: translateY(-1px);
+  }
+
+  .option-check-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1.5px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.04);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    transition: all 0.15s ease;
+    color: #ffffff;
+  }
+
+  .option-check-icon.radio {
+    border-radius: 50%;
+  }
+
+  .option-check-icon.checked {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+
+  .option-check-icon .check-svg {
+    display: block;
+  }
+
+  .popup-menu-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    margin-top: 4px;
+    background: rgba(0, 0, 0, 0.2);
+  }
+
+  .popup-count-hint {
+    font-size: 11px;
+    color: #998094;
+  }
+
+  .popup-done-btn {
+    background: #8b5cf6;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 12px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .popup-done-btn:hover {
+    background: #7c3aed;
+  }
+
+  .aspect-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .aspect-chip {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #E6D3DF;
+    font-size: 11px;
+    padding: 0 5px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .aspect-frame-icon {
+    flex: 0 0 auto;
+    fill: color-mix(in srgb, currentColor 10%, transparent);
+    stroke: currentColor;
+    stroke-width: 1.5;
+    opacity: 0.78;
+    transition: opacity 0.15s, fill 0.15s;
+  }
+
+  .aspect-chip:hover .aspect-frame-icon {
+    opacity: 1;
+  }
+
+  .aspect-chip.active {
+    background: rgba(139, 92, 246, 0.25);
+    border-color: #8b5cf6;
+    color: #f3e8ff;
+    font-weight: 600;
+  }
+
+  .aspect-chip.active .aspect-frame-icon {
+    opacity: 1;
+    fill: color-mix(in srgb, currentColor 24%, transparent);
+  }
+
+  /* Active Modifiers Bar */
+  .active-modifiers-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 0 2px;
+  }
+
+  .active-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 12px;
+    line-height: 1.2;
+    transition: all 0.2s ease;
+  }
+
+  .persona-pill {
+    background: rgba(139, 92, 246, 0.2);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    color: #ddd6fe;
+  }
+
+  .style-pill {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    color: #FBCFE8;
+  }
+
+  .archetype-pill {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    color: #fbcfe8;
+  }
+
+  .pill-remove-btn {
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+    font-size: 10px;
+    padding: 0 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pill-remove-btn:hover {
+    opacity: 1;
+  }
+
+
+  /* Tokens Preview Panel */
+  .tokens-preview-panel {
+    background: rgba(15, 10, 16, 0.95);
+    border: 1px solid rgba(153, 128, 148, 0.2);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    font-size: 11px;
+    line-height: 1.5;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+
+  .tokens-preview-header {
+    margin-bottom: 6px;
+  }
+
+  .preview-title {
+    font-weight: 600;
+    color: #c4b5fd;
+    font-size: 11px;
+    letter-spacing: 0.2px;
+  }
+
+  .tokens-preview-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .token-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    word-break: break-word;
+  }
+
+  .token-badge {
+    display: inline-block;
+    flex-shrink: 0;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 6px;
+  }
+
+  .token-badge-persona {
+    background: rgba(139, 92, 246, 0.25);
+    color: #c4b5fd;
+  }
+
+  .token-badge-ref {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+    color: #F9A8D4;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+
+  .token-badge-style {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+    color: #F9A8D4;
+  }
+
+  .token-badge-archetype {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+    color: var(--accent-hover);
+  }
+
+  .token-badge-user {
+    background: rgba(34, 197, 94, 0.25);
+    color: #86efac;
+  }
+
+  .token-text {
+    color: #E6D3DF;
+    font-size: 11px;
+  }
+
+  /* Composer Input (unified full-width textarea + bottom toolbar with +Persona/+Photo and brand Generate icon) */
+  .composer-input-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: stretch;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 10px 10px 6px 14px;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .composer-input-row:focus-within {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+  }
+
+  .composer-input-row.disabled {
+    opacity: 0.65;
+  }
+
+  .prompt-textarea {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    display: block;
+    margin: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    color: #fff;
+    padding: 2px 4px 2px 0;
+    font-size: 14px;
+    font-family: inherit;
+    resize: none;
+    line-height: 22px;
+    height: 28px;
+    min-height: 28px;
+    max-height: 150px;
+    box-sizing: border-box;
+    outline: none;
+    overflow-y: hidden;
+  }
+
+  .prompt-textarea:focus {
+    border-color: transparent;
+  }
+
+  .composer-bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+  }
+
+  .composer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* Prompts Popup */
+  .prompts-popup {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 20px;
+    right: 20px;
+    max-width: 820px;
+    margin: 0 auto;
+    background: var(--bg-secondary, #1A121D);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 16px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(24px);
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes popIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .prompts-popup-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .prompts-header-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #ffffff;
+  }
+
+  .prompts-popup-close {
+    background: transparent;
+    border: none;
+    color: #998094;
+    cursor: pointer;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    transition: color 0.15s ease;
+  }
+
+  .prompts-popup-close:hover {
+    color: #ffffff;
+  }
+
+  .prompts-search-wrap {
+    padding: 8px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .prompts-search-input {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+    color: #ffffff;
+    outline: none;
+    box-sizing: border-box;
+  }
+
+  .prompts-search-input:focus {
+    border-color: #8b5cf6;
+  }
+
+  .prompts-popup-list {
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .prompt-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .prompt-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .prompt-item-content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .prompt-item-text {
+    font-size: 0.86rem;
+    color: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .prompt-item-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    color: #998094;
+  }
+
+  .prompt-style-badge {
+    background: rgba(139, 92, 246, 0.2);
+    color: var(--accent-hover);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .prompt-time {
+    font-size: 0.72rem;
+    color: #998094;
+  }
+
+  .prompt-delete-btn {
+    background: transparent;
+    border: none;
+    color: #998094;
+    cursor: pointer;
+    padding: 6px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: all 0.15s ease;
+  }
+
+  .prompt-item:hover .prompt-delete-btn {
+    opacity: 1;
+  }
+
+  .prompt-delete-btn:hover {
+    color: #ef4444;
+    background: rgba(239, 68, 68, 0.15);
+  }
+
+  .prompts-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 32px 16px;
+    color: #998094;
+    font-size: 0.85rem;
+  }
+
+
+  .generate-submit-btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    background: transparent;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: transform 0.18s ease, background 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
+  }
+
+  .generate-submit-btn .imagine-gen-svg {
+    display: block;
+    overflow: visible;
+    filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.35));
+    transition: filter 0.18s ease, transform 0.18s ease;
+  }
+
+  .generate-submit-btn .imagine-ring-idle {
+    opacity: 1;
+    transition: opacity 0.28s ease;
+  }
+
+  .generate-submit-btn .imagine-orbit-spin {
+    transform-origin: 0px 0px;
+  }
+
+  .generate-submit-btn .imagine-comet-tail {
+    opacity: 0;
+    transition: opacity 0.28s ease;
+  }
+
+  .generate-submit-btn .imagine-star-main {
+    fill: url(#studioGenSparkDark);
+    transform-origin: 0px 0px;
+  }
+
+  .generate-submit-btn .imagine-star-accent {
+    fill: #FDE047;
+    transform-origin: 13.79px -10.77px;
+    transition: transform 0.25s ease, filter 0.25s ease;
+  }
+
+  .generate-submit-btn:hover:not(:disabled) {
+    background: rgba(192, 132, 252, 0.14);
+    transform: scale(1.06);
+  }
+
+  .generate-submit-btn:hover:not(:disabled) .imagine-gen-svg {
+    filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.6));
+  }
+
+  .generate-submit-btn:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .generate-submit-btn:disabled:not(.busy) {
+    opacity: 0.35;
+    filter: saturate(0.25);
+    cursor: not-allowed;
+  }
+
+  .generate-submit-btn.busy {
+    background: transparent;
+    cursor: progress;
+  }
+
+  .generate-submit-btn.busy .imagine-gen-svg {
+    filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.65));
+  }
+
+  .generate-submit-btn.busy .imagine-ring-idle {
+    opacity: 0;
+  }
+
+  .generate-submit-btn.busy .imagine-comet-tail {
+    opacity: 1;
+  }
+
+  .generate-submit-btn.busy .imagine-orbit-spin {
+    animation: imagineOrbitSpin 1.35s linear infinite;
+  }
+
+  .generate-submit-btn.busy .imagine-star-main {
+    animation: imagineStarPulse 1.8s ease-in-out infinite;
+  }
+
+  .generate-submit-btn.busy .imagine-star-accent {
+    transform: scale(1.16);
+    filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.95));
+  }
+
+  @keyframes imagineOrbitSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes imagineStarPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(0.88); opacity: 0.78; }
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    box-sizing: border-box;
+    animation: spin 0.8s linear infinite;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .persona-modal-card {
+    background: var(--bg-secondary, #1A121D);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    width: 100%;
+    max-width: 540px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .modal-header h3 {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .ai-factory-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ai-icon {
+    font-size: 20px;
+  }
+
+  .modal-close-btn {
+    background: transparent;
+    border: none;
+    color: #998094;
+    cursor: pointer;
+    font-size: 16px;
+  }
+
+  .modal-body {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .modal-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .modal-field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #E6D3DF;
+  }
+
+  .modal-input, .modal-textarea {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #fff;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+
+  .modal-input.small, .modal-textarea.small {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .modal-textarea {
+    resize: vertical;
+  }
+
+  .modal-input:focus, .modal-textarea:focus {
+    border-color: #8b5cf6;
+  }
+
+  .field-hint {
+    font-size: 11px;
+    color: #7D6376;
+  }
+
+  .avatar-upload-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .avatar-generator-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+  }
+
+  .avatar-preview-container {
+    flex-shrink: 0;
+  }
+
+  .avatar-preview-box {
+    width: 68px;
+    height: 68px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1.5px solid rgba(139, 92, 246, 0.5);
+    display: block;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  .avatar-loading-box {
+    width: 68px;
+    height: 68px;
+    border-radius: 12px;
+    background: rgba(139, 92, 246, 0.1);
+    border: 1.5px dashed rgba(139, 92, 246, 0.6);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: var(--accent-hover);
+    gap: 4px;
+  }
+
+  .avatar-spinner {
+    font-size: 18px;
+    animation: avatarSpin 1.5s linear infinite;
+  }
+
+  @keyframes avatarSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  .avatar-empty-box {
+    width: 68px;
+    height: 68px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px dashed rgba(255, 255, 255, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    color: #7D6376;
+  }
+
+  .avatar-actions-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .avatar-controls-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .archetype-select {
+    flex: 1;
+    min-width: 140px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    color: #F7ECF2;
+    padding: 7px 10px;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .archetype-select:focus {
+    border-color: #8b5cf6;
+  }
+
+  .archetype-select option {
+    background: var(--bg-secondary, #1A121D);
+    color: #fff;
+  }
+
+  .generate-avatar-btn {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
+  }
+
+  .generate-avatar-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #8b5cf6, #9333EA);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4);
+  }
+
+  .generate-avatar-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .avatar-manual-upload {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .upload-hint {
+    font-size: 11px;
+    color: #998094;
+  }
+
+  .modal-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .vision-inline-link {
+    background: transparent;
+    border: none;
+    color: #a78bfa;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 0;
+    transition: color 0.15s;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .vision-inline-link:hover:not(:disabled) {
+    color: var(--accent-hover);
+  }
+
+  .vision-inline-link:disabled {
+    opacity: 0.6;
+    cursor: wait;
+    text-decoration: none;
+  }
+
+  .vision-analyze-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(139, 92, 246, 0.15);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    color: var(--accent-hover);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    margin-top: 4px;
+    width: fit-content;
+  }
+
+  .vision-analyze-btn:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.28);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  .vision-analyze-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .file-input {
+    font-size: 12px;
+    color: #998094;
+  }
+
+  /* AI Factory Archetypes */
+  .archetype-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .archetype-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+  }
+
+  .archetype-card:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(167, 139, 250, 0.3);
+  }
+
+  .archetype-card.active {
+    background: rgba(139, 92, 246, 0.15);
+    border-color: #8b5cf6;
+    box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
+  }
+
+  .arch-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 2px;
+  }
+
+  .arch-hint {
+    font-size: 11px;
+    color: #998094;
+    line-height: 1.3;
+  }
+
+  .ai-factory-action-row {
+    margin-top: 4px;
+  }
+
+  .generate-ai-persona-btn {
+    width: 100%;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: var(--accent-gradient);
+    border: none;
+    color: #fff;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+  }
+
+  .generate-ai-persona-btn:hover:not(:disabled) {
+    opacity: 0.95;
+    transform: translateY(-1px);
+  }
+
+  .generated-persona-card {
+    display: flex;
+    gap: 14px;
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    margin-top: 6px;
+  }
+
+  .gen-avatar-col {
+    width: 90px;
+    flex-shrink: 0;
+  }
+
+  .gen-avatar-img {
+    width: 90px;
+    height: 115px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+  }
+
+  .gen-avatar-empty {
+    width: 90px;
+    height: 115px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    font-size: 32px;
+  }
+
+  .gen-info-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .gen-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .gen-label {
+    font-size: 11px;
+    color: #998094;
+    font-weight: 600;
+  }
+
+  .modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    background: rgba(0, 0, 0, 0.2);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .cancel-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #998094;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .modal-footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .chat-save-btn {
+    background: rgba(139, 92, 246, 0.18);
+    border: 1px solid rgba(167, 139, 250, 0.42);
+    color: #f3e8ff;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .chat-save-btn:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.34);
+    border-color: #a78bfa;
+    color: #ffffff;
+  }
+
+  .chat-save-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .save-btn {
+    background: var(--accent-gradient);
+    border: none;
+    color: #fff;
+    padding: 7px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .save-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* =========================================================================
+     LIGHT THEME OVERRIDES (matches rest of SVAR / OnMyChat)
+     ========================================================================= */
+  .krea-studio-root.light-theme {
+    background: #F7ECF2;
+    color: #0F0A10;
+  }
+
+  /* Header */
+  .krea-studio-root.light-theme .studio-header {
+    background: #FCF7FA;
+    border-bottom: 1px solid #F2E5ED;
+  }
+
+  .krea-studio-root.light-theme .sidebar-toggle-btn {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .sidebar-toggle-btn:hover {
+    background: #F2E5ED;
+    color: #0F0A10;
+  }
+
+  .krea-studio-root.light-theme .turbo-pill {
+    background: #ede9fe;
+    color: #6d28d9;
+    border-color: #ddd6fe;
+  }
+
+  .krea-studio-root.light-theme .header-subtitle {
+    color: #7D6376;
+  }
+
+  .krea-studio-root.light-theme .header-tabs {
+    background: #F2E5ED;
+    border-color: #E6D3DF;
+  }
+
+  .krea-studio-root.light-theme .tab-btn {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .tab-btn:hover {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .tab-btn.active {
+    background: #ffffff;
+    color: #0F0A10;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  }
+  .krea-studio-root.light-theme .tab-btn .badge {
+    background: #F2E5ED;
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .tab-btn.active .badge {
+    background: #F7ECF2;
+    color: #0F0A10;
+  }
+
+  .krea-studio-root.light-theme .icon-btn {
+    border-color: #E6D3DF;
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .icon-btn:hover {
+    background: #F2E5ED;
+    color: #0F0A10;
+  }
+
+  /* Main & Sections */
+  .krea-studio-root.light-theme .section-desc h3 {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .section-desc p {
+    color: #7D6376;
+  }
+
+  /* Personas */
+  .krea-studio-root.light-theme .persona-card {
+    background: #ffffff;
+    border-color: rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  }
+  .krea-studio-root.light-theme .persona-card:hover {
+    background: #ffffff;
+    border-color: #8b5cf6;
+    box-shadow: 0 6px 18px rgba(139, 92, 246, 0.15);
+  }
+  .krea-studio-root.light-theme .persona-card.selected {
+    border-color: #8b5cf6;
+    background: #f5f3ff;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.3), 0 6px 18px rgba(139, 92, 246, 0.12);
+  }
+  .krea-studio-root.light-theme .persona-name {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .persona-title-chip {
+    color: #7c3aed;
+    background: #ede9fe;
+  }
+  .krea-studio-root.light-theme .persona-passport {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .persona-actions {
+    border-top-color: #F7ECF2;
+  }
+  .krea-studio-root.light-theme .card-action-btn {
+    background: #F7ECF2;
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .card-action-btn:hover {
+    background: #F2E5ED;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .card-action-btn.select-btn.active {
+    background: #8b5cf6;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .card-action-btn.chat-btn {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .card-action-btn.chat-btn:hover {
+    background: #7c3aed;
+    border-color: #6d28d9;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .card-action-btn.call-btn {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .card-action-btn.call-btn:hover {
+    background: #059669;
+    border-color: #047857;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-modal-tabs {
+    border-bottom-color: #e5e7eb;
+  }
+  .krea-studio-root.light-theme .persona-modal-tab {
+    color: #4b5563;
+  }
+  .krea-studio-root.light-theme .persona-modal-tab:hover {
+    background: #f3f4f6;
+    color: #111827;
+  }
+  .krea-studio-root.light-theme .persona-modal-tab.active {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .persona-render-section {
+    background: #f5f3ff;
+    border-color: #ddd6fe;
+  }
+  .krea-studio-root.light-theme .persona-combo-trigger {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-combo-trigger:hover,
+  .krea-studio-root.light-theme .persona-combo-trigger.open {
+    border-color: #8b5cf6;
+    background: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-combo-tag {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .persona-combo-menu {
+    background: #ffffff;
+    border-color: #c4b5fd;
+    box-shadow: 0 8px 20px rgba(15, 10, 16, 0.12);
+  }
+  .krea-studio-root.light-theme .persona-combo-item {
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-combo-item:hover {
+    background: #f3f4f6;
+  }
+  .krea-studio-root.light-theme .persona-combo-item.active {
+    background: #ede9fe;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .persona-combo-check {
+    border-color: #cbd5e1;
+  }
+  .krea-studio-root.light-theme .persona-voice-section {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+  }
+  .krea-studio-root.light-theme .persona-voice-title {
+    color: #064e3b;
+  }
+  .krea-studio-root.light-theme .persona-voice-badge {
+    color: #047857;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn:hover:not(:disabled) {
+    background: #f3f4f6;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn.preview {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .persona-voice-action-btn.preview:hover,
+  .krea-studio-root.light-theme .persona-voice-action-btn.preview.active {
+    background: #059669;
+    border-color: #047857;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-voice-mini-btn {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #374151;
+  }
+  .krea-studio-root.light-theme .persona-voice-mini-btn.danger:hover {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+  }
+  .krea-studio-root.light-theme .persona-voice-status {
+    background: #f3f4f6;
+    color: #1f2937;
+  }
+  .krea-studio-root.light-theme .persona-voice-status.success {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .persona-voice-status.error {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+  .krea-studio-root.light-theme .chat-save-btn {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .chat-save-btn:hover:not(:disabled) {
+    background: #7c3aed;
+    border-color: #6d28d9;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .card-action-btn.danger:hover {
+    background: #fee2e2;
+    color: #dc2626;
+  }
+  .krea-studio-root.light-theme .go-gallery-btn {
+    background: #ede9fe;
+    border: 1.5px solid #8b5cf6;
+    color: #5b21b6;
+    box-shadow: 0 1px 4px rgba(139, 92, 246, 0.15);
+  }
+  .krea-studio-root.light-theme .go-gallery-btn:hover {
+    background: #7c3aed;
+    border-color: #6d28d9;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(109, 40, 217, 0.3);
+  }
+  .krea-studio-root.light-theme .add-more-personas-btn {
+    background: #FCF7FA;
+    border-color: #E6D3DF;
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .add-more-personas-btn:hover {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .add-new-slot {
+    border-color: #E6D3DF;
+    background: #ffffff;
+  }
+  .krea-studio-root.light-theme .add-new-slot:hover {
+    border-color: #8b5cf6;
+    background: #faf5ff;
+  }
+  .krea-studio-root.light-theme .add-slot-circle {
+    background: #ede9fe;
+    color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .add-slot-label {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .add-slot-hint {
+    color: #7D6376;
+  }
+
+  /* Gallery */
+  .krea-studio-root.light-theme .empty-gallery h3 {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .empty-gallery p {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .sug-pill {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #6d28d9;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  }
+  .krea-studio-root.light-theme .sug-pill:hover {
+    background: #ede9fe;
+    border-color: #a78bfa;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .gallery-card {
+    background: #ffffff;
+    border-color: rgba(0, 0, 0, 0.08);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
+  }
+  .krea-studio-root.light-theme .gallery-card:hover {
+    border-color: #8b5cf6;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+  }
+  .krea-studio-root.light-theme .card-footer-info {
+    background: #ffffff;
+    border-top: 1px solid #F7ECF2;
+  }
+  .krea-studio-root.light-theme .card-toolbar .toolbar-btn {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .card-toolbar .toolbar-btn:hover {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    color: #9333EA;
+  }
+  .krea-studio-root.light-theme .card-toolbar .card-delete-btn:hover {
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+  }
+  .krea-studio-root.light-theme .card-title {
+    color: #1A121D;
+  }
+  .krea-studio-root.light-theme .placeholder-footer .persona-tag {
+    background: #ede9fe;
+    border-color: rgba(109, 40, 217, 0.2);
+    color: #6d28d9;
+  }
+
+  /* Composer & Bottom Panel */
+  .krea-studio-root.light-theme .studio-composer {
+    background: linear-gradient(180deg, rgba(247, 236, 242, 0) 0%, rgba(247, 236, 242, 0.98) 25%);
+    border-top: none;
+    box-shadow: none;
+  }
+  .krea-studio-root.light-theme .active-persona-pill {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+  }
+  .krea-studio-root.light-theme .pill-name {
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .pill-hint {
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .pill-clear-btn {
+    color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .pick-persona-btn,
+  .krea-studio-root.light-theme .add-photo-pill,
+  .krea-studio-root.light-theme .toggle-history-pill,
+  .krea-studio-root.light-theme .toggle-tokens-btn,
+  .krea-studio-root.light-theme .toggle-sliders-btn,
+  .krea-studio-root.light-theme .advanced-gear-btn {
+    background: #ffffff;
+    border: 1px solid #c4b5fd;
+    color: #6d28d9;
+    box-shadow: 0 1px 3px rgba(109, 40, 217, 0.06);
+  }
+  .krea-studio-root.light-theme .pick-persona-btn:hover,
+  .krea-studio-root.light-theme .add-photo-pill:hover:not(:disabled),
+  .krea-studio-root.light-theme .toggle-history-pill:hover,
+  .krea-studio-root.light-theme .toggle-tokens-btn:hover,
+  .krea-studio-root.light-theme .toggle-sliders-btn:hover,
+  .krea-studio-root.light-theme .advanced-gear-btn:hover {
+    background: #f5f3ff;
+    color: #5b21b6;
+    border-color: #a78bfa;
+  }
+  .krea-studio-root.light-theme .add-photo-pill.active,
+  .krea-studio-root.light-theme .toggle-history-pill.open,
+  .krea-studio-root.light-theme .toggle-history-pill.active,
+  .krea-studio-root.light-theme .toggle-tokens-btn.open,
+  .krea-studio-root.light-theme .toggle-tokens-btn.active,
+  .krea-studio-root.light-theme .toggle-sliders-btn.open,
+  .krea-studio-root.light-theme .advanced-gear-btn.active {
+    color: #6d28d9;
+    border-color: #c4b5fd;
+    background: #f5f3ff;
+  }
+  .krea-studio-root.light-theme .sliders-panel {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+  }
+  .krea-studio-root.light-theme .slider-header,
+  .krea-studio-root.light-theme .select-label {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .slider-val {
+    color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .slider-ticks {
+    color: #998094;
+  }
+  .krea-studio-root.light-theme .dropdown-trigger-btn {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #1A121D;
+  }
+
+  .krea-studio-root.light-theme .dropdown-trigger-btn:hover {
+    background: #FCF7FA;
+    border-color: #998094;
+  }
+
+  .krea-studio-root.light-theme .dropdown-trigger-btn.active {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #5b21b6;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.15);
+  }
+
+  .krea-studio-root.light-theme .dropdown-trigger-btn.has-style {
+    background: #ede9fe;
+    border-color: #a78bfa;
+    color: #5b21b6;
+  }
+
+  .krea-studio-root.light-theme .dropdown-trigger-btn.has-archetype {
+    background: #fdf2f8;
+    color: #be185d;
+  }
+
+  .krea-studio-root.light-theme .inline-weight-slider {
+    background: #E6D3DF;
+    accent-color: #7c3aed;
+  }
+
+  .krea-studio-root.light-theme .inline-weight-slider::-webkit-slider-thumb {
+    background: #7c3aed;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  .krea-studio-root.light-theme .inline-weight-slider::-moz-range-thumb {
+    background: #7c3aed;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  .krea-studio-root.light-theme .archetype-popup .inline-weight-slider {
+    accent-color: #db2777;
+  }
+
+  .krea-studio-root.light-theme .archetype-popup .inline-weight-slider::-webkit-slider-thumb {
+    background: #db2777;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  .krea-studio-root.light-theme .archetype-popup .inline-weight-slider::-moz-range-thumb {
+    background: #db2777;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  .krea-studio-root.light-theme .inline-weight-val {
+    color: #5b21b6;
+    font-weight: 700;
+  }
+
+  .krea-studio-root.light-theme .archetype-popup .inline-weight-val {
+    color: #9d174d;
+    font-weight: 700;
+  }
+
+  .krea-studio-root.light-theme .popup-menu-footer {
+    border-top-color: #F7ECF2;
+    background: #ffffff;
+  }
+
+  .krea-studio-root.light-theme .popup-count-hint {
+    color: #664D5F;
+  }
+
+  .krea-studio-root.light-theme .detail-val,
+  .krea-studio-root.light-theme .slider-val {
+    color: #6d28d9;
+    font-weight: 700;
+  }
+
+  .krea-studio-root.light-theme .detail-header,
+  .krea-studio-root.light-theme .slider-header {
+    color: #664D5F;
+  }
+
+  .krea-studio-root.light-theme .detail-ticks,
+  .krea-studio-root.light-theme .slider-ticks {
+    color: #7D6376;
+  }
+
+  .krea-studio-root.light-theme .slider-input {
+    background: #E6D3DF;
+  }
+
+  .krea-studio-root.light-theme .option-check {
+    color: #7c3aed;
+  }
+
+  .krea-studio-root.light-theme .archetype-popup .option-check {
+    color: #db2777;
+  }
+
+  .krea-studio-root.light-theme .option-check-icon {
+    border-color: #E6D3DF;
+    background: #ffffff;
+  }
+
+  .krea-studio-root.light-theme .option-check-icon.checked {
+    background: #7c3aed;
+    border-color: #7c3aed;
+    color: #ffffff;
+    box-shadow: 0 1px 3px rgba(124, 58, 237, 0.25);
+  }
+
+  .krea-studio-root.light-theme .archetype-popup .option-check-icon.checked {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+
+  .krea-studio-root.light-theme .aspect-chip {
+    background: #F7ECF2;
+    border-color: #F2E5ED;
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .aspect-chip:hover {
+    background: #F2E5ED;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .aspect-chip.active {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .pill-toggle-wrapper {
+    background: #F7ECF2;
+    border-color: #E6D3DF;
+  }
+  .krea-studio-root.light-theme .pill-btn {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .pill-btn:hover {
+    color: #0F0A10;
+    background: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .pill-btn.active {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
+  }
+  .krea-studio-root.light-theme .model-pill-hint {
+    color: #6d28d9;
+  }
+
+  .krea-studio-root.light-theme .advanced-gear-btn svg {
+    color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .advanced-gear-btn:hover {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .advanced-gear-btn.active {
+    background: #ede9fe;
+    border-color: #7c3aed;
+    color: #5b21b6;
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+  }
+  .krea-studio-root.light-theme .advanced-popup {
+    background: #ffffff;
+    border-color: #F2E5ED;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  }
+  .krea-studio-root.light-theme .advanced-popup .setting-name {
+    color: #1A121D;
+  }
+  .krea-studio-root.light-theme .advanced-popup .setting-val-badge {
+    color: #6d28d9;
+    background: #ede9fe;
+    border-color: #c4b5fd;
+  }
+  .krea-studio-root.light-theme .advanced-popup .setting-subtext {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .advanced-popup .advanced-slider {
+    background: #E6D3DF;
+    accent-color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .param-card {
+    background: #FCF7FA;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .persona-pill {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .style-pill {
+    background: #FCE7F3;
+    border-color: #F9A8D4;
+    color: #9D174D;
+  }
+  .krea-studio-root.light-theme .archetype-pill {
+    background: #fce7f3;
+    border-color: var(--accent-hover);
+    color: #9d174d;
+  }
+  .krea-studio-root.light-theme .tokens-preview-panel {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  }
+  .krea-studio-root.light-theme .preview-title {
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .token-text {
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .composer-input-row {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+  .krea-studio-root.light-theme .composer-input-row:focus-within {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+  }
+  .krea-studio-root.light-theme .prompt-textarea {
+    background: transparent;
+    border-color: transparent;
+    color: #0F0A10;
+    box-shadow: none;
+  }
+  .krea-studio-root.light-theme .prompt-textarea::placeholder {
+    color: #998094;
+  }
+  .krea-studio-root.light-theme .prompt-textarea:focus {
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .krea-studio-root.light-theme .generate-submit-btn:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.1);
+  }
+  .krea-studio-root.light-theme .generate-submit-btn .imagine-gen-svg {
+    filter: drop-shadow(0 1px 4px rgba(139, 92, 246, 0.25));
+  }
+  .krea-studio-root.light-theme .generate-submit-btn .imagine-star-main {
+    fill: url(#studioGenSparkLight);
+  }
+  .krea-studio-root.light-theme .generate-submit-btn .imagine-star-accent {
+    fill: #F59E0B;
+  }
+  .krea-studio-root.light-theme .generate-submit-btn.busy {
+    background: transparent;
+  }
+  .krea-studio-root.light-theme .attached-refs-bar {
+    background: #ffffff;
+    border-color: #F2E5ED;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+  .krea-studio-root.light-theme .refs-label {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .ref-chip {
+    background: #F7ECF2;
+    border-color: #E6D3DF;
+    color: #1A121D;
+  }
+  .krea-studio-root.light-theme .ref-chip.interactive:hover,
+  .krea-studio-root.light-theme .ref-chip.open {
+    background: #f5f3ff;
+    border-color: #8b5cf6;
+  }
+  .krea-studio-root.light-theme .ref-chip-weight {
+    background: #ede9fe;
+    color: #6d28d9;
+    border-color: #c4b5fd;
+  }
+  .krea-studio-root.light-theme .ref-weight-popover {
+    background: #ffffff;
+    border-color: #F2E5ED;
+    box-shadow: 0 14px 34px rgba(15, 10, 16, 0.14), 0 0 0 1px rgba(15, 10, 16, 0.04);
+  }
+  .krea-studio-root.light-theme .ref-popover-header {
+    border-bottom-color: #F7ECF2;
+  }
+  .krea-studio-root.light-theme .ref-popover-title {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .ref-popover-close {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .ref-popover-close:hover {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .ref-weight-popover .setting-name {
+    color: #1A121D;
+  }
+  .krea-studio-root.light-theme .ref-weight-popover .setting-val-badge {
+    color: #6d28d9;
+    background: #ede9fe;
+    border-color: #c4b5fd;
+  }
+  .krea-studio-root.light-theme .ref-weight-popover .setting-subtext {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .ref-weight-popover .advanced-slider {
+    background: #E6D3DF;
+    accent-color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .add-ref-mini-btn {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .add-ref-mini-btn:hover {
+    background: #f5f3ff;
+    border-color: #7c3aed;
+    color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .sdxl-ref-mode-badge {
+    background: #f5f3ff;
+    border-color: #ddd6fe;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .sdxl-ref-mode-group {
+    background: #F7ECF2;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .sdxl-mode-pill {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .sdxl-mode-pill:hover {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .sdxl-mode-pill.active {
+    background: #ffffff;
+    color: #6d28d9;
+    box-shadow: 0 1px 3px rgba(15, 10, 16, 0.08);
+  }
+  .krea-studio-root.light-theme .sdxl-face-target-group {
+    background: #F7ECF2;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .sdxl-target-pill {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .sdxl-target-pill:hover {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .sdxl-target-pill.active {
+    background: #ffffff;
+    color: #6d28d9;
+    box-shadow: 0 1px 3px rgba(15, 10, 16, 0.08);
+  }
+  .krea-studio-root.light-theme .sdxl-duo-hint {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .prompts-popup {
+    background: #ffffff;
+    border-color: #F2E5ED;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+  }
+  .krea-studio-root.light-theme .prompts-popup-header {
+    border-bottom-color: #F7ECF2;
+  }
+  .krea-studio-root.light-theme .prompts-header-title {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .prompts-popup-close {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .prompts-popup-close:hover {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .prompts-search-wrap {
+    border-bottom-color: #F7ECF2;
+  }
+  .krea-studio-root.light-theme .prompts-search-input {
+    background: #FCF7FA;
+    border-color: #E6D3DF;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .prompt-item:hover {
+    background: #FCF7FA;
+  }
+  .krea-studio-root.light-theme .prompt-item-text {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .prompt-item-meta {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .prompt-style-badge {
+    background: #ede9fe;
+    color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .prompt-delete-btn {
+    color: #998094;
+  }
+  .krea-studio-root.light-theme .prompts-empty-state {
+    color: #7D6376;
+  }
+
+  /* Modal */
+  .krea-studio-root.light-theme .persona-modal-card {
+    background: #ffffff;
+    border-color: #F2E5ED;
+    color: #0F0A10;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
+  }
+  .krea-studio-root.light-theme .modal-header {
+    border-bottom-color: #F7ECF2;
+  }
+  .krea-studio-root.light-theme .modal-header h3 {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .modal-close-btn {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .modal-close-btn:hover {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .modal-field label {
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .modal-input,
+  .krea-studio-root.light-theme .modal-textarea {
+    background: #FCF7FA;
+    border-color: #E6D3DF;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .field-hint {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .archetype-card {
+    background: #FCF7FA;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .archetype-card:hover {
+    background: #F7ECF2;
+    border-color: #E6D3DF;
+  }
+  .krea-studio-root.light-theme .archetype-card.active {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+  }
+  .krea-studio-root.light-theme .arch-name {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .arch-hint {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .generated-persona-card {
+    background: #FCF7FA;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .avatar-generator-card {
+    background: #FCF7FA;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .archetype-select {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .archetype-select option {
+    background: #ffffff;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .avatar-empty-box {
+    background: #F7ECF2;
+    border-color: #E6D3DF;
+    color: #998094;
+  }
+  .krea-studio-root.light-theme .modal-footer {
+    background: #FCF7FA;
+    border-top-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .cancel-btn {
+    border-color: #E6D3DF;
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .cancel-btn:hover {
+    background: #F2E5ED;
+    color: #0F0A10;
+  }
+
+  /* ── Custom Confirmation Modal ─────────────────── */
+  .confirm-modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+    padding: 16px;
+  }
+
+  .confirm-modal-box {
+    background: var(--bg-secondary, #1A121D);
+    border: 1px solid var(--border-color, #352339);
+    border-radius: 14px;
+    width: 440px;
+    max-width: 92vw;
+    padding: 24px;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+    color: #F7ECF2;
+    font-family: inherit;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .confirm-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .confirm-modal-header h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #F7ECF2;
+  }
+
+  .confirm-danger-icon {
+    color: #f85149;
+    flex-shrink: 0;
+  }
+
+  .confirm-modal-body p {
+    margin: 0 0 8px 0;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: #D4BECF;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .confirm-modal-body strong {
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .confirm-modal-subtext {
+    font-size: 0.85rem !important;
+    color: #998094 !important;
+    margin-bottom: 0 !important;
+  }
+
+  .confirm-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .confirm-btn {
+    padding: 9px 18px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+
+  .confirm-btn:active {
+    transform: scale(0.98);
+  }
+
+  .confirm-btn.cancel {
+    background: #221727;
+    border-color: var(--border-color, #352339);
+    color: #D4BECF;
+  }
+
+  .confirm-btn.cancel:hover {
+    background: var(--border-color, #352339);
+  }
+
+  .confirm-btn.danger {
+    background: #da3633;
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .confirm-btn.danger:hover {
+    background: #b82a28;
+  }
+
+  .confirm-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Confirmation Modal (Light Theme) */
+  .krea-studio-root.light-theme .confirm-modal-box {
+    background: #ffffff;
+    border-color: #F2E5ED;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.15);
+    color: #0F0A10;
+  }
+
+  .krea-studio-root.light-theme .confirm-modal-header h3 {
+    color: #0F0A10;
+  }
+
+  .krea-studio-root.light-theme .confirm-modal-body p {
+    color: #352339;
+  }
+
+  .krea-studio-root.light-theme .confirm-modal-body strong {
+    color: #0F0A10;
+  }
+
+  .krea-studio-root.light-theme .confirm-modal-subtext {
+    color: #7D6376 !important;
+  }
+
+  .krea-studio-root.light-theme .confirm-btn.cancel {
+    background: #F7ECF2;
+    border-color: #E6D3DF;
+    color: #352339;
+  }
+
+  .krea-studio-root.light-theme .confirm-btn.cancel:hover {
+    background: #F2E5ED;
+  }
+
+  .krea-studio-root.light-theme .confirm-btn.danger {
+    background: #ef4444;
+    color: #ffffff;
+  }
+
+  .krea-studio-root.light-theme .confirm-btn.danger:hover {
+    background: #dc2626;
+  }
+
+  /* Attached References Bar & Chips */
+  .attached-refs-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 6px 14px;
+    background: rgba(15, 10, 16, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    margin-bottom: 8px;
+    backdrop-filter: blur(12px);
+  }
+
+  .refs-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #998094;
+  }
+
+  .refs-list {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ref-chip-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .ref-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(26, 18, 29, 0.85);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    padding: 3px 8px 3px 4px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    color: #F7ECF2;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .ref-chip.interactive {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ref-chip.interactive:hover,
+  .ref-chip.open {
+    border-color: #8b5cf6;
+    background: rgba(46, 16, 101, 0.45);
+  }
+
+  .ref-chip-weight {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 9px;
+    background: rgba(139, 92, 246, 0.2);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    color: #ddd6fe;
+    line-height: 1.25;
+  }
+
+  .ref-weight-popover {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 0;
+    width: 280px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(15, 10, 16, 0.96);
+    border: 1px solid rgba(139, 92, 246, 0.32);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(16px);
+    z-index: 95;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ref-popover-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .ref-popover-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #FCF7FA;
+  }
+
+  .ref-popover-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ref-popover-reset {
+    border: none;
+    background: transparent;
+    color: #8b5cf6;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .ref-popover-reset:hover {
+    text-decoration: underline;
+  }
+
+  .ref-popover-close {
+    border: none;
+    background: transparent;
+    color: #998094;
+    font-size: 0.82rem;
+    cursor: pointer;
+    padding: 0 2px;
+    line-height: 1;
+  }
+
+  .ref-popover-close:hover {
+    color: #FCF7FA;
+  }
+
+  .ref-popover-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .ref-popover-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ref-chip-idx {
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #8b5cf6;
+    color: #ffffff;
+    padding: 1px 6px;
+    border-radius: 10px;
+  }
+
+  .ref-chip-img {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .ref-chip-title {
+    max-width: 120px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ref-chip-del {
+    background: transparent;
+    border: none;
+    color: #998094;
+    cursor: pointer;
+    font-size: 0.85rem;
+    padding: 0 2px;
+    line-height: 1;
+    transition: color 0.15s;
+  }
+
+  .ref-chip-del:hover {
+    color: #ef4444;
+  }
+
+  .add-ref-mini-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    color: #E6D3DF;
+    font-size: 0.75rem;
+    padding: 3px 10px;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .add-ref-mini-btn:hover {
+    background: rgba(139, 92, 246, 0.15);
+    border-color: #8b5cf6;
+    color: var(--accent-hover);
+  }
+
+  .sdxl-ref-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+
+  .sdxl-ref-mode-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 14px;
+    background: rgba(26, 18, 29, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .sdxl-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: none;
+    background: transparent;
+    color: #998094;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .sdxl-mode-pill:hover {
+    color: #F2E5ED;
+  }
+
+  .sdxl-mode-pill.active {
+    background: rgba(139, 92, 246, 0.35);
+    color: #ffffff;
+  }
+
+  .krea-ref-boost-slider {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 14px;
+    background: rgba(26, 18, 29, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 0.72rem;
+    color: #c8b6c4;
+    white-space: nowrap;
+  }
+
+  .krea-ref-boost-slider input[type="range"] {
+    width: 72px;
+    height: 4px;
+    accent-color: #a855f7;
+    cursor: pointer;
+    margin: 0;
+  }
+
+  .krea-ref-boost-label {
+    font-weight: 600;
+    opacity: 0.85;
+  }
+
+  .krea-ref-boost-val {
+    min-width: 24px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: #f2e5ed;
+  }
+
+  :global([data-theme="light"]) .krea-ref-boost-slider {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #475569;
+  }
+
+  :global([data-theme="light"]) .krea-ref-boost-val {
+    color: #0f172a;
+  }
+
+  .sdxl-face-target-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 14px;
+    background: rgba(26, 18, 29, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .sdxl-target-pill {
+    border: none;
+    background: transparent;
+    color: #998094;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .sdxl-target-pill:hover {
+    color: #F2E5ED;
+  }
+
+  .sdxl-target-pill.active {
+    background: rgba(139, 92, 246, 0.35);
+    color: #ffffff;
+  }
+
+  .sdxl-duo-hint {
+    font-size: 0.72rem;
+    color: #998094;
+    white-space: nowrap;
+  }
+
+
+  .card-toolbar .card-ref-btn:hover {
+    background: rgba(139, 92, 246, 0.28);
+    color: #ede9fe;
+  }
+
+  /* Header Mode Switcher (CyberCraft / Krea Studio) */
+  .header-mode-toggle-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .header-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  }
+  :global(.light-theme) .header-count-pill {
+    background: rgba(0, 0, 0, 0.06);
+    color: #352339;
+    border-color: rgba(0, 0, 0, 0.08);
+  }
+  .header-mode-toggle {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(15, 10, 16, 0.55);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  :global(.light-theme) .header-mode-toggle {
+    background: rgba(247, 236, 242, 0.9);
+    border-color: rgba(0, 0, 0, 0.1);
+  }
+  .mode-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 13px;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    user-select: none;
+  }
+  :global(.light-theme) .mode-toggle-btn {
+    color: rgba(26, 18, 29, 0.7);
+  }
+  .mode-toggle-btn:hover:not(.active) {
+    color: rgba(255, 255, 255, 0.95);
+    background: rgba(255, 255, 255, 0.08);
+  }
+  :global(.light-theme) .mode-toggle-btn:hover:not(.active) {
+    color: #0F0A10;
+    background: rgba(0, 0, 0, 0.05);
+  }
+  .mode-toggle-btn.active {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 40%, transparent), color-mix(in srgb, var(--accent) 40%, transparent));
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  :global(.light-theme) .mode-toggle-btn.active {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, transparent), color-mix(in srgb, var(--accent) 18%, transparent));
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    color: #7E22CE;
+  }
+  .mode-toggle-btn .mode-icon {
+    font-size: 0.95rem;
+  }
+  .mode-toggle-btn.locked {
+    opacity: 0.72;
+  }
+
+  .mode-text-short {
+    display: none;
+  }
+
+  /* Responsive Mobile Layout (max-width: 768px) */
+  @media (max-width: 768px) {
+    .studio-header {
+      flex-wrap: nowrap;
+      padding: 6px 8px;
+      gap: 4px;
+    }
+
+    .header-left {
+      gap: 4px;
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+
+    .header-mode-toggle-group {
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .header-mode-toggle {
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .mode-toggle-btn {
+      padding: 4px 7px;
+      font-size: 0.85rem;
+      gap: 0;
+    }
+
+    .mobile-single-toggle {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border-radius: 999px;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .mobile-tab-toggle-btn {
+      width: 32px;
+      height: 32px;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+
+    .mode-toggle-label,
+    .header-tabs .tab-label,
+    .header-tabs .tab-btn .badge,
+    .studio-mode-label,
+    .header-count-pill {
+      display: none;
+    }
+
+    .studio-mode-toggle-btn {
+      padding: 4px 7px;
+      font-size: 0.85rem;
+      min-width: 30px;
+      justify-content: center;
+    }
+
+    .studio-tier-badge {
+      padding: 2px 6px;
+      font-size: 11px;
+    }
+
+    .header-right {
+      gap: 3px;
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+
+    .header-right .icon-btn {
+      width: 30px;
+      height: 30px;
+      padding: 4px;
+    }
+
+    /* Compact single-row segmented control matching MediaLibrary */
+    .header-tabs {
+      order: 0;
+      width: auto;
+      margin-top: 0;
+      padding: 2px;
+      gap: 2px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .header-tabs .tab-btn {
+      flex: 0 0 auto;
+      justify-content: center;
+      padding: 5px 8px;
+      font-size: 12px;
+      gap: 0;
+    }
+
+    /* Sticky Bottom Composer */
+    .studio-composer {
+      padding: 10px 10px 12px 10px;
+    }
+
+    .composer-controls-row {
+      margin-bottom: 6px;
+      gap: 4px;
+      flex-wrap: nowrap;
+      align-items: center;
+      width: 100%;
+      justify-content: flex-end;
+    }
+
+    .composer-controls-left {
+      gap: 4px;
+      flex-wrap: nowrap;
+      min-width: 0;
+      flex-shrink: 1;
+    }
+
+    .active-personas-wrap {
+      flex-wrap: nowrap;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .active-persona-pill .pill-name {
+      max-width: 58px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .composer-controls-right {
+      margin-left: auto;
+      justify-content: flex-end;
+      gap: 3px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pill-label-desktop {
+      display: none !important;
+    }
+
+    .pill-label-mobile {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .pick-persona-btn,
+    .add-more-personas-btn,
+    .add-photo-pill,
+    .active-persona-pill,
+    .toggle-director-pill,
+    .toggle-history-pill,
+    .toggle-tokens-btn,
+    .toggle-sliders-btn,
+    .advanced-gear-btn {
+      font-size: 11px;
+      padding: 0 6px;
+      gap: 3px;
+      height: 26px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .active-persona-pill {
+      flex-shrink: 1;
+      min-width: 0;
+    }
+
+    /* Input Row: unified full-width textarea + bottom action bar */
+    .composer-input-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding: 8px 8px 5px 12px;
+      border-radius: 14px;
+    }
+
+    .prompt-textarea {
+      flex: none;
+      width: 100%;
+      min-height: 28px;
+      max-height: 126px;
+      font-size: 15px;
+      line-height: 22px;
+      padding: 2px 2px 2px 0;
+      box-sizing: border-box;
+    }
+
+    .composer-bottom-bar {
+      min-height: 34px;
+      gap: 6px;
+    }
+
+    .composer-actions {
+      width: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .generate-submit-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+    }
+
+    /* Prompts popup */
+    .prompts-popup {
+      left: 10px;
+      right: 10px;
+      max-height: 60vh;
+    }
+
+    /* Sliders panel on mobile */
+    .sliders-panel {
+      grid-template-columns: 1fr;
+      padding: 10px;
+      gap: 10px;
+      max-height: 45vh;
+      overflow-y: auto;
+    }
+
+    .studio-main {
+      padding: 10px 10px calc(var(--composer-h, 240px) + 24px) 10px;
+      scroll-padding-bottom: calc(var(--composer-h, 240px) + 24px);
+    }
+
+    .gallery-grid {
+      gap: 12px;
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .mode-text-full {
+      display: none;
+    }
+    .mode-text-short {
+      display: inline;
+    }
+  }
+
+  /* =======================================================================
+     🎬 AI DIRECTOR'S CHAIR & SPLIT WORKSPACE STYLES
+     ======================================================================= */
+  .studio-body-split {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .studio-canvas-col {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .director-pill-avatar {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(167, 139, 250, 0.55);
+  }
+
+  .toggle-director-pill {
+    background: transparent;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    color: #c4b5fd;
+    padding: 0 10px;
+    border-radius: 12px;
+    height: 26px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .toggle-director-pill:hover {
+    background: rgba(139, 92, 246, 0.15);
+    border-color: rgba(167, 139, 250, 0.5);
+    color: #ede9fe;
+  }
+
+  .toggle-director-pill.open,
+  .toggle-director-pill.active {
+    background: rgba(139, 92, 246, 0.22);
+    border-color: rgba(167, 139, 250, 0.55);
+    color: #ede9fe;
+    font-weight: 600;
+  }
+
+  /* Story Subfolders Filter Bar in Gallery */
+  .story-folders-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .story-folder-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border-radius: 14px;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #E6D3DF;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .story-folder-pill:hover {
+    background: rgba(139, 92, 246, 0.16);
+    border-color: rgba(139, 92, 246, 0.4);
+    color: #fff;
+  }
+
+  .story-folder-pill.active {
+    background: var(--accent-gradient);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .story-open-director-chip {
+    margin-left: auto;
+    padding: 5px 11px;
+    border-radius: 14px;
+    font-size: 12px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    color: #fbcfe8;
+    cursor: pointer;
+  }
+
+  /* Director Panel */
+  .director-panel {
+    position: relative;
+    flex-shrink: 0;
+    width: 390px;
+    min-width: 320px;
+    max-width: 820px;
+    height: 100%;
+    background: rgba(15, 10, 16, 0.98);
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    z-index: 35;
+    box-shadow: -8px 0 28px rgba(0, 0, 0, 0.45);
+  }
+
+  .director-resize-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    width: 8px;
+    cursor: col-resize;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+
+  .director-resize-handle::after {
+    content: "";
+    width: 2px;
+    height: 100%;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+
+  .director-resize-handle:hover::after,
+  .director-resize-handle.active::after {
+    background: #8b5cf6;
+  }
+
+  .director-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(26, 18, 29, 0.8);
+    position: relative;
+  }
+
+  .director-seat-control {
+    position: relative;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .director-seat-trigger {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 4px 4px;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+    max-width: 100%;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .director-seat-trigger:hover,
+  .director-seat-trigger.open {
+    background: rgba(139, 92, 246, 0.12);
+    border-color: rgba(167, 139, 250, 0.28);
+  }
+
+  .director-header-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(167, 139, 250, 0.65);
+    box-shadow: 0 2px 10px rgba(139, 92, 246, 0.22);
+  }
+
+  .director-seat-meta {
+    min-width: 0;
+  }
+
+  .director-title-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .director-seat-chevron {
+    color: #998094;
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
+  }
+
+  .director-seat-chevron.open {
+    transform: rotate(180deg);
+    color: #c4b5fd;
+  }
+
+  .director-seat-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    min-width: 240px;
+    max-height: 300px;
+    overflow-y: auto;
+    background: #1A121D;
+    border: 1px solid rgba(167, 139, 250, 0.28);
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .director-seat-menu-header {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #998094;
+    padding: 4px 8px 5px;
+  }
+
+  .director-seat-option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: #F2E5ED;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+
+  .director-seat-option:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .director-seat-option.active {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.45);
+  }
+
+  .director-seat-opt-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .director-seat-opt-info {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .director-seat-opt-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #FCF7FA;
+  }
+
+  .director-seat-badge {
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(168, 85, 247, 0.2);
+    color: #d8b4fe;
+  }
+
+  .director-seat-opt-desc {
+    font-size: 11px;
+    color: #998094;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .director-seat-check {
+    color: #c4b5fd;
+    font-weight: 700;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  .director-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .director-icon {
+    font-size: 20px;
+  }
+
+  .director-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #FCF7FA;
+  }
+
+  .director-subtitle {
+    font-size: 11px;
+    color: #998094;
+  }
+
+  .director-close-btn {
+    background: transparent;
+    border: none;
+    color: #998094;
+    font-size: 15px;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .director-close-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+
+  .director-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin: 8px 12px;
+    padding: 3px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .director-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: #E6D3DF;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .director-tab-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .director-tab-btn.active {
+    background: linear-gradient(135deg, #9333EA 0%, #7c3aed 100%);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
+  }
+
+  .director-tab-badge {
+    font-size: 10px;
+    background: rgba(0, 0, 0, 0.3);
+    padding: 1px 6px;
+    border-radius: 8px;
+  }
+
+  .director-context-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.025);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .ctx-chip {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    background: rgba(139, 92, 246, 0.18);
+    color: #ede9fe;
+  }
+
+  .ctx-chip.persona {
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: #fce7f3;
+  }
+
+  .ctx-chip.muted {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: #E6D3DF;
+  }
+
+  .ctx-undo-btn {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(250, 204, 21, 0.45);
+    background: rgba(250, 204, 21, 0.15);
+    color: #fef08a;
+    cursor: pointer;
+  }
+
+  .director-quick-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .quick-chip {
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    padding: 4px 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #F2E5ED;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .quick-chip:hover {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.45);
+    color: #fff;
+  }
+
+  .director-feed {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .director-empty-hint {
+    margin: auto 0;
+    text-align: center;
+    color: #998094;
+    font-size: 12.5px;
+    line-height: 1.5;
+    padding: 16px 10px;
+  }
+
+  .director-empty-hint.compact {
+    margin: 12px 0;
+    padding: 14px 10px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px dashed rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+  }
+
+  .empty-clapper {
+    font-size: 28px;
+    margin-bottom: 8px;
+  }
+
+  .empty-director-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin: 0 auto 10px;
+    display: block;
+    border: 2px solid rgba(167, 139, 250, 0.65);
+    box-shadow: 0 4px 18px rgba(139, 92, 246, 0.28);
+  }
+
+  .empty-director-greeting {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #FCF7FA;
+    margin-bottom: 8px;
+  }
+
+  .director-msg-author {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #bfa7ba;
+    padding-left: 2px;
+  }
+
+  .director-msg-avatar {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(167, 139, 250, 0.45);
+  }
+
+  .director-msg {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 94%;
+  }
+
+  .director-msg.user {
+    align-self: flex-end;
+  }
+
+  .director-msg.assistant {
+    align-self: flex-start;
+  }
+
+  .msg-bubble {
+    padding: 8px 11px;
+    border-radius: 11px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .director-msg.user .msg-bubble {
+    background: linear-gradient(135deg, #9333EA 0%, #7c3aed 100%);
+    color: #fff;
+    border-bottom-right-radius: 3px;
+  }
+
+  .director-msg.assistant .msg-bubble {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #F2E5ED;
+    border-bottom-left-radius: 3px;
+  }
+
+  .director-msg.error .msg-bubble {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+  }
+
+  .thinking-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #c4b5fd !important;
+  }
+
+  .dot-pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1s infinite ease-in-out;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(0.85); opacity: 0.5; }
+    50% { transform: scale(1.2); opacity: 1; }
+  }
+
+  .msg-prompt-preview {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: 9px;
+    padding: 8px 10px;
+  }
+
+  .msg-prompt-text {
+    font-size: 11.5px;
+    color: #E6D3DF;
+    line-height: 1.4;
+    max-height: 110px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .msg-prompt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .mini-act-btn {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: #F2E5ED;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .mini-act-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .mini-act-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .mini-act-btn.primary {
+    background: #8b5cf6;
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .director-composer {
+    padding: 10px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(15, 10, 16, 0.95);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .director-textarea {
+    width: 100%;
+    display: block;
+    margin: 0;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    color: #F7ECF2;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    line-height: 20px;
+    height: 42px;
+    min-height: 42px;
+    max-height: 140px;
+    font-family: inherit;
+    resize: none;
+    overflow-y: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .dir-textarea,
+  .dir-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    color: #F7ECF2;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    resize: vertical;
+  }
+
+  .director-textarea:focus,
+  .dir-textarea:focus,
+  .dir-input:focus {
+    outline: none;
+    border-color: #8b5cf6;
+  }
+
+  .dir-input.small {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .director-composer-btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dir-clear-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #998094;
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .dir-rewrite-btn {
+    flex: 1;
+    background: linear-gradient(135deg, #9333EA 0%, #7c3aed 100%);
+    border: none;
+    color: #fff;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .dir-storyboard-btn {
+    background: rgba(139, 92, 246, 0.16);
+    border: 1px solid rgba(139, 92, 246, 0.45);
+    color: #ddd6fe;
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .dir-storyboard-btn:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.28);
+    color: #fff;
+  }
+
+  .dir-storyboard-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .quick-chip.video-story-chip {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(139, 92, 246, 0.48);
+    color: #e9d5ff;
+    font-weight: 600;
+  }
+
+  .quick-chip.video-story-chip:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.32);
+    color: #fff;
+  }
+
+  .story-pipeline-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(139, 92, 246, 0.06);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .story-pipeline-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pipeline-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #bfa6b8;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .pipeline-step:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(139, 92, 246, 0.45);
+    color: #fff;
+  }
+
+  .pipeline-step.active {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.55);
+    color: #f3e8ff;
+    font-weight: 600;
+  }
+
+  .pipeline-step.done {
+    background: rgba(16, 185, 129, 0.15);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+  }
+
+  .pipeline-step:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .pipe-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+
+  .pipeline-step.done .pipe-num {
+    background: rgba(16, 185, 129, 0.35);
+    color: #ecfdf5;
+  }
+
+  .pipe-arrow {
+    color: rgba(255, 255, 255, 0.28);
+    font-size: 11px;
+    user-select: none;
+  }
+
+  .pipeline-runtime {
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: 6px;
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+
+  .scene-duration-select {
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    border-radius: 5px;
+    color: #ddd6fe;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 4px;
+    cursor: pointer;
+  }
+
+  .dir-shoot-now-btn {
+    background: var(--accent-gradient);
+    border: none;
+    color: #fff;
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .dir-rewrite-btn:disabled,
+  .dir-shoot-now-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Storyboard Tab */
+  .storyboard-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .story-projects-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .story-select {
+    flex: 1;
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 7px;
+    color: #F2E5ED;
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+
+  .story-new-btn {
+    background: rgba(139, 92, 246, 0.18);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    color: #ddd6fe;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .story-new-btn.subtle {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    color: #fbcfe8;
+  }
+
+  .story-setup-card {
+    margin: 8px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025);
+    flex-shrink: 0;
+  }
+
+  .setup-card-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 11px;
+    background: transparent;
+    border: none;
+    color: #F2E5ED;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .setup-toggle-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .slug-pill {
+    font-size: 10.5px;
+    color: #a78bfa;
+    margin-left: 4px;
+    font-weight: 500;
+  }
+
+  .setup-fields {
+    padding: 4px 10px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .field-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #998094;
+  }
+
+  .text-link-btn {
+    background: transparent;
+    border: none;
+    color: #c4b5fd;
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .setting-presets-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .preset-chip-wrap {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .preset-chip {
+    background: transparent;
+    border: none;
+    color: #ddd6fe;
+    font-size: 10.5px;
+    padding: 2px 6px;
+    cursor: pointer;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .preset-chip-x {
+    background: transparent;
+    border: none;
+    color: #998094;
+    font-size: 10px;
+    padding: 2px 5px;
+    cursor: pointer;
+  }
+
+  .plan-controls-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .scene-count-label {
+    font-size: 11.5px;
+    color: #998094;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .count-select {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    color: #fff;
+    padding: 3px 5px;
+    font-size: 11.5px;
+  }
+
+  .plan-btn {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    color: #fff;
+  }
+
+  .plan-btn.primary {
+    flex: 1;
+    background: var(--accent-gradient);
+  }
+
+  .plan-btn.secondary {
+    background: rgba(255, 255, 255, 0.08);
+    color: #E6D3DF;
+  }
+
+  .plan-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .story-scenes-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 12px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .scene-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 11px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .scene-card.shooting {
+    border-color: var(--accent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+
+  .scene-card.done {
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+
+  .scene-card-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .scene-num {
+    font-size: 11px;
+    font-weight: 700;
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.2);
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+
+  .scene-title-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: #F7ECF2;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 2px 5px;
+  }
+
+  .scene-title-input:focus {
+    outline: none;
+    border-color: rgba(139, 92, 246, 0.5);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .scene-aspect-select {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 5px;
+    color: #E6D3DF;
+    font-size: 11px;
+    padding: 2px 4px;
+  }
+
+  .scene-del-btn {
+    background: transparent;
+    border: none;
+    color: #7D6376;
+    cursor: pointer;
+    font-size: 12px;
+  }
+
+  .scene-del-btn:hover {
+    color: #f87171;
+  }
+
+  .scene-thumb-box {
+    position: relative;
+    border-radius: 8px;
+    overflow: hidden;
+    max-height: 180px;
+    background: var(--bg-primary, #0F0A10);
+  }
+
+  .scene-thumb-img {
+
+    width: 100%;
+    max-height: 180px;
+    object-fit: cover;
+    display: block;
+  }
+
+  .scene-done-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: rgba(16, 185, 129, 0.9);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+
+  .scene-narrative-box,
+  .scene-vprompt-box {
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 7px;
+    color: #F2E5ED;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.42;
+    font-family: inherit;
+    resize: vertical;
+  }
+
+  .scene-vprompt-box {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: #E6D3DF;
+    border-color: rgba(139, 92, 246, 0.3);
+  }
+
+  .scene-sub-toggles {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .scene-sub-link {
+    background: transparent;
+    border: none;
+    color: #a78bfa;
+    font-size: 11px;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .scene-sub-link:hover {
+    text-decoration: underline;
+  }
+
+  .scene-refine-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .scene-actions-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .shoot-scene-btn {
+    width: 100%;
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    background: rgba(139, 92, 246, 0.16);
+    color: #ede9fe;
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .shoot-scene-btn:hover:not(:disabled) {
+    background: #8b5cf6;
+    color: #fff;
+  }
+
+  .shoot-scene-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .scene-video-box {
+    position: relative;
+    width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #09060b;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    margin-top: 4px;
+  }
+
+  .scene-video-player {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    background: #000;
+  }
+
+  .scene-video-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(15, 10, 16, 0.78);
+    color: #6ee7b7;
+    font-size: 10.5px;
+    font-weight: 700;
+    pointer-events: none;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+  }
+
+  .animate-scene-btn,
+  .transition-scene-btn {
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.14);
+    color: #a7f3d0;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .animate-scene-btn:hover:not(:disabled),
+  .transition-scene-btn:hover:not(:disabled) {
+    background: #10b981;
+    color: #fff;
+  }
+
+  .animate-scene-btn:disabled,
+  .transition-scene-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .series-primary-row {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .series-primary-row > .series-shoot-all-btn,
+  .series-primary-row > .series-animate-btn {
+    flex: 1;
+    width: auto;
+  }
+
+  .series-animate-btn {
+    border: none;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, #059669, #0d9488);
+    cursor: pointer;
+    transition: filter 0.15s ease;
+  }
+
+  .series-animate-btn:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+
+  .series-animate-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .stitched-movie-box {
+    border-radius: 8px;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.08);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .stitched-movie-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #6ee7b7;
+  }
+
+  .stitched-movie-dl {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(16, 185, 129, 0.22);
+    color: #ecfdf5;
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .stitched-movie-dl:hover {
+    background: #10b981;
+    color: #fff;
+  }
+
+  .stitched-movie-player {
+    width: 100%;
+    max-height: 180px;
+    border-radius: 6px;
+    background: #000;
+    object-fit: contain;
+  }
+
+  .story-util-btn.stitch {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.14);
+    color: #a7f3d0;
+  }
+
+  .story-util-btn.stitch:hover:not(:disabled) {
+    background: #10b981;
+    color: #fff;
+  }
+
+  .story-seed-banner {
+    border-radius: 9px;
+    border: 1px solid rgba(139, 92, 246, 0.55);
+    background: rgba(139, 92, 246, 0.14);
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .story-seed-banner-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ede9fe;
+  }
+
+  .story-seed-banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .story-seed-append-btn {
+    flex: 1;
+    min-width: 140px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: none;
+    background: linear-gradient(135deg, #059669, #0d9488);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .story-seed-new-btn {
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f3e8ff;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .story-seed-cancel-btn {
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: transparent;
+    color: #cbb6d9;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .scene-sub-link.active-ref {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.5);
+    color: #6ee7b7;
+  }
+
+  .story-continue-inline {
+    display: flex;
+    gap: 6px;
+    padding-top: 2px;
+  }
+
+  .add-scene-inline-btn {
+    flex: 1;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+    background: transparent;
+    color: #998094;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .add-scene-inline-btn.highlight {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    color: #f9a8d4;
+  }
+
+  .storyboard-footer {
+    padding: 10px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(15, 10, 16, 0.96);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .series-shoot-all-btn,
+  .series-stop-btn {
+    width: 100%;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .series-shoot-all-btn {
+    background: var(--accent-gradient);
+  }
+
+  .series-stop-btn {
+    background: #ef4444;
+  }
+
+  .storyboard-footer-sub {
+    display: flex;
+    gap: 6px;
+  }
+
+  .story-util-btn {
+    flex: 1;
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+    color: #E6D3DF;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .story-util-btn.civitai {
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: #F9A8D4;
+  }
+
+  /* Light Theme Overrides for Director Panel & Buttons */
+  .krea-studio-root.light-theme .toggle-director-pill {
+    background: #ffffff;
+    border: 1px solid #c4b5fd;
+    color: #6d28d9;
+    box-shadow: 0 1px 3px rgba(109, 40, 217, 0.06);
+  }
+  .krea-studio-root.light-theme .toggle-director-pill:hover {
+    background: #f5f3ff;
+    color: #5b21b6;
+    border-color: #a78bfa;
+  }
+  .krea-studio-root.light-theme .toggle-director-pill.open,
+  .krea-studio-root.light-theme .toggle-director-pill.active {
+    background: #ede9fe;
+    color: #5b21b6;
+    border-color: #8b5cf6;
+    font-weight: 600;
+  }
+
+  .krea-studio-root.light-theme .story-folders-bar {
+    border-bottom-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .story-folder-pill:not(.active) {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .story-folder-pill:not(.active):hover {
+    background: #ede9fe;
+    border-color: #a78bfa;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .story-open-director-chip {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #5b21b6;
+  }
+
+  .krea-studio-root.light-theme .director-panel {
+    background: #FCF7FA;
+    border-left-color: #E6D3DF;
+    color: #0F0A10;
+    box-shadow: -6px 0 22px rgba(15, 10, 16, 0.08);
+  }
+  .krea-studio-root.light-theme .director-header,
+  .krea-studio-root.light-theme .director-composer,
+  .krea-studio-root.light-theme .storyboard-footer {
+    background: #ffffff;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .director-title,
+  .krea-studio-root.light-theme .scene-title-input,
+  .krea-studio-root.light-theme .setup-card-toggle,
+  .krea-studio-root.light-theme .empty-director-greeting {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .director-subtitle,
+  .krea-studio-root.light-theme .director-msg-author {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .mini-act-btn {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .mini-act-btn:hover:not(:disabled) {
+    background: #F7ECF2;
+    border-color: #c4b5fd;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .mini-act-btn.primary {
+    background: #8b5cf6;
+    border-color: transparent;
+    color: #ffffff;
+  }
+
+  /* GPU Render Node pill & popup (dark + light themes) */
+  .render-node-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .render-node-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e6d5e0;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .render-node-pill:hover,
+  .render-node-pill.open {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(167, 139, 250, 0.55);
+  }
+  .render-node-pill.connected {
+    border-color: rgba(16, 185, 129, 0.5);
+    background: rgba(16, 185, 129, 0.12);
+    color: #a7f3d0;
+  }
+  .render-node-pill.sleeping {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fde68a;
+  }
+  .rn-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+  }
+  .rn-dot.online {
+    background: #10b981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+  }
+  .rn-dot.offline {
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+  }
+  .render-node-popup {
+    right: 0;
+    left: auto;
+    width: 310px;
+    max-width: calc(100vw - 24px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 60;
+  }
+  .rn-status-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .rn-status-badge.online {
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+  }
+  .rn-status-badge.offline {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+  }
+  .rn-desc {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #b79eb0;
+  }
+  .rn-input-row {
+    display: flex;
+    gap: 6px;
+  }
+  .rn-link-input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(15, 10, 16, 0.7);
+    color: #f8edf4;
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .rn-connect-btn {
+    padding: 6px 11px;
+    border-radius: 7px;
+    border: none;
+    background: #8b5cf6;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .rn-connect-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .rn-details-box {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rn-details-box.online {
+    border-color: rgba(16, 185, 129, 0.38);
+    background: rgba(16, 185, 129, 0.08);
+  }
+  .rn-gpu-line {
+    font-size: 12px;
+    color: #f2e5ed;
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .rn-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .rn-chip {
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(139, 92, 246, 0.22);
+    color: #ddd6fe;
+  }
+  .rn-offline-text {
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: #fde68a;
+  }
+  .rn-footer-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .rn-error-msg {
+    font-size: 11.5px;
+    color: #fca5a5;
+  }
+  .rn-template-link {
+    font-size: 11.5px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .rn-template-link a {
+    color: #c4b5fd;
+    text-decoration: none;
+  }
+  .rn-template-link a:hover {
+    text-decoration: underline;
+  }
+
+  .krea-studio-root.light-theme .render-node-pill {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .render-node-pill:hover,
+  .krea-studio-root.light-theme .render-node-pill.open {
+    background: #F7ECF2;
+    border-color: #8b5cf6;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .render-node-pill.connected {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .render-node-pill.sleeping {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #92400e;
+  }
+  .krea-studio-root.light-theme .rn-dot {
+    background: #b8a3b2;
+  }
+  .krea-studio-root.light-theme .rn-status-badge.online {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .rn-status-badge.offline {
+    background: #fef3c7;
+    color: #92400e;
+  }
+  .krea-studio-root.light-theme .rn-desc {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .rn-link-input {
+    background: #ffffff;
+    border-color: #D8C4D1;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .rn-details-box {
+    background: #fffbeb;
+    border-color: #fbbf24;
+  }
+  .krea-studio-root.light-theme .rn-details-box.online {
+    background: #ecfdf5;
+    border-color: #34d399;
+  }
+  .krea-studio-root.light-theme .rn-gpu-line {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .rn-chip {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .rn-offline-text {
+    color: #92400e;
+  }
+  .krea-studio-root.light-theme .rn-error-msg {
+    color: #b91c1c;
+  }
+  .krea-studio-root.light-theme .rn-template-link {
+    border-top-color: #E6D3DF;
+  }
+  .krea-studio-root.light-theme .rn-template-link a {
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .director-seat-trigger:hover,
+  .krea-studio-root.light-theme .director-seat-trigger.open {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+  }
+  .krea-studio-root.light-theme .director-seat-menu {
+    background: #ffffff;
+    border-color: #E6D3DF;
+    box-shadow: 0 12px 28px rgba(15, 10, 16, 0.14);
+  }
+  .krea-studio-root.light-theme .director-seat-option {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .director-seat-option:hover {
+    background: #F7ECF2;
+  }
+  .krea-studio-root.light-theme .director-seat-option.active {
+    background: #ede9fe;
+    border-color: #a78bfa;
+  }
+  .krea-studio-root.light-theme .director-seat-opt-name {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .director-seat-opt-desc {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .director-seat-badge {
+    background: #ede9fe;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .director-seat-check {
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .director-close-btn {
+    color: #664D5F;
+  }
+  .krea-studio-root.light-theme .director-close-btn:hover {
+    background: #F2E5ED;
+    color: #0F0A10;
+  }
+
+  .krea-studio-root.light-theme .director-mode-tabs {
+    background: #F2E5ED;
+    border-color: #E6D3DF;
+  }
+  .krea-studio-root.light-theme .director-tab-btn {
+    color: #352339;
+    background: transparent;
+  }
+  .krea-studio-root.light-theme .director-tab-btn:hover {
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .animate-scene-btn:hover:not(:disabled),
+  .krea-studio-root.light-theme .transition-scene-btn:hover:not(:disabled) {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .stitched-movie-box {
+    background: #ecfdf5;
+    border-color: #10b981;
+  }
+  .krea-studio-root.light-theme .stitched-movie-header {
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .stitched-movie-dl {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .stitched-movie-dl:hover {
+    background: #059669;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .story-util-btn.stitch {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .story-util-btn.stitch:hover:not(:disabled) {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .story-seed-banner {
+    background: #f5f3ff;
+    border-color: #8b5cf6;
+  }
+  .krea-studio-root.light-theme .story-seed-banner-title {
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .story-seed-new-btn {
+    background: #ffffff;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .story-seed-cancel-btn {
+    border-color: #ddd6fe;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .dir-storyboard-btn,
+  .krea-studio-root.light-theme .quick-chip.video-story-chip {
+    background: #f5f3ff;
+    border-color: #8b5cf6;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .dir-storyboard-btn:hover:not(:disabled),
+  .krea-studio-root.light-theme .quick-chip.video-story-chip:hover:not(:disabled) {
+    background: #7c3aed;
+    border-color: #7c3aed;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .story-pipeline-bar {
+    background: #faf5ff;
+    border-bottom-color: #e9d5ff;
+  }
+  .krea-studio-root.light-theme .pipeline-step {
+    background: #ffffff;
+    border-color: #d8c6d4;
+    color: #5c4658;
+  }
+  .krea-studio-root.light-theme .pipeline-step:hover:not(:disabled) {
+    background: #f5f3ff;
+    border-color: #8b5cf6;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .pipeline-step.active {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .pipeline-step.done {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .pipe-num {
+    background: rgba(91, 33, 182, 0.12);
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .pipeline-step.done .pipe-num {
+    background: #10b981;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .pipe-arrow {
+    color: #998094;
+  }
+  .krea-studio-root.light-theme .pipeline-runtime,
+  .krea-studio-root.light-theme .scene-duration-select {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .scene-sub-link.active-ref {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .add-scene-inline-btn {
+    background: #ffffff;
+    border-color: #998094;
+    color: #352339;
+    font-weight: 500;
+  }
+  .krea-studio-root.light-theme .add-scene-inline-btn.highlight {
+    background: #fdf2f8;
+    border-color: #db2777;
+    color: #9d174d;
+  }
+  .krea-studio-root.light-theme .story-util-btn {
+    background: #FCF7FA;
+    border-color: #E6D3DF;
+    color: #1A121D;
+  }
+  .krea-studio-root.light-theme .story-util-btn:hover {
+    background: #F2E5ED;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .story-util-btn.civitai {
+    background: #FCE7F3;
+    border-color: var(--accent-hover);
+    color: #BE185D;
+  }
+
+  .civitai-publish-btn.published {
+    color: #34d399 !important;
+  }
+  .civitai-publish-modal {
+    max-width: 520px;
+    width: 94%;
+  }
+  .civitai-pub-toggles {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .civitai-check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: #E6D3DF;
+    cursor: pointer;
+    user-select: none;
+  }
+  .civitai-check-row input[type="checkbox"] {
+    accent-color: #8b5cf6;
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+  .civitai-pub-alert {
+    margin-top: 10px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .civitai-pub-alert.error {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+  }
+  .civitai-pub-alert.success {
+    background: rgba(16, 185, 129, 0.13);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #d1fae5;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .civitai-pub-success-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .civitai-user-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(139, 92, 246, 0.25);
+    color: #ddd6fe;
+  }
+  .civitai-linked-res {
+    font-size: 11.5px;
+    opacity: 0.9;
+  }
+  .civitai-pub-links {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 2px;
+  }
+  .civitai-open-post-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: #10b981;
+    color: #ffffff !important;
+    font-weight: 600;
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .civitai-open-post-btn:hover {
+    background: #059669;
+  }
+  .civitai-edit-post-link {
+    font-size: 12px;
+    color: #F9A8D4;
+    text-decoration: underline;
+  }
+  .krea-studio-root.light-theme .civitai-pub-toggles {
+    background: #FCF7FA;
+    border-color: #F2E5ED;
+  }
+  .krea-studio-root.light-theme .civitai-check-row {
+    color: #352339;
+  }
+  .krea-studio-root.light-theme .civitai-pub-alert.error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+  }
+  .krea-studio-root.light-theme .civitai-pub-alert.success {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .civitai-user-pill {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .civitai-edit-post-link {
+    color: #DB2777;
+  }
+
+  @media (max-width: 960px) {
+    .director-panel {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(100%, 390px);
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .director-resize-handle {
+      display: none;
+    }
+  }
+
+  .studio-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.32);
+    color: inherit;
+  }
+
+  .studio-tier-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .studio-tier-badge.muse {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, transparent), rgba(139, 92, 246, 0.22));
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+    color: #fbcfe8;
+  }
+
+  .krea-studio-root.light-theme .studio-tier-badge.muse {
+    background: #fdf2f8;
+    border-color: #f9a8d4;
+    color: #9d174d;
+  }
+
+  .studio-tier-badge.member {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+    color: #FBCFE8;
+  }
+
+  .krea-studio-root.light-theme .studio-tier-badge.member {
+    background: #FDF2F8;
+    border-color: #F9A8D4;
+    color: #BE185D;
+  }
+
+  .studio-tier-badge.guest-pass-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px dashed rgba(139, 92, 246, 0.5);
+    color: inherit;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .studio-tier-badge.guest-pass-btn:hover {
+    background: rgba(139, 92, 246, 0.18);
+    border-style: solid;
+  }
+
+  .pill-btn.locked-pill {
+    opacity: 0.68;
+  }
+
+  .studio-notice-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.38);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .krea-studio-root.light-theme .studio-notice-banner {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: #3b0764;
+  }
+
+  .studio-notice-text {
+    flex: 1;
+    white-space: pre-line;
+  }
+
+  .studio-notice-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .studio-notice-cta {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: 7px;
+    background: var(--accent-gradient);
+    color: #fff !important;
+    font-weight: 600;
+    font-size: 12px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .studio-notice-pass-btn {
+    padding: 5px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .krea-studio-root.light-theme .studio-notice-pass-btn {
+    border-color: #c4b5fd;
+    background: #fff;
+  }
+
+  .studio-notice-close {
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 5px;
+  }
+
+  /* Video Mode Card & Controls Styles */
+  .sliders-panel.video-sliders-panel {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.9fr) minmax(0, 1.35fr);
+  }
+
+  @media (max-width: 900px) {
+    .sliders-panel.video-sliders-panel {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .gallery-video-hover-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 0.22s ease, transform 0.3s ease;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .gallery-video-hover-layer.is-playing {
+    opacity: 1;
+  }
+
+  .gallery-card:hover .gallery-video-hover-layer {
+    transform: scale(1.03);
+  }
+
+  .video-card-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: #FCF7FA;
+    background: rgba(15, 10, 16, 0.76);
+    border: 1px solid rgba(139, 92, 246, 0.45);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .toolbar-btn.card-animate-btn:hover,
+  .toolbar-btn.card-animate-btn.active,
+  .toolbar-btn.card-extend-btn:hover,
+  .toolbar-btn.card-extend-btn.active {
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.24);
+    opacity: 1;
+  }
+
+  .extend-video-chip {
+    border-color: rgba(139, 92, 246, 0.55) !important;
+    background: rgba(139, 92, 246, 0.14) !important;
+  }
+
+  .card-toolbar .card-ref-btn.active {
+    color: #ede9fe;
+    background: rgba(139, 92, 246, 0.28);
+    opacity: 1;
+  }
+
+  .krea-studio-root.light-theme .toolbar-btn.card-animate-btn.active,
+  .krea-studio-root.light-theme .toolbar-btn.card-extend-btn.active,
+  .krea-studio-root.light-theme .card-toolbar .card-ref-btn.active {
+    color: #6d28d9;
+    background: rgba(124, 58, 237, 0.16);
+    opacity: 1;
+  }
+
+  .gallery-card.is-attached-ref {
+    border-color: rgba(139, 92, 246, 0.75);
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.45), 0 8px 22px rgba(139, 92, 246, 0.18);
+  }
+
+  .krea-studio-root.light-theme .gallery-card.is-attached-ref {
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.22), 0 6px 18px rgba(124, 58, 237, 0.14);
+  }
+
+  .attached-ref-card-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #ffffff;
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.92), color-mix(in srgb, var(--accent) 92%, transparent));
+    border: 1px solid rgba(221, 214, 254, 0.55);
+    box-shadow: 0 3px 10px rgba(15, 10, 16, 0.45);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .swap-refs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    border: 1px solid rgba(139, 92, 246, 0.42);
+    background: rgba(139, 92, 246, 0.16);
+    color: #ddd6fe;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    padding: 0;
+  }
+
+  .swap-refs-btn:hover {
+    background: rgba(139, 92, 246, 0.34);
+    border-color: #a78bfa;
+    color: #ffffff;
+    transform: scale(1.06);
+  }
+
+  .krea-studio-root.light-theme .swap-refs-btn {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: #6d28d9;
+  }
+
+  .krea-studio-root.light-theme .swap-refs-btn:hover {
+    background: #ede9fe;
+    border-color: #7c3aed;
+    color: #5b21b6;
+  }
+
+  /* --- CivitAI LoRA Thumbnails, Browser Modal & Negative Prompt --- */
+  .trigger-label-with-thumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .lora-thumb-mini {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    object-fit: cover;
+    object-position: center 20%;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .lora-thumb-row {
+    width: 36px;
+    height: 36px;
+    border-radius: 7px;
+    object-fit: cover;
+    object-position: center 18%;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .pill-lora-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: cover;
+    object-position: center 20%;
+    flex-shrink: 0;
+  }
+  .lora-base-tag {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+    font-weight: 600;
+    border-radius: 4px;
+    background: rgba(139, 92, 246, 0.18);
+    color: #c4b5fd;
+    vertical-align: middle;
+  }
+  .popup-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .civitai-add-inline-btn {
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid rgba(168, 85, 247, 0.45);
+    background: rgba(168, 85, 247, 0.16);
+    color: #e9d5ff;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .civitai-add-inline-btn:hover {
+    background: rgba(168, 85, 247, 0.32);
+    border-color: #c084fc;
+    color: #fff;
+  }
+  .civitai-footer-btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 7px;
+    border: 1px dashed rgba(168, 85, 247, 0.5);
+    background: rgba(168, 85, 247, 0.1);
+    color: #d8b4fe;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .civitai-footer-btn:hover {
+    background: rgba(168, 85, 247, 0.24);
+    color: #fff;
+  }
+  .custom-lora-remove-btn {
+    margin-left: auto;
+    padding: 2px 6px;
+    font-size: 11px;
+    opacity: 0.55;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .custom-lora-remove-btn:hover {
+    opacity: 1;
+    background: rgba(248, 81, 73, 0.2);
+    color: #ff7b72;
+  }
+  .negative-prompt-textarea {
+    width: 100%;
+    margin-top: 5px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.28);
+    color: inherit;
+    font-size: 11.5px;
+    line-height: 1.35;
+    resize: vertical;
+    min-height: 44px;
+    max-height: 110px;
+    font-family: inherit;
+  }
+  .negative-prompt-textarea:focus {
+    outline: none;
+    border-color: rgba(168, 85, 247, 0.65);
+  }
+  .factory-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .visual-arch-card {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 8px 10px !important;
+    text-align: left !important;
+  }
+  .factory-lora-thumb {
+    width: 46px;
+    height: 54px;
+    border-radius: 8px;
+    object-fit: cover;
+    object-position: center 16%;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .factory-lora-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .add-civitai-factory-card {
+    border-style: dashed !important;
+    border-color: rgba(168, 85, 247, 0.45) !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  .add-plus-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: rgba(168, 85, 247, 0.22);
+    color: #e9d5ff;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+  .persona-lora-chip-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .persona-lora-chip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    padding: 4px 9px 4px 5px;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.22);
+    color: inherit;
+    transition: all 0.14s ease;
+  }
+  .persona-lora-chip-btn.active {
+    border-color: #a855f7;
+    background: rgba(168, 85, 247, 0.24);
+    color: #fff;
+  }
+  .persona-chip-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    object-fit: cover;
+    object-position: center 20%;
+  }
+  .civitai-browser-modal {
+    width: min(860px, 95vw) !important;
+    max-width: 860px !important;
+    max-height: 86vh !important;
+    display: flex;
+    flex-direction: column;
+  }
+  .civitai-browser-head-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .civitai-mode-pills {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 3px;
+    border-radius: 9px;
+    gap: 3px;
+  }
+  .civitai-mode-pill {
+    padding: 4px 12px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .civitai-mode-pill.active {
+    background: rgba(168, 85, 247, 0.35);
+    color: #fff;
+  }
+  .civitai-search-toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 18px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .civitai-search-input {
+    flex: 1;
+  }
+  .select-styled {
+    color-scheme: dark;
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    color: #f8fafc;
+    cursor: pointer;
+  }
+  .select-styled:focus {
+    border-color: #8b5cf6;
+    outline: none;
+  }
+  .select-styled option {
+    background-color: #1A121D;
+    color: #f8fafc;
+  }
+  .civitai-sort-dropdown {
+    position: relative;
+    width: 176px;
+    flex-shrink: 0;
+  }
+  .civitai-sort-trigger {
+    width: 100%;
+    height: 100%;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #f8fafc;
+    font-size: 13px;
+    font-family: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .civitai-sort-trigger:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(168, 85, 247, 0.45);
+  }
+  .civitai-sort-trigger.open,
+  .civitai-sort-trigger:focus-visible {
+    border-color: #8b5cf6;
+    outline: none;
+  }
+  .civitai-sort-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .civitai-sort-caret {
+    font-size: 11px;
+    opacity: 0.72;
+    transition: transform 0.15s ease;
+  }
+  .civitai-sort-trigger.open .civitai-sort-caret {
+    transform: rotate(180deg);
+  }
+  .civitai-sort-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    right: 0;
+    min-width: 100%;
+    padding: 5px;
+    border-radius: 10px;
+    background: #1a1222;
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .civitai-sort-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 12.5px;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .civitai-sort-option:hover {
+    background: rgba(168, 85, 247, 0.18);
+    color: #ffffff;
+  }
+  .civitai-sort-option.active {
+    background: rgba(168, 85, 247, 0.32);
+    color: #ffffff;
+    font-weight: 600;
+  }
+  .civitai-sort-check {
+    color: #c084fc;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .civitai-search-go-btn {
+    padding: 0 16px;
+    white-space: nowrap;
+  }
+  .civitai-browser-body {
+    overflow-y: auto;
+    padding: 14px 18px;
+    min-height: 300px;
+  }
+  .civitai-browser-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 240px;
+    opacity: 0.75;
+    font-size: 13px;
+    text-align: center;
+  }
+  .civitai-results-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 12px;
+  }
+  .civitai-lora-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: 11px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .civitai-lora-card:hover {
+    border-color: rgba(168, 85, 247, 0.55);
+    transform: translateY(-1px);
+  }
+  .civitai-card-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    background: rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+  .civitai-card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 15%;
+  }
+  .civitai-card-base {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 5px;
+    background: rgba(15, 10, 25, 0.78);
+    color: #e9d5ff;
+    backdrop-filter: blur(4px);
+  }
+  .civitai-card-size {
+    position: absolute;
+    bottom: 7px;
+    right: 7px;
+    padding: 2px 6px;
+    font-size: 10px;
+    border-radius: 5px;
+    background: rgba(15, 10, 25, 0.75);
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .civitai-card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px 10px 10px;
+    flex: 1;
+  }
+  .civitai-card-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .civitai-card-trigger {
+    font-size: 10.5px;
+    opacity: 0.72;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .civitai-card-trigger.muted {
+    opacity: 0.45;
+  }
+  .civitai-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 6px;
+  }
+  .civitai-ext-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: inherit;
+    text-decoration: none;
+    font-size: 12px;
+    opacity: 0.75;
+  }
+  .civitai-ext-link:hover {
+    opacity: 1;
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+  .civitai-pick-btn {
+    flex: 1;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid rgba(168, 85, 247, 0.55);
+    background: rgba(168, 85, 247, 0.22);
+    color: #f3e8ff;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .civitai-pick-btn:hover {
+    background: rgba(168, 85, 247, 0.42);
+    color: #fff;
+  }
+  .civitai-pick-btn.added {
+    border-color: rgba(52, 211, 153, 0.5);
+    background: rgba(16, 185, 129, 0.18);
+    color: #a7f3d0;
+  }
+
+  /* Light theme overrides for CivitAI LoRA UI & Negative Prompt */
+  .krea-studio-root.light-theme .lora-thumb-mini,
+  .krea-studio-root.light-theme .lora-thumb-row,
+  .krea-studio-root.light-theme .factory-lora-thumb {
+    border-color: rgba(124, 58, 237, 0.22);
+    background: #f5f3ff;
+  }
+  .krea-studio-root.light-theme .lora-base-tag {
+    background: #ede9fe;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .civitai-add-inline-btn {
+    background: #f5f3ff;
+    border-color: rgba(124, 58, 237, 0.35);
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .civitai-add-inline-btn:hover {
+    background: #ede9fe;
+    border-color: #7c3aed;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .civitai-footer-btn {
+    background: #faf5ff;
+    border-color: rgba(124, 58, 237, 0.4);
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .civitai-footer-btn:hover {
+    background: #ede9fe;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .negative-prompt-textarea {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #1e293b;
+  }
+  .krea-studio-root.light-theme .negative-prompt-textarea:focus {
+    border-color: #7c3aed;
+    background: #ffffff;
+  }
+  .krea-studio-root.light-theme .persona-lora-chip-btn {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+    color: #334155;
+  }
+  .krea-studio-root.light-theme .persona-lora-chip-btn.active {
+    background: #ede9fe;
+    border-color: #7c3aed;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .add-plus-circle {
+    background: #ede9fe;
+    color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .civitai-mode-pills {
+    background: #f1f5f9;
+  }
+  .krea-studio-root.light-theme .civitai-mode-pill {
+    color: #475569;
+  }
+  .krea-studio-root.light-theme .civitai-mode-pill.active {
+    background: #7c3aed;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .select-styled {
+    color-scheme: light;
+    background-color: #FCF7FA;
+    border-color: #E6D3DF;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .select-styled option {
+    background-color: #ffffff;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .civitai-search-toolbar {
+    border-bottom-color: #e2e8f0;
+  }
+  .krea-studio-root.light-theme .civitai-sort-trigger {
+    background: #FCF7FA;
+    border-color: #E6D3DF;
+    color: #0F0A10;
+  }
+  .krea-studio-root.light-theme .civitai-sort-trigger:hover {
+    background: #F7ECF2;
+    border-color: #c4b5fd;
+  }
+  .krea-studio-root.light-theme .civitai-sort-trigger.open {
+    border-color: #7c3aed;
+    background: #ffffff;
+  }
+  .krea-studio-root.light-theme .civitai-sort-menu {
+    background: #ffffff;
+    border-color: #ddd6fe;
+    box-shadow: 0 10px 26px rgba(15, 10, 16, 0.14);
+  }
+  .krea-studio-root.light-theme .civitai-sort-option {
+    color: #334155;
+  }
+  .krea-studio-root.light-theme .civitai-sort-option:hover {
+    background: #f5f3ff;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .civitai-sort-option.active {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .civitai-sort-check {
+    color: #7c3aed;
+  }
+  .krea-studio-root.light-theme .civitai-lora-card {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    color: #1e293b;
+  }
+  .krea-studio-root.light-theme .civitai-lora-card:hover {
+    border-color: #8b5cf6;
+  }
+  .krea-studio-root.light-theme .civitai-ext-link {
+    border-color: #cbd5e1;
+    color: #475569;
+  }
+  .krea-studio-root.light-theme .civitai-pick-btn {
+    background: #f5f3ff;
+    border-color: rgba(124, 58, 237, 0.45);
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .civitai-pick-btn:hover {
+    background: #7c3aed;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .civitai-pick-btn.added {
+    background: #ecfdf5;
+    border-color: #34d399;
+    color: #065f46;
+  }
+
+  .studio-mode-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .studio-mode-toggle-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .studio-mode-toggle-btn.is-fun {
+    background: linear-gradient(135deg, rgba(236, 72, 153, 0.24), rgba(139, 92, 246, 0.28));
+    border-color: rgba(236, 72, 153, 0.55);
+    color: #fbcfe8;
+  }
+  .krea-studio-root.light-theme .studio-mode-toggle-btn {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(15, 23, 42, 0.15);
+    color: #1e293b;
+  }
+  .krea-studio-root.light-theme .studio-mode-toggle-btn:hover {
+    background: rgba(15, 23, 42, 0.1);
+  }
+  .krea-studio-root.light-theme .studio-mode-toggle-btn.is-fun {
+    background: linear-gradient(135deg, rgba(236, 72, 153, 0.16), rgba(139, 92, 246, 0.18));
+    border-color: rgba(219, 39, 119, 0.45);
+    color: #9d174d;
+  }
+
+  .gallery-card-thumb-wrap.is-sensitive-thumb-wrap {
+    overflow: hidden;
+    cursor: default;
+  }
+  .gallery-thumb.sensitive-blur {
+    filter: blur(26px) saturate(0.72);
+    transform: scale(1.12);
+    pointer-events: none;
+    user-select: none;
+  }
+  .sensitive-gallery-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 4;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: rgba(15, 23, 42, 0.82);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+  }
+  .krea-studio-root.light-theme .sensitive-gallery-badge {
+    background: rgba(255, 255, 255, 0.92);
+    color: #1e293b;
+    border-color: rgba(15, 23, 42, 0.18);
+  }
+
+  /* Creations Timeline, Auto-Albums & Date Scrubber */
+  .krea-gallery-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .krea-subbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .krea-mode-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .krea-studio-root.light-theme .krea-mode-seg {
+    background: rgba(15, 23, 42, 0.04);
+    border-color: rgba(15, 23, 42, 0.1);
+  }
+  .krea-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.72;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .krea-seg-btn.active {
+    opacity: 1;
+    background: #8b5cf6;
+    color: #ffffff;
+  }
+  .krea-seg-count {
+    font-size: 0.7rem;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .story-folders-inline,
+  .krea-album-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .krea-crumb-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+  .krea-scrubber-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .krea-scrubber-btn.active {
+    color: #ec4899;
+    border-color: rgba(236, 72, 153, 0.45);
+    background: rgba(236, 72, 153, 0.12);
+  }
+  .krea-timeline-stream {
+    display: grid;
+    grid-template-columns: repeat(var(--krea-cols, 5), minmax(0, 1fr));
+    column-gap: 16px;
+    row-gap: 22px;
+    width: 100%;
+    align-items: start;
+  }
+  @media (max-width: 768px) {
+    .gallery-section.has-desktop-scrubber {
+      padding-right: 0;
+    }
+    .krea-timeline-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+  }
+  .krea-day-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .krea-day-sticky-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 4px;
+    min-width: 0;
+  }
+  .krea-day-sticky-head.is-sticky-head {
+    position: sticky;
+    top: -20px;
+    z-index: 8;
+    backdrop-filter: blur(8px);
+    background: rgba(15, 10, 18, 0.84);
+  }
+  .krea-studio-root.light-theme .krea-day-sticky-head.is-sticky-head {
+    background: rgba(248, 250, 252, 0.88);
+  }
+  .krea-day-label {
+    font-size: 0.92rem;
+    font-weight: 700;
+    text-transform: capitalize;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .krea-day-count {
+    font-size: 0.76rem;
+    opacity: 0.65;
+    flex-shrink: 0;
+  }
+  .krea-albums-showcase {
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    padding-bottom: 28px;
+  }
+  .krea-album-block {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .krea-album-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .krea-album-head h4 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  .krea-album-badge {
+    font-size: 0.74rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    opacity: 0.8;
+  }
+  .krea-personas-shelf {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  .krea-persona-album-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    min-width: 90px;
+    background: transparent;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    padding: 6px 4px;
+    border-radius: 12px;
+  }
+  .krea-persona-album-tile:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .krea-persona-ring {
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid rgba(139, 92, 246, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.05);
+    font-weight: 700;
+    font-size: 1.3rem;
+  }
+  .krea-persona-ring img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .krea-pa-name {
+    font-size: 0.82rem;
+    font-weight: 600;
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .krea-pa-count {
+    font-size: 0.72rem;
+    opacity: 0.65;
+  }
+  .krea-albums-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 14px;
+  }
+  .krea-albums-grid.compact {
+    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  }
+  .krea-album-card {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    overflow: hidden;
+    padding: 0;
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    text-align: left;
+    color: inherit;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .krea-studio-root.light-theme .krea-album-card {
+    border-color: rgba(15, 23, 42, 0.12);
+    background: #ffffff;
+  }
+  .krea-album-card:hover {
+    transform: translateY(-2px);
+    border-color: #8b5cf6;
+  }
+  .krea-album-cover {
+    position: relative;
+    height: 146px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .krea-album-card.compact .krea-album-cover {
+    height: 116px;
+  }
+  .krea-album-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .krea-album-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    opacity: 0.65;
+    box-sizing: border-box;
+  }
+  .krea-album-fallback.folder-fallback {
+    opacity: 1;
+    padding-bottom: 14px;
+    color: var(--accent, var(--wx-color-primary, #929CD4));
+  }
+  .krea-album-grad {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 22px 12px 10px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
+    color: #ffffff;
+  }
+  .krea-album-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+  .krea-album-count {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.58);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .krea-scrubber-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .krea-date-scrubber {
+    position: absolute;
+    right: 12px;
+    top: calc((100% - var(--composer-h, 180px)) / 2);
+    transform: translateY(-50%);
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    padding: 8px 5px;
+    border-radius: 12px;
+    background: rgba(22, 25, 35, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+    max-height: calc(100% - var(--composer-h, 180px) - 24px);
+    overflow-y: auto;
+  }
+  .krea-studio-root.light-theme .krea-date-scrubber {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(15, 23, 42, 0.12);
+  }
+  .krea-date-scrubber.mobile-open {
+    padding: 10px 8px;
+    gap: 6px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+  }
+  .krea-scrubber-tick {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.7;
+    font-size: 0.68rem;
+    padding: 2px 5px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .krea-date-scrubber.mobile-open .krea-scrubber-tick {
+    font-size: 0.78rem;
+    padding: 5px 8px;
+  }
+  .krea-scrubber-tick:hover,
+  .krea-scrubber-tick.active {
+    opacity: 1;
+    color: #ec4899;
+    font-weight: 700;
+  }
+  .krea-scrubber-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .krea-subbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .krea-story-cta {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.25), rgba(236, 72, 153, 0.22)) !important;
+    border-color: rgba(139, 92, 246, 0.5) !important;
+  }
+  .krea-civitai-cta {
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.24), rgba(124, 58, 237, 0.28)) !important;
+    border-color: rgba(96, 165, 250, 0.5) !important;
+  }
+  .krea-album-card-wrap {
+    position: relative;
+    display: flex;
+    width: 100%;
+  }
+  .krea-album-card-wrap > .krea-album-card {
+    width: 100%;
+  }
+  .krea-album-fab {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 4;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 15, 26, 0.82);
+    color: #fff;
+    font-size: 13.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transform: scale(0.92);
+    transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+  }
+  .krea-album-card-wrap:hover .krea-album-fab,
+  .krea-album-fab:focus-visible {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .krea-album-fab:hover {
+    background: rgba(124, 58, 237, 0.94);
+  }
+  .krea-album-fab.civitai:hover {
+    background: rgba(37, 99, 235, 0.94);
+  }
+  @media (hover: none) {
+    .krea-album-fab {
+      opacity: 0.92;
+      transform: scale(1);
+    }
+  }
+  .krea-story-files-footer-head {
+    display: flex;
+    align-items: center;
+    padding: 6px 8px 8px;
+    font-size: 0.8rem;
+    font-weight: 650;
+    opacity: 0.72;
+    border-top: 1px solid rgba(128, 128, 150, 0.18);
+  }
+  .gallery-card.is-story-selected {
+    outline: 2.5px solid #8b5cf6;
+    outline-offset: -2px;
+  }
+  .krea-card-select-check {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 6;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    background: rgba(12, 12, 22, 0.58);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease, background 0.15s ease;
+  }
+  .gallery-card-thumb-wrap:hover .krea-card-select-check,
+  .krea-card-select-check.visible {
+    opacity: 1;
+  }
+  .krea-card-select-check.checked {
+    background: #7c3aed;
+    border-color: #c4b5fd;
+  }
+</style>
