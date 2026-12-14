@@ -231,6 +231,7 @@ def get_fast_model(ctx: UserContext | None = None) -> str:
 
 # Imaging settings #
 import p2p_comfy_client
+import tela_video_client
 
 COMFY_API_URL = SETTINGS["COMFY_API_URL"]
 
@@ -9289,6 +9290,23 @@ async def generate_krea_video(
     else:
         use_ref2va = False
 
+    is_remote_rn = p2p_comfy_client.is_render_node_active()
+    can_use_local_tela = (
+        not is_remote_rn
+        and ext_source_bytes is None
+        and req_ref_mode != "swap"
+    )
+    tela_assets = (
+        await tela_video_client.probe_tela_assets_async(SETTINGS)
+        if can_use_local_tela
+        else None
+    )
+    if tela_assets:
+        if use_ref2va and not tela_assets.get("ref2va_ckpt"):
+            tela_assets = None
+        elif not use_ref2va and not tela_assets.get("fl2va_ckpt"):
+            tela_assets = None
+
     max_refs = 3 if use_ref2va else 2
     comfy_ref_names: list[str] = []
     comfy_ref_bytes_list: list[bytes] = []
@@ -9299,13 +9317,19 @@ async def generate_krea_video(
             upload_bytes = ref_bytes if use_ref2va else _fit_keyframe_to_canvas(ref_bytes, out_w, out_h)
             if idx_r == 0:
                 first_ref_raw_bytes = upload_bytes
-            c_name = await upload_reference_image_to_comfy(upload_bytes)
-            if c_name:
-                comfy_ref_names.append(c_name)
+            if tela_assets:
+                comfy_ref_names.append(f"tela_ref_{idx_r}.png")
                 comfy_ref_bytes_list.append(upload_bytes)
+            else:
+                c_name = await upload_reference_image_to_comfy(upload_bytes)
+                if c_name:
+                    comfy_ref_names.append(c_name)
+                    comfy_ref_bytes_list.append(upload_bytes)
 
     if use_ref2va and not comfy_ref_names:
         use_ref2va = False
+        if tela_assets and not tela_assets.get("fl2va_ckpt"):
+            tela_assets = None
 
     # Segment planning:
     # - Single-pass: <= 8.5s (124 frames = 5.2s, 192 frames = 8.0s)
@@ -9903,13 +9927,14 @@ async def generate_krea_video(
     desc_task = None
     is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
 
-    # Prefer full-precision MiniMax-H3 BF16 via local ComfyUI + StrataRingOffload:
-    # - FL2VA (T2V / I2V / First+Last keyframe) always uses StrataRing BF16 when present
-    # - Ref2VA (Subject) uses StrataRing BF16 once minimax_h3_ref2va_pruned_bf16 + ref2v LoRA are present
-    # Keep FreeVideo Agent API for Extend (continue_from) and Character Swap (alissonerdx).
+    # Prefer bare-metal `sfumato-ai/tela` for local MiniMax-H3 video + stereo audio (~2x faster DiT,
+    # ~3-5x faster INT8 ViT3D VAE decode, 0 MB VRAM leak on exit), falling back to local ComfyUI +
+    # StrataRingOffload BF16, FreeVideo Agent API (Extend / Swap), or remote P2P / Modal ComfyUI.
     can_use_strataring_bf16 = (
-        ext_source_bytes is None
+        not is_remote_rn
+        and ext_source_bytes is None
         and req_ref_mode != "swap"
+        and not tela_assets
     )
     strataring_h3_assets = (
         await _local_comfy_strataring_h3_bf16_assets()
@@ -9923,7 +9948,50 @@ async def generate_krea_video(
         ):
             strataring_h3_assets = None
 
-    if strataring_h3_assets:
+    if tela_assets:
+        tela_frames = align_minimax_h3_frames(max(3.0, min(16.0, float(duration or 5.0))))
+        tela_prompt = final_video_prompt or clean_user_prompt
+        use_unlocked = bool(is_fun_video and _video_prompt_needs_unlocked_lora(tela_prompt))
+
+        async def _evict_gpu_for_tela() -> None:
+            # Wait briefly if local ComfyUI is finishing an active image render before evicting it
+            if COMFY_API_URL:
+                for _ in range(45):
+                    try:
+                        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3.0)) as _qs:
+                            async with _qs.get(f"{COMFY_API_URL}/queue") as _qr:
+                                if _qr.status == 200:
+                                    _qd = await _qr.json()
+                                    if not _qd.get("queue_running"):
+                                        break
+                    except Exception:
+                        break
+                    await asyncio.sleep(2.0)
+            await unload_ollama_models()
+            await unload_comfy_models()
+
+        video_data, raw_fn, cover_bytes = await tela_video_client.render_video_via_tela(
+            prompt=tela_prompt,
+            width=out_w,
+            height=out_h,
+            frames=tela_frames,
+            steps=req_steps,
+            quality=quality,
+            seed=seed,
+            ref_images_bytes=comfy_ref_bytes_list,
+            use_ref2va=use_ref2va,
+            use_unlocked_lora=use_unlocked,
+            audio_mode="generate",
+            assets=tela_assets,
+            settings=SETTINGS,
+            before_render=_evict_gpu_for_tela,
+            progress_cb=emit_generation_progress,
+            extract_cover_fn=lambda b: _extract_frame_from_mp4(b, last=False),
+        )
+        # Generate title/description AFTER tela exited and released 100% VRAM
+        if not (custom_title or custom_description) and clean_user_prompt:
+            desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
+    elif strataring_h3_assets:
         video_data, raw_fn, cover_bytes = await _generate_video_via_local_strataring_bf16(
             prompt=final_video_prompt or clean_user_prompt,
             width=out_w,

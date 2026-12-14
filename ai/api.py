@@ -5615,6 +5615,12 @@ async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerate
                 gpu_time = get_last_video_gpu_time()
             except Exception:
                 pass
+            if gpu_time is None:
+                try:
+                    import tela_video_client
+                    gpu_time = tela_video_client.get_last_tela_render_time()
+                except Exception:
+                    pass
 
             await core_service.emit_generation_progress("saving")
 
