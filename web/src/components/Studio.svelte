@@ -2000,11 +2000,6 @@
   // Prompt & Auto-resize
   let promptText = "";
   let textareaEl = null;
-  let isPromptMultiline = false;
-
-  $: if (!promptText && isPromptMultiline) {
-    isPromptMultiline = false;
-  }
 
   // Reference Images (max 2)
   let attachedReferences = []; // [{ id, name, path, preview, dataUrl }]
@@ -2038,46 +2033,15 @@
 
   function resizeTextarea() {
     if (!textareaEl) return;
-    const text = promptText || "";
-    const trimmed = text.trim();
-    const maxH = 140;
-
-    if (!trimmed) {
-      if (isPromptMultiline) isPromptMultiline = false;
-      textareaEl.style.height = "36px";
+    const minH = 28;
+    const maxH = 150;
+    if (!promptText || !promptText.trim()) {
+      textareaEl.style.height = `${minH}px`;
       textareaEl.style.overflowY = "hidden";
       return;
     }
-
-    const hasNewline = text.includes("\n");
     textareaEl.style.height = "auto";
     const scrollH = textareaEl.scrollHeight;
-
-    // Switch to full-width multiline layout when text wraps past 1 line (with hysteresis to avoid edge flicker)
-    if (!isPromptMultiline && (hasNewline || scrollH > 44)) {
-      isPromptMultiline = true;
-      tick().then(() => {
-        if (!textareaEl) return;
-        textareaEl.style.height = "auto";
-        const mh = textareaEl.scrollHeight;
-        const clamped = Math.min(Math.max(mh, 24), maxH);
-        textareaEl.style.height = `${clamped}px`;
-        textareaEl.style.overflowY = mh > maxH ? "auto" : "hidden";
-      });
-      return;
-    }
-
-    if (isPromptMultiline && !hasNewline && scrollH <= 24 && text.length < 48) {
-      isPromptMultiline = false;
-      tick().then(() => {
-        if (!textareaEl) return;
-        textareaEl.style.height = "36px";
-        textareaEl.style.overflowY = "hidden";
-      });
-      return;
-    }
-
-    const minH = isPromptMultiline ? 24 : 36;
     const newH = Math.min(Math.max(scrollH, minH), maxH);
     textareaEl.style.height = `${newH}px`;
     textareaEl.style.overflowY = scrollH > maxH ? "auto" : "hidden";
@@ -9761,78 +9725,8 @@
       </div>
     {/if}
 
-    <!-- Selected Persona, Photo Ref & Controls Row -->
+    <!-- Controls Row -->
     <div class="composer-controls-row">
-      <div class="composer-controls-left">
-        <!-- Active Personas Group -->
-        {#if selectedPersonas.length > 0}
-          <div class="active-personas-wrap">
-            {#each selectedPersonas as p (p.id)}
-              <div class="active-persona-pill" in:fade={{ duration: 100 }}>
-                <span class="pill-avatar-icon">👤</span>
-                <span class="pill-name">{p.name}</span>
-                <button class="pill-clear-btn" title={$_("krea_clear_persona", { name: p.name }, `Сбросить ${p.name}`)} on:click={() => removeSelectedPersona(p.id)}>
-                  ✕
-                </button>
-              </div>
-            {/each}
-            <button class="add-more-personas-btn" title={$_("krea_add_more_personas", {}, "Добавить еще персону")} on:click={() => (activeTab = "personas")}>
-              <span class="pill-label-desktop">{$_("krea_add_more", {}, "+ Еще")}</span>
-              <span class="pill-label-mobile">+👤</span>
-            </button>
-          </div>
-        {:else}
-          <button class="pick-persona-btn" title={$_("krea_pick_persona", {}, "+ Выбрать персону")} on:click={() => (activeTab = "personas")}>
-            <span class="pill-label-desktop">{$_("krea_pick_persona", {}, "+ Выбрать персону")}</span>
-            <span class="pill-label-mobile">+👤</span>
-          </button>
-        {/if}
-
-        <!-- Hidden file input for references -->
-        <input
-          type="file"
-          bind:this={refFileInputEl}
-          accept="image/png,image/jpeg,image/webp"
-          on:change={handleRefFileSelected}
-          style="display: none;"
-        />
-
-        <!-- Add Reference Photo Pill (hidden in SDXL Express where local reference nodes are disabled) -->
-        {#if studioEngineMode !== "sdxl"}
-        <button
-          type="button"
-          class="add-photo-pill"
-          class:active={attachedReferences.length > 0}
-          disabled={attachedReferences.length >= maxAttachedRefs || isUploadingRef}
-          title={attachedReferences.length >= maxAttachedRefs
-            ? $_("krea_attach_ref_max_dyn", { max: maxAttachedRefs }, `Прикреплено ${maxAttachedRefs} из ${maxAttachedRefs} (максимум)`)
-            : $_("krea_attach_ref_title_dyn", { max: maxAttachedRefs }, `Добавить картинку-референс (до ${maxAttachedRefs} шт.)`)}
-          on:click={() => refFileInputEl?.click()}
-        >
-          <span class="pill-label-desktop">
-            {#if isUploadingRef}
-              {$_("krea_uploading_ref", {}, "⏳ Загрузка...")}
-            {:else if attachedReferences.length >= maxAttachedRefs}
-              {$_("krea_add_photo_max_dyn", { count: attachedReferences.length, max: maxAttachedRefs }, `📷 Фото (${attachedReferences.length}/${maxAttachedRefs})`)}
-            {:else if attachedReferences.length > 0}
-              {$_("krea_add_photo_n_dyn", { count: attachedReferences.length, max: maxAttachedRefs }, `+ Добавить фото (${attachedReferences.length}/${maxAttachedRefs})`)}
-            {:else}
-              {$_("krea_add_photo_pill", {}, "+ Добавить фото")}
-            {/if}
-          </span>
-          <span class="pill-label-mobile">
-            {#if isUploadingRef}
-              ⏳
-            {:else if attachedReferences.length > 0}
-              📷{attachedReferences.length}
-            {:else}
-              +📷
-            {/if}
-          </span>
-        </button>
-        {/if}
-      </div>
-
       <div class="composer-controls-right">
         <!-- Quick AI Assistant Director Toggle Pill -->
         {#if canShowDirector}
@@ -11581,7 +11475,7 @@
     {/if}
 
     <!-- Prompt Textarea and Actions -->
-    <div class="composer-input-row" class:multiline={isPromptMultiline} class:disabled={mediaGenDisabled}>
+    <div class="composer-input-row" class:disabled={mediaGenDisabled}>
       <textarea
         bind:this={textareaEl}
         bind:value={promptText}
@@ -11613,29 +11507,141 @@
         }}
       ></textarea>
 
-      <div class="composer-actions">
-        <button
-          class="generate-submit-btn"
-          class:busy={isGenerating}
-          disabled={mediaGenDisabled || isGenerating || (!promptText.trim() && selectedPersonas.length === 0 && !(studioEngineMode === "video" && (attachedReferences.length > 0 || extendingVideoItem)))}
-          title={mediaGenDisabled ? $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.") : ""}
-          on:click={() => runGeneration()}
-        >
-          {#if isGenerating}
-            <span class="btn-icon-slot"><span class="spinner"></span></span>
+      <div class="composer-bottom-bar">
+        <div class="composer-controls-left">
+          <!-- Active Personas Group -->
+          {#if selectedPersonas.length > 0}
+            <div class="active-personas-wrap">
+              {#each selectedPersonas as p (p.id)}
+                <div class="active-persona-pill" in:fade={{ duration: 100 }}>
+                  <span class="pill-avatar-icon">👤</span>
+                  <span class="pill-name">{p.name}</span>
+                  <button class="pill-clear-btn" title={$_("krea_clear_persona", { name: p.name }, `Сбросить ${p.name}`)} on:click={() => removeSelectedPersona(p.id)}>
+                    ✕
+                  </button>
+                </div>
+              {/each}
+              <button class="add-more-personas-btn" title={$_("krea_add_more_personas", {}, "Добавить еще персону")} on:click={() => (activeTab = "personas")}>
+                <span class="pill-label-desktop">{$_("krea_add_more", {}, "+ Еще")}</span>
+                <span class="pill-label-mobile">+👤</span>
+              </button>
+            </div>
           {:else}
-            <span class="btn-icon-slot btn-sparkle">{studioEngineMode === "video" ? (extendingVideoItem ? (videoRefMode === "swap" ? "🎭" : "➕") : "🎬") : "✨"}</span>
+            <button class="pick-persona-btn" title={$_("krea_pick_persona", {}, "+ Выбрать персону")} on:click={() => (activeTab = "personas")}>
+              <span class="pill-label-desktop">{$_("krea_pick_persona", {}, "+ Выбрать персону")}</span>
+              <span class="pill-label-mobile">+👤</span>
+            </button>
           {/if}
-          <span class="btn-label">
-            {studioEngineMode === "video"
+
+          <!-- Hidden file input for references -->
+          <input
+            type="file"
+            bind:this={refFileInputEl}
+            accept="image/png,image/jpeg,image/webp"
+            on:change={handleRefFileSelected}
+            style="display: none;"
+          />
+
+          <!-- Add Reference Photo Pill (hidden in SDXL Express where local reference nodes are disabled) -->
+          {#if studioEngineMode !== "sdxl"}
+            <button
+              type="button"
+              class="add-photo-pill"
+              class:active={attachedReferences.length > 0}
+              disabled={attachedReferences.length >= maxAttachedRefs || isUploadingRef}
+              title={attachedReferences.length >= maxAttachedRefs
+                ? $_("krea_attach_ref_max_dyn", { max: maxAttachedRefs }, `Прикреплено ${maxAttachedRefs} из ${maxAttachedRefs} (максимум)`)
+                : $_("krea_attach_ref_title_dyn", { max: maxAttachedRefs }, `Добавить картинку-референс (до ${maxAttachedRefs} шт.)`)}
+              on:click={() => refFileInputEl?.click()}
+            >
+              <span class="pill-label-desktop">
+                {#if isUploadingRef}
+                  {$_("krea_uploading_ref", {}, "⏳ Загрузка...")}
+                {:else if attachedReferences.length >= maxAttachedRefs}
+                  {$_("krea_add_photo_max_dyn", { count: attachedReferences.length, max: maxAttachedRefs }, `📷 Фото (${attachedReferences.length}/${maxAttachedRefs})`)}
+                {:else if attachedReferences.length > 0}
+                  {$_("krea_add_photo_n_dyn", { count: attachedReferences.length, max: maxAttachedRefs }, `+ Добавить фото (${attachedReferences.length}/${maxAttachedRefs})`)}
+                {:else}
+                  {$_("krea_add_photo_pill", {}, "+ Добавить фото")}
+                {/if}
+              </span>
+              <span class="pill-label-mobile">
+                {#if isUploadingRef}
+                  ⏳
+                {:else if attachedReferences.length > 0}
+                  📷{attachedReferences.length}
+                {:else}
+                  +📷
+                {/if}
+              </span>
+            </button>
+          {/if}
+        </div>
+
+        <div class="composer-actions">
+          <button
+            type="button"
+            class="generate-submit-btn"
+            class:busy={isGenerating}
+            disabled={mediaGenDisabled || isGenerating || (!promptText.trim() && selectedPersonas.length === 0 && !(studioEngineMode === "video" && (attachedReferences.length > 0 || extendingVideoItem)))}
+            title={mediaGenDisabled
+              ? $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.")
+              : (studioEngineMode === "video"
+                  ? (extendingVideoItem
+                      ? (videoRefMode === "swap"
+                          ? $_("krea_swap_submit_btn", {}, "Заменить персонажа")
+                          : $_("krea_extend_submit_btn_dyn", { sec: videoDuration }, `Продлить +${videoDuration}с`))
+                      : $_("krea_generate_video_btn", {}, "Снять видео"))
+                  : $_("krea_generate_btn", {}, "Сгенерировать"))}
+            aria-label={studioEngineMode === "video"
               ? (extendingVideoItem
                   ? (videoRefMode === "swap"
                       ? $_("krea_swap_submit_btn", {}, "Заменить персонажа")
                       : $_("krea_extend_submit_btn_dyn", { sec: videoDuration }, `Продлить +${videoDuration}с`))
                   : $_("krea_generate_video_btn", {}, "Снять видео"))
               : $_("krea_generate_btn", {}, "Сгенерировать")}
-          </span>
-        </button>
+            on:click={() => runGeneration()}
+          >
+            <svg class="imagine-gen-svg" viewBox="0 0 44 44" width="32" height="32" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="studioGenRingGrad" x1="4" y1="6" x2="40" y2="38" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#C084FC" />
+                  <stop offset="100%" stop-color="#EC4899" />
+                </linearGradient>
+                <linearGradient id="studioGenSparkDark" x1="0" y1="-13" x2="0" y2="13" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFFFFF" />
+                  <stop offset="100%" stop-color="#FBCFE8" />
+                </linearGradient>
+                <linearGradient id="studioGenSparkLight" x1="0" y1="-13" x2="0" y2="13" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#8B5CF6" />
+                  <stop offset="100%" stop-color="#DB2777" />
+                </linearGradient>
+              </defs>
+              <g transform="translate(22, 22)">
+                <g class="imagine-ring-spin">
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="17.5"
+                    stroke="url(#studioGenRingGrad)"
+                    stroke-width="2.9"
+                    stroke-dasharray="90 20"
+                    stroke-linecap="round"
+                    transform="rotate(-38)"
+                  />
+                </g>
+                <path
+                  class="imagine-star-main"
+                  d="M0 -12.5 C1.3 -4.2 4.2 -1.3 12.5 0 C4.2 1.3 1.3 4.2 0 12.5 C-1.3 4.2 -4.2 1.3 -12.5 0 C-4.2 -1.3 -1.3 -4.2 0 -12.5 Z"
+                />
+                <path
+                  class="imagine-star-accent"
+                  d="M12.5 -14.5 C13.0 -11.9 13.9 -11.0 16.5 -10.5 C13.9 -10.0 13.0 -9.1 12.5 -6.5 C12.0 -9.1 11.1 -10.0 8.5 -10.5 C11.1 -11.0 12.0 -11.9 12.5 -14.5 Z"
+                />
+              </g>
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   </footer>
@@ -15139,7 +15145,7 @@
   .composer-controls-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     margin-bottom: 8px;
     gap: 6px;
     width: 100%;
@@ -15151,7 +15157,8 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    flex-shrink: 1;
+    flex-wrap: wrap;
+    flex: 1;
   }
 
   .pill-label-mobile {
@@ -16247,16 +16254,16 @@
     font-size: 11px;
   }
 
-  /* Composer Input (unified box with embedded Generate button like Chat) */
+  /* Composer Input (unified full-width textarea + bottom toolbar with +Persona/+Photo and brand Generate icon) */
   .composer-input-row {
     display: flex;
-    flex-direction: row;
-    gap: 8px;
-    align-items: flex-end;
+    flex-direction: column;
+    gap: 6px;
+    align-items: stretch;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 14px;
-    padding: 6px 6px 6px 14px;
+    border-radius: 16px;
+    padding: 10px 10px 6px 14px;
     box-sizing: border-box;
     transition: border-color 0.2s, box-shadow 0.2s;
   }
@@ -16266,19 +16273,12 @@
     box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
   }
 
-  .composer-input-row.multiline {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 10px 10px 6px 14px;
-    gap: 6px;
-  }
-
   .composer-input-row.disabled {
     opacity: 0.65;
   }
 
   .prompt-textarea {
-    flex: 1;
+    flex: none;
     width: 100%;
     min-width: 0;
     display: block;
@@ -16287,33 +16287,35 @@
     border: none;
     border-radius: 0;
     color: #fff;
-    padding: 8px 0;
+    padding: 2px 4px 2px 0;
     font-size: 14px;
     font-family: inherit;
     resize: none;
-    line-height: 20px;
-    height: 36px;
-    min-height: 36px;
-    max-height: 140px;
+    line-height: 22px;
+    height: 28px;
+    min-height: 28px;
+    max-height: 150px;
     box-sizing: border-box;
     outline: none;
     overflow-y: hidden;
-  }
-
-  .composer-input-row.multiline .prompt-textarea {
-    padding: 0 4px 2px 0;
-    min-height: 24px;
   }
 
   .prompt-textarea:focus {
     border-color: transparent;
   }
 
+  .composer-bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+  }
+
   .composer-actions {
     display: flex;
-    gap: 8px;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
     flex-shrink: 0;
   }
 
@@ -16501,54 +16503,89 @@
 
 
   .generate-submit-btn {
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 10px;
-    background: var(--accent-gradient);
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    background: transparent;
     border: none;
-    color: #fff;
-    font-weight: 600;
-    font-size: 13.5px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-    box-shadow: 0 2px 12px rgba(124, 58, 237, 0.35);
-    transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, background 0.18s ease;
+    transition: transform 0.18s ease, background 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
   }
 
-  .generate-submit-btn .btn-icon-slot {
-    width: 16px;
-    height: 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    line-height: 1;
+  .generate-submit-btn .imagine-gen-svg {
+    display: block;
+    overflow: visible;
+    filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.35));
+    transition: filter 0.18s ease, transform 0.18s ease;
   }
 
-  .generate-submit-btn .btn-label {
-    white-space: nowrap;
+  .generate-submit-btn .imagine-ring-spin {
+    transform-origin: 0px 0px;
+  }
+
+  .generate-submit-btn .imagine-star-main {
+    fill: url(#studioGenSparkDark);
+    transform-origin: 0px 0px;
+  }
+
+  .generate-submit-btn .imagine-star-accent {
+    fill: #FDE047;
+    transform-origin: 12.5px -10.5px;
   }
 
   .generate-submit-btn:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.5);
+    background: rgba(192, 132, 252, 0.14);
+    transform: scale(1.06);
+  }
+
+  .generate-submit-btn:hover:not(:disabled) .imagine-gen-svg {
+    filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.6));
+  }
+
+  .generate-submit-btn:active:not(:disabled) {
+    transform: scale(0.96);
   }
 
   .generate-submit-btn:disabled:not(.busy) {
-    opacity: 0.45;
+    opacity: 0.35;
+    filter: saturate(0.25);
     cursor: not-allowed;
-    box-shadow: none;
   }
 
   .generate-submit-btn.busy {
-    background: var(--border-color, #352339);
-    cursor: not-allowed;
-    box-shadow: none;
+    background: transparent;
+    cursor: progress;
+  }
+
+  .generate-submit-btn.busy .imagine-gen-svg {
+    filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.65));
+  }
+
+  .generate-submit-btn.busy .imagine-ring-spin {
+    animation: imagineRingSpin 1.3s linear infinite;
+  }
+
+  .generate-submit-btn.busy .imagine-star-main {
+    animation: imagineStarPulse 1.6s ease-in-out infinite;
+  }
+
+  .generate-submit-btn.busy .imagine-star-accent {
+    animation: imagineStarPulse 1.6s ease-in-out infinite 0.35s;
+  }
+
+  @keyframes imagineRingSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes imagineStarPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(0.84); opacity: 0.72; }
   }
 
   .spinner {
@@ -17717,13 +17754,20 @@
     border-color: transparent;
     box-shadow: none;
   }
-  .krea-studio-root.light-theme .generate-submit-btn.busy {
-    background: #E6D3DF;
-    color: #4A354D;
+  .krea-studio-root.light-theme .generate-submit-btn:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.1);
   }
-  .krea-studio-root.light-theme .generate-submit-btn.busy .spinner {
-    border-color: rgba(74, 53, 77, 0.25);
-    border-top-color: #4A354D;
+  .krea-studio-root.light-theme .generate-submit-btn .imagine-gen-svg {
+    filter: drop-shadow(0 1px 4px rgba(139, 92, 246, 0.25));
+  }
+  .krea-studio-root.light-theme .generate-submit-btn .imagine-star-main {
+    fill: url(#studioGenSparkLight);
+  }
+  .krea-studio-root.light-theme .generate-submit-btn .imagine-star-accent {
+    fill: #F59E0B;
+  }
+  .krea-studio-root.light-theme .generate-submit-btn.busy {
+    background: transparent;
   }
   .krea-studio-root.light-theme .attached-refs-bar {
     background: #ffffff;
@@ -18649,7 +18693,7 @@
       flex-wrap: nowrap;
       align-items: center;
       width: 100%;
-      justify-content: space-between;
+      justify-content: flex-end;
     }
 
     .composer-controls-left {
@@ -18712,51 +18756,42 @@
       min-width: 0;
     }
 
-    /* Input Row: unified box with button embedded on right / bottom-right */
+    /* Input Row: unified full-width textarea + bottom action bar */
     .composer-input-row {
-      flex-direction: row;
-      align-items: flex-end;
-      gap: 6px;
-      padding: 5px 5px 5px 12px;
-      border-radius: 12px;
-    }
-
-    .composer-input-row.multiline {
       flex-direction: column;
       align-items: stretch;
-      padding: 8px 8px 5px 12px;
       gap: 6px;
+      padding: 8px 8px 5px 12px;
+      border-radius: 14px;
     }
 
     .prompt-textarea {
+      flex: none;
       width: 100%;
-      min-height: 36px;
-      max-height: 120px;
+      min-height: 28px;
+      max-height: 126px;
       font-size: 15px;
-      line-height: 20px;
-      padding: 8px 0;
+      line-height: 22px;
+      padding: 2px 2px 2px 0;
       box-sizing: border-box;
     }
 
-    .composer-input-row.multiline .prompt-textarea {
-      padding: 0 2px 2px 0;
-      min-height: 24px;
+    .composer-bottom-bar {
+      min-height: 34px;
+      gap: 6px;
     }
 
     .composer-actions {
       width: auto;
       display: flex;
       align-items: center;
-      justify-content: flex-end;
-      gap: 6px;
+      justify-content: center;
     }
 
     .generate-submit-btn {
-      flex: 0 0 auto;
+      width: 36px;
       height: 36px;
-      padding: 0 14px;
-      font-size: 13.5px;
-      justify-content: center;
+      padding: 0;
     }
 
     /* Prompts popup */
