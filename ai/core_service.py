@@ -8464,8 +8464,9 @@ _H3_NSFW_PROMPT_RE = re.compile(
     r"nude|naked|nudity|topless|bottomless|nsfw|explicit|erotic|porn|sex|sexual|"
     r"nipples?|areola|breasts?|boobs?|tits?|pussy|vulva|vagina|penis|cock|dick|genitals?|"
     r"intercourse|orgasm|masturbat\w*|blowjob|oral\s+sex|anal|threesome|fetish|bdsm|lingerie\s+off|"
-    r"undress\w*|strip\w*\s+(?:naked|nude|clothes|off)|bare\s+(?:chest|breasts?|butt|ass)|"
-    r"голая|голый|обнаж\w*|без\s+одежд\w*|секс\w*|эроти\w*|порно|грудь|соск\w*"
+    r"undress\w*|strip\w*\s+(?:naked|nude|clothes|off)|bare\s+(?:chest|breasts?|butt|buttocks|ass|back)|buttocks|"
+    r"dress\s+(?:glides|slides|slips|falls|drops|pools)\s+(?:smoothly\s+)?(?:down|off)|"
+    r"голая|голый|обнаж\w*|без\s+одежд\w*|раздева\w*|секс\w*|эроти\w*|порно|грудь|соск\w*"
     r")\b",
     re.IGNORECASE,
 )
@@ -8635,7 +8636,7 @@ async def _generate_video_via_local_freevideo(
         if not os.path.isfile(h3_unlocked_path):
             h3_unlocked_path = "/home/alexey/ai-disk/models/comfyui_models/loras/Minimax_H3_Unlocked_V3.safetensors"
         if os.path.isfile(h3_unlocked_path):
-            loras_list.append({"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.65})
+            loras_list.append({"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.80})
 
     if loras_list:
         payload["loras"] = loras_list
@@ -8926,7 +8927,7 @@ async def _generate_video_via_local_strataring_bf16(
             "inputs": {
                 "model": model_src,
                 "lora_name": assets["lora_unlocked"],
-                "strength_model": 0.65,
+                "strength_model": 0.80,
             },
         }
         model_src = ["2_unlock", 0]

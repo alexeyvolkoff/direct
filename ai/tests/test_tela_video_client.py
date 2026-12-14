@@ -107,7 +107,7 @@ def test_build_tela_render_cmd_fl2va_ref2va_and_unlocked():
     assert "--last-frame" in cmd and "/tmp/f1.png" in cmd
     assert "--sampler" in cmd and "res_multistep" in cmd
     assert "--spark" in cmd and "on" in cmd
-    assert "Minimax_H3_Unlocked_V3.safetensors:0.65" in cmd
+    assert "Minimax_H3_Unlocked_V3.safetensors:0.80" in cmd
 
     # 2. Ref2VA subject consistency
     cmd_r, meta_r = tvc.build_tela_render_cmd(

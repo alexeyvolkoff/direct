@@ -351,7 +351,7 @@ def build_tela_render_cmd(
         "--lora", f"{turbo_lora}:1.0",
     ]
     if use_unlocked_lora and assets.get("lora_unlocked"):
-        cmd.extend(["--lora", f"{assets['lora_unlocked']}:0.65"])
+        cmd.extend(["--lora", f"{assets['lora_unlocked']}:0.80"])
 
     if use_ref2va:
         for rp in refs[:3]:
@@ -377,11 +377,16 @@ def build_tela_render_cmd(
         "-o", out_mp4,
     ])
 
+    lora_desc = (
+        f"{turbo_lora}+unlocked:0.80"
+        if (use_unlocked_lora and assets.get("lora_unlocked"))
+        else turbo_lora
+    )
     meta = {
         "mode": mode_tag,
         "checkpoint": ckpt,
         "quant": dit_quant,
-        "lora": turbo_lora,
+        "lora": lora_desc,
         "steps": eff_steps,
         "shift": shift_str,
         "spark": spark_flag,
