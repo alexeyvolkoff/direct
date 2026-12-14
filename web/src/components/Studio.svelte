@@ -2000,6 +2000,11 @@
   // Prompt & Auto-resize
   let promptText = "";
   let textareaEl = null;
+  let isPromptMultiline = false;
+
+  $: if (!promptText && isPromptMultiline) {
+    isPromptMultiline = false;
+  }
 
   // Reference Images (max 2)
   let attachedReferences = []; // [{ id, name, path, preview, dataUrl }]
@@ -2033,15 +2038,46 @@
 
   function resizeTextarea() {
     if (!textareaEl) return;
-    const minH = 42;
-    const maxH = 126;
-    if (!promptText || !promptText.trim()) {
-      textareaEl.style.height = `${minH}px`;
+    const text = promptText || "";
+    const trimmed = text.trim();
+    const maxH = 140;
+
+    if (!trimmed) {
+      if (isPromptMultiline) isPromptMultiline = false;
+      textareaEl.style.height = "36px";
       textareaEl.style.overflowY = "hidden";
       return;
     }
+
+    const hasNewline = text.includes("\n");
     textareaEl.style.height = "auto";
     const scrollH = textareaEl.scrollHeight;
+
+    // Switch to full-width multiline layout when text wraps past 1 line (with hysteresis to avoid edge flicker)
+    if (!isPromptMultiline && (hasNewline || scrollH > 44)) {
+      isPromptMultiline = true;
+      tick().then(() => {
+        if (!textareaEl) return;
+        textareaEl.style.height = "auto";
+        const mh = textareaEl.scrollHeight;
+        const clamped = Math.min(Math.max(mh, 24), maxH);
+        textareaEl.style.height = `${clamped}px`;
+        textareaEl.style.overflowY = mh > maxH ? "auto" : "hidden";
+      });
+      return;
+    }
+
+    if (isPromptMultiline && !hasNewline && scrollH <= 24 && text.length < 48) {
+      isPromptMultiline = false;
+      tick().then(() => {
+        if (!textareaEl) return;
+        textareaEl.style.height = "36px";
+        textareaEl.style.overflowY = "hidden";
+      });
+      return;
+    }
+
+    const minH = isPromptMultiline ? 24 : 36;
     const newH = Math.min(Math.max(scrollH, minH), maxH);
     textareaEl.style.height = `${newH}px`;
     textareaEl.style.overflowY = scrollH > maxH ? "auto" : "hidden";
@@ -11545,7 +11581,7 @@
     {/if}
 
     <!-- Prompt Textarea and Actions -->
-    <div class="composer-input-row">
+    <div class="composer-input-row" class:multiline={isPromptMultiline} class:disabled={mediaGenDisabled}>
       <textarea
         bind:this={textareaEl}
         bind:value={promptText}
@@ -11586,28 +11622,19 @@
           on:click={() => runGeneration()}
         >
           {#if isGenerating}
-            <div class="spinner"></div>
-            {#if generatingStage === "warming"}
-              <span>{$_("krea_warming", {}, "Прогрев")} {generationElapsed}s</span>
-            {:else if generatingStage === "saving"}
-              <span>{$_("krea_saving", {}, "Сохранение")} {generationElapsed}s</span>
-            {:else}
-              <span>
-                {$_("krea_generating", {}, "Генерация")}{#if generatingTotalSteps > 0 && generatingStep > 0}&nbsp;{generatingStep}/{generatingTotalSteps}{/if} {generationElapsed}s
-              </span>
-            {/if}
+            <span class="btn-icon-slot"><span class="spinner"></span></span>
           {:else}
-            <span class="btn-sparkle">{studioEngineMode === "video" ? (extendingVideoItem ? (videoRefMode === "swap" ? "🎭" : "➕") : "🎬") : "✨"}</span>
-            <span>
-              {studioEngineMode === "video"
-                ? (extendingVideoItem
-                    ? (videoRefMode === "swap"
-                        ? $_("krea_swap_submit_btn", {}, "Заменить персонажа")
-                        : $_("krea_extend_submit_btn_dyn", { sec: videoDuration }, `Продлить +${videoDuration}с`))
-                    : $_("krea_generate_video_btn", {}, "Снять видео"))
-                : $_("krea_generate_btn", {}, "Сгенерировать")}
-            </span>
+            <span class="btn-icon-slot btn-sparkle">{studioEngineMode === "video" ? (extendingVideoItem ? (videoRefMode === "swap" ? "🎭" : "➕") : "🎬") : "✨"}</span>
           {/if}
+          <span class="btn-label">
+            {studioEngineMode === "video"
+              ? (extendingVideoItem
+                  ? (videoRefMode === "swap"
+                      ? $_("krea_swap_submit_btn", {}, "Заменить персонажа")
+                      : $_("krea_extend_submit_btn_dyn", { sec: videoDuration }, `Продлить +${videoDuration}с`))
+                  : $_("krea_generate_video_btn", {}, "Снять видео"))
+              : $_("krea_generate_btn", {}, "Сгенерировать")}
+          </span>
         </button>
       </div>
     </div>
@@ -16220,43 +16247,74 @@
     font-size: 11px;
   }
 
-  /* Composer Input */
+  /* Composer Input (unified box with embedded Generate button like Chat) */
   .composer-input-row {
     display: flex;
-    gap: 12px;
+    flex-direction: row;
+    gap: 8px;
     align-items: flex-end;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 6px 6px 6px 14px;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .composer-input-row:focus-within {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+  }
+
+  .composer-input-row.multiline {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 10px 6px 14px;
+    gap: 6px;
+  }
+
+  .composer-input-row.disabled {
+    opacity: 0.65;
   }
 
   .prompt-textarea {
     flex: 1;
+    width: 100%;
+    min-width: 0;
     display: block;
     margin: 0;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
     color: #fff;
-    padding: 10px 14px;
+    padding: 8px 0;
     font-size: 14px;
     font-family: inherit;
     resize: none;
     line-height: 20px;
-    height: 42px;
-    min-height: 42px;
-    max-height: 126px;
+    height: 36px;
+    min-height: 36px;
+    max-height: 140px;
     box-sizing: border-box;
     outline: none;
     overflow-y: hidden;
-    transition: border-color 0.2s;
+  }
+
+  .composer-input-row.multiline .prompt-textarea {
+    padding: 0 4px 2px 0;
+    min-height: 24px;
   }
 
   .prompt-textarea:focus {
-    border-color: #8b5cf6;
+    border-color: transparent;
   }
 
   .composer-actions {
     display: flex;
     gap: 8px;
     align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
   }
 
   /* Prompts Popup */
@@ -16443,38 +16501,64 @@
 
 
   .generate-submit-btn {
-    height: 42px;
-    padding: 0 20px;
+    height: 36px;
+    padding: 0 16px;
     border-radius: 10px;
     background: var(--accent-gradient);
     border: none;
     color: #fff;
     font-weight: 600;
-    font-size: 14px;
-    display: flex;
+    font-size: 13.5px;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 7px;
+    white-space: nowrap;
+    flex-shrink: 0;
     cursor: pointer;
-    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.4);
-    transition: all 0.2s;
+    box-shadow: 0 2px 12px rgba(124, 58, 237, 0.35);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, background 0.18s ease;
+  }
+
+  .generate-submit-btn .btn-icon-slot {
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
+  .generate-submit-btn .btn-label {
+    white-space: nowrap;
   }
 
   .generate-submit-btn:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(124, 58, 237, 0.5);
+    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.5);
+  }
+
+  .generate-submit-btn:disabled:not(.busy) {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
   }
 
   .generate-submit-btn.busy {
     background: var(--border-color, #352339);
     cursor: not-allowed;
+    box-shadow: none;
   }
 
   .spinner {
-    width: 16px;
-    height: 16px;
+    display: inline-block;
+    width: 14px;
+    height: 14px;
     border: 2px solid rgba(255, 255, 255, 0.3);
     border-top-color: #fff;
     border-radius: 50%;
+    box-sizing: border-box;
     animation: spin 0.8s linear infinite;
   }
 
@@ -17611,18 +17695,35 @@
   .krea-studio-root.light-theme .token-text {
     color: #352339;
   }
-  .krea-studio-root.light-theme .prompt-textarea {
+  .krea-studio-root.light-theme .composer-input-row {
     background: #ffffff;
     border-color: #E6D3DF;
-    color: #0F0A10;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+  .krea-studio-root.light-theme .composer-input-row:focus-within {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+  }
+  .krea-studio-root.light-theme .prompt-textarea {
+    background: transparent;
+    border-color: transparent;
+    color: #0F0A10;
+    box-shadow: none;
   }
   .krea-studio-root.light-theme .prompt-textarea::placeholder {
     color: #998094;
   }
   .krea-studio-root.light-theme .prompt-textarea:focus {
-    border-color: #8b5cf6;
-    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .krea-studio-root.light-theme .generate-submit-btn.busy {
+    background: #E6D3DF;
+    color: #4A354D;
+  }
+  .krea-studio-root.light-theme .generate-submit-btn.busy .spinner {
+    border-color: rgba(74, 53, 77, 0.25);
+    border-top-color: #4A354D;
   }
   .krea-studio-root.light-theme .attached-refs-bar {
     background: #ffffff;
@@ -18611,36 +18712,50 @@
       min-width: 0;
     }
 
-    /* Input Row: prompt full-width on top, action button row below */
+    /* Input Row: unified box with button embedded on right / bottom-right */
     .composer-input-row {
+      flex-direction: row;
+      align-items: flex-end;
+      gap: 6px;
+      padding: 5px 5px 5px 12px;
+      border-radius: 12px;
+    }
+
+    .composer-input-row.multiline {
       flex-direction: column;
       align-items: stretch;
-      gap: 8px;
+      padding: 8px 8px 5px 12px;
+      gap: 6px;
     }
 
     .prompt-textarea {
       width: 100%;
-      min-height: 46px;
+      min-height: 36px;
       max-height: 120px;
       font-size: 15px;
       line-height: 20px;
-      padding: 9px 12px;
+      padding: 8px 0;
       box-sizing: border-box;
     }
 
+    .composer-input-row.multiline .prompt-textarea {
+      padding: 0 2px 2px 0;
+      min-height: 24px;
+    }
+
     .composer-actions {
-      width: 100%;
+      width: auto;
       display: flex;
       align-items: center;
+      justify-content: flex-end;
       gap: 6px;
     }
 
     .generate-submit-btn {
-      flex: 1;
-      min-width: 0;
-      height: 40px;
-      padding: 0 10px;
-      font-size: 14px;
+      flex: 0 0 auto;
+      height: 36px;
+      padding: 0 14px;
+      font-size: 13.5px;
       justify-content: center;
     }
 

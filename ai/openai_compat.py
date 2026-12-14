@@ -832,6 +832,15 @@ async def openai_chat_request(
                             continue
                         logger.error(f"[OpenAI/Strata] HTTP 400 from {url}: {err_txt[:300]}")
                         return None
+                    if resp.status == 503:
+                        err_txt = await resp.text()
+                        logger.warning(f"[OpenAI/Strata] HTTP 503 (GPU busy/loading) from {url}: {err_txt[:240]}")
+                        return {
+                            "error": f"GPU busy (HTTP 503): {err_txt[:220]}",
+                            "status_code": 503,
+                            "gpu_busy": True,
+                            "done": True,
+                        }
                     if resp.status != 200:
                         err_txt = await resp.text()
                         logger.error(f"[OpenAI/Strata] HTTP {resp.status} from {url}: {err_txt[:300]}")
