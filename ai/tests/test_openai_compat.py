@@ -334,24 +334,6 @@ def test_reasoning_effort_400_fallback_stream_and_blocking(mock_strata):
     )
     assert blocking is not None
     assert blocking["message"]["content"] == "Blocking Strata reply"
-
-
-def test_unload_strata_calls_unload_even_when_health_reports_loading_false(mock_strata):
-    # Case 1: PolyStrata is mid-load (/health returns loaded=False), /unload?wait=30 waits & unloads
-    mock_strata.health_loaded = False
-    mock_strata.unload_status = "unloaded"
-    assert asyncio.run(openai_compat.unload_strata_async(mock_strata.base_url, wait_s=30)) is True
-    unload_reqs = [r for r in mock_strata.recorded_requests if r["method"] == "POST" and r["path"].startswith("/unload")]
-    assert len(unload_reqs) == 1
-    assert unload_reqs[0]["path"] == "/unload?wait=30"
-
-    # Case 2: PolyStrata is genuinely idle & unloaded (/unload returns status="not loaded") -> False
-    mock_strata.health_loaded = False
-    mock_strata.unload_status = "not loaded"
-    assert asyncio.run(openai_compat.unload_strata_async(mock_strata.base_url, wait_s=15)) is False
-    unload_reqs = [r for r in mock_strata.recorded_requests if r["method"] == "POST" and r["path"].startswith("/unload")]
-    assert len(unload_reqs) == 2
-    assert unload_reqs[1]["path"] == "/unload?wait=15"
     assert blocking["message"]["thinking"] == "step 1"
     assert blocking["message"]["tool_calls"][0]["function"]["name"] == "list_files"
     assert blocking["message"]["tool_calls"][0]["function"]["arguments"] == {"path": "/docs"}
@@ -443,4 +425,85 @@ def test_unload_strata_calls_unload_even_when_health_reports_loading_false(mock_
     unload_reqs = [r for r in mock_strata.recorded_requests if r["method"] == "POST" and r["path"].startswith("/unload")]
     assert len(unload_reqs) == 2
     assert unload_reqs[1]["path"] == "/unload?wait=15"
+
+
+def test_gemma4_sampling_clamps_penalties_instead_of_dropping():
+    oai = openai_compat.ollama_to_openai_payload(
+        {
+            "messages": [{"role": "user", "content": "refactor this python script"}],
+            "stream": True,
+            "think": False,
+            "options": {
+                "temperature": 0.85,
+                "top_p": 0.9,
+                "presence_penalty": 0.5,
+                "frequency_penalty": 0.6,
+                "repeat_penalty": 1.15,
+                "repeat_last_n": 64,
+            },
+        },
+        resolved_model="gemma-4-26b-a4b-qat-ud-q4_k_xl",
+    )
+    assert oai["top_k"] == 64
+    assert oai["min_p"] == 0.05
+    assert oai["repetition_penalty"] == 1.15
+    assert oai["penalty_last_n"] == 128
+    # Clamped instead of dropped when config has 0.5 / 0.6
+    assert oai["presence_penalty"] == 0.35
+    assert oai["frequency_penalty"] == 0.20
+
+
+def test_router_guard_downgrades_pathless_code_followups_to_chat():
+    import core_service
+
+    # Real conversational follow-ups that L1 misrouted to files/read_omd_file
+    for msg in (
+        "do it all in logical order",
+        "ok wheres the code then",
+        "output the code",
+        "run it",
+        "make it faster and cleaner",
+    ):
+        assert core_service._should_downgrade_pathless_file_tool_to_chat(msg, "files", False) is True
+
+    # Real file/document/storage/Plane requests MUST stay in tools
+    for msg, grp, has_path in (
+        ("list my files", "files", False),
+        ("прочитай файл отчета", "files", False),
+        ("read /Private/scrub.py", "files", True),
+        ("open scrub.py and fix it", "files", False),
+        ("создай инвойс по шаблону", "docs", False),
+        ("show open issues", "plane", False),
+        ("/mcp list", "files", False),
+    ):
+        assert core_service._should_downgrade_pathless_file_tool_to_chat(msg, grp, has_path) is False
+
+
+def test_mcp_surfaces_llm_503_gpu_busy_instead_of_completed_successfully(monkeypatch):
+    import core_service
+
+    calls = [0]
+
+    async def _fake_busy_stream(payload):
+        calls[0] += 1
+        yield {"error": "⏳ GPU is currently busy with an active render — please try again in a few seconds.", "done": True}
+
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(core_service, "llm_request_stream", _fake_busy_stream)
+    ctx = SimpleNamespace(user_id="guest_test", omd_key="tok", storage="", settings={"content_mode": "work"}, mcp_keys={})
+
+    async def _run():
+        events = []
+        async for ev in core_service.check_and_execute_mcp(ctx, "list my files", mode="work"):
+            events.append(ev)
+        return events
+
+    events = asyncio.run(_run())
+    results = [e for e in events if isinstance(e, dict) and e.get("type") == "result"]
+    assert len(results) == 1
+    assert "GPU is currently busy" in results[0]["content"]
+    assert results[0]["content"] != "Completed successfully."
+    # Must NOT make a second doomed summary LLM call after 503
+    assert calls[0] == 1
 

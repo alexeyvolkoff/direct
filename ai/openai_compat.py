@@ -617,14 +617,26 @@ def ollama_to_openai_payload(
     if "num_predict" in opts and opts["num_predict"] is not None and int(opts["num_predict"]) > 0:
         oai["max_tokens"] = int(opts["num_predict"])
     # Gemma 4 models degrade into rare-token loops (e.g. `[RE_SQL]`) when aggressive frequency_penalty
-    # tuned for older models is applied; use Google's top_k=64 + repetition_penalty=1.10 + gentle capped presence_penalty.
+    # (>= 0.5) is applied, yet without *any* presence/frequency penalty long code generations can stall
+    # in phrase loops. Use Google's top_k=64 + min_p=0.05 + repetition_penalty (1.10-1.20 over 128 tokens)
+    # and CLAMP (rather than drop!) presence_penalty <= 0.35 and frequency_penalty <= 0.20.
     if is_gemma4_model:
         oai["top_k"] = 64
-        oai["repetition_penalty"] = 1.10
+        oai["min_p"] = 0.05
+        rp_raw = opts.get("repeat_penalty")
+        rp_val = float(rp_raw) if rp_raw is not None else 1.12
+        oai["repetition_penalty"] = max(1.10, min(rp_val, 1.20))
+        pln_raw = opts.get("repeat_last_n")
+        pln_val = int(pln_raw) if pln_raw is not None and int(pln_raw) > 0 else 128
+        oai["penalty_last_n"] = max(128, pln_val)
         if "presence_penalty" in opts and opts["presence_penalty"] is not None:
             pp_val = float(opts["presence_penalty"])
-            if 0.0 < pp_val <= 0.4:
-                oai["presence_penalty"] = pp_val
+            if pp_val > 0.0:
+                oai["presence_penalty"] = min(pp_val, 0.35)
+        if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
+            fp_val = float(opts["frequency_penalty"])
+            if fp_val > 0.0:
+                oai["frequency_penalty"] = min(fp_val, 0.20)
     else:
         if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
             oai["frequency_penalty"] = float(opts["frequency_penalty"])

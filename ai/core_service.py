@@ -2095,6 +2095,7 @@ async def check_and_execute_mcp(
     
     has_read_file = False
     last_listing = "" # For re-injection on errors
+    llm_stream_error = ""
     
     # The agent is now autonomous and reasoning-based. 
     # It will manage its own data extraction logic via the [PLAN] mandate.
@@ -2212,6 +2213,12 @@ async def check_and_execute_mcp(
         async for chunk in llm_request_stream(payload):
             if not isinstance(chunk, dict):
                 continue
+            if chunk.get("error"):
+                llm_stream_error = str(chunk["error"]).strip()
+                success = False
+                tool_error_msg = llm_stream_error
+                logging.warning(f"[MCP] LLM stream error on turn {turn}: {llm_stream_error}")
+                break
             msg_part = chunk.get("message", {})
             th = msg_part.get("thinking")
             cnt = msg_part.get("content")
@@ -2257,6 +2264,9 @@ async def check_and_execute_mcp(
                     "type": "content_delta",
                     "delta": ev_text
                 }
+
+        if llm_stream_error:
+            break
 
         if not raw_msg_content and not raw_msg_thinking and not tool_calls:
             if was_write_planned and not changed_files and turn < max_turns - 1:
@@ -2920,10 +2930,14 @@ async def check_and_execute_mcp(
     final_output = clean_assistant_response(final_agent_response.strip())
     
     # If the agent already provided a substantial response, use it
-    if not final_output:
+    if not final_output and llm_stream_error:
+        # Don't burn another 15s calling an unavailable/busy LLM for a summary — surface the error directly.
+        final_output = llm_stream_error
+    elif not final_output:
         error_context = f"\nCRITICAL: The operation failed with the following error:\n- {tool_error_msg}" if not success else ""
         files_context = f"\nModified/Created files saved in OnMyDisk storage: {', '.join(changed_files)}" if changed_files else ""
         tool_results_summary = all_tool_results[:3000] if all_tool_results else ""
+        resp_lang = "Russian" if is_russian else "the same language as the user's request"
         
         summary_prompt = (
             "You are a helpful file system assistant. The requested file operations have finished.\n"
@@ -2932,9 +2946,9 @@ async def check_and_execute_mcp(
             f"{error_context}\n"
             f"{files_context}\n"
             f"Tool execution results:\n{tool_results_summary}\n\n"
-            "Write a short, precise, task-focused response in Russian.\n"
+            f"Write a short, precise, task-focused response in {resp_lang}.\n"
             "INSTRUCTIONS:\n"
-            "1. If the execution failed (FAILED status), you MUST clearly explain the error to the user in Russian, state exactly what went wrong, and ask how they want to proceed.\n"
+            f"1. If the execution failed (FAILED status), you MUST clearly explain the error to the user in {resp_lang}, state exactly what went wrong, and ask how they want to proceed.\n"
             "2. If everything was successful (SUCCESS status), answer the user's request directly based on the tool results or summarize what was done.\n"
             "3. Never greet, apologize, introduce yourself or your persona, use emojis, exclamation marks or filler pleasantry. Go straight to the result of the task."
         )
@@ -2948,10 +2962,17 @@ async def check_and_execute_mcp(
         }
         logging.info("[MCP] Generating dynamic human response via LLM (streaming)...")
         raw_summary = ""
+        summary_error = ""
         summary_filter = McpStreamFilter(is_turn_zero=False)
         async for chunk in llm_request_stream(payload):
             if not isinstance(chunk, dict):
                 continue
+            if chunk.get("error"):
+                summary_error = str(chunk["error"]).strip()
+                success = False
+                tool_error_msg = summary_error
+                logging.warning(f"[MCP] Summary LLM stream error: {summary_error}")
+                break
             msg_part = chunk.get("message", {})
             th = msg_part.get("thinking")
             cnt = msg_part.get("content")
@@ -2991,6 +3012,8 @@ async def check_and_execute_mcp(
                 }
         if raw_summary:
             final_output = clean_assistant_response(raw_summary.strip())
+        elif summary_error:
+            final_output = summary_error
             
     # Safe technical fallback (strictly minimal and technical)
     if not final_output:
@@ -12688,6 +12711,42 @@ _JEV_DEFAULT_FIRST_TOOL = {
     "all": "list_omd_files",
 }
 
+_FILE_OR_DOC_TOOL_HINT_RE = re.compile(
+    r"(?:"
+    r"\b(?:file|files|folder|folders|dir|directory|directories|disk|drive|storage|workspace|vault|"
+    r"document|documents|doc|docs|invoice|invoices|receipt|receipts|contract|contracts|agreement|"
+    r"spreadsheet|table|presentation|slides|deck|template|report|reports|memo|backup|archive|"
+    r"plane|issue|issues|ticket|tickets|sprint|project|projects|backlog|"
+    r"upload|download|export|import|rename|delete|remove|move|copy|save\s+to|write\s+to|"
+    r"read\s+(?:the\s+|my\s+)?file|list\s+(?:the\s+|my\s+)?files|find\s+(?:the\s+|my\s+)?file|open\s+(?:the\s+|my\s+)?file)\b"
+    r"|\.[a-z0-9]{2,5}\b"
+    r"|(?:файл\w*|папк\w*|диск\w*|хранилищ\w*|каталог\w*|документ\w*|инвойс\w*|сч[её]т\w*|договор\w*|"
+    r"контракт\w*|таблиц\w*|презентац\w*|слайд\w*|шаблон\w*|отч[её]т\w*|бэкап\w*|архив\w*|"
+    r"задач\w*|тикет\w*|спринт\w*|проект\w*|приват\w*|сохран\w*\s+в|запиш\w*\s+в|переимен\w*|удал\w*\s+файл|скача\w*|загруз\w*)"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _should_downgrade_pathless_file_tool_to_chat(
+    prompt: str,
+    tool_group: str = "",
+    has_path_or_url: bool = False,
+) -> bool:
+    """Prevents L0/L1 routers from hijacking ordinary conversational follow-ups (e.g.
+    'output the code', 'ok wheres the code then', 'do it all in logical order', 'run it')
+    into MCP file-system tools when the prompt contains neither a path/URL nor any
+    file/document/storage/Plane reference."""
+    if has_path_or_url:
+        return False
+    p = (prompt or "").strip()
+    if not p or p.startswith("/"):
+        return False
+    grp = (tool_group or "").strip().lower()
+    if grp == "plane":
+        return False
+    return not bool(_FILE_OR_DOC_TOOL_HINT_RE.search(p))
+
 
 async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "default", provided_history: list|None = None) -> str:
     chat = chat or "default"
@@ -12726,6 +12785,11 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
                     and dec.tool_group_conf >= 0.88
                     and not has_path_or_url
                 ):
+                    if _should_downgrade_pathless_file_tool_to_chat(prompt, dec.tool_group, has_path_or_url):
+                        logging.info(
+                            f"[Router Guard] Downgraded pathless non-file L0 'tools' (group={dec.tool_group}) -> 'chat'"
+                        )
+                        return "chat\nQuery: none"
                     ft = _JEV_DEFAULT_FIRST_TOOL.get(dec.tool_group, "list_omd_files")
                     logging.info(
                         f"[Router L0:Jev] FAST-PATH in {dec.latency_ms:.1f}ms (CPU, 0MB VRAM) -> "
@@ -12743,6 +12807,13 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
     tiny_out = await _classify_with_tiny_router(prompt)
     if tiny_out:
         l1_first = tiny_out.splitlines()[0].strip().lower().split(":", 1)[0]
+        if l1_first in ("tools", "doc"):
+            l1_group, _ = parse_router_tool_hint(tiny_out)
+            if _should_downgrade_pathless_file_tool_to_chat(prompt, l1_group, has_path_or_url):
+                logging.info(
+                    f"[Router Guard] Downgraded pathless non-file L1 '{l1_first}' (group={l1_group or 'default'}) -> 'chat'"
+                )
+                return "chat\nQuery: none"
         if l1_first == "recognize" and not has_path_or_url:
             if vis_hint is not None:
                 logging.info(f"[Router Guard] Promoted pathless L1 'recognize' -> '{vis_hint[0]}'")
