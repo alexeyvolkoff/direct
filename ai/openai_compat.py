@@ -343,9 +343,15 @@ async def unload_strata_async(
     api_key: str = "",
     wait_s: float = 30.0,
 ) -> bool:
-    """Cleanly unloads a PolyStrata/Strata server from VRAM via `POST /unload?wait=1`.
-    Checks `GET /health` first so an already-unloaded or offline server returns immediately (<5ms).
-    Returns True if the model was loaded and successfully unloaded."""
+    """Cleanly unloads a PolyStrata/Strata server from VRAM via `POST /unload?wait=<wait_s>`.
+
+    Always calls `POST /unload?wait=...` once `/health` confirms `service == "strata"`, even
+    when `/health` reports `loaded: false`: while PolyStrata is mid-load (`starting the engine`),
+    `/health` still returns `loaded: false` while holding its FIFO lock, and `POST /unload?wait=...`
+    waits for the in-flight load/request to finish before unloading (skipping `/unload` causes a
+    VRAM OOM race with ComfyUI). When truly idle and unloaded, PolyStrata returns
+    `200 {"status": "not loaded"}` in <2ms.
+    Returns True if a model was actually unloaded."""
     base = _normalize_base_url(base_url)
     if not base:
         return False
@@ -357,8 +363,6 @@ async def unload_strata_async(
                     return False
                 h_data = await h_resp.json()
                 if h_data.get("service") != "strata":
-                    return False
-                if h_data.get("loaded") is False:
                     return False
     except Exception:
         return False
@@ -372,6 +376,14 @@ async def unload_strata_async(
                 json={},
             ) as u_resp:
                 if u_resp.status == 200:
+                    u_status = ""
+                    try:
+                        u_data = await u_resp.json()
+                        u_status = str(u_data.get("status") or "").strip().lower()
+                    except Exception:
+                        pass
+                    if u_status == "not loaded":
+                        return False
                     logger.info(f"[VRAM] Unloaded Strata/PolyStrata model at {base}")
                     return True
                 err_txt = await u_resp.text()

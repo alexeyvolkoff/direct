@@ -27,6 +27,18 @@ class _MockStrataHandler(http.server.BaseHTTPRequestHandler):
             "path": self.path,
             "authorization": self.headers.get("Authorization"),
         })
+        if self.path == "/health":
+            body = json.dumps({
+                "status": "ok",
+                "service": "strata",
+                "loaded": self.server.health_loaded,
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/v1/models":
             body = json.dumps({
                 "object": "list",
@@ -51,6 +63,15 @@ class _MockStrataHandler(http.server.BaseHTTPRequestHandler):
             "authorization": self.headers.get("Authorization"),
             "payload": payload,
         })
+
+        if self.path.startswith("/unload"):
+            body = json.dumps({"status": self.server.unload_status}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
 
         if self.server.reject_reasoning_effort and "reasoning_effort" in payload:
             err = json.dumps({
@@ -88,6 +109,8 @@ class _MockStrataServer(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), _MockStrataHandler)
         self.models: list[str] = ["Qwen4-35B-A3B-Strata-Compact"]
         self.reject_reasoning_effort: bool = False
+        self.health_loaded: bool = True
+        self.unload_status: str = "unloaded"
         self.recorded_requests: list[dict[str, Any]] = []
         self.stream_chunks: list[dict[str, Any]] = [
             {"choices": [{"delta": {"reasoning_content": "Let me check..."}, "finish_reason": None}]},
@@ -311,6 +334,24 @@ def test_reasoning_effort_400_fallback_stream_and_blocking(mock_strata):
     )
     assert blocking is not None
     assert blocking["message"]["content"] == "Blocking Strata reply"
+
+
+def test_unload_strata_calls_unload_even_when_health_reports_loading_false(mock_strata):
+    # Case 1: PolyStrata is mid-load (/health returns loaded=False), /unload?wait=30 waits & unloads
+    mock_strata.health_loaded = False
+    mock_strata.unload_status = "unloaded"
+    assert asyncio.run(openai_compat.unload_strata_async(mock_strata.base_url, wait_s=30)) is True
+    unload_reqs = [r for r in mock_strata.recorded_requests if r["method"] == "POST" and r["path"].startswith("/unload")]
+    assert len(unload_reqs) == 1
+    assert unload_reqs[0]["path"] == "/unload?wait=30"
+
+    # Case 2: PolyStrata is genuinely idle & unloaded (/unload returns status="not loaded") -> False
+    mock_strata.health_loaded = False
+    mock_strata.unload_status = "not loaded"
+    assert asyncio.run(openai_compat.unload_strata_async(mock_strata.base_url, wait_s=15)) is False
+    unload_reqs = [r for r in mock_strata.recorded_requests if r["method"] == "POST" and r["path"].startswith("/unload")]
+    assert len(unload_reqs) == 2
+    assert unload_reqs[1]["path"] == "/unload?wait=15"
     assert blocking["message"]["thinking"] == "step 1"
     assert blocking["message"]["tool_calls"][0]["function"]["name"] == "list_files"
     assert blocking["message"]["tool_calls"][0]["function"]["arguments"] == {"path": "/docs"}
@@ -351,13 +392,14 @@ def test_core_service_routes_to_mock_strata(mock_strata, monkeypatch):
     assert status["active_backend"] == "strata"
     assert status["strata_available"] is True
     assert status["strata_models"] == ["Qwen4-35B-A3B-Strata-Compact"]
-    assert status["media_generation_disabled"] is True
+    # Unloadable PolyStrata (/health exposes `loaded` bool) keeps Studio enabled via VRAM handoff
+    assert status["media_generation_disabled"] is False
 
-    # Auto mode disables media generation while Strata is reachable, re-enables when Ollama-only
+    # Auto mode also keeps media generation enabled when PolyStrata supports dynamic unload
     patched_auto = dict(patched_settings, LLM_BACKEND="auto")
     monkeypatch.setattr(core_service, "SETTINGS", patched_auto)
     disabled, _ = asyncio.run(core_service.is_strata_media_disabled_async())
-    assert disabled is True
+    assert disabled is False
 
     patched_ollama = dict(patched_settings, LLM_BACKEND="ollama")
     monkeypatch.setattr(core_service, "SETTINGS", patched_ollama)
@@ -383,4 +425,22 @@ def test_core_service_routes_to_mock_strata(mock_strata, monkeypatch):
     )
     assert blocking is not None
     assert blocking["message"]["content"] == "Blocking Strata reply"
+
+
+def test_unload_strata_calls_unload_even_when_health_reports_loading_false(mock_strata):
+    # Case 1: PolyStrata is mid-load (/health returns loaded=False), /unload?wait=30 waits & unloads
+    mock_strata.health_loaded = False
+    mock_strata.unload_status = "unloaded"
+    assert asyncio.run(openai_compat.unload_strata_async(mock_strata.base_url, wait_s=30)) is True
+    unload_reqs = [r for r in mock_strata.recorded_requests if r["method"] == "POST" and r["path"].startswith("/unload")]
+    assert len(unload_reqs) == 1
+    assert unload_reqs[0]["path"] == "/unload?wait=30"
+
+    # Case 2: PolyStrata is genuinely idle & unloaded (/unload returns status="not loaded") -> False
+    mock_strata.health_loaded = False
+    mock_strata.unload_status = "not loaded"
+    assert asyncio.run(openai_compat.unload_strata_async(mock_strata.base_url, wait_s=15)) is False
+    unload_reqs = [r for r in mock_strata.recorded_requests if r["method"] == "POST" and r["path"].startswith("/unload")]
+    assert len(unload_reqs) == 2
+    assert unload_reqs[1]["path"] == "/unload?wait=15"
 
