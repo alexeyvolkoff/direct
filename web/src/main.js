@@ -1,5 +1,8 @@
 import './styles/omd.css';
 import { getDomainBrandTitle } from './lib/app-mode.js';
+import { captureFirstAcquisition } from './lib/acquisition.js';
+
+captureFirstAcquisition();
 
 // Clean any unparsed server template macros from DOM (e.g. Capacitor/static client loads)
 if (typeof document !== 'undefined') {

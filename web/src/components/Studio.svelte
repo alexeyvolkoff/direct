@@ -19,6 +19,7 @@
   import { injectPngAiMetadata } from "../lib/png-ai-meta.js";
   import { setDidStudioEnabled } from "../lib/identity/persistent.js";
   import { getClientPlatform, isNativeMobile, isPrimaryWebGateway, sanitizeExternalCheckoutText } from "../lib/platform.js";
+  import { getAcquisitionHeaderValue } from "../lib/acquisition.js";
   import {
     contentModeStore,
     setGlobalContentMode,
@@ -960,6 +961,10 @@
       h["X-OMD-Private-Mode"] = httpDrive.isPrivateMode ? "1" : "0";
     } else {
       h["X-OMD-Private-Mode"] = "1";
+    }
+    const acqHeader = getAcquisitionHeaderValue();
+    if (acqHeader) {
+      h["X-OMD-Acquisition"] = acqHeader;
     }
     Object.assign(h, aiOnmychatHeaders($aiNodeStore));
     return h;

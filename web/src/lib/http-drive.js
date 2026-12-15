@@ -1,6 +1,7 @@
 import { WebRTCDataChannelDrive } from './webrtc-drive.js';
 import { getStoredOmdKey } from './omd-key.js';
 import { getClientPlatform } from './platform.js';
+import { getAcquisitionHeaderValue } from './acquisition.js';
 
 const CR = 13;
 const LF = 10;
@@ -812,6 +813,10 @@ export class HttpDrive {
         }
         if (!headers.some(([k]) => k.toLowerCase() === 'x-omd-platform')) {
             headers.push(['X-OMD-Platform', getClientPlatform()]);
+        }
+        if (!headers.some(([k]) => k.toLowerCase() === 'x-omd-acquisition')) {
+            const acqVal = getAcquisitionHeaderValue();
+            if (acqVal) headers.push(['X-OMD-Acquisition', acqVal]);
         }
         if (this.extraAiHeaders && typeof this.extraAiHeaders === 'object') {
             for (const [k, v] of Object.entries(this.extraAiHeaders)) {
