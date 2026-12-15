@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "節點目前休眠或離線。請啟動 Vast.ai 實例後再重試。",
   "krea_render_node_launch_vast": "在 Vast.ai 啟動 GPU 節點",
   "studio_scroll_top": "回到頂部",
-  "studio_scroll_bottom": "捲動到底部"
+  "studio_scroll_bottom": "捲動到底部",
+  "studio_copy_filename": "複製檔案名稱"
 }

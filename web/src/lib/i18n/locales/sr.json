@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "Чвор тренутно спава или је офлајн. Покрените инстанцу на Vast.ai и покушајте поново.",
   "krea_render_node_launch_vast": "Покрени GPU чвор на Vast.ai",
   "studio_scroll_top": "Skroluj na vrh",
-  "studio_scroll_bottom": "Skroluj na dno"
+  "studio_scroll_bottom": "Skroluj na dno",
+  "studio_copy_filename": "Kopiraj ime fajla"
 }

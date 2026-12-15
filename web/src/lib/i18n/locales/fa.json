@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "نود در حال حاضر خاموش یا در حالت خواب است. نمونه Vast.ai را روشن کرده و دوباره بررسی کنید.",
   "krea_render_node_launch_vast": "راه‌اندازی نود GPU در Vast.ai",
   "studio_scroll_top": "رفتن به بالا",
-  "studio_scroll_bottom": "رفتن به پایین"
+  "studio_scroll_bottom": "رفتن به پایین",
+  "studio_copy_filename": "کپی نام فایل"
 }

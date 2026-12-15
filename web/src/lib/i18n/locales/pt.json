@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "O nó está dormindo ou offline. Inicie sua instância na Vast.ai e tente novamente.",
   "krea_render_node_launch_vast": "Iniciar nó GPU na Vast.ai",
   "studio_scroll_top": "Ir para o topo",
-  "studio_scroll_bottom": "Ir para o fim"
+  "studio_scroll_bottom": "Ir para o fim",
+  "studio_copy_filename": "Copiar nome do arquivo"
 }

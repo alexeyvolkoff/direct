@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "Le nœud est en veille ou hors ligne. Démarrez votre instance Vast.ai et réessayez.",
   "krea_render_node_launch_vast": "Lancer un nœud GPU sur Vast.ai",
   "studio_scroll_top": "Haut de page",
-  "studio_scroll_bottom": "Bas de page"
+  "studio_scroll_bottom": "Bas de page",
+  "studio_copy_filename": "Copier le nom du fichier"
 }

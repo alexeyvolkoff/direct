@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "El nodo está dormido o desconectado. Inicia tu instancia en Vast.ai y reintenta.",
   "krea_render_node_launch_vast": "Lanzar nodo GPU en Vast.ai",
   "studio_scroll_top": "Ir arriba",
-  "studio_scroll_bottom": "Ir abajo"
+  "studio_scroll_bottom": "Ir abajo",
+  "studio_copy_filename": "Copiar nombre del archivo"
 }

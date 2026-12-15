@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "Uzol momentálne spí alebo je offline. Spustite svoju inštanciu na Vast.ai a skúste znova.",
   "krea_render_node_launch_vast": "Spustiť GPU uzol na Vast.ai",
   "studio_scroll_top": "Posunúť nahor",
-  "studio_scroll_bottom": "Posunúť nadol"
+  "studio_scroll_bottom": "Posunúť nadol",
+  "studio_copy_filename": "Kopírovať názov súboru"
 }

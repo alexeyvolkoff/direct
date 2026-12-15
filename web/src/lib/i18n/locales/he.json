@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "הצומת ישן או לא מקוון כרגע. הפעל את המופע ב-Vast.ai ונסה שוב.",
   "krea_render_node_launch_vast": "הפעל צומת GPU ב-Vast.ai",
   "studio_scroll_top": "גלול למעלה",
-  "studio_scroll_bottom": "גלול למטה"
+  "studio_scroll_bottom": "גלול למטה",
+  "studio_copy_filename": "העתק שם קובץ"
 }

@@ -2198,5 +2198,6 @@
   "krea_render_node_sleeping_hint": "Vozlišče trenutno spi ali ni dosegljivo. Zaženite primerek na Vast.ai in poskusite znova.",
   "krea_render_node_launch_vast": "Zaženi GPU vozlišče na Vast.ai",
   "studio_scroll_top": "Pomakni na vrh",
-  "studio_scroll_bottom": "Pomakni na dno"
+  "studio_scroll_bottom": "Pomakni na dno",
+  "studio_copy_filename": "Kopiraj ime datoteke"
 }

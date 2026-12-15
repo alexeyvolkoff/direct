@@ -2204,5 +2204,6 @@
   "krea_render_node_sleeping_hint": "Node is currently sleeping or offline. Start your Vast.ai / cloud instance and retry.",
   "krea_render_node_launch_vast": "Launch GPU node on Vast.ai",
   "studio_scroll_top": "Scroll to top",
-  "studio_scroll_bottom": "Scroll to bottom"
+  "studio_scroll_bottom": "Scroll to bottom",
+  "studio_copy_filename": "Copy filename"
 }

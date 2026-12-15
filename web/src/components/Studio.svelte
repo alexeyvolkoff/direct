@@ -923,6 +923,19 @@
 
   let studioCanScrollUp = false;
   let studioCanScrollDown = false;
+  let copiedFilenameId = null;
+
+  async function copyCardFilename(item) {
+    const fname = String(item?.name || "").trim();
+    if (!fname) return;
+    try {
+      await navigator.clipboard.writeText(fname);
+      copiedFilenameId = item.id || fname;
+      setTimeout(() => {
+        if (copiedFilenameId === (item.id || fname)) copiedFilenameId = null;
+      }, 1500);
+    } catch (_) {}
+  }
 
   function updateStudioScrollNav() {
     const scroller = studioMainEl || scrollContainerEl;
@@ -9536,6 +9549,27 @@
                     >
                       {formatGalleryCardLabel(item)}
                     </span>
+                    {#if item.name}
+                      <button
+                        type="button"
+                        class="card-filename-btn"
+                        class:copied={copiedFilenameId === (item.id || item.name)}
+                        title={`${$_("studio_copy_filename", {}, "Copy filename")}: ${item.name}`}
+                        on:click|stopPropagation={() => copyCardFilename(item)}
+                      >
+                        <span class="card-filename-text">{item.name}</span>
+                        {#if copiedFilenameId === (item.id || item.name)}
+                          <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        {:else}
+                          <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                        {/if}
+                      </button>
+                    {/if}
                   </div>
 
                   <!-- svelte-ignore a11y-click-events-have-key-events -->
@@ -9741,7 +9775,6 @@
   {#if studioCanScrollUp || studioCanScrollDown}
     <div
       class="studio-scroll-nav"
-      class:has-scrubber={!isMobile && kreaShowTimelineScrubber}
       transition:fade={{ duration: 140 }}
     >
       {#if studioCanScrollUp}
@@ -15114,22 +15147,69 @@
 
   .card-meta {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
     min-width: 0;
     flex: 1;
     overflow: hidden;
   }
 
   .card-title {
+    width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     color: #E6D3DF;
     font-weight: 500;
     font-size: 11.5px;
-    flex: 1;
     min-width: 0;
+  }
+
+  .card-filename-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 0;
+    margin: 0;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #9b8597;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 10px;
+    line-height: 1.2;
+    cursor: pointer;
+    opacity: 0.78;
+    transition: opacity 0.15s ease, color 0.15s ease;
+  }
+  .card-filename-btn:hover {
+    opacity: 1;
+    color: var(--accent, #F472B6);
+  }
+  .card-filename-btn.copied {
+    opacity: 1;
+    color: #10b981;
+  }
+  .card-filename-btn svg {
+    flex-shrink: 0;
+    opacity: 0.75;
+  }
+  .card-filename-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .krea-studio-root.light-theme .card-filename-btn {
+    color: #7D6376;
+  }
+  .krea-studio-root.light-theme .card-filename-btn:hover {
+    color: var(--accent, #DB2777);
+  }
+  .krea-studio-root.light-theme .card-filename-btn.copied {
+    color: #059669;
   }
 
   .card-thumb-badges {
@@ -22619,69 +22699,68 @@
     border-color: #c4b5fd;
   }
 
-  /* Quick Scroll Top / Bottom floating pill */
+  /* Quick Scroll Top / Bottom floating pill (tucked cleanly into right scrubber gutter) */
   .studio-scroll-nav {
     position: absolute;
-    right: 16px;
+    right: 12px;
     bottom: calc(var(--composer-h, 180px) + 14px);
     z-index: 26;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 12px;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
     background: rgba(22, 25, 35, 0.86);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    backdrop-filter: blur(10px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-  }
-  .studio-scroll-nav.has-scrubber {
-    right: 78px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
   }
   .studio-scroll-btn {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border-radius: 8px;
-    border: 1px solid transparent;
+    border-radius: 7px;
+    border: none !important;
+    outline: none;
+    box-shadow: none !important;
     background: transparent;
     color: #e2e8f0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
   }
   .studio-scroll-btn:hover {
-    background: color-mix(in srgb, var(--accent, #ec4899) 18%, transparent);
-    border-color: color-mix(in srgb, var(--accent, #ec4899) 42%, transparent);
+    background: color-mix(in srgb, var(--accent, #ec4899) 20%, transparent);
     color: #ffffff;
   }
+  .studio-scroll-btn:focus-visible {
+    background: color-mix(in srgb, var(--accent, #ec4899) 24%, transparent);
+  }
   .studio-scroll-btn:active {
-    transform: scale(0.94);
+    transform: scale(0.92);
   }
   .krea-studio-root.light-theme .studio-scroll-nav {
     background: rgba(255, 255, 255, 0.92);
-    border-color: rgba(15, 23, 42, 0.14);
-    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
   }
   .krea-studio-root.light-theme .studio-scroll-btn {
     color: #334155;
   }
   .krea-studio-root.light-theme .studio-scroll-btn:hover {
     background: color-mix(in srgb, var(--accent, #ec4899) 14%, transparent);
-    border-color: color-mix(in srgb, var(--accent, #ec4899) 35%, transparent);
     color: #0f172a;
   }
   @media (max-width: 768px) {
-    .studio-scroll-nav,
-    .studio-scroll-nav.has-scrubber {
-      right: 12px;
+    .studio-scroll-nav {
+      right: 10px;
       bottom: calc(var(--composer-h, 150px) + 12px);
     }
     .studio-scroll-btn {
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
     }
   }
 </style>
