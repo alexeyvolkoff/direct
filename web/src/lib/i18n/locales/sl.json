@@ -788,7 +788,7 @@
   "krea_err_no_response": "No response from server",
   "krea_err_p2p_node": "P2P node connection error: {err}. Please reload the page (F5).",
   "krea_err_persona_gen": "Persona generation error: {error}",
-  "krea_err_timeout": "Generation timeout (3 min): network tunnel or node did not respond in time.",
+  "krea_err_timeout": "Generation timeout (10 min): network tunnel or node did not respond in time.",
   "krea_err_upload_face_first": "Please upload a face photo first.",
   "krea_err_vision_failed": "Could not recognize facial features via Vision: {error}",
   "krea_factory_generate_btn": "Generiraj potni list in portret",

@@ -5389,7 +5389,7 @@
       ? 1.0
       : (sliders.cfg || (effectiveBaseModel === "realism" ? 1.5 : (effectiveBaseModel === "semi_realism" ? 2.0 : 3.0)));
     const endpointPath = isVideoGen ? "/generate/krea/video" : "/generate/krea2";
-    const reqTimeoutMs = isVideoGen ? 1200000 : 180000;
+    const reqTimeoutMs = isVideoGen ? 1200000 : 600000;
 
     const payload = {
       omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
@@ -5797,7 +5797,7 @@
       const rawErrMsg = err.name === "AbortError"
         ? (isVideoGen
             ? $_("krea_err_video_timeout", {}, "Таймаут генерации видео (20 мин): сетевой туннель или GPU-воркер не ответили вовремя.")
-            : $_("krea_err_timeout", {}, "Таймаут генерации (3 мин): сетевой туннель или нода не ответили вовремя."))
+            : $_("krea_err_timeout", {}, "Таймаут генерации (10 мин): сетевой туннель или нода не ответили вовремя."))
         : (err.message || String(err));
       generationError = sanitizeExternalCheckoutText(rawErrMsg);
       return null;
