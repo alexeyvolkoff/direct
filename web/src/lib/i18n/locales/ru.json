@@ -2202,5 +2202,7 @@
   "krea_render_node_disconnect": "Отключить",
   "krea_render_node_invalid": "Неверный формат LinkID",
   "krea_render_node_sleeping_hint": "Нода сейчас спит или оффлайн. Запустите инстанс на Vast.ai и повторите проверку.",
-  "krea_render_node_launch_vast": "Запустить GPU-ноду на Vast.ai"
+  "krea_render_node_launch_vast": "Запустить GPU-ноду на Vast.ai",
+  "studio_scroll_top": "Наверх",
+  "studio_scroll_bottom": "Вниз"
 }

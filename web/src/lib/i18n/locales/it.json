@@ -2196,5 +2196,7 @@
   "krea_render_node_disconnect": "Disconnetti",
   "krea_render_node_invalid": "Formato LinkID non valido",
   "krea_render_node_sleeping_hint": "Il nodo è in pausa o offline. Avvia la tua istanza Vast.ai e riprova.",
-  "krea_render_node_launch_vast": "Avvia nodo GPU su Vast.ai"
+  "krea_render_node_launch_vast": "Avvia nodo GPU su Vast.ai",
+  "studio_scroll_top": "Torna su",
+  "studio_scroll_bottom": "Vai in fondo"
 }

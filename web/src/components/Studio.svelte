@@ -921,7 +921,52 @@
     }
   }
 
+  let studioCanScrollUp = false;
+  let studioCanScrollDown = false;
+
+  function updateStudioScrollNav() {
+    const scroller = studioMainEl || scrollContainerEl;
+    if (!scroller) {
+      studioCanScrollUp = false;
+      studioCanScrollDown = false;
+      return;
+    }
+    const scrollable = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const hasMoreLazy = activeTab === "gallery" && filteredKreaItems.length > kreaVisibleLimit;
+    studioCanScrollUp = scroller.scrollTop > 180;
+    studioCanScrollDown = (scrollable > 220 && (scrollable - scroller.scrollTop) > 180) || hasMoreLazy;
+  }
+
+  function scrollStudioToTop() {
+    const scroller = studioMainEl || scrollContainerEl;
+    if (!scroller) return;
+    scroller.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function scrollStudioToBottom() {
+    if (activeTab === "gallery" && filteredKreaItems.length > kreaVisibleLimit) {
+      kreaVisibleLimit = filteredKreaItems.length;
+      await tick();
+    }
+    const scroller = studioMainEl || scrollContainerEl;
+    if (!scroller) return;
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+  }
+
+  $: {
+    void activeTab;
+    void items.length;
+    void filteredKreaItems.length;
+    void kreaVisibleLimit;
+    void activeStorySubfolder;
+    void composerHeight;
+    if (typeof window !== "undefined") {
+      tick().then(() => updateStudioScrollNav());
+    }
+  }
+
   function handleKreaGalleryScroll() {
+    updateStudioScrollNav();
     const scroller = studioMainEl || scrollContainerEl;
     if (!scroller || kreaMonthScrubber.length < 2) return;
     const anchors = scroller.querySelectorAll("[data-krea-month]");
@@ -9692,6 +9737,43 @@
       </section>
     {/if}
   </main>
+
+  {#if studioCanScrollUp || studioCanScrollDown}
+    <div
+      class="studio-scroll-nav"
+      class:has-scrubber={!isMobile && kreaShowTimelineScrubber}
+      transition:fade={{ duration: 140 }}
+    >
+      {#if studioCanScrollUp}
+        <button
+          type="button"
+          class="studio-scroll-btn"
+          title={$_("studio_scroll_top", {}, "Scroll to top")}
+          aria-label={$_("studio_scroll_top", {}, "Scroll to top")}
+          on:click={scrollStudioToTop}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="18 15 12 9 6 15" />
+            <line x1="6" y1="6" x2="18" y2="6" />
+          </svg>
+        </button>
+      {/if}
+      {#if studioCanScrollDown}
+        <button
+          type="button"
+          class="studio-scroll-btn"
+          title={$_("studio_scroll_bottom", {}, "Scroll to bottom")}
+          aria-label={$_("studio_scroll_bottom", {}, "Scroll to bottom")}
+          on:click={scrollStudioToBottom}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+            <line x1="6" y1="18" x2="18" y2="18" />
+          </svg>
+        </button>
+      {/if}
+    </div>
+  {/if}
 
   {#if kreaShowTimelineScrubber && (!isMobile || kreaScrubberOpen)}
     {#if isMobile && kreaScrubberOpen}
@@ -22535,5 +22617,71 @@
   .krea-card-select-check.checked {
     background: #7c3aed;
     border-color: #c4b5fd;
+  }
+
+  /* Quick Scroll Top / Bottom floating pill */
+  .studio-scroll-nav {
+    position: absolute;
+    right: 16px;
+    bottom: calc(var(--composer-h, 180px) + 14px);
+    z-index: 26;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(22, 25, 35, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+  .studio-scroll-nav.has-scrubber {
+    right: 78px;
+  }
+  .studio-scroll-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #e2e8f0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+  .studio-scroll-btn:hover {
+    background: color-mix(in srgb, var(--accent, #ec4899) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent, #ec4899) 42%, transparent);
+    color: #ffffff;
+  }
+  .studio-scroll-btn:active {
+    transform: scale(0.94);
+  }
+  .krea-studio-root.light-theme .studio-scroll-nav {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  }
+  .krea-studio-root.light-theme .studio-scroll-btn {
+    color: #334155;
+  }
+  .krea-studio-root.light-theme .studio-scroll-btn:hover {
+    background: color-mix(in srgb, var(--accent, #ec4899) 14%, transparent);
+    border-color: color-mix(in srgb, var(--accent, #ec4899) 35%, transparent);
+    color: #0f172a;
+  }
+  @media (max-width: 768px) {
+    .studio-scroll-nav,
+    .studio-scroll-nav.has-scrubber {
+      right: 12px;
+      bottom: calc(var(--composer-h, 150px) + 12px);
+    }
+    .studio-scroll-btn {
+      width: 36px;
+      height: 36px;
+    }
   }
 </style>
