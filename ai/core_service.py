@@ -15073,7 +15073,7 @@ async def publish_to_civitai(
         if title and title.strip():
             post_input["title"] = title.strip()[:255]
         if detail and detail.strip():
-            post_input["detail"] = detail.strip()
+            post_input["detail"] = _markdown_to_civitai_html(detail.strip())
         if post_model_version_id:
             post_input["modelVersionId"] = post_model_version_id
         if tag_list:
@@ -15931,6 +15931,165 @@ def build_story_markdown(story_data: dict) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
+def _markdown_to_civitai_html(raw: str) -> str:
+    """Convert plain text or Markdown post detail into clean TipTap HTML for CivitAI."""
+    import html as _html
+
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if re.search(r"<(?:p|h[1-6]|blockquote|ul|ol|div|br)\b", text, re.IGNORECASE):
+        return text
+
+    def _inline_md(s: str) -> str:
+        esc = _html.escape(s, quote=False)
+        esc = re.sub(
+            r"\[([^\]]+)\]\((https?://[^\s)]+)\)",
+            lambda m: f'<a href="{_html.escape(m.group(2), quote=True)}" target="_blank" rel="noopener noreferrer">{m.group(1)}</a>',
+            esc,
+        )
+        esc = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc)
+        esc = re.sub(r"__([^_]+)__", r"<strong>\1</strong>", esc)
+        esc = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", esc)
+        return esc
+
+    blocks: list[str] = []
+    para_lines: list[str] = []
+    quote_lines: list[str] = []
+    list_items: list[str] = []
+
+    def _flush_para() -> None:
+        if para_lines:
+            joined = "<br>".join(_inline_md(ln) for ln in para_lines)
+            blocks.append(f"<p>{joined}</p>")
+            para_lines.clear()
+
+    def _flush_quote() -> None:
+        if quote_lines:
+            joined = "<br>".join(_inline_md(ln) for ln in quote_lines)
+            blocks.append(f"<blockquote><p>{joined}</p></blockquote>")
+            quote_lines.clear()
+
+    def _flush_list() -> None:
+        if list_items:
+            items_html = "".join(f"<li>{_inline_md(it)}</li>" for it in list_items)
+            blocks.append(f"<ul>{items_html}</ul>")
+            list_items.clear()
+
+    def _flush_all() -> None:
+        _flush_para()
+        _flush_quote()
+        _flush_list()
+
+    for raw_line in text.replace("\r\n", "\n").split("\n"):
+        line = raw_line.strip()
+        if not line:
+            _flush_all()
+            continue
+        if re.match(r"^[-*_]{3,}$", line):
+            _flush_all()
+            blocks.append("<hr>")
+            continue
+        hm = re.match(r"^(#{1,6})\s+(.+)$", line)
+        if hm:
+            _flush_all()
+            lvl = min(max(len(hm.group(1)), 2), 4)
+            blocks.append(f"<h{lvl}>{_inline_md(hm.group(2).strip())}</h{lvl}>")
+            continue
+        qm = re.match(r"^>\s?(.*)$", line)
+        if qm:
+            _flush_para()
+            _flush_list()
+            qtxt = qm.group(1).strip()
+            if qtxt:
+                quote_lines.append(qtxt)
+            continue
+        lm = re.match(r"^[-*•]\s+(.+)$", line)
+        if lm:
+            _flush_para()
+            _flush_quote()
+            list_items.append(lm.group(1).strip())
+            continue
+        _flush_quote()
+        _flush_list()
+        para_lines.append(line)
+
+    _flush_all()
+    return "".join(blocks)
+
+
+def _sanitize_story_markdown_links(md_text: str, frame_filenames: list[str]) -> str:
+    """
+    Resolves `./FRAME_k` tokens and repairs LLM-hallucinated filenames (e.g. mixed
+    KREA prefix + wrong timestamp) against real filenames in the story folder.
+    Drops dangling image links that cannot be matched to any real file.
+    """
+    if not md_text or not frame_filenames:
+        return md_text
+
+    valid_by_lower = {fn.lower(): fn for fn in frame_filenames if fn}
+    prefix_index: dict[str, set[str]] = {}
+    for fn in frame_filenames:
+        stem = os.path.splitext(fn)[0].lower()
+        m_krea = re.match(r"^([a-z0-9]+_\d{4,6})_", stem)
+        if m_krea:
+            prefix_index.setdefault(m_krea.group(1), set()).add(fn)
+        parts = stem.split("_")
+        if len(parts) >= 2:
+            prefix_index.setdefault(f"{parts[0]}_{parts[1]}", set()).add(fn)
+
+    def _resolve_target(raw_target: str) -> str | None:
+        cleaned = raw_target.strip().strip('"').strip("'")
+        if not cleaned or cleaned.startswith(("http://", "https://", "data:")):
+            return raw_target
+        base = os.path.basename(cleaned.lstrip("./").split("?", 1)[0])
+        if not base:
+            return None
+
+        m_ph = re.match(r"^frame[_-]?(\d+)(?:\.[a-z0-9]+)?$", base, re.IGNORECASE)
+        if m_ph:
+            idx = int(m_ph.group(1)) - 1
+            if 0 <= idx < len(frame_filenames):
+                return f"./{frame_filenames[idx]}"
+            return None
+
+        exact = valid_by_lower.get(base.lower())
+        if exact:
+            return f"./{exact}"
+
+        stem = os.path.splitext(base)[0].lower()
+        m_krea = re.match(r"^([a-z0-9]+_\d{4,6})_", stem)
+        if m_krea:
+            cands = prefix_index.get(m_krea.group(1)) or set()
+            if len(cands) == 1:
+                return f"./{next(iter(cands))}"
+        parts = stem.split("_")
+        if len(parts) >= 2:
+            cands = prefix_index.get(f"{parts[0]}_{parts[1]}") or set()
+            if len(cands) == 1:
+                return f"./{next(iter(cands))}"
+
+        if len(parts) >= 3:
+            tail = "_".join(parts[-2:])
+            tail_matches = [fn for fn in frame_filenames if os.path.splitext(fn)[0].lower().endswith(tail)]
+            if len(tail_matches) == 1:
+                return f"./{tail_matches[0]}"
+
+        return None
+
+    def _repl(match: re.Match) -> str:
+        alt = match.group(1)
+        target = match.group(2)
+        resolved = _resolve_target(target)
+        if resolved is None:
+            return ""
+        return f"![{alt}]({resolved})"
+
+    cleaned_md = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", _repl, md_text)
+    cleaned_md = re.sub(r"\n{3,}", "\n\n", cleaned_md)
+    return cleaned_md.strip()
+
+
 async def compose_media_story(
     ctx: UserContext,
     album_title: str = "",
@@ -15945,15 +16104,18 @@ async def compose_media_story(
     story_lang, _ = _resolve_director_language(sample_text, ctx) if sample_text else (language or "English", False)
 
     frame_lines = []
-    video_files = []
+    frame_filenames = []
+    video_tokens = []
     for idx, f in enumerate(frame_list[:24]):
         if not isinstance(f, dict):
             continue
         fn = str(f.get("filename") or f"frame_{idx + 1}.jpg").strip()
+        frame_filenames.append(fn)
+        token = f"./FRAME_{len(frame_filenames)}"
         is_vid = bool(f.get("isVideo"))
         if is_vid:
-            video_files.append(f"./{fn}")
-        parts = [f"File: ./{fn} ({'VIDEO' if is_vid else 'IMAGE'})"]
+            video_tokens.append(token)
+        parts = [f"Embed path: {token} ({'VIDEO' if is_vid else 'IMAGE'})"]
         if f.get("dateLabel"):
             parts.append(f"Date: {f['dateLabel']}")
         people = f.get("people") or []
@@ -15970,11 +16132,11 @@ async def compose_media_story(
             parts.append("Themes: " + ", ".join(str(t) for t in tags))
         if f.get("description"):
             parts.append("Notes: " + str(f["description"])[:420])
-        frame_lines.append(f"Frame {idx + 1}: " + " | ".join(parts))
+        frame_lines.append(f"Frame {len(frame_filenames)}: " + " | ".join(parts))
 
     sys_prompt = (
         "You are a master visual storyteller and photo-comic author. "
-        "Write an illustrated Markdown story (Readme.md) with embedded media panels `![Caption](./filename)`. "
+        "Write an illustrated Markdown story (Readme.md) with embedded media panels `![Caption](./FRAME_1)`. "
         "Output ONLY clean Markdown without code fences."
     )
     user_prompt = "\n".join(filter(None, [
@@ -15982,13 +16144,13 @@ async def compose_media_story(
         f"Collection context: {album_title}" if album_title else "",
         f"Story Plot Hint: {hint}" if hint else "Story Plot Hint: Weave a vivid, engaging story from these moments.",
         "",
-        "Media Frames:",
+        "Media Frames (in chronological order):",
         "\n".join(frame_lines),
         "",
         "Rules:",
         "1. Start with `# <Story Title>` and a short `> <tagline>`.",
-        "2. Embed the media frames into the narrative using exact paths `![<Scene caption>](./<exact_filename>)` on their own lines.",
-        f"3. Place video file(s) ({', '.join(video_files)}) as the closing finale." if video_files else "3. End with a memorable closing paragraph.",
+        "2. Embed the media frames in chronological order into the narrative using their exact token `![<Scene caption>](./FRAME_1)` on their own lines (never invent or modify filenames).",
+        f"3. Place video token(s) ({', '.join(video_tokens)}) as the closing finale." if video_tokens else "3. End with the final frame and a memorable closing paragraph.",
         "4. Incorporate real facts (people, landmarks, events, locations, and companion notes) naturally.",
     ]))
 
@@ -16009,7 +16171,7 @@ async def compose_media_story(
             msg = chunk.get("message") or {}
             if msg.get("content"):
                 full_content += msg["content"]
-        return clean_response(full_content).strip()
+        return _sanitize_story_markdown_links(clean_response(full_content).strip(), frame_filenames)
 
     req_payload = {
         "messages": messages,
@@ -16022,7 +16184,7 @@ async def compose_media_story(
         raw = data.get("message", {}).get("content", "") or data.get("content", "")
     else:
         raw = str(data or "")
-    return clean_response(raw).strip()
+    return _sanitize_story_markdown_links(clean_response(raw).strip(), frame_filenames)
 
 
 def save_story_to_local_disk(ctx: UserContext, story_data: dict) -> dict:

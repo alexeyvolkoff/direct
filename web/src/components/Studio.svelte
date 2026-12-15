@@ -6526,18 +6526,39 @@
     }
 
     const parsedMeta = parseStoryReadmeMeta(readmeTxt);
-    // Order images by Readme.md narrative order first, then any remaining images in the folder (max 20 per CivitAI post)
-    const byLower = new Map(candidateImages.map((img) => [img.name.toLowerCase(), img]));
+    // Normalize chronological ascending filename order as baseline (gallery `items` may be newest-first)
+    const chronoImages = [...candidateImages].sort((a, b) =>
+      String(a.name || "").localeCompare(String(b.name || ""), undefined, { numeric: true })
+    );
+    const byLower = new Map(chronoImages.map((img) => [img.name.toLowerCase(), img]));
+
+    // Prefer canonical `story.json` scene order when available; only use `Readme.md` order
+    // when it covers the full folder (so unreferenced mid-story images are never appended AFTER the finale).
+    const storySceneNames = Array.isArray(storyJson?.scenes)
+      ? storyJson.scenes
+          .map((sc) => {
+            const raw = String(sc?.image_name || sc?.image_path || "").trim();
+            return raw ? raw.split("/").pop() : "";
+          })
+          .filter(Boolean)
+      : [];
+
     const ordered = [];
     const picked = new Set();
-    for (const refName of parsedMeta.referencedFiles) {
-      const m = byLower.get(refName.toLowerCase());
+    const pushByName = (refName) => {
+      const m = byLower.get(String(refName || "").toLowerCase());
       if (m && !picked.has(m.name.toLowerCase())) {
         picked.add(m.name.toLowerCase());
         ordered.push(m);
       }
+    };
+
+    if (storySceneNames.length > 0) {
+      for (const nm of storySceneNames) pushByName(nm);
+    } else if (parsedMeta.referencedFiles.length >= chronoImages.length && parsedMeta.referencedFiles.length > 0) {
+      for (const refName of parsedMeta.referencedFiles) pushByName(refName);
     }
-    for (const img of candidateImages) {
+    for (const img of chronoImages) {
       if (!picked.has(img.name.toLowerCase())) {
         picked.add(img.name.toLowerCase());
         ordered.push(img);
