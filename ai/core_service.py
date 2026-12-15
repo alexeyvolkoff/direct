@@ -7679,13 +7679,12 @@ async def generate_krea2_image(
         else (_krea_model_cache.get("has_krea2_edit", False) if _krea_model_cache else use_remote_modal)
     )
 
-    # Если есть референсное лицо и доступен krea2-identity-edit, подключаем его родную LoRA
-    if comfy_ref_name and has_krea2_edit:
+    # Если есть референсное лицо и доступен krea2-identity-edit, подключаем его родную LoRA (приоритет v2 над v1.2)
+    if comfy_ref_name and has_krea2_edit and sliders.get("use_identity_edit_lora") is not False:
         lora_pool = available_loras or (_krea_model_cache.get("loras", []) if _krea_model_cache else [])
-        id_lora = next((al for al in lora_pool if "identity_edit" in str(al).lower() or ("identity" in str(al).lower() and "krea" in str(al).lower())), None)
-        if not id_lora and use_remote_modal:
-            id_lora = "krea2_identity_edit_v1_2.safetensors"
+        id_lora = _select_krea2_identity_edit_lora(lora_pool, use_remote_modal=use_remote_modal)
         if id_lora and not any(id_lora == l[0] for l in resolved_lora_chain):
+            logging.info(f"[Krea2] Attaching Identity Edit LoRA: '{id_lora}' (strength=1.0)")
             resolved_lora_chain.append((id_lora, 1.0))
 
     # Base models
@@ -16930,12 +16929,35 @@ async def _resolve_chat_image_sliders(ctx: UserContext, sliders: dict | None) ->
     return eff, False
 
 
+def _select_krea2_identity_edit_lora(lora_pool: list, use_remote_modal: bool = False) -> str | None:
+    """Pick the newest installed Krea 2 Identity Edit LoRA (strongly preferring v2 over v1.2)."""
+    candidates = [
+        str(al)
+        for al in (lora_pool or [])
+        if "identity_edit" in str(al).lower() or ("identity" in str(al).lower() and "krea" in str(al).lower())
+    ]
+    if not candidates:
+        return "krea2_identity_edit_v2.safetensors" if use_remote_modal else None
+
+    def _rank(name: str) -> tuple[int, str]:
+        low = name.lower()
+        if "identity_edit_v2" in low or "_v2." in low or "v2_" in low:
+            return (3, low)
+        if "v1_2" in low or "v1.2" in low:
+            return (1, low)
+        return (2, low)
+
+    candidates.sort(key=_rank, reverse=True)
+    return candidates[0]
+
+
 def _resolve_character_ref_avatar(ctx: UserContext, sliders: dict | None = None) -> tuple[str | None, str | None, str | None, str | None]:
     """
     Resolves (ref_avatar, persona_id, persona_name, persona_lora) for character image generation.
     Never falls back to global default assistant avatar when a custom Studio Persona is active,
-    nor overwrites active SDXL character LoRA faces with the static assistant avatar.
+    nor overwrites active character/custom LoRA faces with a static avatar unless `use_face_ref=True`.
     """
+    has_custom_loras = bool(isinstance(sliders, dict) and sliders.get("custom_loras"))
     if has_custom_persona(ctx):
         p_id = str(ctx.settings.get("persona_id") or "").strip() or None
         p_name = str(ctx.settings.get("persona_name") or ctx.settings.get("assistant_name") or "").strip() or None
@@ -16946,7 +16968,7 @@ def _resolve_character_ref_avatar(ctx: UserContext, sliders: dict | None = None)
         elif isinstance(sliders, dict) and "use_face_ref" in sliders:
             use_face_ref = bool(sliders.get("use_face_ref"))
         else:
-            has_char_lora = bool(p_lora or (isinstance(sliders, dict) and sliders.get("archetypes")))
+            has_char_lora = bool(p_lora or has_custom_loras or (isinstance(sliders, dict) and sliders.get("archetypes")))
             use_face_ref = not has_char_lora
         if not use_face_ref:
             return None, p_id, p_name, p_lora
@@ -16959,7 +16981,7 @@ def _resolve_character_ref_avatar(ctx: UserContext, sliders: dict | None = None)
 
     default_has_char_lora = bool(
         isinstance(sliders, dict)
-        and (sliders.get("archetypes") or sliders.get("lora"))
+        and (sliders.get("archetypes") or sliders.get("lora") or has_custom_loras)
     )
     if default_has_char_lora and not (isinstance(sliders, dict) and sliders.get("use_face_ref") is True):
         return None, None, None, None
