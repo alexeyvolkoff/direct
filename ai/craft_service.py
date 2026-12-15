@@ -88,7 +88,9 @@ def _cli_path(kind: str) -> Optional[str]:
         if os.path.isfile(p):
             return p
     p = _REPO_ROOTS[kind]
-    return p if os.path.isfile(p) else None
+    if os.path.isfile(p):
+        return p
+    return shutil.which(name)
 
 
 def node_name() -> str:

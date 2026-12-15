@@ -32,6 +32,7 @@ class UserContext:
     is_unlimited: bool = False
     tokens_consumed: float = 0.0
     device_push: dict = None
+    device_fs: dict = None
     mcp_keys: dict = None
 
 def get_prompt(filename):

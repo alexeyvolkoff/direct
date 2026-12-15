@@ -252,12 +252,13 @@ async def push_file_to_device_path(
         return False
 
     folder = ctx_info["folder"]
-    clean_rel = str(rel_path or "").strip().lstrip("/")
-    # If clean_rel begins with the granted folder name, strip it to avoid duplicates
-    if clean_rel == folder or clean_rel.startswith(folder + "/"):
-        full_dest = clean_rel
-    else:
-        full_dest = f"{folder}/{clean_rel}" if clean_rel else folder
+    # Strip leading remote device prefix and avoid double-nesting under granted folder
+    import p2p_fs
+    norm_desc = dict(ctx_info)
+    norm_desc["deviceName"] = str(device_push.get("deviceName") or "").strip() if isinstance(device_push, dict) else ""
+    norm_desc["devicePrefix"] = str(device_push.get("devicePrefix") or "").strip().strip("/") if isinstance(device_push, dict) else ""
+    norm_desc["scopeMode"] = str(device_push.get("scopeMode") or "push").strip().lower() if isinstance(device_push, dict) else "push"
+    full_dest = p2p_fs.normalize_remote_device_path(rel_path, norm_desc, ctx, for_write=True).lstrip("/")
 
     parent_dir = os.path.dirname(full_dest)
     link_id = ctx_info["linkId"]

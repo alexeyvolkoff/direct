@@ -2655,6 +2655,7 @@ class ChatStreamInput(BaseModel):
     rag_focus: dict | None = None
     attached_docs: list | None = None
     device_push: dict | None = None
+    device_fs: dict | None = None
     mcp_keys: dict | None = None
     auto_intent: bool | None = None
 
@@ -3052,6 +3053,29 @@ async def assistant_avatar(
         logging.error(f"Error serving avatar: {e}")
         default_path = os.path.join(core_service.APP_ROOT_DIR, core_service.AVATAR_DIR, "default.png")
         return serve_default_avatar(default_path, request, size=size)
+
+
+@app.get("/chat/file/{file_id}/{filename}")
+@app.get("/chat/file/{file_id}")
+async def get_ephemeral_chat_file(file_id: str, filename: str | None = None):
+    """Serve an ephemeral Craft-compiled office document for web-only guests without P2P storage."""
+    entry = core_service.get_ephemeral_file(file_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="File expired or not found")
+    safe_name = entry.get("filename") or os.path.basename(filename or "document") or "document"
+    mime = entry.get("mimetype") or "application/octet-stream"
+    from urllib.parse import quote
+    ascii_name = re.sub(r'[^A-Za-z0-9._\- ]+', '_', safe_name).strip() or "document"
+    utf8_name = quote(safe_name)
+    return Response(
+        content=entry["data"],
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
+            "Content-Length": str(len(entry["data"])),
+            "Cache-Control": "private, max-age=300",
+        },
+    )
 
 
 @app.get("/chat/image/{filename:path}")
@@ -4417,6 +4441,7 @@ async def chat_stream_post(request: Request, data: ChatStreamInput):
         rag_focus=data.rag_focus,
         attached_docs=data.attached_docs,
         device_push=data.device_push,
+        device_fs=data.device_fs,
         mcp_keys=data.mcp_keys,
         auto_intent=data.auto_intent,
     )
@@ -4434,15 +4459,17 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                       rag_focus: dict|None = None,
                       attached_docs: list|None = None,
                       device_push: dict|None = None,
+                      device_fs: dict|None = None,
                       mcp_keys: dict|None = None,
                       auto_intent: bool|None = None):
     agentic_tunnel.note_request(request, omd_key=omd_key, settings_payload=provided_settings)
-    logging.info(f"Chat stream request: omd_key={omd_key[:10] if omd_key else 'None'}..., device_push={device_push}")
+    logging.info(f"Chat stream request: omd_key={omd_key[:10] if omd_key else 'None'}..., device_push={bool(device_push)}, device_fs={bool(device_fs)}")
     chat = chat or "default"
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request)
     ctx.device_push = device_push
+    ctx.device_fs = device_fs
     ctx.mcp_keys = mcp_keys or (provided_settings.get("mcp_keys") if provided_settings else {}) or {}
 
     # В новой системе нет анонимов: определяем настоящее имя пользователя

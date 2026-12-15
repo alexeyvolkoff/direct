@@ -862,10 +862,81 @@ PLANE_TOOLS = [
   }
 ]
 
+# === EPHEMERAL DOWNLOADABLE FILES (Web-only guests without P2P storage) ===
+_ephemeral_file_cache: dict[str, dict] = {}
+_EPHEMERAL_FILE_MAX_ITEMS = 50
+_EPHEMERAL_FILE_MAX_TOTAL_BYTES = 100 * 1024 * 1024
+
+
+def cleanup_ephemeral_files() -> None:
+    now = time.time()
+    expired = [k for k, v in _ephemeral_file_cache.items() if v.get("expires_at", 0) < now]
+    for k in expired:
+        _ephemeral_file_cache.pop(k, None)
+
+
+def store_ephemeral_file(filename: str, data: bytes, ttl: int = 900) -> dict:
+    """Store a generated document in memory for direct HTTP/P2P-proxy download (TTL 15 min)."""
+    import secrets
+    cleanup_ephemeral_files()
+    safe_name = os.path.basename(str(filename or "document.docx")).strip() or "document.docx"
+    # Strip path-unsafe characters from URL segment
+    safe_name = re.sub(r'[^A-Za-z0-9._\-\u0400-\u04FF ]+', '_', safe_name).strip() or "document.docx"
+    mime = clean_mimetype(safe_name)
+
+    # Evict oldest entries if cache cap would be exceeded
+    while len(_ephemeral_file_cache) >= _EPHEMERAL_FILE_MAX_ITEMS or (
+        sum(len(v.get("data", b"")) for v in _ephemeral_file_cache.values()) + len(data)
+        > _EPHEMERAL_FILE_MAX_TOTAL_BYTES
+        and _ephemeral_file_cache
+    ):
+        oldest_key = min(_ephemeral_file_cache.items(), key=lambda kv: kv[1].get("created_at", 0))[0]
+        _ephemeral_file_cache.pop(oldest_key, None)
+
+    fid = secrets.token_urlsafe(12)
+    now = time.time()
+    _ephemeral_file_cache[fid] = {
+        "id": fid,
+        "filename": safe_name,
+        "data": bytes(data),
+        "mimetype": mime,
+        "size": len(data),
+        "created_at": now,
+        "expires_at": now + ttl,
+    }
+    return {
+        "id": fid,
+        "filename": safe_name,
+        "url": f"/chat/file/{fid}/{safe_name}",
+        "size": len(data),
+        "mimetype": mime,
+    }
+
+
+def get_ephemeral_file(file_id: str) -> dict | None:
+    cleanup_ephemeral_files()
+    return _ephemeral_file_cache.get(str(file_id or "").strip())
+
+
+def has_remote_or_local_storage(ctx: UserContext | None) -> bool:
+    """True when the user has either trusted local node access or an active remote P2P FS consent."""
+    if ctx is None:
+        return False
+    if getattr(ctx, "private_mode", False) is True:
+        return True
+    try:
+        import p2p_fs
+        return p2p_fs.has_p2p_fs(ctx)
+    except Exception:
+        return False
+
+
 # === MCP TOOLS ===
 def validate_omd_path(ctx: UserContext, path: str):
-    from typing import Optional
     if not ctx or not ctx.storage:
+        return None
+    # Web-only guest in ephemeral download mode (no local disk, no P2P device)
+    if not has_remote_or_local_storage(ctx):
         return None
         
     storage_id = ctx.storage.strip("/")
@@ -916,6 +987,19 @@ async def find_omd_file(ctx: UserContext, root_directory: str, condition: str) -
     return data["message"]["content"].strip()
 
 async def download_omd_file(ctx: UserContext, path: str) -> bytes:
+    # 1. Prefer direct P2P pull for remote user devices
+    try:
+        import p2p_fs
+        if p2p_fs.has_p2p_fs(ctx):
+            return await p2p_fs.read_file(ctx, path)
+    except Exception as p2p_err:
+        if not getattr(ctx, "private_mode", False):
+            raise IOError(f"Failed to download file over P2P: {p2p_err}") from p2p_err
+        logging.warning(f"[download_omd_file] P2P read failed for {path}, trying gateway fallback: {p2p_err}")
+
+    if not getattr(ctx, "private_mode", False):
+        raise IOError("Remote device storage requires active P2P connection (no linked device).")
+
     if not ctx.omd_key or not ctx.storage:
         raise ValueError("OMD storage not linked.")
         
@@ -944,6 +1028,20 @@ async def download_omd_file(ctx: UserContext, path: str) -> bytes:
                 raise IOError(f"Failed to download file from OMD: Status {resp.status} - {text}")
 
 async def upload_omd_file_binary(ctx: UserContext, path: str, data: bytes) -> str:
+    # 1. Prefer P2P write for remote user devices
+    try:
+        import p2p_fs
+        if p2p_fs.has_p2p_fs(ctx):
+            await p2p_fs.write_file(ctx, path, data)
+            return f"Successfully wrote binary file to {path} via P2P"
+    except Exception as p2p_err:
+        if not getattr(ctx, "private_mode", False):
+            return f"Error writing file over P2P: {p2p_err}"
+        logging.warning(f"[upload_omd_file_binary] P2P write failed for {path}, trying gateway fallback: {p2p_err}")
+
+    if not getattr(ctx, "private_mode", False):
+        return "Error: Remote device storage requires active P2P connection (no linked device)."
+
     if not ctx.omd_key or not ctx.storage:
         return "Error: OMD storage not linked."
         
@@ -990,13 +1088,57 @@ async def list_supported_tools(ctx: UserContext, mode: str = "work") -> str:
         output += f"- {name}: {desc}\n"
     return output
 
+def _format_omd_listing(path: str, items: list) -> str:
+    if not items:
+        return f"Result: Directory {path} is empty or does not exist."
+    try:
+        items = sorted(items, key=lambda x: x.get("date", ""), reverse=True)
+    except Exception as e:
+        logging.warning(f"Failed to sort OMD items: {e}")
+
+    result_str = f"Files in {path} (most recent first):\n"
+    base_dir = path.rstrip("/")
+    for item in items:
+        name = item.get("name", "")
+        type_ = item.get("type", "file")
+        size = item.get("size", "0")
+        date = item.get("date", "")
+        abs_path = f"{base_dir}/{name}" if base_dir else f"/{name}"
+        if type_ in ["dir", "directory"]:
+            result_str += f"- [DIRECTORY] [ABS_PATH]: {abs_path}\n"
+        else:
+            result_str += f"- [FILE] [ABS_PATH]: {abs_path} (Size: {size}, Last Modified: {date})\n"
+    return result_str
+
+
 async def list_omd_files(ctx: UserContext, path: str) -> str:
-    if not ctx.omd_key or not ctx.storage:
-        return "Error: OMD storage not linked."
-        
+    if not has_remote_or_local_storage(ctx):
+        return "Error: No local or remote P2P storage device is connected."
+
     path_err = validate_omd_path(ctx, path)
     if path_err:
         return path_err
+
+    norm_display_path = "/" + str(path or "").strip().lstrip("/")
+
+    # 1. Remote user device via pooled P2P FS tunnel (whenever not targeting local AI node disk)
+    try:
+        import craft_service as cs
+        import p2p_fs
+        local_dir = cs.resolve_local_path(ctx, norm_display_path)
+        if not local_dir and p2p_fs.has_p2p_fs(ctx):
+            items = await p2p_fs.list_dir(ctx, norm_display_path)
+            return _format_omd_listing(norm_display_path, items)
+    except Exception as p2p_err:
+        if not getattr(ctx, "private_mode", False):
+            return f"Error listing remote directory {norm_display_path} over P2P: {p2p_err}"
+        logging.warning(f"[list_omd_files] P2P list failed for {norm_display_path}, falling back to gateway: {p2p_err}")
+
+    if not getattr(ctx, "private_mode", False):
+        return "Error: Remote device storage requires active P2P connection."
+
+    if not ctx.omd_key or not ctx.storage:
+        return "Error: OMD storage not linked."
     
     try:
         storage_id = ctx.storage.strip("/")
@@ -1093,31 +1235,65 @@ async def list_omd_files(ctx: UserContext, path: str) -> str:
         return f"Exception listing files: {e}"
 
 async def read_omd_file(ctx: UserContext, path: str) -> str:
-    if not ctx.omd_key or not ctx.storage:
-        return "Error: OMD storage not linked."
+    if not has_remote_or_local_storage(ctx):
+        return "Error: No local or remote P2P storage device is connected."
         
     path_err = validate_omd_path(ctx, path)
     if path_err:
         return path_err
 
-    # Real-document reading via the Craft engines (Word/Grid/Deck CLIs): full text
-    # with correct tables, lists and formatting, better than ?totext. Falls back
-    # to the gateway path below when a CLI is missing or fails. The CLI runs in a
-    # worker thread — a document conversion must not stall the API event loop.
+    name = path.rsplit("/", 1)[-1]
+
+    # 1. Resolve local disk OR remote P2P bytes first (keeps Craft CLI confined to private tmpdir)
+    local = None
+    remote_p2p_data: bytes | None = None
     try:
         import craft_service as cs
-        name = path.rsplit("/", 1)[-1]
-        kind = cs.kind_for_filename(name)
-        if kind and cs._cli_path(kind):
-            local = cs.resolve_local_path(ctx, path)
-            if local:
-                with open(local, "rb") as f:
-                    data = f.read()
-            else:
-                data = await download_omd_file(ctx, path)
-            return await asyncio.to_thread(cs.read_document_text, kind, data, name)
+        local = cs.resolve_local_path(ctx, path)
+    except Exception:
+        cs = None
+
+    if not local:
+        try:
+            import p2p_fs
+            if p2p_fs.has_p2p_fs(ctx):
+                remote_p2p_data = await p2p_fs.read_file(ctx, path)
+        except Exception as p2p_err:
+            if not getattr(ctx, "private_mode", False):
+                return f"Error reading remote file {path} over P2P: {p2p_err}"
+            logging.warning(f"[read_omd_file] P2P read failed for {path}, trying gateway fallback: {p2p_err}")
+
+    # 2. Real-document reading via Craft engines (Word/Grid/Deck CLIs in private tmpdir)
+    try:
+        if cs is not None:
+            kind = cs.kind_for_filename(name)
+            if kind and cs._cli_path(kind):
+                if local:
+                    with open(local, "rb") as f:
+                        data = f.read()
+                elif remote_p2p_data is not None:
+                    data = remote_p2p_data
+                else:
+                    data = await download_omd_file(ctx, path)
+                return await asyncio.to_thread(cs.read_document_text, kind, data, name)
     except Exception as craft_err:
         print(f"[craft] read fallback for {path}: {craft_err}", flush=True)
+
+    # 3. Non-Craft files already pulled via P2P (PDFs, plain text, code, JSON, etc.)
+    if remote_p2p_data is not None:
+        try:
+            converted = await asyncio.to_thread(unified_memory.convert_bytes_to_text, remote_p2p_data, name)
+            if converted and converted.strip():
+                return converted
+        except Exception as conv_err:
+            logging.warning(f"[read_omd_file] convert_bytes_to_text failed for {path}: {conv_err}")
+        return remote_p2p_data.decode("utf-8", errors="replace")
+
+    if not getattr(ctx, "private_mode", False):
+        return "Error: Remote device storage requires active P2P connection."
+
+    if not ctx.omd_key or not ctx.storage:
+        return "Error: OMD storage not linked."
 
     try:
         storage_id = ctx.storage.strip("/")
@@ -1228,30 +1404,35 @@ async def _save_omd_binary_data(ctx: UserContext, path: str, data: bytes) -> str
         logging.error(f"[_save_omd_binary_data] Local write failed: {e}")
         return f"Error writing file locally: {e}"
 
-    # 2. Remote / Guest mode: save strictly via P2P (device_push)
-    device_push = getattr(ctx, "device_push", None)
-    if not device_push:
-        return (
-            f"Error: Remote device storage requires active P2P consent (device_push). "
-            f"Unable to write to '{path}' without P2P tunnel."
-        )
-
+    # 2. Remote user device: save over pooled P2P session (device_fs / device_push)
     try:
-        import device_push as dp
-        success = await dp.push_file_to_device_path(
-            omd_key=ctx.omd_key or "",
-            device_push=device_push,
-            rel_path=path,
-            data=data,
-            ctx=ctx,
-        )
-        if success:
-            return f"Successfully wrote to {path} via P2P"
-        else:
-            return f"Error: Failed to write to {path} over P2P tunnel"
+        import p2p_fs
+        if p2p_fs.has_p2p_fs(ctx):
+            remote_dest = await p2p_fs.write_file(ctx, path, data)
+            return f"Successfully wrote to {remote_dest} via P2P"
     except Exception as e:
         logging.error(f"[_save_omd_binary_data] P2P write exception: {e}")
-        return f"Exception writing file over P2P: {e}"
+        return f"Error writing file over P2P: {e}"
+
+    # 3. Web-only guest without connected storage device: serve compiled file via ephemeral download link
+    if not getattr(ctx, "private_mode", False):
+        try:
+            meta = store_ephemeral_file(os.path.basename(path) or "document.docx", data)
+            if not hasattr(ctx, "ephemeral_files") or not isinstance(ctx.ephemeral_files, list):
+                ctx.ephemeral_files = []
+            ctx.ephemeral_files.append(meta)
+            logging.info(
+                f"[_save_omd_binary_data] Stored ephemeral downloadable file: {meta['filename']} -> {meta['url']} ({meta['size']} bytes)"
+            )
+            return f"Successfully created downloadable file '{meta['filename']}' ({meta['url']})"
+        except Exception as e:
+            logging.error(f"[_save_omd_binary_data] Ephemeral store failed: {e}")
+            return f"Error creating downloadable file: {e}"
+
+    return (
+        f"Error: Remote device storage requires active P2P consent (device_fs/device_push). "
+        f"Unable to write to '{path}' without P2P tunnel."
+    )
 
 async def _read_omd_binary_data(ctx: UserContext, path: str) -> bytes:
     import craft_service as cs
@@ -1259,6 +1440,15 @@ async def _read_omd_binary_data(ctx: UserContext, path: str) -> bytes:
     if local and os.path.isfile(local):
         with open(local, "rb") as f:
             return f.read()
+    try:
+        import p2p_fs
+        if p2p_fs.has_p2p_fs(ctx):
+            data = await p2p_fs.read_file(ctx, path)
+            return data or b""
+    except Exception as p2p_err:
+        logging.warning(f"[_read_omd_binary_data] P2P read failed for {path}: {p2p_err}")
+        if not getattr(ctx, "private_mode", False):
+            return b""
     data = await download_omd_file(ctx, path)
     if not data or data.startswith(b"<!DOCTYPE") or data.startswith(b"<html") or data.startswith(b"Error"):
         logging.warning(f"[_read_omd_binary_data] Download failed or returned non-binary for {path}")
@@ -1963,6 +2153,34 @@ async def check_and_execute_mcp(
     router_tool_group: str = "",
     router_first_tool: str = "",
 ) -> AsyncGenerator[dict, None]:
+    try:
+        async for ev in _check_and_execute_mcp_impl(
+            ctx,
+            message,
+            mode=mode,
+            provided_history=provided_history,
+            router_tool_group=router_tool_group,
+            router_first_tool=router_first_tool,
+        ):
+            yield ev
+    finally:
+        try:
+            import p2p_fs
+            await p2p_fs.close_session(ctx)
+        except Exception as _close_err:
+            logging.debug(f"[MCP] p2p_fs close_session cleanup error: {_close_err}")
+
+
+async def _check_and_execute_mcp_impl(
+    ctx: UserContext,
+    message: str,
+    mode: str = "work",
+    provided_history: list | None = None,
+    router_tool_group: str = "",
+    router_first_tool: str = "",
+) -> AsyncGenerator[dict, None]:
+    if ctx is not None:
+        ctx.ephemeral_files = []
     # Clean the routing prefix / slash command from the beginning of the message to prevent LLM confusion
     clean_message = message.strip()
     if mode == "fun":
@@ -2052,11 +2270,21 @@ async def check_and_execute_mcp(
         if personality:
             system_instruction += f"\n- PERSONALITY:\n{personality}"
     
-    if ctx and ctx.storage:
+    has_storage = has_remote_or_local_storage(ctx)
+    if has_storage and ctx and ctx.storage:
         storage_id = ctx.storage.strip("/")
         if storage_id:
             storage_root = "/" + storage_id.split("/")[0] if "/" in storage_id else "/" + storage_id
             system_instruction += f"\n\n- ACTIVE SESSION STORAGE ROOT: '{storage_root}'. All absolute paths you access, list, search inside, or write to MUST start with this root directory. Do NOT guess or use fake directories like '/OnMyDisk' or '/Linux-desktop'."
+    elif not has_storage:
+        system_instruction += (
+            "\n\n- STORAGE MODE (EPHEMERAL DOWNLOAD): The user does not currently have a remote storage device attached. "
+            "You CANNOT list folders, read remote files, or open templates on their disk. "
+            "However, you CAN create brand-new downloadable office documents (.docx, .odt, .xlsx, .csv, .pptx, .txt, .md) "
+            "by calling `write_omd_file` with a clean filename (e.g. '/report.docx' or '/budget.xlsx') and the full content; "
+            "the system will compile the real office document and deliver a direct download button to the user. "
+            "If the user asked to read or edit an existing file on their device, clearly explain that no storage device is connected yet."
+        )
 
     is_russian = bool(re.search(r"[а-яё]", clean_message, re.IGNORECASE))
     if is_russian:
@@ -2129,12 +2357,15 @@ async def check_and_execute_mcp(
             available_tools = list(MCP_TOOLS) + list(PLANE_TOOLS)
         else:
             available_tools = list(MCP_TOOLS)
+        if not has_storage:
+            _REMOTE_ONLY_TOOLS = {"list_omd_files", "find_omd_file", "read_omd_file", "create_document_from_template"}
+            available_tools = [t for t in available_tools if t["function"]["name"] not in _REMOTE_ONLY_TOOLS]
         if turn == 0:
-             logging.info(f"[MCP ROUTER] group={r_group or 'default'} first_tool={r_first or 'none'} available_tools={len(available_tools)}")
+             logging.info(f"[MCP ROUTER] group={r_group or 'default'} first_tool={r_first or 'none'} available_tools={len(available_tools)} has_storage={has_storage}")
              guidance += "MANDATORY: Analyze the request and create a detailed `[PLAN]` checklist. Your plan MUST cover every part of the user's request (e.g., if they ask to 'extract' or 'find amount', your plan MUST include `read_omd_file`). You may call the first tool in Turn 0 or execute it in Turn 1."
              # [PROACTIVE DISCOVERY GATE]
              discovery_enforced = False
-             if potential_paths and not known_files:
+             if has_storage and potential_paths and not known_files:
                   is_dir_like = any(p.endswith("/") or not os.path.splitext(p)[1] for p in potential_paths)
                   if is_dir_like:
                        available_tools = [t for t in MCP_TOOLS if t["function"]["name"] == "find_omd_file" or t["function"]["name"] == "list_omd_files"]
@@ -2710,7 +2941,7 @@ async def check_and_execute_mcp(
              elif name == "write_omd_file":
                  # [TURN 1 SHIELD]
                  # Prevent early writes if source paths are mentioned but not yet processed.
-                 if turn == 0 and potential_paths:
+                 if has_storage and turn == 0 and potential_paths:
                       res = "Error: It is FORBIDDEN to write on Turn 1 when source paths are mentioned. You MUST use list_omd_files or read_omd_file first to gather data and avoid hallucination."
                       logging.warning(f"[MCP] Turn 1 Write Blocked: {args.get('path')}")
                  else:
@@ -2772,7 +3003,7 @@ async def check_and_execute_mcp(
              elif name == "search_memory":
                  # [TURN 1 SEARCH SHIELD]
                  # Prevent using memory search on Turn 1 if user provided an explicit file path.
-                 if turn == 0 and potential_paths:
+                 if has_storage and turn == 0 and potential_paths:
                       res = "Error: A file path was provided. You MUST use list_omd_files or read_omd_file first. Do NOT use search_memory if you have a path to explore."
                       logging.warning(f"[MCP] Turn 1 Search Blocked (Path present)")
                  else:
@@ -3066,10 +3297,32 @@ async def check_and_execute_mcp(
                     temp_source_paths.append(p)
         ctx.temp_sources = []
 
+    ephemeral_entries = list(getattr(ctx, "ephemeral_files", []) or []) if ctx else []
+    if ctx is not None:
+        ctx.ephemeral_files = []
+    ephemeral_basenames = {str(e.get("filename") or "").lower() for e in ephemeral_entries if isinstance(e, dict)}
+
     all_accessed_paths = list(dict.fromkeys(changed_files + list(known_files) + temp_source_paths))
     changed_objects = []
+    for meta in ephemeral_entries:
+        if not isinstance(meta, dict) or not meta.get("url"):
+            continue
+        changed_objects.append({
+            "title": meta.get("filename") or "document",
+            "owner": ctx.user_id,
+            "clickable": True,
+            "url": meta["url"],
+            "fullPath": meta["url"],
+            "path": meta["url"],
+            "document_id": meta["url"],
+            "size": int(meta.get("size") or 0),
+            "mimetype": meta.get("mimetype") or clean_mimetype(meta.get("filename") or ""),
+            "ephemeral": True,
+        })
     for path in all_accessed_paths:
         filename = os.path.basename(path)
+        if filename.lower() in ephemeral_basenames:
+            continue
         mimetype = clean_mimetype(filename)
         
         changed_objects.append({
@@ -12728,15 +12981,30 @@ _FILE_OR_DOC_TOOL_HINT_RE = re.compile(
 )
 
 
+_EXPLICIT_DOWNLOADABLE_DOC_RE = re.compile(
+    r"(?:"
+    r"\.(?:docx|odt|rtf|xlsx|csv|tsv|pptx|pdf)\b"
+    r"|\b(?:docx|xlsx|pptx|odt|word\s+doc(?:ument)?|excel\s+(?:file|sheet|spreadsheet)|powerpoint|export\s+(?:to|as)\s+(?:pdf|docx|xlsx|csv|pptx|odt)|downloadable\s+(?:file|document))\b"
+    r"|(?:файл\w*\s+(?:word|excel|docx|xlsx|pptx|pdf|odt|csv)|в\s+формат[еа]\s+(?:docx|xlsx|pptx|pdf|odt|csv)|экспорт\w*\s+в\s+(?:docx|xlsx|pptx|pdf|odt|csv)|скача\w*\s+(?:файл|документ|таблиц|презентац))"
+    r")",
+    re.IGNORECASE,
+)
+
+
 def _should_downgrade_pathless_file_tool_to_chat(
     prompt: str,
     tool_group: str = "",
     has_path_or_url: bool = False,
+    ctx: UserContext | None = None,
 ) -> bool:
     """Prevents L0/L1 routers from hijacking ordinary conversational follow-ups (e.g.
     'output the code', 'ok wheres the code then', 'do it all in logical order', 'run it')
     into MCP file-system tools when the prompt contains neither a path/URL nor any
-    file/document/storage/Plane reference."""
+    file/document/storage/Plane reference.
+
+    Also prevents web-only guests without local or P2P storage from crashing into
+    storage tools on generic words like 'table', 'report', or 'contract' unless they
+    explicitly asked for a downloadable office document (.docx/.xlsx/.pptx/etc.)."""
     if has_path_or_url:
         return False
     p = (prompt or "").strip()
@@ -12745,7 +13013,11 @@ def _should_downgrade_pathless_file_tool_to_chat(
     grp = (tool_group or "").strip().lower()
     if grp == "plane":
         return False
-    return not bool(_FILE_OR_DOC_TOOL_HINT_RE.search(p))
+    if not _FILE_OR_DOC_TOOL_HINT_RE.search(p):
+        return True
+    if ctx is not None and not has_remote_or_local_storage(ctx):
+        return not bool(_EXPLICIT_DOWNLOADABLE_DOC_RE.search(p))
+    return False
 
 
 async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "default", provided_history: list|None = None) -> str:
@@ -12785,7 +13057,7 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
                     and dec.tool_group_conf >= 0.88
                     and not has_path_or_url
                 ):
-                    if _should_downgrade_pathless_file_tool_to_chat(prompt, dec.tool_group, has_path_or_url):
+                    if _should_downgrade_pathless_file_tool_to_chat(prompt, dec.tool_group, has_path_or_url, ctx=ctx):
                         logging.info(
                             f"[Router Guard] Downgraded pathless non-file L0 'tools' (group={dec.tool_group}) -> 'chat'"
                         )
@@ -12809,7 +13081,7 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
         l1_first = tiny_out.splitlines()[0].strip().lower().split(":", 1)[0]
         if l1_first in ("tools", "doc"):
             l1_group, _ = parse_router_tool_hint(tiny_out)
-            if _should_downgrade_pathless_file_tool_to_chat(prompt, l1_group, has_path_or_url):
+            if _should_downgrade_pathless_file_tool_to_chat(prompt, l1_group, has_path_or_url, ctx=ctx):
                 logging.info(
                     f"[Router Guard] Downgraded pathless non-file L1 '{l1_first}' (group={l1_group or 'default'}) -> 'chat'"
                 )

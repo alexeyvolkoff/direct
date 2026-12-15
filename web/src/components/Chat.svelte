@@ -1462,7 +1462,7 @@
         return null;
       }
       const storage = resolveEffectiveStorage(DEFAULT_STORAGE_PATH);
-      const { device } = parseStoragePath(storage);
+      const { device, deviceName } = parseStoragePath(storage, storageDevice);
       const targetDev = device || storageDevice || null;
       const aiNodeId = targetLinkId || targetDevice?.linkId || httpDrive?.targetLinkId || "";
 
@@ -1477,11 +1477,57 @@
       const grant = issueConsent(folder, { writable: true, openWindow: false });
       if (!grant?.token) return null;
       const didPub = (typeof window !== "undefined" && (window.identity?.mainPub || window.identity?.pair?.pub)) || "";
-      const pushObj = { linkId, consentToken: grant.token, folder, didPub };
+      const devName = targetDev?.name || deviceName || "";
+      const devPrefix = targetDev?.prefix ? targetDev.prefix.replace(/^\/+/, "") : "";
+      const pushObj = {
+        linkId,
+        consentToken: grant.token,
+        folder,
+        didPub,
+        deviceName: devName,
+        devicePrefix: devPrefix,
+        scopeMode: "push",
+      };
       console.log("[Chat] buildDevicePush created for", targetDev?.name || linkId, pushObj);
       return pushObj;
     } catch (e) {
       console.warn("[Chat] buildDevicePush error:", e);
+      return null;
+    }
+  }
+
+  // Одноразовый consent-грант для файловых / Craft MCP-инструментов в режиме Work:
+  // даёт AI-ноде доступ (read/list/write) к удалённому устройству пользователя
+  // по единому P2P-туннелю на время одного запроса (закрывается сразу после ответа).
+  function buildDeviceFs() {
+    try {
+      if (effectiveContentMode === "fun") return null;
+      if (isStorageOnAiNode()) return null;
+      const storage = resolveEffectiveStorage(DEFAULT_STORAGE_PATH);
+      const { device, deviceName } = parseStoragePath(storage, storageDevice);
+      const targetDev = device || storageDevice || null;
+      const aiNodeId = targetLinkId || targetDevice?.linkId || httpDrive?.targetLinkId || "";
+
+      const server = getClientDeviceServer();
+      const linkId = (targetDev && !targetDev.local && targetDev.linkId) ? targetDev.linkId : server?.linkId;
+      if (!linkId || (aiNodeId && linkId === aiNodeId)) return null;
+
+      const grant = issueConsent("/", { writable: true, openWindow: false });
+      if (!grant?.token) return null;
+      const didPub = (typeof window !== "undefined" && (window.identity?.mainPub || window.identity?.pair?.pub)) || "";
+      const devName = targetDev?.name || deviceName || "";
+      const devPrefix = targetDev?.prefix ? targetDev.prefix.replace(/^\/+/, "") : "";
+      return {
+        linkId,
+        consentToken: grant.token,
+        folder: "/",
+        didPub,
+        deviceName: devName,
+        devicePrefix: devPrefix,
+        scopeMode: "fs",
+      };
+    } catch (e) {
+      console.warn("[Chat] buildDeviceFs error:", e);
       return null;
     }
   }
@@ -2936,6 +2982,8 @@
             } else {
               const devicePush = buildDevicePush();
               if (devicePush) out.device_push = devicePush;
+              const deviceFs = buildDeviceFs();
+              if (deviceFs) out.device_fs = deviceFs;
             }
 
             // MCP application keys (Plane, Grade.app, etc.) from DiD graph
@@ -4815,6 +4863,7 @@ function lastFreshTitle(messages) {
     if (src.clickable === false) return false;
     let raw = (typeof src === "string") ? src : (src.fullPath || src.path || src.realPath || src.document_id || src.url || "");
     if (!raw) return false;
+    if (raw.startsWith("/chat/file/")) return true;
     if (raw.startsWith("http://") || raw.startsWith("https://")) {
       try {
         const u = new URL(raw);
@@ -5119,6 +5168,34 @@ function lastFreshTitle(messages) {
     };
   }
 
+  async function downloadEphemeralChatFile(endpoint, filename) {
+    try {
+      let res;
+      if (httpDrive && typeof httpDrive.fetch === "function") {
+        res = await httpDrive.fetch(endpoint);
+      } else {
+        res = await fetch(endpoint);
+      }
+      if (!res || !res.ok) {
+        console.warn("[Chat] Ephemeral file download failed:", res?.status, endpoint);
+        return;
+      }
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) return;
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename || endpoint.split("/").pop() || "document";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+    } catch (e) {
+      console.warn("[Chat] Ephemeral file download error:", e);
+    }
+  }
+
   function handleSourceClick(src, msg) {
     if (!src) return;
     if (!isSourceAccessible(src)) return;
@@ -5133,6 +5210,11 @@ function lastFreshTitle(messages) {
       }
     }
     if (!path.startsWith("/")) path = "/" + path;
+    if (path.startsWith("/chat/file/")) {
+      const dlName = (typeof src === "object" && src.title) ? src.title : (path.split("/").pop() || "document");
+      downloadEphemeralChatFile(path, dlName);
+      return;
+    }
     // If the inline chip only has a bare filename (e.g. /IMG_20260914_141341.jpg),
     // resolve the full path from this message's RAG sources by basename!
     const segCount = path.split("/").filter(Boolean).length;
