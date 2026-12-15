@@ -16149,9 +16149,9 @@ async def compose_media_story(
         "",
         "Rules:",
         "1. Start with `# <Story Title>` and a short `> <tagline>`.",
-        "2. Embed the media frames in chronological order into the narrative using their exact token `![<Scene caption>](./FRAME_1)` on their own lines (never invent or modify filenames).",
-        f"3. Place video token(s) ({', '.join(video_tokens)}) as the closing finale." if video_tokens else "3. End with the final frame and a memorable closing paragraph.",
-        "4. Incorporate real facts (people, landmarks, events, locations, and companion notes) naturally.",
+        f"2. You MUST embed EVERY SINGLE one of the {len(frame_filenames)} media frames in exact chronological order from `./FRAME_1` through `./FRAME_{len(frame_filenames)}` using `![<Scene caption>](./FRAME_k)` on its own line. Do NOT skip, merge, or omit any frame, and never invent or modify filenames.",
+        f"3. Place video token(s) ({', '.join(video_tokens)}) as the closing finale." if video_tokens else f"3. End with `./FRAME_{len(frame_filenames)}` and a memorable closing paragraph.",
+        "4. Incorporate real facts (people, landmarks, events, locations, and companion notes) naturally, without em-dashes.",
     ]))
 
     messages = [
@@ -16164,7 +16164,7 @@ async def compose_media_story(
         h_key = _resolve_horde_api_key(ctx)
         full_content = ""
         async for chunk in horde_client.horde_generate_stream(
-            {"messages": messages, "options": {"temperature": 0.7, "num_predict": 2200}},
+            {"messages": messages, "options": {"temperature": 0.7, "num_predict": 3200}},
             api_key=h_key,
             preferred_model=h_model,
         ):
@@ -16177,7 +16177,7 @@ async def compose_media_story(
         "messages": messages,
         "model": get_llm_model(ctx),
         "stream": False,
-        "options": {"temperature": 0.65, "num_predict": 2400},
+        "options": {"temperature": 0.65, "num_predict": 3200},
     }
     data = await llm_request(req_payload)
     if isinstance(data, dict):
