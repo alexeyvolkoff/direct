@@ -507,3 +507,52 @@ def test_mcp_surfaces_llm_503_gpu_busy_instead_of_completed_successfully(monkeyp
     # Must NOT make a second doomed summary LLM call after 503
     assert calls[0] == 1
 
+
+def test_director_repetition_loop_detector_and_auto_retry(monkeypatch):
+    import core_service
+    from types import SimpleNamespace
+
+    gibberish = (
+        "Maddie is the very first of all the things that are made from all the materials "
+        "used for the purpose of being something that's been made by everything "
+        "that's been made by everything that's been made by everything that's been made by everything"
+    )
+    normal_prompt = (
+        "Pixar Disney 3D style semirealistic. Cinematic medium shot in a dimly lit bedroom "
+        "with warm golden bokeh fairy lights and soft bedside lamp glow. A blond man in a navy "
+        "t-shirt sits on the edge of the bed while Maddie rests her head calmly on his shoulder, "
+        "smiling warmly as the camera pushes in smoothly."
+    )
+    assert core_service._detect_director_repetition_loop(gibberish) is True
+    assert core_service._detect_director_repetition_loop(normal_prompt) is False
+
+    seen_payloads = []
+
+    async def _fake_llm(ctx, payload):
+        seen_payloads.append(payload)
+        if len(seen_payloads) == 1:
+            return {"message": {"content": json.dumps({"reply": "OK", "prompt": gibberish})}}
+        return {"message": {"content": json.dumps({"reply": "Готово!", "prompt": normal_prompt})}}
+
+    monkeypatch.setattr(core_service, "llm_or_horde_request", _fake_llm)
+    ctx = SimpleNamespace(user_id="owner", omd_key="tok", storage="", settings={"content_mode": "fun", "language": "ru"})
+
+    res = asyncio.run(
+        core_service.krea_director_rewrite_prompt(
+            ctx,
+            instruction="сделай плавный крупный план",
+            current_prompt="Pixar bedroom scene",
+            base_model="video",
+        )
+    )
+    assert len(seen_payloads) == 2
+    # First attempt must pass frequency_penalty + repeat_penalty + 6144 ctx
+    assert seen_payloads[0]["options"]["num_ctx"] == 6144
+    assert seen_payloads[0]["options"]["frequency_penalty"] > 0
+    assert seen_payloads[0]["options"]["repeat_penalty"] > 1.0
+    # Retry drops temperature & tightens penalties and recovers clean prompt
+    assert seen_payloads[1]["options"]["temperature"] < seen_payloads[0]["options"]["temperature"]
+    assert "images" not in seen_payloads[1]["messages"][-1]
+    assert res["prompt"] == normal_prompt
+
+

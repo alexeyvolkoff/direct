@@ -15535,6 +15535,63 @@ _DIRECTOR_SHARED_RULES = (
 )
 
 
+def _detect_director_repetition_loop(text: str) -> bool:
+    """Detect token/phrase repetition spirals (e.g. abliterated Gemma 4 repeating a clause
+    dozens of times without punctuation) before garbage can ever overwrite the Studio composer."""
+    s = (text or "").strip()
+    if len(s) < 60:
+        return False
+    words = re.findall(r"[a-zа-яё0-9']+", s.lower())
+    if len(words) >= 12:
+        # 1. Consecutive adjacent repeats of any 2..12-word phrase (3+ times back-to-back)
+        for n in range(2, 13):
+            if len(words) < n * 3:
+                continue
+            run = 1
+            for i in range(n, len(words) - n + 1):
+                if words[i:i + n] == words[i - n:i]:
+                    run += 1
+                    if run >= 3:
+                        return True
+                else:
+                    run = 1
+        # 2. High-frequency non-adjacent clause spiral (same 4-word n-gram >= 4 times)
+        if len(words) >= 16:
+            counts: dict[tuple[str, ...], int] = {}
+            for i in range(len(words) - 3):
+                ng = tuple(words[i:i + 4])
+                c = counts.get(ng, 0) + 1
+                if c >= 4:
+                    return True
+                counts[ng] = c
+    return False
+
+
+def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -> tuple[str, str]:
+    parsed = _extract_json_object(raw)
+    if parsed and isinstance(parsed.get("prompt"), str) and parsed["prompt"].strip():
+        return parsed["prompt"].strip(), str(parsed.get("reply") or "").strip()
+    cleaned_raw = re.sub(r"<think>[\s\S]*?</think>", "", raw).strip()
+    cleaned_raw = re.sub(r"^```(?:json|text)?\s*|\s*```$", "", cleaned_raw).strip()
+    m_prompt = re.search(r'"prompt"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
+    m_reply = re.search(r'"reply"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
+    if m_prompt and m_prompt.group(1).strip():
+        def _unescape_json_str(s: str) -> str:
+            try:
+                return json.loads(f'"{s}"')
+            except Exception:
+                return s.replace('\\n', '\n').replace('\\"', '"').replace('\\\\', '\\')
+        new_prompt = _unescape_json_str(m_prompt.group(1)).strip()
+        reply = _unescape_json_str(m_reply.group(1)).strip() if (m_reply and m_reply.group(1).strip()) else (
+            "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
+        )
+        return new_prompt, reply
+    return (
+        cleaned_raw or current_prompt,
+        "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!",
+    )
+
+
 async def krea_director_rewrite_prompt(
     ctx: UserContext,
     instruction: str,
@@ -15831,10 +15888,12 @@ async def krea_director_rewrite_prompt(
         "stream": False,
         "think": False,
         "options": {
-            "num_ctx": 4096,
-            "temperature": 0.85,
-            "top_p": 0.95,
-            "presence_penalty": 0.35,
+            "num_ctx": 6144,
+            "temperature": 0.70,
+            "top_p": 0.90,
+            "presence_penalty": 0.30,
+            "frequency_penalty": 0.18,
+            "repeat_penalty": 1.15,
             "num_predict": 700,
         },
     }
@@ -15856,29 +15915,48 @@ async def krea_director_rewrite_prompt(
     if not raw:
         raise RuntimeError("Режиссёр (LLM) вернул пустой ответ — попробуйте повторить запрос.")
 
-    parsed = _extract_json_object(raw)
-    if parsed and isinstance(parsed.get("prompt"), str) and parsed["prompt"].strip():
-        new_prompt = parsed["prompt"].strip()
-        reply = str(parsed.get("reply") or "").strip()
-    else:
-        # Recover cleanly even if JSON was truncated at max_tokens so raw `{"reply": ...}` never leaks into composer
-        cleaned_raw = re.sub(r"<think>[\s\S]*?</think>", "", raw).strip()
-        cleaned_raw = re.sub(r"^```(?:json|text)?\s*|\s*```$", "", cleaned_raw).strip()
-        m_prompt = re.search(r'"prompt"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
-        m_reply = re.search(r'"reply"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
-        if m_prompt and m_prompt.group(1).strip():
-            def _unescape_json_str(s: str) -> str:
-                try:
-                    return json.loads(f'"{s}"')
-                except Exception:
-                    return s.replace('\\n', '\n').replace('\\"', '"').replace('\\\\', '\\')
-            new_prompt = _unescape_json_str(m_prompt.group(1)).strip()
-            reply = _unescape_json_str(m_reply.group(1)).strip() if (m_reply and m_reply.group(1).strip()) else (
-                "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
-            )
+    new_prompt, reply = _parse_director_rewrite_output(raw, current_prompt, is_ru)
+
+    # Guard against phrase/n-gram repetition spirals (e.g. abliterated Gemma 4 on multi-image vision):
+    # automatically retry once cleanly (text-only with stricter anti-repetition penalties), and never dump garbage.
+    if _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt):
+        logging.warning(
+            f"[Director] Repetition loop detected in LLM output (model={model}, images={len(vision_b64_list)}) — retrying cleanly..."
+        )
+        retry_msg = dict(user_message)
+        retry_msg.pop("images", None)
+        retry_payload = {
+            **payload,
+            "messages": messages[:-1] + [retry_msg],
+            "options": {
+                **payload["options"],
+                "temperature": 0.55,
+                "top_p": 0.85,
+                "presence_penalty": 0.35,
+                "frequency_penalty": 0.20,
+                "repeat_penalty": 1.18,
+            },
+        }
+        retry_data = await llm_or_horde_request(ctx, retry_payload)
+        retry_raw = ""
+        if retry_data and isinstance(retry_data, dict) and not retry_data.get("error"):
+            retry_raw = ((retry_data.get("message", {}) or {}).get("content", "") or retry_data.get("content", "")).strip()
+        if retry_raw:
+            cand_prompt, cand_reply = _parse_director_rewrite_output(retry_raw, current_prompt, is_ru)
+            if not _detect_director_repetition_loop(retry_raw) and not _detect_director_repetition_loop(cand_prompt):
+                new_prompt, reply = cand_prompt, cand_reply
+            else:
+                raise RuntimeError(
+                    "Режиссёр зациклился при генерации промпта — попробуйте переформулировать запрос короче."
+                    if is_ru else
+                    "Director LLM hit a repetition loop — please retry with a shorter instruction."
+                )
         else:
-            new_prompt = cleaned_raw or current_prompt
-            reply = "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
+            raise RuntimeError(
+                "Режиссёр зациклился при генерации промпта — попробуйте повторить запрос."
+                if is_ru else
+                "Director LLM hit a repetition loop — please retry."
+            )
 
     # Strip runaway duplicate trailing sentences if the model ever starts repeating itself
     if new_prompt:
@@ -16034,7 +16112,14 @@ async def krea_director_storyboard(
             "messages": [{"role": "system", "content": sys_p}, {"role": "user", "content": "\n\n".join(u_parts)}],
             "stream": False,
             "think": False,
-            "options": {"temperature": 0.75, "top_p": 0.92, "num_predict": 900},
+            "options": {
+                "temperature": 0.70,
+                "top_p": 0.90,
+                "presence_penalty": 0.25,
+                "frequency_penalty": 0.16,
+                "repeat_penalty": 1.14,
+                "num_predict": 900,
+            },
         })
         raw = ((data or {}).get("message", {}) or {}).get("content", "") if isinstance(data, dict) else ""
         parsed = _extract_json_object(raw) or {}
@@ -16117,8 +16202,11 @@ async def krea_director_storyboard(
         "think": False,
         "options": {
             "num_ctx": 6144,
-            "temperature": 0.75,
-            "top_p": 0.92,
+            "temperature": 0.70,
+            "top_p": 0.90,
+            "presence_penalty": 0.25,
+            "frequency_penalty": 0.16,
+            "repeat_penalty": 1.14,
             "num_predict": 2400,
         },
     })
