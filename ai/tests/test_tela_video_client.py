@@ -129,6 +129,47 @@ def test_build_tela_render_cmd_fl2va_ref2va_and_unlocked():
     assert "/tmp/outfit.png:match" in cmd_r
     assert "--first-frame" not in cmd_r
 
+
+def test_prefers_unlocked_v32_and_stacks_dr34ml4y():
+    doc = {
+        **MOCK_DOCTOR,
+        "models": {
+            **MOCK_DOCTOR["models"],
+            "loras": [
+                *MOCK_DOCTOR["models"]["loras"],
+                "M3_Unlocked_V3.2_B.safetensors",
+                "H3_DR34ML4Y_P1.safetensors",
+            ],
+        },
+    }
+    assets = tvc._pick_tela_assets_from_doctor(
+        doc,
+        tela_bin="/usr/local/bin/tela",
+        models_dir="/models",
+        cache_dir="/cache",
+        spill_dir="/cache/spill",
+    )
+    assert assets is not None
+    assert assets["lora_unlocked"] == "M3_Unlocked_V3.2_B.safetensors"
+    assert assets["lora_dr34ml4y"] == "H3_DR34ML4Y_P1.safetensors"
+
+    cmd, meta = tvc.build_tela_render_cmd(
+        assets=assets,
+        prompt_file="/tmp/p.txt",
+        out_mp4="/tmp/out.mp4",
+        width=992,
+        height=768,
+        frames=121,
+        steps=8,
+        seed=77,
+        use_ref2va=False,
+        ref_paths=["/tmp/f0.png"],
+        use_unlocked_lora=True,
+    )
+    assert "M3_Unlocked_V3.2_B.safetensors:0.75" in cmd
+    assert "H3_DR34ML4Y_P1.safetensors:0.65" in cmd
+    assert "unlocked:0.75+dr34ml4y:0.65" in meta["lora"]
+
     # 3. Fast 4-step FL2VA
     cmd_f, meta_f = tvc.build_tela_render_cmd(
         assets=assets,

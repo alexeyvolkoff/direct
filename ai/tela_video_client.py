@@ -180,8 +180,15 @@ def _pick_tela_assets_from_doctor(
         "",
     )
     lora_unlocked = next(
-        (l for l in compat_loras if "minimax_h3_unlocked" in l.lower()),
-        "",
+        (l for l in compat_loras if "m3_unlocked_v3.2" in l.lower()),
+        next(
+            (l for l in compat_loras if "m3_unlocked" in l.lower() or "minimax_h3_unlocked" in l.lower()),
+            "",
+        ),
+    )
+    lora_dr34ml4y = next(
+        (l for l in compat_loras if "h3_dr34ml4y" in l.lower()),
+        next((l for l in compat_loras if "dr34ml4y" in l.lower() and "h3" in l.lower()), ""),
     )
 
     can_fl2va = bool(fl2va_ckpt and (lora_fl2v_8step or lora_fl2v_4step))
@@ -207,6 +214,7 @@ def _pick_tela_assets_from_doctor(
         "lora_ref2v_8step": lora_ref2v_8step,
         "lora_ref2v_4step": lora_ref2v_4step,
         "lora_unlocked": lora_unlocked,
+        "lora_dr34ml4y": lora_dr34ml4y,
     }
 
 
@@ -350,8 +358,16 @@ def build_tela_render_cmd(
         "--text-encoder", assets["text_encoder"],
         "--lora", f"{turbo_lora}:1.0",
     ]
-    if use_unlocked_lora and assets.get("lora_unlocked"):
-        cmd.extend(["--lora", f"{assets['lora_unlocked']}:0.80"])
+    extra_lora_tags: list[str] = []
+    if use_unlocked_lora:
+        has_dr34m = bool(assets.get("lora_dr34ml4y"))
+        if assets.get("lora_unlocked"):
+            u_w = "0.75" if has_dr34m else "0.80"
+            cmd.extend(["--lora", f"{assets['lora_unlocked']}:{u_w}"])
+            extra_lora_tags.append(f"unlocked:{u_w}")
+        if has_dr34m:
+            cmd.extend(["--lora", f"{assets['lora_dr34ml4y']}:0.65"])
+            extra_lora_tags.append("dr34ml4y:0.65")
 
     if use_ref2va:
         for rp in refs[:3]:
@@ -378,8 +394,8 @@ def build_tela_render_cmd(
     ])
 
     lora_desc = (
-        f"{turbo_lora}+unlocked:0.80"
-        if (use_unlocked_lora and assets.get("lora_unlocked"))
+        f"{turbo_lora}+{'+'.join(extra_lora_tags)}"
+        if extra_lora_tags
         else turbo_lora
     )
     meta = {

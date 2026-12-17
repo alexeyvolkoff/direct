@@ -8884,11 +8884,22 @@ async def _generate_video_via_local_freevideo(
         payload["media"] = media_obj
 
     if is_uncensored and _video_prompt_needs_unlocked_lora(prompt):
-        h3_unlocked_path = "/home/alexey/models/comfyui_models/loras/Minimax_H3_Unlocked_V3.safetensors"
-        if not os.path.isfile(h3_unlocked_path):
-            h3_unlocked_path = "/home/alexey/ai-disk/models/comfyui_models/loras/Minimax_H3_Unlocked_V3.safetensors"
-        if os.path.isfile(h3_unlocked_path):
-            loras_list.append({"name": "Minimax_H3_Unlocked_V3.safetensors", "strength": 0.80})
+        _lora_roots = (
+            "/home/alexey/models/comfyui_models/loras",
+            "/home/alexey/ai-disk/models/comfyui_models/loras",
+        )
+        _find_lora = lambda names: next(
+            (fn for fn in names for root in _lora_roots if os.path.isfile(os.path.join(root, fn))),
+            "",
+        )
+        _unlocked_fn = _find_lora(("M3_Unlocked_V3.2_B.safetensors", "Minimax_H3_Unlocked_V3.safetensors"))
+        _dr34m_fn = _find_lora(("H3_DR34ML4Y_P1.safetensors",))
+        if _unlocked_fn:
+            loras_list.append({"name": _unlocked_fn, "strength": 0.75 if _dr34m_fn else 0.80})
+        if _dr34m_fn:
+            loras_list.append({"name": _dr34m_fn, "strength": 0.65})
+        if _unlocked_fn or _dr34m_fn:
+            logging.info(f"[FreeVideo] Fun H3 LoRAs attached: {[(l['name'], l['strength']) for l in loras_list]}")
 
     if loras_list:
         payload["loras"] = loras_list
@@ -9063,7 +9074,17 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         next((l for l in loras if "minimax_h3_ref2v_turbo_8step" in l.lower()), ""),
     )
     lora_ref2v_4step = next((l for l in loras if "minimax_h3_ref2v_turbo_4step" in l.lower()), "")
-    lora_unlocked = next((l for l in loras if "minimax_h3_unlocked" in l.lower()), "")
+    lora_unlocked = next(
+        (l for l in loras if "m3_unlocked_v3.2" in l.lower()),
+        next(
+            (l for l in loras if "m3_unlocked" in l.lower() or "minimax_h3_unlocked" in l.lower()),
+            "",
+        ),
+    )
+    lora_dr34ml4y = next(
+        (l for l in loras if "h3_dr34ml4y" in l.lower()),
+        next((l for l in loras if "dr34ml4y" in l.lower() and "h3" in l.lower()), ""),
+    )
 
     if not (unet_bf16 and clip_h3 and video_vae and audio_vae and (lora_8step or lora_4step)):
         _local_h3_strataring_assets_cache["assets"] = {}
@@ -9082,6 +9103,7 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         "lora_ref2v_8step": lora_ref2v_8step,
         "lora_ref2v_4step": lora_ref2v_4step,
         "lora_unlocked": lora_unlocked,
+        "lora_dr34ml4y": lora_dr34ml4y,
     }
     _local_h3_strataring_assets_cache["assets"] = assets
     return assets
@@ -9173,16 +9195,34 @@ async def _generate_video_via_local_strataring_bf16(
     }
     model_src = ["2", 0]
 
-    if is_uncensored and assets.get("lora_unlocked") and _video_prompt_needs_unlocked_lora(prompt):
-        wf["2_unlock"] = {
-            "class_type": "LoraLoaderModelOnly",
-            "inputs": {
-                "model": model_src,
-                "lora_name": assets["lora_unlocked"],
-                "strength_model": 0.80,
-            },
-        }
-        model_src = ["2_unlock", 0]
+    if is_uncensored and _video_prompt_needs_unlocked_lora(prompt):
+        _has_dr34m = bool(assets.get("lora_dr34ml4y"))
+        _attached_fun = []
+        if assets.get("lora_unlocked"):
+            _u_str = 0.75 if _has_dr34m else 0.80
+            wf["2_unlock"] = {
+                "class_type": "LoraLoaderModelOnly",
+                "inputs": {
+                    "model": model_src,
+                    "lora_name": assets["lora_unlocked"],
+                    "strength_model": _u_str,
+                },
+            }
+            model_src = ["2_unlock", 0]
+            _attached_fun.append((assets["lora_unlocked"], _u_str))
+        if _has_dr34m:
+            wf["2_dr34m"] = {
+                "class_type": "LoraLoaderModelOnly",
+                "inputs": {
+                    "model": model_src,
+                    "lora_name": assets["lora_dr34ml4y"],
+                    "strength_model": 0.65,
+                },
+            }
+            model_src = ["2_dr34m", 0]
+            _attached_fun.append((assets["lora_dr34ml4y"], 0.65))
+        if _attached_fun:
+            logging.info(f"[H3 StrataRing] Fun LoRAs attached: {_attached_fun}")
 
     wf["2_shift"] = {
         "class_type": "MiniMaxH3SigmaShift",
