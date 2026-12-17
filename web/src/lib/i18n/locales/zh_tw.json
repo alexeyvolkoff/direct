@@ -2199,5 +2199,9 @@
   "krea_render_node_launch_vast": "在 Vast.ai 啟動 GPU 節點",
   "studio_scroll_top": "回到頂部",
   "studio_scroll_bottom": "捲動到底部",
-  "studio_copy_filename": "複製檔案名稱"
+  "studio_copy_filename": "複製檔案名稱",
+  "app_proxy_sw_timeout": "瀏覽器 Service Worker 未及時回應。請重新載入頁面，如果 Service Worker 卡住請重新啟動瀏覽器。",
+  "app_proxy_sw_uncontrolled": "此分頁未受 Service Worker 控制（例如強制重新整理後）。請正常重新載入頁面以啟用 P2P 通道。",
+  "app_proxy_retry": "重試",
+  "app_proxy_reload_page": "重新載入頁面"
 }

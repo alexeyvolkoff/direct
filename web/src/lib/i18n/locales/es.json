@@ -2199,5 +2199,9 @@
   "krea_render_node_launch_vast": "Lanzar nodo GPU en Vast.ai",
   "studio_scroll_top": "Ir arriba",
   "studio_scroll_bottom": "Ir abajo",
-  "studio_copy_filename": "Copiar nombre del archivo"
+  "studio_copy_filename": "Copiar nombre del archivo",
+  "app_proxy_sw_timeout": "El Service Worker del navegador no respondió a tiempo. Recarga la página o reinicia el navegador si los Service Workers están bloqueados.",
+  "app_proxy_sw_uncontrolled": "Esta pestaña no está controlada por el Service Worker (por ejemplo, tras una recarga forzada). Recarga la página normalmente para activar el túnel P2P.",
+  "app_proxy_retry": "Reintentar",
+  "app_proxy_reload_page": "Recargar página"
 }

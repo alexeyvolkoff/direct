@@ -1,6 +1,7 @@
 <script>
   import { onMount, onDestroy, createEventDispatcher } from "svelte";
   import { registerProxiedApp, getProxiedApp, buildAppProxyUrl, initAppProxyServiceWorkerBridge } from "../lib/app-proxy.js";
+  import { _ } from "../lib/i18n/index.js";
 
   export let targetLinkId = "";
   export let deviceName = "";
@@ -56,7 +57,20 @@
     syncAppRegistration();
   }
 
+  function withTimeout(promise, ms) {
+    let timer = null;
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("SW_TIMEOUT")), ms);
+      })
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
   async function ensureServiceWorkerControlled() {
+    swError = "";
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
       swError = "Service Worker is not supported in this browser (HTTPS or localhost required).";
       return;
@@ -69,13 +83,16 @@
     }
 
     try {
-      const reg = await navigator.serviceWorker.ready;
-      if (navigator.serviceWorker.controller) {
-        registerActiveAppHost();
-        swReady = true;
-        return;
+      let reg = await withTimeout(navigator.serviceWorker.getRegistration("/"), 4000);
+      if (!reg) {
+        reg = await withTimeout(
+          navigator.serviceWorker.register("/service-worker.js", { scope: "/" }),
+          6000
+        );
       }
-      if (reg && reg.active) {
+      const readyReg = await withTimeout(navigator.serviceWorker.ready, 6000);
+      const activeSw = (readyReg && readyReg.active) || (reg && reg.active) || null;
+      if (!navigator.serviceWorker.controller && activeSw) {
         await new Promise((resolve) => {
           const done = () => {
             navigator.serviceWorker.removeEventListener("controllerchange", done);
@@ -83,17 +100,29 @@
           };
           navigator.serviceWorker.addEventListener("controllerchange", done);
           try {
-            reg.active.postMessage({ type: "claim" });
+            activeSw.postMessage({ type: "claim" });
           } catch (_) {}
           setTimeout(done, 1500);
         });
       }
       if (navigator.serviceWorker.controller) {
         registerActiveAppHost();
+        swReady = true;
+      } else {
+        swError = $_("app_proxy_sw_uncontrolled");
       }
-      swReady = true;
     } catch (err) {
-      swError = (err && err.message) ? err.message : "Failed to initialize Service Worker tunnel.";
+      if (err && err.message === "SW_TIMEOUT") {
+        swError = $_("app_proxy_sw_timeout");
+      } else {
+        swError = (err && err.message) ? err.message : $_("app_proxy_sw_timeout");
+      }
+    }
+  }
+
+  function reloadBrowserTab() {
+    if (typeof window !== "undefined") {
+      window.location.reload();
     }
   }
 
@@ -192,10 +221,15 @@
   <div class="app-proxy-stage">
     {#if swError}
       <div class="app-proxy-state error">
-        <p>{swError}</p>
-        <button type="button" class="retry-btn" on:click={() => { swError = ""; ensureServiceWorkerControlled(); }}>
-          Retry
-        </button>
+        <p class="error-text">{swError}</p>
+        <div class="error-actions">
+          <button type="button" class="retry-btn" on:click={() => { swError = ""; ensureServiceWorkerControlled(); }}>
+            {$_("app_proxy_retry")}
+          </button>
+          <button type="button" class="retry-btn secondary" on:click={reloadBrowserTab}>
+            {$_("app_proxy_reload_page")}
+          </button>
+        </div>
       </div>
     {:else if !swReady || !iframeSrc}
       <div class="app-proxy-state">
@@ -351,6 +385,18 @@
     padding: 24px;
     text-align: center;
   }
+  .error-text {
+    max-width: 460px;
+    margin: 0;
+    line-height: 1.5;
+  }
+  .error-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
   .retry-btn {
     padding: 6px 14px;
     border-radius: 6px;
@@ -359,6 +405,19 @@
     color: #fff;
     font-size: 13px;
     cursor: pointer;
+  }
+  .retry-btn.secondary {
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+  .app-proxy-shell.light .retry-btn {
+    border-color: rgba(31, 35, 40, 0.15);
+  }
+  .app-proxy-shell.light .retry-btn.secondary {
+    background: rgba(31, 35, 40, 0.06);
+    color: #1f2328;
+    border-color: rgba(31, 35, 40, 0.18);
   }
   .loading-spinner {
     width: 14px;

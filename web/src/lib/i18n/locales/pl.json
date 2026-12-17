@@ -2199,5 +2199,9 @@
   "krea_render_node_launch_vast": "Uruchom węzeł GPU na Vast.ai",
   "studio_scroll_top": "Przewiń na górę",
   "studio_scroll_bottom": "Przewiń na dół",
-  "studio_copy_filename": "Kopiuj nazwę pliku"
+  "studio_copy_filename": "Kopiuj nazwę pliku",
+  "app_proxy_sw_timeout": "Service Worker przeglądarki nie odpowiedział na czas. Odśwież stronę lub uruchom ponownie przeglądarkę, jeśli Service Workery się zawiesiły.",
+  "app_proxy_sw_uncontrolled": "Ta karta nie jest kontrolowana przez Service Worker (np. po twardym odświeżeniu). Odśwież stronę normalnie, aby aktywować tunel P2P.",
+  "app_proxy_retry": "Spróbuj ponownie",
+  "app_proxy_reload_page": "Odśwież stronę"
 }

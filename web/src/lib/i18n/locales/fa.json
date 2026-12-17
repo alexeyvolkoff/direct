@@ -2199,5 +2199,9 @@
   "krea_render_node_launch_vast": "راه‌اندازی نود GPU در Vast.ai",
   "studio_scroll_top": "رفتن به بالا",
   "studio_scroll_bottom": "رفتن به پایین",
-  "studio_copy_filename": "کپی نام فایل"
+  "studio_copy_filename": "کپی نام فایل",
+  "app_proxy_sw_timeout": "Service Worker مرورگر به‌موقع پاسخ نداد. صفحه را دوباره بارگذاری کنید یا اگر Service Worker گیر کرده است مرورگر را مجدداً راه‌اندازی کنید.",
+  "app_proxy_sw_uncontrolled": "این تب تحت کنترل Service Worker نیست (مثلاً پس از بارگذاری مجدد اجباری). برای فعال‌سازی تونل P2P صفحه را به‌صورت عادی دوباره بارگذاری کنید.",
+  "app_proxy_retry": "تلاش مجدد",
+  "app_proxy_reload_page": "بارگذاری مجدد صفحه"
 }

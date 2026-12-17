@@ -2199,5 +2199,9 @@
   "krea_render_node_launch_vast": "Zaženi GPU vozlišče na Vast.ai",
   "studio_scroll_top": "Pomakni na vrh",
   "studio_scroll_bottom": "Pomakni na dno",
-  "studio_copy_filename": "Kopiraj ime datoteke"
+  "studio_copy_filename": "Kopiraj ime datoteke",
+  "app_proxy_sw_timeout": "Service Worker brskalnika se ni odzval pravočasno. Ponovno naložite stran ali znova zaženite brskalnik, če je Service Worker zmrznil.",
+  "app_proxy_sw_uncontrolled": "Ta zavihek ni pod nadzorom Service Workerja (npr. po prisilni osvežitvi). Običajno osvežite stran za aktivacijo P2P tunela.",
+  "app_proxy_retry": "Poskusi znova",
+  "app_proxy_reload_page": "Osveži stran"
 }

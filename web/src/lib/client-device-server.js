@@ -322,8 +322,12 @@ export class ClientDeviceServer {
         const conn = this._createPeerConnection(tunnelId);
         this._handleOffer(conn, tunnelId, sig.payload);
       } else if (sig.kind === "candidate" && sig.payload) {
-        const conn = this._createPeerConnection(tunnelId);
-        this._addCandidate(conn, atob(sig.payload));
+        // Only attach ICE candidates to an existing incoming tunnel (created by
+        // tunnel-open or offer); ignore candidates for our own outgoing WebRTC tunnels.
+        const conn = this._activeConnections.get(tunnelId);
+        if (conn) {
+          this._addCandidate(conn, atob(sig.payload));
+        }
       }
     }
   }
@@ -415,8 +419,10 @@ export class ClientDeviceServer {
       } else if (sig.kind === "candidate") {
         const tunnelId = sig.tunnelID || sig.tunnelId;
         if (tunnelId && sig.payload) {
-          const conn = this._createPeerConnection(tunnelId);
-          this._addCandidate(conn, atob(sig.payload));
+          const conn = this._activeConnections.get(tunnelId);
+          if (conn) {
+            this._addCandidate(conn, atob(sig.payload));
+          }
         }
       }
     }
