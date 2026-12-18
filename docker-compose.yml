@@ -44,14 +44,14 @@ services:
     restart: always
     network_mode: host
     volumes:
-      - ./services/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
       - coturn-data:/var/lib/coturn
     command: ["--log-file=stdout", "--listening-port=${COTURN_PORT:-3478}"]
 
   omd-gun-hub:
     container_name: omd-gun-hub
     build:
-      context: ./services/gun-hub
+      context: ./gun-hub
       dockerfile: Dockerfile
     restart: always
     environment:
@@ -64,9 +64,9 @@ services:
       # Optional: shared secret for clustered hubs (same value on all instances).
       # - DELETE_TOKEN_SECRET=change-me-in-production
     volumes:
-      - ./services/gun-hub/data:/data
-      - ./services/gun-hub/hub.js:/app/hub.js
-      - ./services/gun-hub/canonical_dids.json:/app/canonical_dids.json
+      - ./gun-hub/data:/data
+      - ./gun-hub/hub.js:/app/hub.js
+      - ./gun-hub/canonical_dids.json:/app/canonical_dids.json
     ports:
       - "127.0.0.1:${GUNHUB_PORT:-8765}:8765"
     networks:
