@@ -108,6 +108,25 @@ docker compose up -d
 
 ---
 
+## Credits
+
+### Contributors & Creators
+- **Ivan Kozinov** — core `OnMyDiskLink` resource model (`LocalResource`, `RemoteResource`, `RootResource`, `CloudResource`), `LinkMessage` / `LinkBackend` / `MemFileBackend`, EXIF metadata parser, and `OnMyDiskLinkClient` foundations.
+- **Srdjan Petrovic** — media handling and preview generation in `LocalResource` / `LocalFileBackend`, and Google Sign-In gateway integration.
+- **Dominique Severine** — character LoRA for **June**, Direct's default AI assistant and mascot.
+- **Ledena21** — initial **Plane.so** MCP tool integration (`ai/plane_service.py`, `ai/mcp_server.py`).
+
+### Built With / Open-Source Foundations
+- [**On My Disk**](NOTICE) (*Bineon d.o.o.*) — upstream Apache-2.0 C++/Qt storage node and link layer foundation.
+- [**libdatachannel**](https://github.com/paullouisageneau/libdatachannel) (*Paul-Louis Ageneau*) — C++ WebRTC DataChannel stack powering direct P2P node tunnels.
+- [**GunDB / SEA**](https://github.com/amark/gun) (*Mark Nadal*) — decentralized graph replication and cryptographic DID identity.
+- [**WordCraft / GridCraft / DeckCraft**](https://github.com/storytold/wordcraft) (*Storytold*) — browser-native WASM editors for `.docx`, `.xlsx`, and `.pptx` documents.
+- [**Strata**](https://github.com/Niko1221/Strata) (*Niko1221*) — standalone C++ Mixture-of-Experts (MoE) inference engine.
+- [**AI Horde**](https://github.com/Haidra-Org/AI-Horde) (*Haidra-Org*) — cooperative distributed image generation network and `reGen` bridge.
+- **Embedded C++/Qt components (`core/`)**: [**qhttp**](https://github.com/azadkuh/qhttp) (*Amir Zamani*), **QtWebApp** logging & template engine (*Stefan Frings*), and the **QWebChannel** WebSocket transport bridge (*Milian Wolff / KDAB*).
+
+---
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution, modification notices, and third-party component licenses.
