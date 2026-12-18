@@ -12345,19 +12345,58 @@ async def _perform_prompt_gen(ctx: UserContext,
 
             class _PromptLeakStreamGuard:
                 """Suppresses leaked `{"image_prompt": ...}` / `{"action": "dalle.text2im", ...}`
-                JSON blocks mid-stream during post-image replies without adding latency to normal prose."""
-                _HEADER_RE = re.compile(r'^(?:```(?:json)?\s*)?\{\s*"(?:image_prompt|dalle\.text2im|action)"', re.IGNORECASE)
-                _PARTIAL_PREFIX_RE = re.compile(r'^(?:```(?:j(?:s(?:o(?:n)?)?)?)?\s*)?(?:\{\s*(?:"(?:[a-z_.]*)?)?)?$', re.IGNORECASE)
+                JSON blocks mid-stream without adding latency to normal prose.
+                - In post-image mode (`show`/`view`): suppresses any leaked image_prompt / action JSON.
+                - In chat rescue mode (`chat`): suppresses ONLY explicit image-tool hallucinations
+                  (`dalle.text2im`, `text2im`, `image_gen`, `generate_image`, `image_prompt`) and
+                  captures the block so the server can actually render the intended image."""
+                _POST_IMAGE_HEADER_RE = re.compile(
+                    r'^(?:```(?:json)?\s*)?\{\s*"(?:image_prompt|dalle\.text2im|action)"',
+                    re.IGNORECASE,
+                )
+                _CHAT_RESCUE_HEADER_RE = re.compile(
+                    r'^(?:```(?:json)?\s*)?\{\s*(?:'
+                    r'"(?:image_prompt|dalle\.text2im|text2im)"\s*:'
+                    r'|"action"\s*:\s*"(?:dalle\.text2im|text2im|image_gen|generate_image|create_image|image_generation)"'
+                    r')',
+                    re.IGNORECASE,
+                )
+                _PARTIAL_POST_IMAGE_RE = re.compile(
+                    r'^(?:```(?:j(?:s(?:o(?:n)?)?)?)?\s*)?(?:\{\s*(?:"(?:[a-z_.]*)?)?)?$',
+                    re.IGNORECASE,
+                )
+                _PARTIAL_CHAT_RESCUE_RE = re.compile(
+                    r'^(?:```(?:j(?:s(?:o(?:n)?)?)?)?\s*)?'
+                    r'(?:\{\s*(?:"(?:[a-z_.]*(?:"\s*(?::\s*(?:"[a-z0-9_.]*)?)?)?)?)?)?$',
+                    re.IGNORECASE,
+                )
 
-                def __init__(self, enabled: bool):
+                def __init__(self, enabled: bool, mode: str = "post_image"):
                     self.enabled = enabled
+                    self.mode = mode  # "post_image" | "chat_rescue"
                     self.hold = ""
                     self.suppressing = False
                     self.suppressed_any = False
+                    self.captured_blocks: list[str] = []
+                    self._cur_capture: list[str] = []
                     self._expect_fence = False
                     self._depth = 0
                     self._in_str = False
                     self._esc = False
+
+                def _matches_header(self, rem: str) -> bool:
+                    if self.mode == "chat_rescue":
+                        return bool(self._CHAT_RESCUE_HEADER_RE.match(rem))
+                    return bool(self._POST_IMAGE_HEADER_RE.match(rem))
+
+                def _matches_partial(self, rem: str) -> bool:
+                    if self.mode == "chat_rescue":
+                        if len(rem) >= 96:
+                            return False
+                        return bool(self._PARTIAL_CHAT_RESCUE_RE.match(rem))
+                    if len(rem) >= 48:
+                        return False
+                    return bool(self._PARTIAL_POST_IMAGE_RE.match(rem))
 
                 def feed(self, text: str) -> str:
                     if not self.enabled or not text:
@@ -12370,6 +12409,7 @@ async def _perform_prompt_gen(ctx: UserContext,
                         if self.suppressing:
                             ch = data[i]
                             i += 1
+                            self._cur_capture.append(ch)
                             if self._in_str:
                                 if self._esc:
                                     self._esc = False
@@ -12386,6 +12426,8 @@ async def _perform_prompt_gen(ctx: UserContext,
                                     self._depth -= 1
                                     if self._depth <= 0:
                                         self.suppressing = False
+                                        self.captured_blocks.append("".join(self._cur_capture))
+                                        self._cur_capture = []
                                         if not self._expect_fence:
                                             m_tail = re.match(r'[ \t]*\n?', data[i:])
                                             if m_tail:
@@ -12421,7 +12463,7 @@ async def _perform_prompt_gen(ctx: UserContext,
                         if start > i:
                             out.append(data[i:start])
                         rem = data[start:]
-                        if self._HEADER_RE.match(rem):
+                        if self._matches_header(rem):
                             brace_pos = data.find("{", start)
                             self.suppressing = True
                             self.suppressed_any = True
@@ -12429,9 +12471,10 @@ async def _perform_prompt_gen(ctx: UserContext,
                             self._depth = 1
                             self._in_str = False
                             self._esc = False
+                            self._cur_capture = ["{"]
                             i = (brace_pos + 1) if brace_pos != -1 else (start + 1)
                             continue
-                        if len(rem) < 48 and self._PARTIAL_PREFIX_RE.match(rem):
+                        if self._matches_partial(rem):
                             self.hold = rem
                             break
                         # Not a leaked image-prompt JSON -> emit the trigger char and continue
@@ -12441,13 +12484,19 @@ async def _perform_prompt_gen(ctx: UserContext,
 
                 def flush(self) -> str:
                     if self.suppressing:
+                        if self._cur_capture:
+                            self.captured_blocks.append("".join(self._cur_capture))
+                            self._cur_capture = []
                         self.hold = ""
                         return ""
                     rem = self.hold
                     self.hold = ""
                     return rem
 
-            leak_guard = _PromptLeakStreamGuard(enabled=(intent in ("show", "view")))
+            leak_guard = _PromptLeakStreamGuard(
+                enabled=(intent in ("show", "view", "chat")),
+                mode=("post_image" if intent in ("show", "view") else "chat_rescue"),
+            )
 
             # AI Inference Provider routing
             is_horde_request = _is_horde_chat_request(ctx, fun_mode)
@@ -12570,6 +12619,13 @@ async def _perform_prompt_gen(ctx: UserContext,
                     if accumulated_thinking and allow_thinking:
                         full_data["message"]["thinking"] = accumulated_thinking
                     response = await process_response(full_data)
+                    if intent == "chat" and leak_guard.suppressed_any:
+                        response["_suppressed_image_tool"] = True
+                        if leak_guard.captured_blocks:
+                            rescued = extract_rescued_image_prompt(leak_guard.captured_blocks)
+                            if rescued:
+                                logging.info(f"[ChatRescue] Intercepted hallucinated image tool JSON in chat; rescuing image generation ({len(rescued)} chars)")
+                                response["_rescued_image_prompt"] = rescued
                     response["done"] = True
                     response["event"] = event
                     if data.get("worker_info"):
@@ -13269,21 +13325,25 @@ async def _classify_with_tiny_router(prompt: str, last_messages: list[dict] | No
 
 
 _VISUAL_NON_IMAGE_CTX_RE = re.compile(
-    r"(?:хранилищ|файл|папк|диск|документ|задач|тикет|таблиц|спис(?:ок|к)|код|график|диаграмм|"
+    r"(?:хранилищ|файл|папк|диск|документ|задач|тикет|таблиц|спис(?:ок|к)|график|диаграмм|"
     r"мои\s+(?:фот|снимк|картинк)|наши\s+(?:фот|снимк)|"
-    r"\b(?:files?|folders?|disks?|storage|documents?|docs|issues?|tickets?|tasks?|code|lists?|tables?|charts?|plane|my\s+photos?|our\s+photos?)\b)",
+    r"\b(?:files?|folders?|disks?|storage|documents?|docs|issues?|tickets?|tasks?|lists?|tables?|charts?|plane|my\s+photos?|our\s+photos?)\b)",
     re.IGNORECASE,
 )
 _VISUAL_META_QUESTION_RE = re.compile(
-    r"(?:(?:умеешь|можешь|способн\w*)\s+(?:ли\s+)?(?:рисовать|создавать|генерировать|генерить|делать|присылать)\s+(?:картинк|изображен|фот|селфи|рисунк|арт)|"
-    r"(?:can|could|do|are|will)\s+you\s+(?:actually\s+|really\s+)?(?:create|generate|make|draw|render|paint|send)\s+(?:any\s+|ai\s+)?(?:images?|pictures?|photos?|selfies?|art)\s*\?)",
+    r"(?:"
+    r"^(?:(?:а|и|о|ого|ну|так|то\s+есть|получается)\b[\s,]*)*(?:ты\s+|вы\s+)?(?:правда\s+|тоже\s+|реально\s+)?(?:умеешь|умеете|можешь|можете|способн\w*)\s+(?:ли\s+)?(?:рисовать|создавать|генерировать|генерить|делать|присылать)\s+(?:любые\s+|разные\s+|новые\s+|свои\s+)?(?:картинк\w*|изображен\w*|фот\w*|селфи|рисунк\w*|арт\w*)\s*\?*\s*$"
+    r"|^(?:(?:so|wait|oh|well|wow|hey|really|and)\b[\s,]*)*(?:(?:can|could|do|are|will)\s+you|you\s+(?:can|could|also)?)(?:\s+(?:really|actually|also|even|able\s+to))?\s+(?:create|generate|make|draw|render|paint|produce|send|show)(?:\s+me)?(?:\s+(?:any|new|ai|some))?\s+(?:images?|pictures?|photos?|art|artwork|illustrations?|visuals?|drawings?|selfies?)\s*\?+\s*$"
+    r"|^(?:how\s+(?:do|can)\s+you|what\s+kind\s+of\s+(?:images?|pictures?)\s+(?:can|do)\s+you)\s+(?:create|generate|make|draw|render)\b[^.]*\?*\s*$"
+    r")",
     re.IGNORECASE,
 )
 _VISUAL_SHOW_CHAR_RE = re.compile(
     r"(?:"
     r"(?:покажи(?:сь)?|пришли|скинь|отправь|сделай|сфоткай|нарисуй)\b[^.?!]{0,40}\b(?:себя|селфи|сво[еёюи]\s+(?:фото|фотк\w*|портрет|образ|наряд)|фотку|фото\b|снимок\b)"
     r"|(?:хочу|дай|можно)\s+увидеть\s+(?:тебя|себя|твой|твою|твоё)\b"
-    r"|\b(?:show|send|take|give)\s+(?:me\s+)?(?:a\s+)?(?:selfie|pic|picture|photo)\b"
+    r"|\b(?:show|send|take|give)\s+(?:me\s+)?(?:a\s+)?(?:selfie|pic|picture|photo)\s+of\s+(?:you|yourself)\b"
+    r"|\b(?:show|send|take|give)\s+(?:me\s+)?(?:a\s+)?(?:selfie)\b"
     r"|\b(?:show|let\s+me\s+see)\s+(?:yourself|what\s+you\s+look\s+like)\b"
     r")",
     re.IGNORECASE,
@@ -13297,6 +13357,98 @@ _VISUAL_ANAPHORIC_SCENE_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+_VISUAL_CREATE_IMAGE_RE = re.compile(
+    r"(?:"
+    r"\b(?:draw|paint|sketch|render|illustrate|visualize|generate|create|make)(?:\s+(?:me|us))?\s+(?:a|an|the|some)?\s*(?:[\w'-]+\s+){0,4}(?:image|picture|pic|photo|photograph|artwork|art|illustration|drawing|painting|portrait|visual|visualization|representation|scene|wallpaper|poster)\b"
+    r"|\b(?:show|give|send)\s+(?:me|us)\s+(?:a|an|your)?\s*(?:[\w'-]+\s+){0,3}(?:picture|pic|image|photo|visual|illustration|artwork|drawing|rendering|representation)\s+of\b"
+    r"|\b(?:show|draw|paint|visualize|illustrate|depict)\s+(?:me\s+)?(?:what|how)\s+[^.?!]{3,85}\blooks?\s+like\b"
+    r"|\b(?:draw|paint|sketch|illustrate|visualize|depict)\s+(?:a|an|the|my|our|how|what)\s+\S+"
+    r"|(?:нарисуй|сгенерируй|сгенерь|создай|сделай|визуализируй|изобрази)(?:\s+(?:мне|нам))?\s+(?:[\wа-яё-]+\s+){0,3}(?:картинк\w*|изображени\w*|арт\w*|иллюстрац\w*|рисун\w*|портрет\w*|сцен\w*|фото\w*|фотк\w*|снимок\w*|визуал\w*)"
+    r"|(?:^|[.!?,;:\n]\s*)(?:нарисуй|визуализируй|изобрази)(?:\s+(?:мне|нам))?\s+(?!(?:график|диаграмм|таблиц|схем)\b)\S+"
+    r"|(?:покажи|нарисуй|изобрази|визуализируй)(?:\s+(?:мне|нам))?\s*,?\s*как\s+(?:выглядит|выглядят|ты\s+(?:себе\s+)?представляешь)\b"
+    r")",
+    re.IGNORECASE,
+)
+_ASSISTANT_MISSED_IMAGE_RE = re.compile(
+    r"(?:"
+    r"dalle\.text2im|\"text2im\"|\"action_input\"|\"image_prompt\""
+    r"|(?:hit|press)\s+the\s+[\"']?generate[\"']?\s+button"
+    r"|let\s+me\s+(?:actually\s+)?(?:fix\s+that|trigger\s+(?:that|the)\s+(?:process|generat\w*|image|render)|generate|render|draw|create)\b[^.?!]{0,90}(?:one\s+moment|right\s+now|here\s+we\s+go|this\s+time|\.\.\.)"
+    r"|connection\s+to\s+the\s+(?:art\s+studio|image\s+generator|studio)"
+    r"|here(?:'s|\s+is)\s+(?:my\s+take|an?\s+(?:image|picture|visual))[\s:]*$"
+    r")",
+    re.IGNORECASE,
+)
+_USER_IMAGE_RETRY_RE = re.compile(
+    r"(?:"
+    r"\b(?:didn['’]?t|did\s+not|forgot\s+to|never|still\s+didn['’]?t|not\s+working|failed\s+again)\b[^.?!]{0,40}\b(?:generate|render|create|make|draw|show|send|work|appear|happen)\b"
+    r"|\b(?:still\s+(?:nothing|waiting|no\s+(?:image|picture|pic|photo))|where(?:'s|\s+is)\s+(?:the\s+)?(?:image|picture|pic|photo|visual|art)|no\s+(?:image|picture|pic)|nothing\s+(?:generated|appeared|showed|happened)|just\s+(?:json|code|text))\b"
+    r"|\b(?:try\s+(?:again|generating)|one\s+more\s+time|generate\s+it|draw\s+it|render\s+it|make\s+it|show\s+it|hit\s+generate|do\s+it\s+now)\b"
+    r"|(?:где\s+(?:картинка|изображение|фото)|не\s+(?:сгенерировал\w*|нарисовал\w*|показал\w*)|забыл\w*\s+(?:сгенерировать|нарисовать)|попробуй\s+ещ[её]\s+раз|сгенерируй\s+вс[её]-?таки|нарисуй\s+вс[её]-?таки)"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def extract_rescued_image_prompt(captured_blocks: list[str]) -> str | None:
+    """Extracts a clean image prompt from a suppressed hallucinated dalle.text2im / image_prompt JSON block."""
+    for raw in captured_blocks or []:
+        block = (raw or "").strip()
+        if not block:
+            continue
+        try:
+            obj = json.loads(block)
+            if isinstance(obj, dict):
+                for key in ("image_prompt", "prompt"):
+                    val = obj.get(key)
+                    if isinstance(val, str) and len(val.strip()) >= 10:
+                        return val.strip()
+                ai_val = obj.get("action_input")
+                if isinstance(ai_val, dict):
+                    val = ai_val.get("prompt") or ai_val.get("image_prompt")
+                    if isinstance(val, str) and len(val.strip()) >= 10:
+                        return val.strip()
+                elif isinstance(ai_val, str) and ai_val.strip():
+                    s_ai = ai_val.strip()
+                    try:
+                        nested = json.loads(s_ai)
+                        if isinstance(nested, dict):
+                            val = nested.get("prompt") or nested.get("image_prompt")
+                            if isinstance(val, str) and len(val.strip()) >= 10:
+                                return val.strip()
+                    except Exception:
+                        pass
+                    m_nested = re.search(r'"prompt"\s*:\s*"((?:\\.|[^"\\]){10,})"', s_ai)
+                    if m_nested:
+                        return m_nested.group(1).replace('\\"', '"').replace("\\n", " ").strip()
+                    if not s_ai.startswith("{") and len(s_ai) >= 15:
+                        return s_ai
+        except Exception:
+            pass
+        m_fb = re.search(r'"(?:image_prompt|prompt)"\s*:\s*"((?:\\.|[^"\\]){10,})"', block)
+        if m_fb:
+            return m_fb.group(1).replace('\\"', '"').replace("\\n", " ").strip()
+    return None
+
+
+def _extract_tail_segment(prompt: str, max_chars: int = 240, max_sentences: int = 2) -> str:
+    """Returns the trailing sentence(s)/line(s) of a multi-sentence message where users
+    typically place the actionable request after conversational preamble."""
+    p = (prompt or "").strip()
+    parts = [seg.strip() for seg in re.split(r"(?:\n+|(?<=[.!?])\s+)", p) if seg.strip()]
+    if len(parts) <= 1:
+        return p[-max_chars:].strip() if len(p) > max_chars else p
+    tail_parts: list[str] = []
+    total = 0
+    for seg in reversed(parts):
+        if tail_parts and total + len(seg) + 1 > max_chars:
+            break
+        tail_parts.append(seg)
+        total += len(seg) + 1
+        if len(tail_parts) >= max_sentences:
+            break
+    tail = " ".join(reversed(tail_parts)).strip()
+    return tail[-max_chars:].strip() if len(tail) > max_chars else tail
 
 
 def _has_active_persona_in_fun_mode(ctx: UserContext | None) -> bool:
@@ -13314,23 +13466,59 @@ def _has_active_persona_in_fun_mode(ctx: UserContext | None) -> bool:
     )
 
 
-def _detect_explicit_visual_intent(prompt: str, ctx: UserContext | None = None) -> tuple[str, bool] | None:
-    """Detects explicit character/selfie or contextual scene-visualization commands
-    (e.g. 'покажи эту сцену, хочу увидеть её', 'show me this scene', 'пришли фотку')
-    so L0/L1 CPU routers never drop them into 'chat' or pathless 'recognize'.
+def _detect_explicit_visual_intent(
+    prompt: str,
+    ctx: UserContext | None = None,
+    last_messages: list[dict] | None = None,
+) -> tuple[str, bool] | None:
+    """Detects explicit character/selfie, scene-visualization, general image creation,
+    or retry-after-missed-image follow-ups so L0/L1 CPU routers never drop them into
+    'chat' or pathless 'recognize' — even when placed at the end of a long message.
     Returns (intent, is_anaphoric_scene) or None."""
     p = (prompt or "").strip()
-    if not p or p.startswith("/") or len(p) > 220:
+    if not p or p.startswith("/"):
         return None
-    if re.search(r"(https?://|/\S+)", p):
-        return None
-    if _VISUAL_NON_IMAGE_CTX_RE.search(p) or _VISUAL_META_QUESTION_RE.search(p):
-        return None
-    if _VISUAL_SHOW_CHAR_RE.search(p):
-        return ("show", False)
-    if _VISUAL_ANAPHORIC_SCENE_RE.search(p):
-        target = "show" if _has_active_persona_in_fun_mode(ctx) else "view"
-        return (target, True)
+
+    # 1. Contextual retry after a glitched/missed image reply (e.g. previous assistant turn
+    #    leaked dalle.text2im JSON or promised "One moment..." without delivering an image).
+    if last_messages and len(p) <= 280 and _USER_IMAGE_RETRY_RE.search(p):
+        last_asst = ""
+        for msg in reversed(last_messages):
+            if str(msg.get("role", "")).lower() == "assistant":
+                last_asst = str(msg.get("content") or "")
+                break
+        if last_asst and _ASSISTANT_MISSED_IMAGE_RE.search(last_asst):
+            target = "show" if _has_active_persona_in_fun_mode(ctx) else "view"
+            return (target, True)
+
+    # 2. Check the trailing sentence first on multi-sentence prompts (so non-image words like
+    #    'files' in an earlier conversational paragraph never mask an explicit visual request at the end),
+    #    then fall back to the full prompt when concise.
+    candidates: list[str] = []
+    last_sent = _extract_tail_segment(p, max_chars=260, max_sentences=1)
+    if last_sent and last_sent != p:
+        candidates.append(last_sent)
+    if len(p) <= 260:
+        candidates.append(p)
+    else:
+        tail2 = _extract_tail_segment(p, max_chars=320, max_sentences=2)
+        if tail2 and tail2 not in candidates:
+            candidates.append(tail2)
+
+    for segment in candidates:
+        if not segment or re.search(r"(https?://|/\S+)", segment):
+            continue
+        if _VISUAL_META_QUESTION_RE.search(segment):
+            return None
+        if _VISUAL_NON_IMAGE_CTX_RE.search(segment):
+            continue
+        if _VISUAL_SHOW_CHAR_RE.search(segment):
+            return ("show", False)
+        if _VISUAL_ANAPHORIC_SCENE_RE.search(segment):
+            target = "show" if _has_active_persona_in_fun_mode(ctx) else "view"
+            return (target, True)
+        if _VISUAL_CREATE_IMAGE_RE.search(segment):
+            return ("view", False)
     return None
 
 
@@ -13425,9 +13613,17 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
     # so spoken RAG queries (explore/search) work seamlessly alongside fast spoken chat.
 
     history = provided_history if provided_history is not None else []
-    last_messages = history[-2:] if history else []
+    last_messages = history[-4:] if history else []
     has_path_or_url = bool(re.search(r"(https?://|/\S+)", prompt or ""))
-    vis_hint = _detect_explicit_visual_intent(prompt, ctx)
+    vis_hint = _detect_explicit_visual_intent(prompt, ctx, last_messages=last_messages)
+    tail_prompt = (
+        _extract_tail_segment(prompt, max_chars=240, max_sentences=1)
+        if len(prompt or "") > 160
+        else ""
+    )
+    if tail_prompt == (prompt or "").strip():
+        tail_prompt = ""
+    tail_jev_dec = None
 
     # Fast-path 2 (Layer 0): Jev-like CPU ONNX INT8 reflex (~3ms, 0 MB VRAM)
     # Handles high-confidence chat/show/view/simple-tools immediately;
@@ -13444,14 +13640,28 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
                             f"visual guard '{vis_hint[0]}'"
                         )
                         return f"{vis_hint[0]}\nQuery: none"
-                    chosen = vis_hint[0] if (dec.intent == "view" and vis_hint == ("show", True)) else dec.intent
-                    logging.info(
-                        f"[Router L0:Jev] FAST-PATH in {dec.latency_ms:.1f}ms (CPU, 0MB VRAM) -> "
-                        f"intent='{chosen}' (conf={dec.intent_conf:.2f}) | p_unsafe={dec.p_unsafe:.3f}"
-                    )
-                    return f"{chosen}\nQuery: none"
+                    # Guard against Jev 128-token truncation on multi-paragraph prompts where
+                    # the actionable request sits in the final sentence(s).
+                    if dec.intent == "chat" and tail_prompt and tail_prompt != (prompt or "").strip():
+                        tail_jev_dec = await asyncio.to_thread(jev.predict, tail_prompt)
+                        if tail_jev_dec is not None and (
+                            tail_jev_dec.intent != "chat" or tail_jev_dec.intent_conf < 0.90
+                        ):
+                            logging.info(
+                                f"[Router L0:Jev] ESCALATE long-prompt tail -> L1 "
+                                f"(head='chat' {dec.intent_conf:.2f}, tail='{tail_jev_dec.intent}' {tail_jev_dec.intent_conf:.2f})"
+                            )
+                            dec = None
+                    if dec is not None:
+                        chosen = vis_hint[0] if (dec.intent == "view" and vis_hint == ("show", True)) else dec.intent
+                        logging.info(
+                            f"[Router L0:Jev] FAST-PATH in {dec.latency_ms:.1f}ms (CPU, 0MB VRAM) -> "
+                            f"intent='{chosen}' (conf={dec.intent_conf:.2f}) | p_unsafe={dec.p_unsafe:.3f}"
+                        )
+                        return f"{chosen}\nQuery: none"
                 if (
-                    dec.intent == "tools"
+                    dec is not None
+                    and dec.intent == "tools"
                     and dec.intent_conf >= 0.92
                     and dec.tool_group_conf >= 0.88
                     and not has_path_or_url
@@ -13467,15 +13677,27 @@ async def classify_user_intent(ctx: UserContext, prompt: str, chat: str = "defau
                         f"intent='tools' (conf={dec.intent_conf:.2f}) | Tool={dec.tool_group}/{ft} (tg_conf={dec.tool_group_conf:.2f})"
                     )
                     return f"tools\nQuery: none\nTool: {dec.tool_group} | {ft}"
-                logging.info(
-                    f"[Router L0:Jev] ESCALATE -> L1 in {dec.latency_ms:.1f}ms "
-                    f"(intent='{dec.intent}' conf={dec.intent_conf:.2f}, has_path={has_path_or_url})"
-                )
+                if dec is not None:
+                    logging.info(
+                        f"[Router L0:Jev] ESCALATE -> L1 in {dec.latency_ms:.1f}ms "
+                        f"(intent='{dec.intent}' conf={dec.intent_conf:.2f}, has_path={has_path_or_url})"
+                    )
         except Exception as exc:
             logging.warning(f"[Router L0:Jev] predict failed -> escalating to L1: {exc}")
 
     # Fast-path 3 (Layer 1): Dedicated fine-tuned CPU intent router (0 MB VRAM, ~350ms, never evicts GPU models)
+    # When L0 escalated specifically because the tail of a long message looked actionable, classify the tail
+    # if the full multi-paragraph message still gets diluted into 'chat' by the 0.6B single-turn model.
     tiny_out = await _classify_with_tiny_router(prompt)
+    if tiny_out and tail_prompt and tail_jev_dec is not None and tail_jev_dec.intent in ("show", "view"):
+        l1_head_first = tiny_out.splitlines()[0].strip().lower().split(":", 1)[0]
+        if l1_head_first == "chat":
+            tail_tiny_out = await _classify_with_tiny_router(tail_prompt)
+            if tail_tiny_out:
+                l1_tail_first = tail_tiny_out.splitlines()[0].strip().lower().split(":", 1)[0]
+                if l1_tail_first in ("show", "view"):
+                    logging.info(f"[Router L1] Promoted long-prompt 'chat' -> tail intent '{l1_tail_first}'")
+                    tiny_out = tail_tiny_out
     if tiny_out:
         l1_first = tiny_out.splitlines()[0].strip().lower().split(":", 1)[0]
         if l1_first in ("tools", "doc"):

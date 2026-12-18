@@ -5124,7 +5124,12 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
 
                 llm_message = prompt
                 instruction = (
-                    "Respond freely as a helpful conversational assistant."
+                    "Respond freely as a helpful conversational assistant. "
+                    "NEVER output raw JSON tool calls (such as `dalle.text2im`, `text2im`, `action_input`, `image_prompt`) "
+                    "and NEVER pretend you are currently generating an image (e.g. 'One moment...', 'Let me hit generate...'). "
+                    "If the user is clearly asking you to generate or show a picture during this text-only turn, "
+                    "let them know the image didn't trigger and invite them to repeat the prompt explicitly starting with "
+                    "`show ...`, `draw ...`, or `/view ...` (phrased naturally in the user's language)."
                 )
             # 3️⃣ ответ
             async for chunk in _stream_first_chunk_timeout(
@@ -5147,6 +5152,61 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                     attached_docs=attached_docs
                 )
             ):
+                rescued_img_prompt = chunk.pop("_rescued_image_prompt", None) if isinstance(chunk, dict) else None
+                suppressed_img_tool = chunk.pop("_suppressed_image_tool", False) if isinstance(chunk, dict) else False
+                if intent == "chat" and (rescued_img_prompt or suppressed_img_tool) and chunk.get("done") is True:
+                    rescued_ok = False
+                    if rescued_img_prompt:
+                        try:
+                            media_disabled, _ = await core_service.is_strata_media_disabled_async()
+                            if not media_disabled:
+                                bypass_safety = _can_bypass_guest_prompt_safety(ctx)
+                                safety_ok = True
+                                if not bypass_safety:
+                                    safety_res = await core_service.check_prompt_safety(ctx, rescued_img_prompt)
+                                    safety_ok = (safety_res == "SAFE")
+                                if safety_ok:
+                                    yield f"data: {json.dumps({'status': 'generating'})}\n\n"
+                                    await asyncio.sleep(0.05)
+                                    img_title = core_service._clean_fallback_title(rescued_img_prompt, max_words=4) or "AI Creation"
+                                    formatted_prompt = f"Title: {img_title}\nImage: {rescued_img_prompt}"
+                                    prompt_id = provided_prompt_id or ("p_" + core_service.hash_string(rescued_img_prompt + ctx.settings.get("style", "")))
+                                    upload_storage_flag = not is_inline_image
+                                    active_p_name = str(ctx.settings.get("persona_name") or "").strip().lower()
+                                    has_char_tag = (
+                                        any(k in rescued_img_prompt.lower() for k in ["<domi>", "<ada>", "<brie>", "<tifa>", "<alt>", "<influencer>", "<june>", "<persona>"])
+                                        or (core_service.has_custom_persona(ctx) and active_p_name and active_p_name in rescued_img_prompt.lower())
+                                    )
+                                    if has_char_tag:
+                                        res = await core_service.generate_character_image(ctx, formatted_prompt, chat, update_history=False, prompt_id=prompt_id, upload_storage=upload_storage_flag)
+                                    else:
+                                        res = await core_service.generate_general_image(ctx, formatted_prompt, chat, prompt_id=prompt_id, upload_storage=upload_storage_flag)
+                                    path, title, description = res[0], res[1], res[2]
+                                    is_sens = bool(getattr(ctx, "_last_image_sensitive", False) or unified_memory.has_sensitive_markers(rescued_img_prompt))
+                                    if len(res) > 3 and res[3]:
+                                        store_ephemeral_image(path, res[3])
+                                        store_ephemeral_image(
+                                            os.path.splitext(path)[0] + ".Readme.md",
+                                            core_service.build_companion_readme(title, description, rescued_img_prompt, sensitive=is_sens).encode("utf-8"),
+                                        )
+                                        schedule_generated_image_push(omd_key, device_push, path, res[3], title, description, ctx=ctx, prompt=rescued_img_prompt, sensitive=is_sens)
+                                    image_url = f"/chat/image/{path}"
+                                    img_payload = {'path': path, 'title': title, 'description': description, 'url': image_url, 'prompt': rescued_img_prompt, 'sensitive': is_sens}
+                                    yield f"data: {json.dumps({'prompt': rescued_img_prompt, 'prompt_id': prompt_id, 'image': img_payload, 'tokens_consumed': ctx.tokens_consumed})}\n\n"
+                                    await asyncio.sleep(0.05)
+                                    rescued_ok = True
+                        except Exception as rescue_err:
+                            logging.warning(f"[ChatRescue] Auto image generation rescue failed: {rescue_err}")
+                    if not rescued_ok:
+                        is_ru_hint = bool(re.search(r"[а-яё]", prompt or "", re.IGNORECASE))
+                        retry_hint = (
+                            "\n\n*(Картинка не сгенерировалась автоматически — повтори запрос, начав его явно со слова «покажи ...», «нарисуй ...» или `/view ...`.)*"
+                            if is_ru_hint
+                            else "\n\n*(The image didn't generate automatically — please repeat your prompt starting explicitly with `show ...`, `draw ...`, or `/view ...`.)*"
+                        )
+                        yield f"data: {json.dumps({'delta': retry_hint, 'done': False})}\n\n"
+                        if isinstance(chunk.get("content"), str):
+                            chunk["content"] = (chunk["content"] + retry_hint).strip()
                 yield f"data: {json.dumps(chunk)}\n\n"
         except Exception as e:
             err_str = str(e).strip()
