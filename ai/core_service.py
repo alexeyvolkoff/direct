@@ -6492,167 +6492,156 @@ async def _generate_h3_image_via_local_freevideo(
     ref_bytes_list: list[bytes],
 ) -> tuple[bytes, str]:
     """
-    Runs MiniMax-H3-Image locally via FreeVideo Agent API (port 8190, kind='image').
-    Supports T2I and native multi-reference image editing / character transfer (up to 4 images,
-    referenced in prompt as 'image 1', 'image 2', etc.).
+    Runs MiniMax-H3-Image natively on local ComfyUI via `MiniMaxH3ImageConditioning`
+    + `StrataRingOffload` (6 steps, CFG 1.0, zero FreeVideo dependency).
+    Supports T2I and native multi-reference editing (up to 4 images, referenced as <Picture 1>..).
     Returns (png_bytes, filename).
     """
-    enabled, base_url, token, fv_dir = _get_local_freevideo_config()
-    if not enabled or not token:
-        raise RuntimeError("Локальный FreeVideo не настроен или отсутствует токен Agent API.")
-
-    # 1. Free VRAM before H3-Image loads its 20B int8 model
     await emit_generation_progress("generating", phase="loading_models", step=0)
     await unload_ollama_models()
+
+    local_url = str(COMFY_API_URL or "http://127.0.0.1:8188").strip().rstrip("/")
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as s_free:
-            await s_free.post(f"{base_url}/free", json={"unload_models": True, "free_memory": True})
+            await s_free.post(f"{local_url}/free", json={"unload_models": True, "free_memory": True})
     except Exception:
         pass
 
-    input_dir = os.path.join(fv_dir, "ComfyUI", "input")
-    os.makedirs(input_dir, exist_ok=True)
     comfy_ref_names: list[str] = []
-    ts_ms = int(time.time() * 1000)
     for idx, rb in enumerate(ref_bytes_list[:4]):
         if not rb:
             continue
-        ext = ".png"
-        if rb[:3] == b"\xff\xd8\xff":
-            ext = ".jpg"
-        elif rb[:4] == b"RIFF" and rb[8:12] == b"WEBP":
-            ext = ".webp"
-        fn = f"fv_h3img_ref_{ts_ms}_{idx + 1}{ext}"
-        with open(os.path.join(input_dir, fn), "wb") as rf:
-            rf.write(rb)
-        comfy_ref_names.append(fn)
+        up_name = await upload_reference_image_to_comfy(rb, filename=f"h3img_ref_{uuid.uuid4().hex[:8]}_{idx + 1}.png")
+        if up_name:
+            comfy_ref_names.append(up_name)
 
-    # FreeVideo schema accepts integer width/height in 256..4096 and auto-scales H3 Image to >= 4 MP
-    fv_w = max(256, min(4096, int(round(int(width or 896) / 16.0) * 16)))
-    fv_h = max(256, min(4096, int(round(int(height or 1152) / 16.0) * 16)))
+    # MiniMax-H3-Image is tuned for ~2048x2048 area (~4 MP) and requires multiples of 32 (CANVAS_MULTIPLE=32).
+    req_w = max(512, int(width or 896))
+    req_h = max(512, int(height or 1152))
+    target_area = 2048 * 2048
+    cur_area = req_w * req_h
+    scale = (target_area / float(cur_area)) ** 0.5 if cur_area < target_area else 1.0
+    h3_w = max(512, min(3104, int(round((req_w * scale) / 32.0) * 32)))
+    h3_h = max(512, min(3104, int(round((req_h * scale) / 32.0) * 32)))
+
     raw_p = (prompt or "").strip()
     if comfy_ref_names:
-        # Normalize natural Russian/shorthand ref mentions (#1, фото 1, картинка 1, референс 1) -> "image 1"
+        # Normalize natural Russian/shorthand ref mentions (#1, фото 1, image 1, picture 1) -> "<Picture 1>"
         raw_p = re.sub(
-            r"(?i)(?:фотографи[ияейю]|фот[ок]|картинк[аеиуой]|изображени[еияю]|референс[аеуо]?|ref|pic|photo)\s*#?\s*([1-4])\b",
-            r"image \1",
+            r"(?i)(?:фотографи[ияейю]|фот[ок]|картинк[аеиуой]|изображени[еияю]|референс[аеуо]?|image|picture|ref|pic|photo)\s*#?\s*([1-4])\b",
+            r"<Picture \1>",
             raw_p,
         )
-        raw_p = re.sub(r"(?<!\w)#([1-4])\b", r"image \1", raw_p)
-        has_explicit_ref = bool(re.search(r"(?i)(?:<\s*picture\s+[1-4]\s*>|\b(?:image|picture)\s+[1-4]\b)", raw_p))
+        raw_p = re.sub(r"(?<!\w)#([1-4])\b", r"<Picture \1>", raw_p)
+        has_explicit_ref = bool(re.search(r"(?i)<\s*picture\s+[1-4]\s*>", raw_p))
         if not raw_p:
             raw_p = (
-                "High quality natural photograph of the person from image 1"
+                "High quality natural photograph of the person from <Picture 1>"
                 if len(comfy_ref_names) == 1
-                else "High quality natural photograph combining the subject from image 1 with the scene and styling from image 2"
+                else "High quality natural photograph combining the subject from <Picture 1> with the scene and styling from <Picture 2>"
             )
         elif not has_explicit_ref:
             if len(comfy_ref_names) == 1:
                 raw_p = (
-                    "Same exact person as image 1 (treat image 1 as the strict identity reference: "
-                    "preserve the exact face, eyes, nose, lips, freckles, age, hairline and hairstyle from image 1). "
-                    f"Photograph this exact person from image 1 in the following scene: {raw_p}"
+                    "Same exact person as <Picture 1> (preserve exact face, eyes, nose, lips, age, hairline and hairstyle from <Picture 1>). "
+                    f"Photograph this exact person from <Picture 1> in the following scene: {raw_p}"
                 )
             else:
                 raw_p = (
-                    "Same exact person as image 1 (strict facial identity, eyes, nose, lips, freckles and hair from image 1), "
-                    f"combining elements/style/scene from image 2: {raw_p}"
+                    "Same exact person as <Picture 1> (strict facial identity, eyes, nose, lips and hair from <Picture 1>), "
+                    f"combining elements, styling, and scene from <Picture 2>: {raw_p}"
                 )
     clean_prompt = (raw_p or "High quality photorealistic photograph, natural lighting").strip()[:1950]
 
-    payload: dict = {
-        "kind": "image",
-        "model": "minimax-h3-image",
-        "label": "Direct Studio H3 Image",
-        "prompt": clean_prompt,
-        "width": fv_w,
-        "height": fv_h,
+    eff_seed = int(seed) if (seed is not None and int(seed) > 0) else random.randint(1, 2**31 - 1)
+    has_strata = await _local_comfy_has_strata_ring()
+
+    # Resolve available local H3 Image filenames (supports both int8_convrot and bf16 checkpoints)
+    comfy_models_root = os.path.dirname(SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras")
+    dm_dir = os.path.join(comfy_models_root, "diffusion_models")
+    te_dir = os.path.join(comfy_models_root, "text_encoders")
+    vae_dir = os.path.join(comfy_models_root, "vae")
+
+    unet_name = "minimax_h3_image_pruned_int8_convrot.safetensors"
+    if os.path.isdir(dm_dir):
+        cands_u = sorted(f for f in os.listdir(dm_dir) if "minimax_h3_image" in f.lower() and f.lower().endswith(".safetensors"))
+        if cands_u:
+            unet_name = next((c for c in cands_u if "int8" in c.lower()), cands_u[0])
+
+    clip_name = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    if os.path.isdir(te_dir):
+        cands_c = sorted(f for f in os.listdir(te_dir) if "minimax_h3" in f.lower() and f.lower().endswith(".safetensors"))
+        if cands_c:
+            clip_name = cands_c[0]
+
+    vae_name = "minimax_h3_image_vae_fp16.safetensors"
+    if os.path.isdir(vae_dir):
+        cands_v = sorted(f for f in os.listdir(vae_dir) if "minimax_h3_image" in f.lower() and f.lower().endswith(".safetensors"))
+        if cands_v:
+            vae_name = cands_v[0]
+
+    wf: dict = {
+        "_force_local": True,
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": unet_name, "weight_dtype": "default"}},
+        "3": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_name, "type": "minimax", "device": "default"}},
+        "4": {"class_type": "VAELoader", "inputs": {"vae_name": vae_name}},
     }
-    if seed is not None and int(seed) > 0:
-        payload["seed"] = int(seed)
-    if comfy_ref_names:
-        payload["images"] = comfy_ref_names
 
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-    logging.info(
-        f"[FreeVideo H3-Image] Submitting job: {fv_w}x{fv_h}, refs={len(comfy_ref_names)}, "
-        f"seed={payload.get('seed')}"
-    )
+    model_src = ["1", 0]
+    if has_strata:
+        wf["88"] = {
+            "class_type": "StrataRingOffload",
+            "inputs": {
+                "model": model_src,
+                "vram_cache_mode": "pure_ring_min_vram",
+                "manual_cache_gb": 0.0,
+                "vram_headroom_gb": 3.0,
+                "free_vram_after_sampling": True,
+                "log_stats": True,
+            },
+        }
+        model_src = ["88", 0]
 
-    timeout = aiohttp.ClientTimeout(total=30.0)
-    async with aiohttp.ClientSession(timeout=timeout) as session:
-        async with session.post(f"{base_url}/freevideo/agent/v1/jobs", headers=headers, json=payload) as resp:
-            if resp.status not in (200, 201, 202):
-                err_txt = await resp.text()
-                if any(k in err_txt.lower() for k in ("not_installed", "not_ready", "unavailable", "model")):
-                    raise RuntimeError(
-                        "Модель MiniMax-H3-Image ещё скачивается или не готова в локальном FreeVideo. "
-                        "Попробуйте через несколько минут."
-                    )
-                raise RuntimeError(f"FreeVideo H3-Image API HTTP {resp.status}: {err_txt[:300]}")
-            jdata = await resp.json()
+    cond_inputs: dict = {
+        "clip": ["3", 0],
+        "vae": ["4", 0],
+        "prompt": clean_prompt,
+        "width": h3_w,
+        "height": h3_h,
+    }
+    for idx_r, c_name in enumerate(comfy_ref_names):
+        nid = f"ref_img_{idx_r}"
+        wf[nid] = {"class_type": "LoadImage", "inputs": {"image": c_name}}
+        cond_inputs[f"images.image_{idx_r}"] = [nid, 0]
 
-        job_obj = jdata.get("job") if isinstance(jdata, dict) else None
-        job_id = str((job_obj or {}).get("id") or "").strip()
-        if not job_id:
-            raise RuntimeError(f"FreeVideo H3-Image API did not return job id: {jdata}")
-
-        logging.info(f"[FreeVideo H3-Image] Job queued: {job_id}")
-        poll_deadline = time.time() + 600.0
-        last_phase = ""
-        final_job = None
-        while time.time() < poll_deadline:
-            await asyncio.sleep(1.5)
-            async with session.get(f"{base_url}/freevideo/agent/v1/jobs/{job_id}", headers=headers) as pr:
-                if pr.status != 200:
-                    continue
-                pdata = await pr.json()
-            cur_job = pdata.get("job") if isinstance(pdata, dict) else pdata
-            st = str((cur_job or {}).get("status") or "").lower()
-            phase = str((cur_job or {}).get("phase") or (cur_job or {}).get("waiting_for") or st)
-            if phase != last_phase:
-                last_phase = phase
-                await emit_generation_progress("generating", phase=phase or "generating")
-            if st == "succeeded":
-                final_job = cur_job
-                break
-            if st in ("failed", "canceled", "cancelled", "error"):
-                err_obj = (cur_job or {}).get("error")
-                err_code = err_obj.get("code") if isinstance(err_obj, dict) else str(err_obj or st)
-                if any(k in str(err_code).lower() for k in ("not_installed", "not_ready", "missing")):
-                    raise RuntimeError(
-                        "Модель MiniMax-H3-Image ещё скачивается или не готова в локальном FreeVideo."
-                    )
-                raise RuntimeError(f"FreeVideo H3-Image job {job_id} {st}: {err_obj or st}")
-
-        if not final_job:
-            raise RuntimeError(f"FreeVideo H3-Image job {job_id} timed out")
-
-        res_obj = final_job.get("result") or {}
-        res_file = str(res_obj.get("file") or "").strip()
-        res_url = str(res_obj.get("url") or "").strip()
-
-        img_bytes: bytes | None = None
-        if res_file:
-            for base_sub in ("input", "output"):
-                local_img = os.path.join(fv_dir, "ComfyUI", base_sub, res_file)
-                if os.path.isfile(local_img):
-                    with open(local_img, "rb") as f_img:
-                        img_bytes = f_img.read()
-                    break
-        if not img_bytes and res_url:
-            dl_timeout = aiohttp.ClientTimeout(total=60.0)
-            async with session.get(f"{base_url}{res_url}", headers=headers, timeout=dl_timeout) as ir:
-                if ir.status == 200:
-                    img_bytes = await ir.read()
-        if not img_bytes:
-            raise RuntimeError(f"FreeVideo H3-Image job {job_id} succeeded but image bytes could not be read")
+    wf["8"] = {"class_type": "MiniMaxH3ImageConditioning", "inputs": cond_inputs}
+    wf["9"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["8", 0]}}
+    wf["13"] = {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": eff_seed,
+            "steps": 6,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0,
+            "model": model_src,
+            "positive": ["8", 0],
+            "negative": ["9", 0],
+            "latent_image": ["8", 1],
+        },
+    }
+    wf["14"] = {"class_type": "VAEDecode", "inputs": {"samples": ["13", 0], "vae": ["4", 0]}}
+    wf["15"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "generated/h3img", "images": ["14", 0]}}
 
     logging.info(
-        f"[FreeVideo H3-Image] Completed {job_id}: {len(img_bytes)} bytes, "
-        f"size={res_obj.get('width')}x{res_obj.get('height')}"
+        f"[ComfyUI H3-Image] Generating natively ({unet_name}, strata={has_strata}): "
+        f"{h3_w}x{h3_h}, refs={len(comfy_ref_names)}, seed={eff_seed}"
     )
-    return img_bytes, f"h3img_{job_id}.png"
+    img_bytes, orig_fn = await generate_image_workflow(wf)
+    if not img_bytes:
+        raise RuntimeError("Native ComfyUI MiniMax-H3-Image generation failed")
+    return img_bytes, orig_fn or f"h3img_{eff_seed}.png"
 
 
 _local_strata_ring_cache: dict = {"ts": 0.0, "available": False}
@@ -6671,7 +6660,7 @@ async def _local_comfy_has_strata_ring() -> bool:
     if (now_ts - float(_local_strata_ring_cache.get("ts") or 0.0)) < 60.0:
         return False
     _local_strata_ring_cache["ts"] = now_ts
-    local_url = str(SETTINGS.get("FREEVIDEO_URL") or "http://127.0.0.1:8190").strip().rstrip("/")
+    local_url = str(COMFY_API_URL or SETTINGS.get("FREEVIDEO_URL") or "http://127.0.0.1:8188").strip().rstrip("/")
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3.0)) as session:
             async with session.get(f"{local_url}/object_info/StrataRingOffload") as resp:
@@ -7027,16 +7016,17 @@ async def generate_turbo_studio_image(
         sampler_name = "euler"
         scheduler_name = "simple"
     else:
+        _comfy_models_root = os.path.dirname(SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras")
         if is_zit_real:
             unet_name = "CyberRealistic_zit_v9.0_fp8_e4m3.safetensors"
         else:
-            orig_bf16_path = "/home/alexey/projects/FreeVideo/ComfyUI/models/diffusion_models/z_image_turbo_bf16.safetensors"
+            orig_bf16_path = os.path.join(_comfy_models_root, "diffusion_models", "z_image_turbo_bf16.safetensors")
             unet_name = (
                 "z_image_turbo_bf16.safetensors"
                 if os.path.isfile(orig_bf16_path)
                 else "CyberRealistic_zit_v9.0_fp8_e4m3.safetensors"
             )
-        te_dir = "/home/alexey/projects/FreeVideo/ComfyUI/models/text_encoders"
+        te_dir = os.path.join(_comfy_models_root, "text_encoders")
         clip_name = "qwen_3_4b.safetensors"
         if is_uncensored:
             for cand_te in (
