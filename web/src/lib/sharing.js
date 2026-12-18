@@ -108,7 +108,11 @@ export async function createShare(options = {}) {
 
   const passedCustomAttrs = rawCustomAttrs || item?.customAttributes || {};
   const itemTitle = title || passedCustomAttrs.title || cleanName;
-  const itemDescription = description || passedCustomAttrs.description || "";
+  const rawDescr = String(description || passedCustomAttrs.description || "").trim();
+  const mimeLow = String(mimeType || passedCustomAttrs.contentType || "").trim().toLowerCase();
+  const itemDescription = (!rawDescr || (mimeLow && rawDescr.toLowerCase() === mimeLow) || (!passedCustomAttrs.customdescr && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(rawDescr)))
+    ? ""
+    : rawDescr;
   const itemHasCover = !!(hasCover || passedCustomAttrs.cover || passedCustomAttrs.preview || item?.hasCover || item?.preview || coverData);
 
   const customAttributes = {

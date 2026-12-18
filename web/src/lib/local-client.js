@@ -724,7 +724,7 @@ export class LocalDrive {
     return { path: virtualPath, name: newName };
   }
 
-  async homeWrite(virtualPath, dataBase64) {
+  async homeWrite(virtualPath, dataBase64, opts = {}) {
     let clean = String(virtualPath || "").replace(/^\/+/, "");
     if (!clean.toLowerCase().startsWith("private/") && (
       clean.toLowerCase().startsWith("data/") || clean.toLowerCase() === "data" ||
@@ -748,11 +748,21 @@ export class LocalDrive {
       dirHandle = await dirHandle.getDirectoryHandle(seg, { create: true });
     }
     const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
-    const writable = await fileHandle.createWritable();
-    const bytes = Uint8Array.from(atob(dataBase64), (c) => c.charCodeAt(0));
+    const offset = opts.offset || 0;
+    const truncate = opts.truncate ?? (offset === 0);
+    const writable = await fileHandle.createWritable({ keepExistingData: !truncate });
+    if (offset > 0) await writable.seek(offset);
+    let bytes;
+    if (dataBase64 instanceof Uint8Array) {
+      bytes = dataBase64;
+    } else if (dataBase64 instanceof ArrayBuffer) {
+      bytes = new Uint8Array(dataBase64);
+    } else {
+      bytes = dataBase64 ? Uint8Array.from(atob(dataBase64), (c) => c.charCodeAt(0)) : new Uint8Array(0);
+    }
     await writable.write(bytes);
     await writable.close();
-    return { path: virtualPath, name: fileName, size: bytes.length };
+    return { path: virtualPath, name: fileName, size: bytes.length, bytesWritten: bytes.length };
   }
 
   /** Read a file's bytes as base64 (for previews / content). */

@@ -143,17 +143,33 @@ async function scanDirectoryHandleRecursive(dirHandle, currentPath = "", result 
   return result;
 }
 
-async function readChunkForItem(item, offset, length) {
+function base64ToUint8(b64) {
+  if (!b64) return new Uint8Array(0);
+  const raw = atob(b64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+async function readChunkForItem(item, offset, length, preferBinary = false) {
   try {
     if (item.fileHandle) {
       const file = await item.fileHandle.getFile();
       const slice = file.slice(offset, offset + length);
       const arrayBuffer = await slice.arrayBuffer();
       const bytes = new Uint8Array(arrayBuffer);
-      let binary = "";
       const len = bytes.byteLength;
-      for (let i = 0; i < len; i++) {
-        binary += String.fromCharCode(bytes[i]);
+      if (preferBinary) {
+        return {
+          bytes,
+          bytesRead: len,
+          eof: offset + len >= file.size,
+          totalSize: file.size
+        };
+      }
+      let binary = "";
+      for (let i = 0; i < len; i += 0x8000) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
       }
       const base64 = btoa(binary);
       return {
@@ -579,38 +595,53 @@ export class CameraSyncManager {
 
         const itemMtime = item.date ? (typeof item.date === "number" ? item.date : new Date(item.date).getTime()) : undefined;
 
+        const useBinary = !!drive._peerSupportsBinary && typeof drive.writeFileBytes === "function";
+
         while (!eof) {
           if (this._abortController.signal.aborted) break;
 
-          const chunkRes = await readChunkForItem(item, offset, CHUNK_SIZE);
+          const chunkRes = await readChunkForItem(item, offset, CHUNK_SIZE, useBinary);
 
-          if (!chunkRes || !chunkRes.data) {
+          if (!chunkRes || (!chunkRes.data && !(chunkRes.bytes && chunkRes.bytes.byteLength > 0))) {
             if (offset === 0 && item.size === 0) {
               // Empty file
-              await drive.sendRPC("HomeWrite", {
-                path: remoteFilePath,
-                offset: 0,
-                data: "",
-                truncate: true,
-                eof: true,
-                ...(itemMtime ? { mtime: itemMtime } : {})
-              });
+              const extra = itemMtime ? { mtime: itemMtime } : {};
+              if (useBinary) {
+                await drive.writeFileBytes(remoteFilePath, 0, new Uint8Array(0), true, true, "HomeWrite", extra, 60000);
+              } else {
+                await drive.sendRPC("HomeWrite", {
+                  path: remoteFilePath,
+                  offset: 0,
+                  data: "",
+                  truncate: true,
+                  eof: true,
+                  ...extra
+                });
+              }
             }
             break;
           }
 
           const nextOffset = offset + (chunkRes.bytesRead || 0);
           eof = !!chunkRes.eof || (item.size > 0 && nextOffset >= item.size);
+          const extra = (eof && itemMtime) ? { mtime: itemMtime } : {};
 
-          // Send chunk over WebRTC DataChannel
-          await drive.sendRPC("HomeWrite", {
-            path: remoteFilePath,
-            offset,
-            data: chunkRes.data,
-            truncate: offset === 0,
-            eof: eof,
-            ...(eof && itemMtime ? { mtime: itemMtime } : {})
-          }, 60000);
+          // Send chunk over WebRTC DataChannel (binary OMDW when peer supports it, legacy base64 fallback otherwise)
+          if (useBinary) {
+            const rawBytes = chunkRes.bytes instanceof Uint8Array
+              ? chunkRes.bytes
+              : base64ToUint8(chunkRes.data);
+            await drive.writeFileBytes(remoteFilePath, offset, rawBytes, offset === 0, eof, "HomeWrite", extra, 60000);
+          } else {
+            await drive.sendRPC("HomeWrite", {
+              path: remoteFilePath,
+              offset,
+              data: chunkRes.data,
+              truncate: offset === 0,
+              eof: eof,
+              ...extra
+            }, 60000);
+          }
 
           offset = nextOffset;
           chunkCount++;

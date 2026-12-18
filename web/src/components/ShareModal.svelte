@@ -103,13 +103,19 @@
         }
       }
 
+      const rawDescr = (item.description || item.customAttributes?.description || "").trim();
+      const mimeLow = (item.mimeType || item.customAttributes?.contentType || "").trim().toLowerCase();
+      const cleanDescr = (!rawDescr || (mimeLow && rawDescr.toLowerCase() === mimeLow) || (!item.customAttributes?.customdescr && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(rawDescr)))
+        ? ""
+        : rawDescr;
+
       const res = await createShare({
         identity,
         linkId,
         path: itemPath,
         name: item.name || item.value || "Shared Item",
         title: item.title || item.customAttributes?.title || "",
-        description: item.description || item.customAttributes?.description || "",
+        description: cleanDescr,
         hasCover: !!(item.hasCover || item.preview || item.customAttributes?.cover || coverData),
         coverData,
         customAttributes: item.customAttributes || {},

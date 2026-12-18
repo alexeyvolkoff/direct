@@ -1504,7 +1504,7 @@ export class WebRTCDataChannelDrive {
         return res.data;
     }
 
-    async writeFileBytes(filePath, offset = 0, rawBytes = new Uint8Array(0), truncate = false, eof = true, cmd = "Write", extraParams = {}) {
+    async writeFileBytes(filePath, offset = 0, rawBytes = new Uint8Array(0), truncate = false, eof = true, cmd = "Write", extraParams = {}, timeoutMs = 30000) {
         const bytes = rawBytes instanceof Uint8Array
             ? rawBytes
             : new Uint8Array(rawBytes instanceof ArrayBuffer ? rawBytes : rawBytes.buffer);
@@ -1512,7 +1512,8 @@ export class WebRTCDataChannelDrive {
             const res = await this.sendBinaryRPC(
                 cmd,
                 { path: filePath, offset, truncate, eof, ...extraParams },
-                bytes
+                bytes,
+                timeoutMs
             );
             return res.written;
         }
@@ -1527,7 +1528,7 @@ export class WebRTCDataChannelDrive {
             truncate,
             eof,
             ...extraParams,
-        });
+        }, timeoutMs);
         return res.written;
     }
 
@@ -1612,9 +1613,34 @@ export class WebRTCDataChannelDrive {
     }
 
     // Upload a file to the real node filesystem (home browsing). The path is
-    // virtual and relative to the FileNode user home; data is base64.
+    // virtual and relative to the FileNode user home; accepts base64 string or Uint8Array/ArrayBuffer.
     async homeWrite(virtualPath, dataBase64) {
-        const res = await this.sendRPC("HomeWrite", { path: virtualPath, data: dataBase64, eof: true }, 30000);
+        if (this._peerSupportsBinary) {
+            let bytes;
+            if (dataBase64 instanceof Uint8Array) {
+                bytes = dataBase64;
+            } else if (dataBase64 instanceof ArrayBuffer) {
+                bytes = new Uint8Array(dataBase64);
+            } else if (dataBase64) {
+                const raw = atob(dataBase64);
+                bytes = new Uint8Array(raw.length);
+                for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+            } else {
+                bytes = new Uint8Array(0);
+            }
+            const res = await this.sendBinaryRPC("HomeWrite", { path: virtualPath, offset: 0, truncate: true, eof: true }, bytes, 30000);
+            return res.result;
+        }
+        let payloadB64 = dataBase64 || "";
+        if (dataBase64 instanceof Uint8Array || dataBase64 instanceof ArrayBuffer) {
+            const u8 = dataBase64 instanceof Uint8Array ? dataBase64 : new Uint8Array(dataBase64);
+            let bin = "";
+            for (let i = 0; i < u8.length; i += 0x8000) {
+                bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+            }
+            payloadB64 = btoa(bin);
+        }
+        const res = await this.sendRPC("HomeWrite", { path: virtualPath, data: payloadB64, eof: true }, 30000);
         return res.result;
     }
 

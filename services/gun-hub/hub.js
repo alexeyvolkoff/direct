@@ -595,14 +595,19 @@ async function handleShareMeta(req, res) {
     });
   }
 
+  const isDir       = !!(data.isDir || data.type === 'folder');
   const title       = data.title || data.name || 'Shared on Disk Direct';
-  const description = data.description ||
-    (data.isDir ? `Shared folder "${title}"` : `Shared file "${title}"`) +
-    ' via Disk Direct P2P storage';
+  const mimeType    = data.mimeType || '';
+  const rawDescr    = typeof data.description === 'string' ? data.description.trim() : '';
+  const isRawMime   = !rawDescr ||
+    (mimeType && rawDescr.toLowerCase() === mimeType.trim().toLowerCase()) ||
+    (!data.customAttributes?.customdescr && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(rawDescr));
+  const description = !isRawMime
+    ? rawDescr
+    : (isDir ? `Shared folder "${title}"` : `Shared file "${title}"`) +
+      ' via Disk Direct P2P storage';
   const hasCover    = !!data.coverData;
   const ownerName   = data.ownerName || 'Disk Direct User';
-  const mimeType    = data.mimeType || '';
-  const isDir       = !!(data.isDir || data.type === 'folder');
 
   return json(res, 200, {
     title,

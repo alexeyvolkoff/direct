@@ -572,7 +572,19 @@ export class ClientDeviceServer {
   _setupDataChannel(tunnelId, conn, dc) {
     dc.binaryType = "arraybuffer";
     let msgBuffer = "";
+    let binaryRxState = null;
     const textDecoder = new TextDecoder();
+
+    const dispatchBinaryWrite = (metaLen, buf) => {
+      try {
+        const metaStr = new TextDecoder().decode(buf.subarray(0, metaLen));
+        const req = JSON.parse(metaStr);
+        req._rawBytes = buf.subarray(metaLen);
+        this._handleRPC(tunnelId, conn, dc, req);
+      } catch (e) {
+        console.error("[ClientDeviceServer] OMDW parse error:", e);
+      }
+    };
 
     dc.onopen = () => {
       console.log("[ClientDeviceServer] DataChannel OPEN for", tunnelId);
@@ -589,23 +601,73 @@ export class ClientDeviceServer {
 
     dc.onclose = () => {
       console.log("[ClientDeviceServer] DataChannel CLOSED for", tunnelId);
+      binaryRxState = null;
       conn.isConnected = false;
       this._closeConnection(tunnelId, conn);
     };
 
     dc.onmessage = (event) => {
+      if (event.data instanceof Blob) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          dc.onmessage({ data: reader.result });
+        };
+        reader.readAsArrayBuffer(event.data);
+        return;
+      }
+
+      // Binary write request ("OMDW" + metaLen u32BE + payloadLen u32BE + UTF-8 JSON meta + raw bytes)
+      if (event.data instanceof ArrayBuffer || ArrayBuffer.isView(event.data)) {
+        const slice = event.data instanceof ArrayBuffer
+          ? new Uint8Array(event.data)
+          : new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
+
+        if (binaryRxState) {
+          const st = binaryRxState;
+          const take = Math.min(slice.byteLength, st.totalLen - st.received);
+          if (take > 0) {
+            st.buf.set(slice.subarray(0, take), st.received);
+            st.received += take;
+          }
+          if (st.received >= st.totalLen) {
+            binaryRxState = null;
+            dispatchBinaryWrite(st.metaLen, st.buf);
+          }
+          return;
+        }
+
+        if (
+          slice.byteLength >= 12 &&
+          slice[0] === 0x4F && // 'O'
+          slice[1] === 0x4D && // 'M'
+          slice[2] === 0x44 && // 'D'
+          slice[3] === 0x57    // 'W'
+        ) {
+          const view = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
+          const metaLen = view.getUint32(4, false);
+          const payloadLen = view.getUint32(8, false);
+          if (metaLen > 1024 * 1024 || payloadLen > 64 * 1024 * 1024) {
+            console.error("[ClientDeviceServer] OMDW frame too large:", metaLen, payloadLen);
+            return;
+          }
+          const totalLen = metaLen + payloadLen;
+          const initial = slice.subarray(12);
+          if (initial.byteLength >= totalLen) {
+            dispatchBinaryWrite(metaLen, initial.subarray(0, totalLen));
+          } else {
+            const buf = new Uint8Array(totalLen);
+            buf.set(initial, 0);
+            binaryRxState = { metaLen, totalLen, buf, received: initial.byteLength };
+          }
+          return;
+        }
+      }
+
       let chunkStr = event.data;
       if (event.data instanceof ArrayBuffer) {
         chunkStr = textDecoder.decode(new Uint8Array(event.data), { stream: true });
       } else if (ArrayBuffer.isView(event.data)) {
         chunkStr = textDecoder.decode(event.data, { stream: true });
-      } else if (event.data instanceof Blob) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          dc.onmessage({ data: reader.result });
-        };
-        reader.readAsText(event.data);
-        return;
       }
 
       msgBuffer += chunkStr;
@@ -742,7 +804,7 @@ export class ClientDeviceServer {
             resp.error = "Consent required: PairAuth is not accepted while a consent window is open";
           } else {
             conn.authLevel = "legacy";
-            resp.result = { status: "ok", authLevel: "admin", paired: true };
+            resp.result = { status: "ok", authLevel: "admin", paired: true, binary: true };
           }
           break;
         case "AuthInfo":
@@ -754,7 +816,7 @@ export class ClientDeviceServer {
             resp.error = "Consent required: Login is not accepted while a consent window is open";
           } else {
             conn.authLevel = "legacy";
-            resp.result = { status: "ok", authLevel: "admin" };
+            resp.result = { status: "ok", authLevel: "admin", binary: true };
           }
           break;
         case "FileInfo":
@@ -818,6 +880,11 @@ export class ClientDeviceServer {
       resp.error = e.message || String(e);
     }
 
+    if (resp.status === "ok" && req.binary === true && resp._binaryBytes instanceof Uint8Array) {
+      this._sendBinaryReadResponse(dc, req.id, resp.offset || 0, resp._binaryBytes);
+      return;
+    }
+
     this._sendRPCResponse(dc, resp);
   }
 
@@ -830,6 +897,7 @@ export class ClientDeviceServer {
       needPassword: false,
       consentRequired: gated && conn.authLevel !== "granted",
       linkId: this.linkId,
+      binary: true,
     };
     return resp;
   }
@@ -861,6 +929,7 @@ export class ClientDeviceServer {
       writable: conn.scopeWritable,
       device: this.deviceName || getDefaultWebDeviceName(),
       expires: grant.expires,
+      binary: true,
     };
     return resp;
   }
@@ -1037,16 +1106,25 @@ export class ClientDeviceServer {
     // 1. Fast thumbnail / resize support for Native Storage (Android)
     if (this.drive.isNative && (handle?.isThumbnail || (query && (query.includes("resize=true") || query.includes("cover=") || query.includes("thumbnail=true") || query.includes("poster"))))) {
       if (offset > 0) {
-        resp.data = "";
+        if (req.binary === true) {
+          resp._binaryBytes = new Uint8Array(0);
+        } else {
+          resp.data = "";
+        }
         resp.offset = offset;
         resp.size = 0;
         return resp;
       }
       try {
         if (handle?.thumbData) {
-          resp.data = handle.thumbData;
+          if (req.binary === true) {
+            resp._binaryBytes = this._base64ToUint8(handle.thumbData);
+            resp.size = resp._binaryBytes.byteLength;
+          } else {
+            resp.data = handle.thumbData;
+            resp.size = handle.size || resp.data.length;
+          }
           resp.offset = 0;
-          resp.size = handle.size || resp.data.length;
           return resp;
         }
         let width = 360;
@@ -1063,9 +1141,14 @@ export class ClientDeviceServer {
         }
         const thumb = await NativeStorage.getThumbnail({ path: targetPath, width, height });
         if (thumb && thumb.data) {
-          resp.data = thumb.data;
+          if (req.binary === true) {
+            resp._binaryBytes = this._base64ToUint8(thumb.data);
+            resp.size = resp._binaryBytes.byteLength;
+          } else {
+            resp.data = thumb.data;
+            resp.size = thumb.data.length;
+          }
           resp.offset = 0;
-          resp.size = thumb.data.length;
           return resp;
         }
       } catch (e) {
@@ -1076,9 +1159,14 @@ export class ClientDeviceServer {
     // 2. Native Storage direct read
     if (this.drive.isNative) {
       const readRes = await this.drive.read(targetPath, offset, size, query);
-      resp.data = readRes.data || "";
+      if (req.binary === true) {
+        resp._binaryBytes = this._base64ToUint8(readRes.data || "");
+        resp.size = resp._binaryBytes.byteLength;
+      } else {
+        resp.data = readRes.data || "";
+        resp.size = readRes.size || 0;
+      }
       resp.offset = offset;
-      resp.size = readRes.size || 0;
       return resp;
     }
 
@@ -1114,11 +1202,11 @@ export class ClientDeviceServer {
     const slice = file.slice(offset, Math.min(offset + size, file.size));
     const buf = await slice.arrayBuffer();
     const bytes = new Uint8Array(buf);
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    if (req.binary === true) {
+      resp._binaryBytes = bytes;
+    } else {
+      resp.data = this._uint8ToBase64(bytes);
     }
-    resp.data = btoa(bin);
     resp.offset = offset;
     resp.size = bytes.length;
     return resp;
@@ -1128,7 +1216,8 @@ export class ClientDeviceServer {
     const handleId = req.handleId || req.path;
     const offset = req.offset || 0;
     const truncate = req.truncate || false;
-    const dataB64 = req.data || "";
+    const rawBytes = req._rawBytes instanceof Uint8Array ? req._rawBytes : null;
+    const dataB64 = rawBytes ? null : (req.data || "");
 
     let handle = conn.openHandles.get(handleId);
     if (!handle && req.path) {
@@ -1137,19 +1226,20 @@ export class ClientDeviceServer {
     const targetPath = req.path || (handle && handle.path) || "";
 
     if (this.drive.isNative) {
+      const b64Payload = rawBytes ? this._uint8ToBase64(rawBytes) : dataB64;
       // homeWrite() always starts at offset 0 — fine for a whole-file write,
       // but chunked writes (webrtc-drive writeFileChunked / the python
       // device_push client) carry an explicit offset and would otherwise keep
       // only the last chunk. Files are created on demand, so an existing-file
       // stale tail is not a concern for our UUID-named artifacts.
       const writeRes = (offset > 0 || !truncate)
-        ? await NativeStorage.writeChunk({ path: targetPath, offset, data: dataB64, append: false })
-        : await this.drive.homeWrite(targetPath, dataB64);
-      resp.written = (writeRes && writeRes.bytesWritten) || 0;
+        ? await NativeStorage.writeChunk({ path: targetPath, offset, data: b64Payload, append: false })
+        : await this.drive.homeWrite(targetPath, b64Payload);
+      resp.written = (writeRes && writeRes.bytesWritten) || (rawBytes ? rawBytes.byteLength : 0);
       return resp;
     }
 
-    if (!handle) {
+    if (!handle && !targetPath) {
       resp.status = "error";
       resp.error = "File not open: " + handleId;
       return resp;
@@ -1168,7 +1258,7 @@ export class ClientDeviceServer {
       const fileHandle = await resolved.dirHandle.getFileHandle(fileName, { create: true });
       const writable = await fileHandle.createWritable({ keepExistingData: !truncate });
       if (offset > 0) await writable.seek(offset);
-      const bytes = Uint8Array.from(atob(dataB64), (c) => c.charCodeAt(0));
+      const bytes = rawBytes || this._base64ToUint8(dataB64);
       await writable.write(bytes);
       await writable.close();
       resp.written = bytes.length;
@@ -1217,8 +1307,21 @@ export class ClientDeviceServer {
   }
 
   async _handleHomeWrite(conn, req, resp) {
-    const result = await this.drive.homeWrite(req.path || "", req.data || "");
+    const rawBytes = req._rawBytes instanceof Uint8Array ? req._rawBytes : null;
+    const offset = req.offset || 0;
+    const truncate = req.truncate ?? (offset === 0);
+    if (this.drive.isNative) {
+      const dataB64 = rawBytes ? this._uint8ToBase64(rawBytes) : (req.data || "");
+      const writeRes = (offset > 0 || !truncate)
+        ? await NativeStorage.writeChunk({ path: req.path || "", offset, data: dataB64, append: false })
+        : await this.drive.homeWrite(req.path || "", dataB64);
+      resp.result = writeRes;
+      resp.written = (writeRes && writeRes.bytesWritten) || (rawBytes ? rawBytes.byteLength : 0);
+      return resp;
+    }
+    const result = await this.drive.homeWrite(req.path || "", rawBytes || req.data || "", { offset, truncate });
     resp.result = result;
+    resp.written = (result && (result.bytesWritten ?? result.size)) || (rawBytes ? rawBytes.byteLength : 0);
     return resp;
   }
 
@@ -1262,6 +1365,52 @@ export class ClientDeviceServer {
     const result = await this.drive.setSettings(req.settings || {});
     resp.result = result;
     return resp;
+  }
+
+  _base64ToUint8(b64) {
+    if (!b64) return new Uint8Array(0);
+    const raw = atob(b64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  }
+
+  _uint8ToBase64(bytes) {
+    if (!bytes || bytes.byteLength === 0) return "";
+    let bin = "";
+    for (let i = 0; i < bytes.byteLength; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  _sendBinaryReadResponse(dc, reqId, offset, bytes) {
+    if (!dc || dc.readyState !== "open") return;
+    const payload = bytes instanceof Uint8Array ? bytes : new Uint8Array(0);
+    const frame = new Uint8Array(20 + payload.byteLength);
+    frame[0] = 0x4F; // 'O'
+    frame[1] = 0x4D; // 'M'
+    frame[2] = 0x44; // 'D'
+    frame[3] = 0x42; // 'B'
+    const view = new DataView(frame.buffer);
+    view.setUint32(4, reqId >>> 0, false);
+    view.setUint32(8, payload.byteLength >>> 0, false);
+    const offsetHi = Math.floor(offset / 4294967296) >>> 0;
+    const offsetLo = (offset >>> 0);
+    view.setUint32(12, offsetHi, false);
+    view.setUint32(16, offsetLo, false);
+    if (payload.byteLength > 0) {
+      frame.set(payload, 20);
+    }
+    try {
+      const MAX_SLICE = 65536;
+      for (let off = 0; off < frame.byteLength; off += MAX_SLICE) {
+        const end = Math.min(off + MAX_SLICE, frame.byteLength);
+        dc.send(frame.subarray(off, end));
+      }
+    } catch (e) {
+      console.error("[ClientDeviceServer] Failed to send OMDB binary response:", e);
+    }
   }
 
   _sendRPCResponse(dc, resp) {

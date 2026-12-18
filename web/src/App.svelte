@@ -5353,7 +5353,10 @@
     if (typeof document === "undefined" || !res) return;
     const brandTitle = getDomainBrandTitle();
     const shareTitle = res.title || res.customAttributes?.title || res.name || "Shared Content";
-    const shareDescr = res.description || res.customAttributes?.description || `Shared ${res.isDir ? 'folder' : 'file'} "${shareTitle}" via ${brandTitle} P2P storage`;
+    const rawShareDescr = String(res.description || res.customAttributes?.description || "").trim();
+    const shareMimeLow = String(res.mimeType || res.customAttributes?.contentType || "").trim().toLowerCase();
+    const isMimeShareDescr = !rawShareDescr || (shareMimeLow && rawShareDescr.toLowerCase() === shareMimeLow) || (!res.customAttributes?.customdescr && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(rawShareDescr));
+    const shareDescr = !isMimeShareDescr ? rawShareDescr : `Shared ${res.isDir ? 'folder' : 'file'} "${shareTitle}" via ${brandTitle} P2P storage`;
     const ownerName = res.ownerName || res.owner || `${brandTitle} User`;
     
     document.title = `${shareTitle} - ${brandTitle}`;
