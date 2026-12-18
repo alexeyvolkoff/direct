@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "Service Worker مرورگر به‌موقع پاسخ نداد. صفحه را دوباره بارگذاری کنید یا اگر Service Worker گیر کرده است مرورگر را مجدداً راه‌اندازی کنید.",
   "app_proxy_sw_uncontrolled": "این تب تحت کنترل Service Worker نیست (مثلاً پس از بارگذاری مجدد اجباری). برای فعال‌سازی تونل P2P صفحه را به‌صورت عادی دوباره بارگذاری کنید.",
   "app_proxy_retry": "تلاش مجدد",
-  "app_proxy_reload_page": "بارگذاری مجدد صفحه"
+  "app_proxy_reload_page": "بارگذاری مجدد صفحه",
+  "krea_isolate_characters_label": "جداسازی چهره‌ها (بدون تداخل LoRA)",
+  "krea_isolate_characters_sub": "اعمال خودکار هر LoRA شخصیت روی چهره خودش",
+  "krea_isolate_characters_hint": "ابتدا صحنه گروهی پایه را بدون تداخل می‌سازد و سپس چهره هر شخصیت را جداگانه با LoRA اختصاصی خودش بهبود می‌دهد",
+  "krea_stage_multi_char_base": "در حال ساخت صحنه پایه ({total} شخصیت)...",
+  "krea_stage_multi_char_face": "بهبود چهره {name} ({index}/{total})..."
 }

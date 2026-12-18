@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "Service Worker pregledača nije odgovorio na vreme. Ponovo učitajte stranicu ili ponovo pokrenite pregledač ako su Service Workeri blokirani.",
   "app_proxy_sw_uncontrolled": "Ova kartica nije pod kontrolom Service Workera (npr. nakon prisilnog osvežavanja). Normalno osvežite stranicu da biste aktivirali P2P tunel.",
   "app_proxy_retry": "Pokušaj ponovo",
-  "app_proxy_reload_page": "Osveži stranicu"
+  "app_proxy_reload_page": "Osveži stranicu",
+  "krea_isolate_characters_label": "Izoluj lica (bez mešanja LoRA)",
+  "krea_isolate_characters_sub": "Automatski primenjuje svaku LoRA posebno na njeno lice",
+  "krea_isolate_characters_hint": "Prvo generiše čistu osnovnu scenu, a zatim zasebno dorađuje svako lice njegovom LoRA bez prenosa crta",
+  "krea_stage_multi_char_base": "Osnovna scena ({total} lika)...",
+  "krea_stage_multi_char_face": "Dorada {name} ({index}/{total})..."
 }

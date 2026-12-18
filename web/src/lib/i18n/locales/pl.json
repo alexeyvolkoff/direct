@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "Service Worker przeglądarki nie odpowiedział na czas. Odśwież stronę lub uruchom ponownie przeglądarkę, jeśli Service Workery się zawiesiły.",
   "app_proxy_sw_uncontrolled": "Ta karta nie jest kontrolowana przez Service Worker (np. po twardym odświeżeniu). Odśwież stronę normalnie, aby aktywować tunel P2P.",
   "app_proxy_retry": "Spróbuj ponownie",
-  "app_proxy_reload_page": "Odśwież stronę"
+  "app_proxy_reload_page": "Odśwież stronę",
+  "krea_isolate_characters_label": "Izoluj twarze (bez mieszania LoRA)",
+  "krea_isolate_characters_sub": "Automatycznie stosuje każdą LoRA osobno dla twarzy",
+  "krea_isolate_characters_hint": "Najpierw generuje czystą scenę bazową, a potem osobno dopracowuje każdą twarz jej własną LoRA bez przenikania cech",
+  "krea_stage_multi_char_base": "Scena bazowa ({total} postaci)...",
+  "krea_stage_multi_char_face": "Dopracowywanie {name} ({index}/{total})..."
 }

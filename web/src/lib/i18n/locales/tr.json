@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "Tarayıcı Service Worker zamanında yanıt vermedi. Sayfayı yenileyin veya Service Worker takılı kaldıysa tarayıcıyı yeniden başlatın.",
   "app_proxy_sw_uncontrolled": "Bu sekme Service Worker tarafından kontrol edilmiyor (örneğin zorla yenileme sonrası). P2P tünelini etkinleştirmek için sayfayı normal şekilde yenileyin.",
   "app_proxy_retry": "Tekrar dene",
-  "app_proxy_reload_page": "Sayfayı yenile"
+  "app_proxy_reload_page": "Sayfayı yenile",
+  "krea_isolate_characters_label": "Yüzleri izole et (LoRA karışımı yok)",
+  "krea_isolate_characters_sub": "Her karakter LoRA'sını kendi yüzüne otomatik uygular",
+  "krea_isolate_characters_hint": "Önce temiz bir temel grup sahnesi oluşturur, ardından özellik karışmasını önlemek için her yüzü kendi LoRA'sıyla ayrı ayrı işler",
+  "krea_stage_multi_char_base": "Temel sahne oluşturuluyor ({total} karakter)...",
+  "krea_stage_multi_char_face": "{name} işleniyor ({index}/{total})..."
 }

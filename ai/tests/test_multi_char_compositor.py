@@ -1,0 +1,218 @@
+import io
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+AI_DIR = Path(__file__).resolve().parents[1]
+if str(AI_DIR) not in sys.path:
+    sys.path.insert(0, str(AI_DIR))
+
+import multi_char_compositor as mcc
+
+
+def _make_synthetic_group_image_with_hair_colors() -> tuple[Image.Image, list[dict]]:
+    """
+    Creates a 1200x800 RGB canvas with 3 faces whose hair strips above bbox are:
+      - left face: bright auburn-red (Triss)
+      - center face: pale silver-white (Ciri)
+      - right face: jet black (Yennefer)
+    """
+    im = Image.new("RGB", (1200, 800), (110, 100, 95))
+    draw = ImageDraw.Draw(im)
+
+    # Left face (auburn red hair above y=260)
+    draw.rectangle((140, 160, 340, 275), fill=(175, 58, 28))
+    draw.rectangle((160, 260, 320, 440), fill=(215, 180, 160))
+
+    # Center face (silver/ashy white hair above y=260)
+    draw.rectangle((500, 160, 700, 275), fill=(228, 226, 222))
+    draw.rectangle((520, 260, 680, 440), fill=(220, 185, 168))
+
+    # Right face (jet black hair above y=260)
+    draw.rectangle((860, 160, 1060, 275), fill=(18, 16, 20))
+    draw.rectangle((880, 260, 1040, 440), fill=(215, 182, 165))
+
+    faces = [
+        {"bbox": [160, 260, 320, 440], "x_center": 240.0, "area": 160 * 180, "score": 0.95, "gender": "F", "img_width": 1200, "img_height": 800},
+        {"bbox": [520, 260, 680, 440], "x_center": 600.0, "area": 160 * 180, "score": 0.96, "gender": "F", "img_width": 1200, "img_height": 800},
+        {"bbox": [880, 260, 1040, 440], "x_center": 960.0, "area": 160 * 180, "score": 0.94, "gender": "F", "img_width": 1200, "img_height": 800},
+    ]
+    return im, faces
+
+
+def test_utility_and_style_lora_classification():
+    assert mcc.is_utility_or_style_lora_filename("krea2_nsfw_v5.safetensors") is True
+    assert mcc.is_utility_or_style_lora_filename("krea2_identity_edit_v2.safetensors") is True
+    assert mcc.is_utility_or_style_lora_filename("zit_detail_slider.safetensors") is True
+    assert mcc.is_utility_or_style_lora_filename("eiko_semireal_krea2.safetensors") is True
+    assert mcc.is_utility_or_style_lora_filename("geralt_w3_photoreal_krea2_v1.safetensors") is False
+    assert mcc.is_utility_or_style_lora_filename("yennefer_w3_photoreal_krea2_v1.safetensors") is False
+    assert mcc.is_utility_or_style_lora_filename("civitai_3521220.safetensors") is False
+
+
+def test_stage1_base_prompt_strips_opaque_triggers_only():
+    chars = [
+        {"name": "Geralt", "lora": "geralt_v1.safetensors", "trigger": "geraltw3", "description": "rugged white-haired witcher"},
+        {"name": "Yennefer", "lora": "yenn_v1.safetensors", "trigger": "yennw3", "description": "raven-haired sorceress"},
+    ]
+    prompt = "geraltw3, yennw3, 35mm cinema photo of a rugged white-haired witcher and raven-haired sorceress in a warm candlelit tavern"
+    base = mcc.build_stage1_base_prompt(prompt, chars)
+    assert "geraltw3" not in base.lower()
+    assert "yennw3" not in base.lower()
+    assert "rugged white-haired witcher" in base
+    assert "candlelit tavern" in base
+
+
+def test_match_faces_enforces_gender_lock_even_when_swapped():
+    # Prompt mentions Yennefer first, Geralt second, but Stage 1 drew the man on the left and woman on the right.
+    faces = [
+        {"bbox": [100, 150, 260, 350], "x_center": 180.0, "area": 32000, "score": 0.94, "gender": "M", "img_width": 1200, "img_height": 800},
+        {"bbox": [700, 150, 860, 350], "x_center": 780.0, "area": 32000, "score": 0.95, "gender": "F", "img_width": 1200, "img_height": 800},
+    ]
+    chars = [
+        {"id": "yenn", "name": "Yennefer", "lora": "yenn.safetensors", "strength": 1.0, "trigger": "yennw3", "description": "raven-haired sorceress"},
+        {"id": "geralt", "name": "Geralt", "lora": "geralt.safetensors", "strength": 1.0, "trigger": "geraltw3", "description": "white-haired bearded witcher"},
+    ]
+    prompt = "yennw3 and geraltw3 standing together in Kaer Morhen hall"
+    matched = mcc.match_faces_to_characters(faces, chars, prompt)
+    assert len(matched) == 2
+    assert matched[0][1]["name"] == "Geralt"
+    assert matched[1][1]["name"] == "Yennefer"
+
+
+def test_match_faces_uses_hair_tone_for_same_gender_swap():
+    im, faces = _make_synthetic_group_image_with_hair_colors()
+    # Notice prompt order is Yennefer, Ciri, Triss, while image has Red (Triss), White (Ciri), Black (Yennefer)
+    chars = [
+        {"id": "yenn", "name": "Yennefer", "lora": "yenn.safetensors", "strength": 1.0, "trigger": "yennw3", "description": "raven-haired sorceress with black hair"},
+        {"id": "ciri", "name": "Ciri", "lora": "ciri.safetensors", "strength": 1.0, "trigger": "ciriw3", "description": "ashy-blonde young woman with silver hair"},
+        {"id": "triss", "name": "Triss", "lora": "triss.safetensors", "strength": 1.0, "trigger": "trissw3", "description": "auburn redhead sorceress with red hair"},
+    ]
+    prompt = "Three friends smiling in a sunlit courtyard: Yennefer, Ciri, and Triss"
+    matched = mcc.match_faces_to_characters(faces, chars, prompt, pil_rgb=im)
+    assert [m[1]["name"] for m in matched] == ["Triss", "Ciri", "Yennefer"]
+
+
+def test_match_faces_ignores_tiny_background_extra():
+    faces = [
+        {"bbox": [100, 150, 260, 350], "x_center": 180.0, "area": 32000, "score": 0.94, "gender": "M", "img_width": 1200, "img_height": 800},
+        {"bbox": [480, 180, 520, 230], "x_center": 500.0, "area": 2000, "score": 0.60, "gender": "M", "img_width": 1200, "img_height": 800},
+        {"bbox": [820, 150, 980, 350], "x_center": 900.0, "area": 32000, "score": 0.96, "gender": "F", "img_width": 1200, "img_height": 800},
+    ]
+    chars = [
+        {"id": "geralt", "name": "Geralt", "lora": "geralt.safetensors", "strength": 1.0, "trigger": "geraltw3", "description": "witcher"},
+        {"id": "ciri", "name": "Ciri", "lora": "ciri.safetensors", "strength": 1.0, "trigger": "ciriw3", "description": "young woman"},
+    ]
+    matched = mcc.match_faces_to_characters(faces, chars, "Geralt and Ciri in a tavern")
+    assert len(matched) == 2
+    assert [m[0]["x_center"] for m in matched] == [180.0, 900.0]
+
+
+def test_mask_composite_preserves_exterior_pixels_exactly():
+    base = Image.new("RGB", (600, 400), (40, 80, 120))
+    inpainted = Image.new("RGB", (600, 400), (240, 10, 10))
+    buf = io.BytesIO()
+    inpainted.save(buf, format="PNG")
+
+    mask_l, mask_png = mcc.build_face_inpaint_mask(600, 400, [240, 120, 360, 260])
+    assert len(mask_png) > 100
+    comp = mcc.composite_inpainted_face(base, buf.getvalue(), mask_l)
+
+    # Far corner must be bit-for-bit identical to base
+    assert comp.getpixel((5, 5)) == (40, 80, 120)
+    assert comp.getpixel((595, 395)) == (40, 80, 120)
+    # Face center must match inpainted
+    assert comp.getpixel((300, 190)) == (240, 10, 10)
+
+
+def test_embed_multi_char_png_metadata_preserves_all_loras_and_strataring():
+    im = Image.new("RGB", (1280, 864), (20, 20, 20))
+    png_bytes = mcc.embed_multi_char_png_metadata(
+        im,
+        unet_model="krea2_turbo_bf16.safetensors",
+        clip_model="qwen3-vl-4b-heretic.safetensors",
+        clip_type="krea2",
+        vae_model="qwen_image_vae.safetensors",
+        positive_text="Geralt, Ciri, and Yennefer in Kaer Morhen",
+        negative_text="blurry, bad hands",
+        seed=12345,
+        steps=8,
+        cfg=1.0,
+        sampler_name="euler",
+        scheduler="simple",
+        width=1280,
+        height=864,
+        style_loras=[("krea2_nsfw_v5.safetensors", 0.7)],
+        applied_char_loras=[
+            ("geralt_w3_photoreal_krea2_v1.safetensors", 0.9),
+            ("ciri_w3_photoreal_krea2_v1.safetensors", 0.85),
+            ("yennefer_w3_photoreal_krea2_v1.safetensors", 1.0),
+        ],
+        use_strata_ring=True,
+        assignments_summary=[{"name": "Geralt", "bbox": [100, 100, 250, 300]}],
+    )
+    with Image.open(io.BytesIO(png_bytes)) as parsed_im:
+        assert "prompt" in parsed_im.info
+        assert "direct_multi_char" in parsed_im.info
+        graph = json.loads(parsed_im.info["prompt"])
+        lora_names = [
+            n["inputs"]["lora_name"]
+            for n in graph.values()
+            if isinstance(n, dict) and n.get("class_type") == "LoraLoader"
+        ]
+        assert "krea2_nsfw_v5.safetensors" in lora_names
+        assert "geralt_w3_photoreal_krea2_v1.safetensors" in lora_names
+        assert "ciri_w3_photoreal_krea2_v1.safetensors" in lora_names
+        assert "yennefer_w3_photoreal_krea2_v1.safetensors" in lora_names
+        assert any(n.get("class_type") == "StrataRingOffload" for n in graph.values() if isinstance(n, dict))
+
+
+def test_face_pass_negative_adds_scar_and_beard_guards():
+    yenn = {"name": "Yennefer", "trigger": "yennw3", "description": "raven-haired sorceress"}
+    geralt = {"name": "Geralt", "trigger": "geraltw3", "description": "bearded witcher with vertical facial scar"}
+    neg_y = mcc.build_face_pass_negative("blurry", yenn, "yennw3, violet eyes")
+    neg_g = mcc.build_face_pass_negative("blurry", geralt, "geraltw3, scarred face")
+    assert "cheek scar" in neg_y
+    assert "beard" in neg_y
+    assert "cheek scar" not in neg_g
+    assert "beard" not in neg_g
+
+
+def test_real_insightface_detection_on_four_character_witcher_photo():
+    sample_path = "/home/alexey/OnMyChat/generated/witcher_family/witcher_family_all_four_tavern_perfect.png"
+    if not os.path.isfile(sample_path):
+        pytest.skip("Local 4-character sample image not present")
+
+    import face_engine
+
+    img_bytes = Path(sample_path).read_bytes()
+    faces = face_engine.detect_faces_for_compositing(img_bytes)
+    assert len(faces) == 4
+    # Confirm at least 1 M (Geralt) and 3 F (Yennefer, Ciri, Triss)
+    genders = [f["gender"] for f in faces]
+    assert genders.count("M") == 1
+    assert genders.count("F") == 3
+
+    chars = [
+        {"id": "geralt", "name": "Geralt", "lora": "geralt.safetensors", "strength": 1.0, "trigger": "geraltw3", "description": "white-haired bearded witcher"},
+        {"id": "yenn", "name": "Yennefer", "lora": "yenn.safetensors", "strength": 1.0, "trigger": "yennw3", "description": "raven-haired sorceress with black hair"},
+        {"id": "ciri", "name": "Ciri", "lora": "ciri.safetensors", "strength": 1.0, "trigger": "ciriw3", "description": "ashy-blonde young woman"},
+        {"id": "triss", "name": "Triss", "lora": "triss.safetensors", "strength": 1.0, "trigger": "trissw3", "description": "auburn redhead sorceress with red hair"},
+    ]
+    im = Image.open(sample_path).convert("RGB")
+    matched = mcc.match_faces_to_characters(
+        faces,
+        chars,
+        "Group portrait of Geralt, Yennefer, Ciri, and Triss inside a warm Novigrad tavern",
+        pil_rgb=im,
+    )
+    assert len(matched) == 4
+    # Every character matched uniquely; male face specifically got Geralt
+    assert len({m[1]["name"] for m in matched}) == 4
+    for fd, ch, _ in matched:
+        if fd["gender"] == "M":
+            assert ch["name"] == "Geralt"

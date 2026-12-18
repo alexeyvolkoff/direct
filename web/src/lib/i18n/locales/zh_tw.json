@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "瀏覽器 Service Worker 未及時回應。請重新載入頁面，如果 Service Worker 卡住請重新啟動瀏覽器。",
   "app_proxy_sw_uncontrolled": "此分頁未受 Service Worker 控制（例如強制重新整理後）。請正常重新載入頁面以啟用 P2P 通道。",
   "app_proxy_retry": "重試",
-  "app_proxy_reload_page": "重新載入頁面"
+  "app_proxy_reload_page": "重新載入頁面",
+  "krea_isolate_characters_label": "隔離角色臉部（防止 LoRA 串臉）",
+  "krea_isolate_characters_sub": "自動為每張臉單獨套用對應的角色 LoRA",
+  "krea_isolate_characters_hint": "先渲染乾淨的基礎多人場景，再分別為偵測到的每張角色臉部單獨套用對應的 LoRA，徹底消除特徵串聯",
+  "krea_stage_multi_char_base": "正在生成基礎場景（{total} 位角色）...",
+  "krea_stage_multi_char_face": "正在精修 {name}（{index}/{total}）..."
 }

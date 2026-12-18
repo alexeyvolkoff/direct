@@ -29,11 +29,18 @@ def _get_app():
         try:
             from insightface.app import FaceAnalysis
             logger.info("[face_engine] Initializing FaceAnalysis (buffalo_s)...")
-            app = FaceAnalysis(
-                name="buffalo_s",
-                allowed_modules=["detection", "recognition"],
-                providers=["CPUExecutionProvider"],
-            )
+            try:
+                app = FaceAnalysis(
+                    name="buffalo_s",
+                    allowed_modules=["detection", "recognition", "genderage"],
+                    providers=["CPUExecutionProvider"],
+                )
+            except Exception:
+                app = FaceAnalysis(
+                    name="buffalo_s",
+                    allowed_modules=["detection", "recognition"],
+                    providers=["CPUExecutionProvider"],
+                )
             app.prepare(ctx_id=0, det_size=(640, 640))
             _app = app
             logger.info("[face_engine] FaceAnalysis initialized successfully.")
@@ -171,6 +178,86 @@ def detect_faces(
         })
 
     return results
+
+
+def detect_faces_for_compositing(
+    img_bytes: bytes,
+    min_score: float = 0.45,
+    min_area_ratio: float = 0.002,
+) -> List[Dict[str, Any]]:
+    """
+    Fast CPU-only face + gender detection for multi-character LoRA compositing.
+    Skips ChromaDB queries and avatar encoding; returns faces sorted left-to-right
+    with bbox coordinates in the original image pixel space.
+    """
+    if not img_bytes:
+        return []
+
+    with Image.open(io.BytesIO(img_bytes)) as orig_im:
+        orig_w, orig_h = orig_im.size
+
+    app = _get_app()
+    rgb_img, det_w, det_h = _bytes_to_rgb_array(img_bytes)
+    scale_x = orig_w / float(det_w or 1)
+    scale_y = orig_h / float(det_h or 1)
+
+    bgr_img = rgb_img[:, :, ::-1]
+    detected = app.get(bgr_img)
+    total_area = float(max(1, orig_w * orig_h))
+
+    faces: List[Dict[str, Any]] = []
+    for idx, face in enumerate(detected):
+        score = round(float(getattr(face, "det_score", 0.0)), 3)
+        if score < min_score:
+            continue
+        raw_bbox = face.bbox
+        x1 = max(0, min(orig_w, int(round(float(raw_bbox[0]) * scale_x))))
+        y1 = max(0, min(orig_h, int(round(float(raw_bbox[1]) * scale_y))))
+        x2 = max(0, min(orig_w, int(round(float(raw_bbox[2]) * scale_x))))
+        y2 = max(0, min(orig_h, int(round(float(raw_bbox[3]) * scale_y))))
+        bw = max(0, x2 - x1)
+        bh = max(0, y2 - y1)
+        area = bw * bh
+        if (area / total_area) < min_area_ratio:
+            continue
+
+        raw_gender = getattr(face, "gender", None)
+        gender_str: Optional[str] = None
+        if raw_gender is not None:
+            try:
+                g_int = int(raw_gender)
+                if g_int == 1:
+                    gender_str = "M"
+                elif g_int == 0:
+                    gender_str = "F"
+            except Exception:
+                pass
+        if gender_str is None and getattr(face, "sex", None) in ("M", "F"):
+            gender_str = str(face.sex)
+
+        raw_age = getattr(face, "age", None)
+        age_int: Optional[int] = None
+        if raw_age is not None:
+            try:
+                age_int = int(round(float(raw_age)))
+            except Exception:
+                pass
+
+        faces.append({
+            "index": idx,
+            "bbox": [x1, y1, x2, y2],
+            "score": score,
+            "gender": gender_str,
+            "age": age_int,
+            "x_center": (x1 + x2) / 2.0,
+            "y_center": (y1 + y2) / 2.0,
+            "area": area,
+            "img_width": orig_w,
+            "img_height": orig_h,
+        })
+
+    faces.sort(key=lambda f: f["x_center"])
+    return faces
 
 
 def register_face(

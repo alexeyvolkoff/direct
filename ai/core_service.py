@@ -3911,10 +3911,16 @@ def detect_generation_sensitive(
 
 async def generate_image_workflow(workflow) -> bytes:
     wf_timeout = 0
+    suppress_saving_stage = False
+    progress_extra: dict = {}
     if isinstance(workflow, dict):
         workflow = dict(workflow)
         workflow.pop("_civitai_token", None)
         workflow.pop("_force_local", None)
+        suppress_saving_stage = bool(workflow.pop("_suppress_saving_stage", False))
+        raw_pextra = workflow.pop("_progress_extra", None)
+        if isinstance(raw_pextra, dict):
+            progress_extra = dict(raw_pextra)
         try:
             wf_timeout = int(workflow.pop("_timeout", 0) or 0)
         except Exception:
@@ -3977,10 +3983,10 @@ async def generate_image_workflow(workflow) -> bytes:
                                 node_cls = str((workflow.get(nid) or {}).get("class_type", "")) if isinstance(workflow, dict) else ""
                                 if "Sampler" in node_cls:
                                     sampler_started = True
-                                    await emit_generation_progress("generating", step=0)
+                                    await emit_generation_progress("generating", step=0, **progress_extra)
                                 elif not sampler_started:
-                                    await emit_generation_progress("generating", phase="loading_models", step=0)
-                                elif "SaveImage" in node_cls or "PreviewImage" in node_cls or "SaveVideo" in node_cls or "CreateVideo" in node_cls:
+                                    await emit_generation_progress("generating", phase=progress_extra.get("phase") or "loading_models", step=0, **{k: v for k, v in progress_extra.items() if k != "phase"})
+                                elif (not suppress_saving_stage) and ("SaveImage" in node_cls or "PreviewImage" in node_cls or "SaveVideo" in node_cls or "CreateVideo" in node_cls):
                                     await emit_generation_progress("saving")
 
                         elif msg_type == "progress":
@@ -3989,7 +3995,7 @@ async def generate_image_workflow(workflow) -> bytes:
                             mx = int(data_content.get("max", 0) or 0)
                             if mx >= 4:
                                 sampler_started = True
-                                await emit_generation_progress("generating", step=val, total_steps=mx)
+                                await emit_generation_progress("generating", step=val, total_steps=mx, **progress_extra)
                                 
                         elif msg_type == "executed":
                             data_content = data.get("data") or {}
@@ -7441,6 +7447,28 @@ async def generate_krea2_image(
     lora_strength = 0.8
 
     target_loras = []
+    lora_meta_by_key: dict[str, dict] = {}
+
+    def _register_lora_meta(
+        lora_file: str,
+        *,
+        kind: str,
+        lora_id: str = "",
+        name: str = "",
+        trigger: str = "",
+        description: str = "",
+    ) -> None:
+        key = str(lora_file or "").strip().lower()
+        if not key:
+            return
+        prev = lora_meta_by_key.get(key) or {}
+        lora_meta_by_key[key] = {
+            "id": lora_id or prev.get("id") or os.path.splitext(os.path.basename(lora_file))[0],
+            "name": name or prev.get("name") or os.path.splitext(os.path.basename(lora_file))[0],
+            "trigger": trigger or prev.get("trigger") or "",
+            "description": description or prev.get("description") or "",
+            "kind": kind if kind else (prev.get("kind") or "style"),
+        }
 
     # 1. Art Styles (Loaded dynamically from krea_presets.json)
     STYLE_CONFIGS = get_krea_style_configs()
@@ -7491,7 +7519,7 @@ async def generate_krea2_image(
                     break
     use_remote_modal_early = False if force_local_krea else _has_modal_url
 
-    async def _resolve_krea_civitai_item(cid_raw: str, custom_w=None) -> tuple[str, float] | None:
+    async def _resolve_krea_civitai_item(cid_raw: str, custom_w=None, default_kind: str = "style") -> tuple[str, float] | None:
         cid_clean = str(cid_raw or "").strip("<> ").lower()
         if not (cid_clean.startswith("civitai_") or cid_clean.isdigit()):
             return None
@@ -7511,13 +7539,44 @@ async def generate_krea2_image(
             )
         if not res_meta or not res_meta.get("filename"):
             return None
-        for tw in (res_meta.get("trained_words") or [])[:2]:
-            if tw and tw.lower() not in " ".join(full_parts).lower():
+        tw_list = [tw for tw in (res_meta.get("trained_words") or [])[:2] if tw]
+        for tw in tw_list:
+            if tw.lower() not in " ".join(full_parts).lower():
                 full_parts.insert(0, tw)
         try:
             eff_w = float(custom_w) if custom_w is not None else float(res_meta.get("strength", 0.85))
         except Exception:
             eff_w = float(res_meta.get("strength", 0.85))
+        cat_raw = str(res_meta.get("category") or "").strip().lower()
+        eff_kind = "character" if (cat_raw == "character" or default_kind == "character") else "style"
+        custom_entry = next(
+            (
+                cl for cl in custom_loras_krea
+                if isinstance(cl, dict)
+                and (
+                    str(cl.get("id") or "").strip().lower() == cid_clean
+                    or f"civitai_{str(cl.get('civitai_version_id') or '').strip()}" == cid_clean
+                )
+            ),
+            None,
+        )
+        human_name = (
+            str((custom_entry or {}).get("name") or "").strip()
+            or str(res_meta.get("name") or "").strip()
+            or cid_clean
+        )
+        human_desc = (
+            str((custom_entry or {}).get("description") or "").strip()
+            or str(res_meta.get("description") or "").strip()
+        )
+        _register_lora_meta(
+            res_meta["filename"],
+            kind=eff_kind,
+            lora_id=cid_clean,
+            name=human_name,
+            trigger=", ".join(tw_list),
+            description=human_desc,
+        )
         return res_meta["filename"], eff_w
 
     for st_id in style_list:
@@ -7535,9 +7594,17 @@ async def generate_krea2_image(
                 else:
                     s_weight = float(cfg_style.get("strength", 0.8))
                 target_loras.append((cfg_style["lora"], s_weight))
+                _register_lora_meta(
+                    cfg_style["lora"],
+                    kind="style",
+                    lora_id=st_id,
+                    name=str(cfg_style.get("name") or st_id),
+                    trigger=str(cfg_style.get("trigger") or ""),
+                    description=str(cfg_style.get("description") or ""),
+                )
                 logging.info(f"[Krea2] Applying Style LoRA: {st_id} ({cfg_style['lora']}, weight={s_weight})")
         elif str(st_id).lower().startswith("civitai_"):
-            dyn_st = await _resolve_krea_civitai_item(st_id, style_weights.get(st_id))
+            dyn_st = await _resolve_krea_civitai_item(st_id, style_weights.get(st_id), default_kind="style")
             if dyn_st:
                 target_loras.append(dyn_st)
                 logging.info(f"[Krea2] Applying Custom CivitAI Style LoRA: {st_id} ({dyn_st[0]}, weight={dyn_st[1]})")
@@ -7562,8 +7629,14 @@ async def generate_krea2_image(
     lora_syntax_matches = re.findall(r"<lora:([^:>]+)(?::([0-9.]+))?>", prompt or "", flags=re.IGNORECASE)
     for lora_match_name, lora_match_weight in lora_syntax_matches:
         w = float(lora_match_weight) if lora_match_weight else 0.8
-        target_loras.append((lora_match_name.strip(), w))
-        logging.info(f"[Krea2] Extracted LoRA from prompt syntax: '{lora_match_name.strip()}' (weight={w})")
+        lm_clean = lora_match_name.strip()
+        target_loras.append((lm_clean, w))
+        import multi_char_compositor as _mcc_tag
+        _register_lora_meta(
+            lm_clean,
+            kind="style" if _mcc_tag.is_utility_or_style_lora_filename(lm_clean) else "character",
+        )
+        logging.info(f"[Krea2] Extracted LoRA from prompt syntax: '{lm_clean}' (weight={w})")
 
     # 2. Archetype and style tags: <ada>, <domi>, <anime>, <pinup>, etc.
     general_tags = re.findall(r"<([^>:]+)>", prompt or "")
@@ -7623,9 +7696,17 @@ async def generate_krea2_image(
                 else:
                     a_weight = float(cfg_arch.get("strength", 0.8))
                 target_loras.append((cfg_arch["lora"], a_weight))
+                _register_lora_meta(
+                    cfg_arch["lora"],
+                    kind="character",
+                    lora_id=arch_id,
+                    name=str(cfg_arch.get("name") or arch_id),
+                    trigger=str(cfg_arch.get("trigger") or ""),
+                    description=str(cfg_arch.get("description") or ""),
+                )
                 logging.info(f"[Krea2] Applying Character Archetype: {arch_id} ({cfg_arch['lora']}, weight={a_weight})")
         elif str(arch_id).lower().startswith("civitai_"):
-            dyn_ar = await _resolve_krea_civitai_item(arch_id, archetype_weights.get(arch_id))
+            dyn_ar = await _resolve_krea_civitai_item(arch_id, archetype_weights.get(arch_id), default_kind="character")
             if dyn_ar:
                 target_loras.append(dyn_ar)
                 logging.info(f"[Krea2] Applying Custom CivitAI Character LoRA: {arch_id} ({dyn_ar[0]}, weight={dyn_ar[1]})")
@@ -7634,12 +7715,13 @@ async def generate_krea2_image(
     if persona_lora and str(persona_lora).strip():
         plora = str(persona_lora).strip()
         if plora.lower().startswith("civitai_"):
-            dyn_pl = await _resolve_krea_civitai_item(plora)
+            dyn_pl = await _resolve_krea_civitai_item(plora, default_kind="character")
             if dyn_pl and not any(t[0].lower() == dyn_pl[0].lower() for t in target_loras):
                 target_loras.append(dyn_pl)
                 logging.info(f"[Krea2] Applying Custom CivitAI Persona LoRA: {plora} ({dyn_pl[0]}, weight={dyn_pl[1]})")
         elif not any(t[0].lower() == plora.lower() for t in target_loras):
             target_loras.append((plora, 0.8))
+            _register_lora_meta(plora, kind="character", name=str(persona_name or plora))
             logging.info(f"[Krea2] Applying Persona LoRA: {plora} (weight=0.8)")
 
     # Custom persona LoRA if requested explicitly (deduplicated against archetype/persona LoRAs)
@@ -7648,6 +7730,7 @@ async def generate_krea2_image(
         if custom_lora and not any(t[0].lower() == custom_lora.lower() for t in target_loras):
             custom_weight = float(sliders.get("lora_weight", 0.7))
             target_loras.append((custom_lora, custom_weight))
+            _register_lora_meta(custom_lora, kind="character")
             logging.info(f"[Krea2] Applying Custom Slider LoRA: {custom_lora} (weight={custom_weight})")
 
     if not is_uncensored_krea:
@@ -7873,6 +7956,7 @@ async def generate_krea2_image(
             and not any("nsfw" in str(fn).lower() for fn, _ in target_loras)
         ):
             target_loras.append((_nsfw_v5_fn, 0.7))
+            _register_lora_meta(_nsfw_v5_fn, kind="style", name="Krea 2 NSFW V5")
             logging.info(f"[Krea2] Fun mode: auto-attaching {_nsfw_v5_fn} (weight=0.7)")
 
     resolved_lora_chain = []
@@ -7920,6 +8004,8 @@ async def generate_krea2_image(
         if norm_name in seen_lora_names:
             continue
         seen_lora_names.add(norm_name)
+        if norm_name not in lora_meta_by_key and lora_file.strip().lower() in lora_meta_by_key:
+            lora_meta_by_key[norm_name] = dict(lora_meta_by_key[lora_file.strip().lower()])
         resolved_lora_chain.append((resolved_name, strength))
         if not matched and not available_loras:
             # Running remotely via Modal or headless runner without local object_info discovery
@@ -7963,6 +8049,7 @@ async def generate_krea2_image(
 
     face_ref_nodes = {}
     active_model_link = current_model_link
+    base_neg_for_krea = negative_text
 
     if comfy_ref_names and has_krea2_edit:
         ref_boost_val = max(0.0, min(10.0, float(sliders.get("ref_boost", 4.0))))
@@ -8100,6 +8187,7 @@ async def generate_krea2_image(
             model_neg = f"{krea_sfw_neg}, {model_neg}"
         if user_neg_krea:
             model_neg = f"{user_neg_krea[:500]}, {model_neg}"
+        base_neg_for_krea = model_neg
 
         neg_node = {
             "class_type": "CLIPTextEncode",
@@ -8201,19 +8289,300 @@ async def generate_krea2_image(
     custom_title = str(kwargs.get("custom_title") or "").strip()
     custom_description = str(kwargs.get("custom_description") or "").strip()
 
+    import multi_char_compositor as _mcc
+
+    use_strata_ring = bool(strata_ring_nodes)
+    isolate_chars_requested = sliders.get("isolate_characters") is not False
+    style_lora_chain: list[tuple[str, float]] = []
+    char_lora_items: list[dict] = []
+    for lname, lstr in resolved_lora_chain:
+        lmeta = lora_meta_by_key.get(str(lname).strip().lower()) or {}
+        if lmeta.get("kind") == "character" and not _mcc.is_utility_or_style_lora_filename(lname):
+            char_lora_items.append({
+                "id": lmeta.get("id") or os.path.splitext(os.path.basename(lname))[0],
+                "name": lmeta.get("name") or os.path.splitext(os.path.basename(lname))[0],
+                "lora": lname,
+                "strength": float(lstr),
+                "trigger": lmeta.get("trigger") or "",
+                "description": lmeta.get("description") or "",
+            })
+        else:
+            style_lora_chain.append((lname, float(lstr)))
+
+    use_multi_char_isolation = (
+        isolate_chars_requested
+        and not is_anima_base
+        and not comfy_ref_names
+        and len(char_lora_items) >= 2
+    )
+
     # For local Krea 2 on 12 GB VRAM, run Ollama title/description AFTER ComfyUI finishes
     # so Ollama never competes with Krea 2 / Qwen3-VL-4B for GPU memory.
     desc_task = None
     if not force_local_krea and not (custom_title or custom_description) and clean_user_prompt:
         desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
 
-    logging.info(f"[Krea2] Generating with {unet_model} + {clip_model} (local={force_local_krea}, steps={steps}, size={width}x{height}, ref={bool(comfy_ref_name)})")
-    try:
-        img_data, filename = await generate_image_workflow(krea_workflow)
-    except Exception:
-        if desc_task and not desc_task.done():
-            desc_task.cancel()
-        raise
+    if use_multi_char_isolation:
+        def _build_krea_isolation_wf(
+            stage_loras: list[tuple[str, float]],
+            stage_pos: str,
+            stage_neg: str,
+            stage_seed: int,
+            *,
+            inpaint_img_name: str | None = None,
+            inpaint_mask_name: str | None = None,
+            stage_denoise: float = 1.0,
+            suppress_saving: bool = False,
+            progress_extra: dict | None = None,
+        ) -> dict:
+            wf: dict = {
+                "1": {"class_type": "UNETLoader", "inputs": {"unet_name": unet_model, "weight_dtype": "default"}},
+                "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_model, "type": clip_type}},
+                "3": {"class_type": "VAELoader", "inputs": {"vae_name": vae_model}},
+            }
+            m_link = ["1", 0]
+            c_link = ["2", 0]
+            for li, (ln, lw) in enumerate(stage_loras):
+                nid = str(100 + li)
+                wf[nid] = {
+                    "class_type": "LoraLoader",
+                    "inputs": {
+                        "lora_name": ln,
+                        "strength_model": float(lw),
+                        "strength_clip": float(lw),
+                        "model": m_link,
+                        "clip": c_link,
+                    },
+                }
+                m_link = [nid, 0]
+                c_link = [nid, 1]
+
+            if use_strata_ring:
+                wf["88"] = {
+                    "class_type": "StrataRingOffload",
+                    "inputs": {
+                        "model": m_link,
+                        "vram_cache_mode": "pure_ring_min_vram",
+                        "manual_cache_gb": 0.0,
+                        "vram_headroom_gb": 3.5,
+                        "free_vram_after_sampling": True,
+                        "log_stats": True,
+                    },
+                }
+                m_link = ["88", 0]
+
+            wf["4"] = {"class_type": "CLIPTextEncode", "inputs": {"text": stage_pos, "clip": c_link}}
+            wf["5"] = {"class_type": "CLIPTextEncode", "inputs": {"text": stage_neg, "clip": c_link}}
+
+            if inpaint_img_name and inpaint_mask_name:
+                wf["20"] = {"class_type": "LoadImage", "inputs": {"image": inpaint_img_name}}
+                wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": ["3", 0]}}
+                wf["22"] = {"class_type": "LoadImageMask", "inputs": {"image": inpaint_mask_name, "channel": "red"}}
+                wf["6"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["21", 0], "mask": ["22", 0]}}
+            else:
+                wf["6"] = {
+                    "class_type": "EmptySD3LatentImage",
+                    "inputs": {"width": int(width), "height": int(height), "batch_size": 1},
+                }
+
+            wf["7"] = {
+                "class_type": "KSampler",
+                "inputs": {
+                    "seed": int(stage_seed),
+                    "steps": int(steps),
+                    "cfg": float(cfg),
+                    "sampler_name": sampler_name,
+                    "scheduler": scheduler,
+                    "denoise": float(stage_denoise),
+                    "model": m_link,
+                    "positive": ["4", 0],
+                    "negative": ["5", 0],
+                    "latent_image": ["6", 0],
+                },
+            }
+            wf["8"] = {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["3", 0]}}
+            wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "generated/krea", "images": ["8", 0]}}
+            if force_local_krea:
+                wf["_force_local"] = True
+            if user_civitai_token_krea:
+                wf["_civitai_token"] = user_civitai_token_krea
+            if suppress_saving:
+                wf["_suppress_saving_stage"] = True
+            if progress_extra:
+                wf["_progress_extra"] = progress_extra
+            return wf
+
+        try:
+            iso_denoise = round(max(0.45, min(0.75, float(sliders.get("isolate_denoise", 0.60)))), 2)
+        except Exception:
+            iso_denoise = 0.60
+
+        stage1_pos = _mcc.build_stage1_base_prompt(positive_text, char_lora_items)
+        logging.info(
+            f"[Krea2 MultiChar] Zero-bleed isolation ACTIVE for {len(char_lora_items)} characters "
+            f"({[c['name'] for c in char_lora_items]}), style_loras={[s[0] for s in style_lora_chain]}, "
+            f"denoise={iso_denoise}, size={width}x{height}"
+        )
+        await emit_generation_progress(
+            "generating",
+            phase="multi_char_base",
+            step=0,
+            total_steps=int(steps),
+            pass_index=0,
+            pass_total=len(char_lora_items),
+        )
+        base_wf = _build_krea_isolation_wf(
+            stage_loras=style_lora_chain,
+            stage_pos=stage1_pos,
+            stage_neg=base_neg_for_krea,
+            stage_seed=seed,
+            suppress_saving=True,
+            progress_extra={
+                "phase": "multi_char_base",
+                "pass_index": 0,
+                "pass_total": len(char_lora_items),
+            },
+        )
+        try:
+            base_img_bytes, filename = await generate_image_workflow(base_wf)
+        except Exception:
+            if desc_task and not desc_task.done():
+                desc_task.cancel()
+            raise
+        if not base_img_bytes:
+            if desc_task and not desc_task.done():
+                desc_task.cancel()
+            raise Exception("Krea 2 multi-character base generation failed")
+
+        import face_engine as _fe
+
+        detected_faces = []
+        try:
+            detected_faces = await asyncio.to_thread(_fe.detect_faces_for_compositing, base_img_bytes)
+        except Exception as fe_err:
+            logging.warning(f"[Krea2 MultiChar] Face detection failed (returning base image): {fe_err}")
+
+        working_pil = Image.open(io.BytesIO(base_img_bytes)).convert("RGB")
+        assignments = _mcc.match_faces_to_characters(
+            detected_faces,
+            char_lora_items,
+            clean_user_prompt or positive_text,
+            pil_rgb=working_pil,
+        )
+        logging.info(
+            f"[Krea2 MultiChar] Detected {len(detected_faces)} face(s), matched {len(assignments)}: "
+            + ", ".join(
+                f"{ch['name']} -> bbox={fd['bbox']} (gender={fd.get('gender')})"
+                for fd, ch, _ in assignments
+            )
+        )
+
+        applied_char_loras: list[tuple[str, float]] = []
+        assignments_summary: list[dict] = []
+
+        if assignments:
+            for pass_idx, (face_dict, char_info, local_clause) in enumerate(assignments, 1):
+                is_last_pass = (pass_idx == len(assignments))
+                await emit_generation_progress(
+                    "generating",
+                    phase="multi_char_face",
+                    step=0,
+                    total_steps=int(steps),
+                    char_name=char_info["name"],
+                    pass_index=pass_idx,
+                    pass_total=len(assignments),
+                )
+                mask_l, mask_png_bytes = _mcc.build_face_inpaint_mask(
+                    working_pil.width,
+                    working_pil.height,
+                    face_dict["bbox"],
+                )
+                work_buf = io.BytesIO()
+                working_pil.save(work_buf, format="PNG")
+                up_work_name = await upload_reference_image_to_comfy(
+                    work_buf.getvalue(),
+                    filename=f"krea_mc_work_{uuid.uuid4().hex[:8]}.png",
+                )
+                up_mask_name = await upload_reference_image_to_comfy(
+                    mask_png_bytes,
+                    filename=f"krea_mc_mask_{uuid.uuid4().hex[:8]}.png",
+                )
+                if not up_work_name or not up_mask_name:
+                    logging.warning(f"[Krea2 MultiChar] Upload failed for pass {pass_idx} ({char_info['name']}); skipping face.")
+                    continue
+
+                face_pos = _mcc.build_face_pass_prompt(
+                    char_info,
+                    clean_user_prompt or positive_text,
+                    local_clause,
+                    char_lora_items,
+                )
+                face_neg = _mcc.build_face_pass_negative(base_neg_for_krea, char_info, face_pos)
+                face_wf = _build_krea_isolation_wf(
+                    stage_loras=style_lora_chain + [(char_info["lora"], char_info["strength"])],
+                    stage_pos=face_pos,
+                    stage_neg=face_neg,
+                    stage_seed=int(seed) + pass_idx * 101,
+                    inpaint_img_name=up_work_name,
+                    inpaint_mask_name=up_mask_name,
+                    stage_denoise=iso_denoise,
+                    suppress_saving=(not is_last_pass),
+                    progress_extra={
+                        "phase": "multi_char_face",
+                        "char_name": char_info["name"],
+                        "pass_index": pass_idx,
+                        "pass_total": len(assignments),
+                    },
+                )
+                try:
+                    face_img_bytes, _ = await generate_image_workflow(face_wf)
+                except Exception as pass_err:
+                    logging.warning(f"[Krea2 MultiChar] Face pass {pass_idx} ({char_info['name']}) failed: {pass_err}")
+                    continue
+                if face_img_bytes:
+                    working_pil = _mcc.composite_inpainted_face(working_pil, face_img_bytes, mask_l)
+                    applied_char_loras.append((char_info["lora"], char_info["strength"]))
+                    assignments_summary.append({
+                        "name": char_info["name"],
+                        "lora": char_info["lora"],
+                        "strength": char_info["strength"],
+                        "bbox": face_dict["bbox"],
+                        "gender": face_dict.get("gender"),
+                    })
+
+            img_data = _mcc.embed_multi_char_png_metadata(
+                working_pil,
+                unet_model=unet_model,
+                clip_model=clip_model,
+                clip_type=clip_type,
+                vae_model=vae_model,
+                positive_text=positive_text,
+                negative_text=base_neg_for_krea,
+                seed=int(seed),
+                steps=int(steps),
+                cfg=float(cfg),
+                sampler_name=sampler_name,
+                scheduler=scheduler,
+                width=working_pil.width,
+                height=working_pil.height,
+                style_loras=style_lora_chain,
+                applied_char_loras=applied_char_loras,
+                use_strata_ring=use_strata_ring,
+                assignments_summary=assignments_summary,
+            )
+            await emit_generation_progress("saving")
+        else:
+            logging.warning("[Krea2 MultiChar] No faces matched in Stage-1 base image; returning clean base image.")
+            img_data = base_img_bytes
+            await emit_generation_progress("saving")
+    else:
+        logging.info(f"[Krea2] Generating with {unet_model} + {clip_model} (local={force_local_krea}, steps={steps}, size={width}x{height}, ref={bool(comfy_ref_name)})")
+        try:
+            img_data, filename = await generate_image_workflow(krea_workflow)
+        except Exception:
+            if desc_task and not desc_task.done():
+                desc_task.cancel()
+            raise
     if not img_data:
         if desc_task and not desc_task.done():
             desc_task.cancel()

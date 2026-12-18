@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "El Service Worker del navegador no respondió a tiempo. Recarga la página o reinicia el navegador si los Service Workers están bloqueados.",
   "app_proxy_sw_uncontrolled": "Esta pestaña no está controlada por el Service Worker (por ejemplo, tras una recarga forzada). Recarga la página normalmente para activar el túnel P2P.",
   "app_proxy_retry": "Reintentar",
-  "app_proxy_reload_page": "Recargar página"
+  "app_proxy_reload_page": "Recargar página",
+  "krea_isolate_characters_label": "Aislar rostros (sin mezcla de LoRA)",
+  "krea_isolate_characters_sub": "Aplica cada LoRA de personaje por rostro automáticamente",
+  "krea_isolate_characters_hint": "Genera primero una escena base limpia y luego refina cada rostro por separado con su propia LoRA para evitar mezcla de rasgos",
+  "krea_stage_multi_char_base": "Generando escena base ({total} personajes)...",
+  "krea_stage_multi_char_face": "Refinando a {name} ({index}/{total})..."
 }

@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "ה-Service Worker של הדפדפן לא הגיב בזמן. טען מחדש את הדף, או הפעל מחדש את הדפדפן אם ה-Service Workers תקועים.",
   "app_proxy_sw_uncontrolled": "לשונית זו אינה נשלטת על ידי ה-Service Worker (למשל לאחר טעינה קשיחה). טען מחדש את הדף באופן רגיל כדי להפעיל את מנהרת ה-P2P.",
   "app_proxy_retry": "נסה שוב",
-  "app_proxy_reload_page": "טען דף מחדש"
+  "app_proxy_reload_page": "טען דף מחדש",
+  "krea_isolate_characters_label": "בידוד פנים (ללא ערבוב LoRA)",
+  "krea_isolate_characters_sub": "מחיל כל LoRA של דמות על הפנים שלה אוטומטית",
+  "krea_isolate_characters_hint": "יוצר תחילה סצנת בסיס נקייה ואז משפר כל פנים בנפרד עם ה-LoRA המתאים כדי למנוע זליגת תווים",
+  "krea_stage_multi_char_base": "יוצר סצנת בסיס ({total} דמויות)...",
+  "krea_stage_multi_char_face": "מדייק את {name} ({index}/{total})..."
 }

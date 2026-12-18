@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "Der Service Worker des Browsers hat nicht rechtzeitig geantwortet. Laden Sie die Seite neu oder starten Sie den Browser neu, falls Service Worker hängen.",
   "app_proxy_sw_uncontrolled": "Dieser Tab wird nicht vom Service Worker gesteuert (z. B. nach einem harten Neuladen). Laden Sie die Seite normal neu, um den P2P-Tunnel zu aktivieren.",
   "app_proxy_retry": "Erneut versuchen",
-  "app_proxy_reload_page": "Seite neu laden"
+  "app_proxy_reload_page": "Seite neu laden",
+  "krea_isolate_characters_label": "Gesichter isolieren (kein LoRA-Vermischen)",
+  "krea_isolate_characters_sub": "Wendet jede Charakter-LoRA automatisch pro Gesicht an",
+  "krea_isolate_characters_hint": "Rendert zuerst eine saubere Basisszene und verfeinert dann jedes Gesicht einzeln mit der jeweiligen Charakter-LoRA ohne Merkmalsvermischung",
+  "krea_stage_multi_char_base": "Basisszene wird erstellt ({total} Charaktere)...",
+  "krea_stage_multi_char_face": "Verfeinere {name} ({index}/{total})..."
 }

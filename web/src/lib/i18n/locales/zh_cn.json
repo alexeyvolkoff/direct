@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "浏览器 Service Worker 未及时响应。请刷新页面，如果 Service Worker 卡死请重启浏览器。",
   "app_proxy_sw_uncontrolled": "当前标签页未受 Service Worker 控制（例如强制刷新后）。请正常刷新页面以启用 P2P 隧道。",
   "app_proxy_retry": "重试",
-  "app_proxy_reload_page": "刷新页面"
+  "app_proxy_reload_page": "刷新页面",
+  "krea_isolate_characters_label": "隔离角色面部（防止 LoRA 串脸）",
+  "krea_isolate_characters_sub": "自动为每张脸单独应用对应的角色 LoRA",
+  "krea_isolate_characters_hint": "先渲染干净的基础多人场景，再分别为检测到的每张角色面部单独应用对应的 LoRA，彻底消除特征串联",
+  "krea_stage_multi_char_base": "正在生成基础场景（{total} 位角色）...",
+  "krea_stage_multi_char_face": "正在精修 {name}（{index}/{total}）..."
 }

@@ -350,6 +350,7 @@
   let generatingPersona = "";
   let generatingStage = "warming"; // "warming" | "generating" | "saving"
   let warmingPhase = "preparing"; // "preparing" | "booting" | "loading_models"
+  let generatingPassLabel = "";
   let generatingStep = 0;
   let generatingTotalSteps = 0;
   let isGpuWarm = false;
@@ -1082,6 +1083,7 @@
         archetype_weights: cleanedArchetypeWeights,
         archetype: primaryArchetype,
         archetype_strength: typeof s.archetype_strength === "number" ? s.archetype_strength : 0.4,
+        isolate_characters: s.isolate_characters !== false,
         aspect: s.aspect || "864x1152",
         ipadapter_weight: typeof s.ipadapter_weight === "number" ? s.ipadapter_weight : 0.65,
         face_restore_visibility: typeof s.face_restore_visibility === "number" ? s.face_restore_visibility : 0.30,
@@ -1252,6 +1254,7 @@
     archetype_weights: (initialSavedSliders && typeof initialSavedSliders.archetype_weights === "object" && initialSavedSliders.archetype_weights) ? initialSavedSliders.archetype_weights : {},
     archetype: initPrimaryArchetype,
     archetype_strength: (initialSavedSliders && typeof initialSavedSliders.archetype_strength === "number") ? initialSavedSliders.archetype_strength : 0.9,
+    isolate_characters: (initialSavedSliders && typeof initialSavedSliders.isolate_characters === "boolean") ? initialSavedSliders.isolate_characters : true,
     aspect: normalizeSavedAspect(initialSavedSliders && initialSavedSliders.aspect),
     ipadapter_weight: (initialSavedSliders && typeof initialSavedSliders.ipadapter_weight === "number") ? initialSavedSliders.ipadapter_weight : 0.65,
     face_restore_visibility: (initialSavedSliders && typeof initialSavedSliders.face_restore_visibility === "number") ? initialSavedSliders.face_restore_visibility : 0.30,
@@ -5339,6 +5342,7 @@
     // Local SDXL has no cloud GPU wakeup — start directly in "generating"
     generatingStage = isLocalSdxlGen ? "generating" : "warming";
     warmingPhase = isLocalSdxlGen ? "loading_models" : (warm ? "loading_models" : "booting");
+    generatingPassLabel = "";
     generatingStep = 0;
     generatingTotalSteps = 0;
 
@@ -5413,6 +5417,7 @@
         archetype: (sliders.archetypes && sliders.archetypes.length > 0) ? sliders.archetypes[0] : null,
         archetype_weights: sliders.archetype_weights || {},
         archetype_strength: sliders.archetype_strength,
+        isolate_characters: sliders.isolate_characters !== false,
         steps: effectiveSteps,
         cfg: effectiveCfg,
         ref_boost: (isOverride && typeof overrideOpts.ref_boost === "number")
@@ -5560,7 +5565,20 @@
                 generatingStage = nextStage;
               }
             }
-            if (evt.phase) warmingPhase = evt.phase;
+            if (evt.phase) {
+              warmingPhase = evt.phase;
+              if (evt.phase === "multi_char_base") {
+                generatingPassLabel = $_("krea_stage_multi_char_base", { total: evt.pass_total || 2 }, "Базовая сцена (изоляция лиц)...");
+              } else if (evt.phase === "multi_char_face") {
+                generatingPassLabel = $_(
+                  "krea_stage_multi_char_face",
+                  { name: evt.char_name || "", index: evt.pass_index || 1, total: evt.pass_total || 1 },
+                  `Прорисовка ${evt.char_name || ""} (${evt.pass_index || 1}/${evt.pass_total || 1})...`
+                );
+              } else {
+                generatingPassLabel = "";
+              }
+            }
             if (typeof evt.step === "number") generatingStep = evt.step;
             if (typeof evt.total_steps === "number" && evt.total_steps > 0) generatingTotalSteps = evt.total_steps;
           } else if (evt.type === "result" && evt.data) {
@@ -9386,11 +9404,15 @@
                         ? $_("krea_stage_loading_models_hint", {}, "Загрузка модели и художественных стилей...")
                         : $_("krea_stage_warming_hint", {}, "Подготовка студии и загрузка моделей...")}
                     {:else if generatingStage === "generating"}
-                      {generatingTotalSteps > 0 && generatingStep > 0
-                        ? $_("krea_stage_generating_steps_hint", { step: generatingStep, total: generatingTotalSteps }, `Отрисовка кадра (шаг ${generatingStep} из ${generatingTotalSteps})...`)
-                        : (warmingPhase === "loading_models"
-                          ? $_("krea_stage_loading_models_hint", {}, "Загрузка модели и художественных стилей...")
-                          : $_("krea_stage_generating_hint", {}, "Отрисовка кадра нейросетью..."))}
+                      {generatingPassLabel
+                        ? (generatingTotalSteps > 0 && generatingStep > 0
+                            ? `${generatingPassLabel} (${generatingStep}/${generatingTotalSteps})`
+                            : generatingPassLabel)
+                        : (generatingTotalSteps > 0 && generatingStep > 0
+                            ? $_("krea_stage_generating_steps_hint", { step: generatingStep, total: generatingTotalSteps }, `Отрисовка кадра (шаг ${generatingStep} из ${generatingTotalSteps})...`)
+                            : (warmingPhase === "loading_models"
+                              ? $_("krea_stage_loading_models_hint", {}, "Загрузка модели и художественных стилей...")
+                              : $_("krea_stage_generating_hint", {}, "Отрисовка кадра нейросетью...")))}
                     {:else}
                       {$_("krea_stage_saving_hint", {}, "Запись файла и подготовка кадра...")}
                     {/if}
@@ -10896,6 +10918,30 @@
                     </div>
                   {/each}
                 </div>
+                {#if (sliders.archetypes || []).length >= 2 && studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "turbo" && studioEngineMode !== "anima" && !isTurboH3}
+                  <button
+                    type="button"
+                    class="multi-char-isolate-row"
+                    class:active={sliders.isolate_characters !== false}
+                    on:click={() => {
+                      sliders = { ...sliders, isolate_characters: sliders.isolate_characters === false };
+                      saveLocalSliders(sliders);
+                    }}
+                    title={$_("krea_isolate_characters_hint", {}, "Render clean base group scene first, then refine each character face individually with its own LoRA to eliminate trait bleed")}
+                  >
+                    <div class="option-check-icon checkbox" class:checked={sliders.isolate_characters !== false}>
+                      {#if sliders.isolate_characters !== false}
+                        <svg class="check-svg" viewBox="0 0 24 24" width="11" height="11">
+                          <path fill="currentColor" d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                        </svg>
+                      {/if}
+                    </div>
+                    <div class="multi-char-isolate-text">
+                      <span class="multi-char-isolate-label">{$_("krea_isolate_characters_label", {}, "Isolate character faces (no LoRA bleed)")}</span>
+                      <span class="multi-char-isolate-sub">{$_("krea_isolate_characters_sub", {}, "Applies each LoRA per face automatically")}</span>
+                    </div>
+                  </button>
+                {/if}
                 <div class="popup-menu-footer">
                   {#if canImportCivitaiLoras}
                     <button
@@ -16264,6 +16310,50 @@
     background: rgba(0, 0, 0, 0.2);
   }
 
+  .multi-char-isolate-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(139, 92, 246, 0.08);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .multi-char-isolate-row:hover {
+    background: rgba(139, 92, 246, 0.15);
+  }
+
+  .multi-char-isolate-row:not(.active) {
+    background: rgba(255, 255, 255, 0.02);
+    opacity: 0.78;
+  }
+
+  .multi-char-isolate-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .multi-char-isolate-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #f3e8ff;
+    line-height: 1.25;
+  }
+
+  .multi-char-isolate-sub {
+    font-size: 10.5px;
+    color: #c4b5fd;
+    line-height: 1.2;
+  }
+
   .popup-count-hint {
     font-size: 11px;
     color: #998094;
@@ -17822,6 +17912,28 @@
   .krea-studio-root.light-theme .popup-menu-footer {
     border-top-color: #F7ECF2;
     background: #ffffff;
+  }
+
+  .krea-studio-root.light-theme .multi-char-isolate-row {
+    border-top-color: #F3E4EE;
+    background: #F8F3FF;
+  }
+
+  .krea-studio-root.light-theme .multi-char-isolate-row:hover {
+    background: #F1E7FE;
+  }
+
+  .krea-studio-root.light-theme .multi-char-isolate-row:not(.active) {
+    background: #FDFBFD;
+    opacity: 0.82;
+  }
+
+  .krea-studio-root.light-theme .multi-char-isolate-label {
+    color: #3B1D5A;
+  }
+
+  .krea-studio-root.light-theme .multi-char-isolate-sub {
+    color: #6D28D9;
   }
 
   .krea-studio-root.light-theme .popup-count-hint {

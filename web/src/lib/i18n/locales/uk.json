@@ -2203,5 +2203,10 @@
   "app_proxy_sw_timeout": "Service Worker браузера не відповів вчасно. Перезавантажте сторінку або перезапустіть браузер, якщо Service Worker завис.",
   "app_proxy_sw_uncontrolled": "Ця вкладка не контролюється Service Worker (наприклад, після жорсткого перезавантаження). Оновіть сторінку звичайним способом, щоб активувати P2P-тунель.",
   "app_proxy_retry": "Повторити",
-  "app_proxy_reload_page": "Перезавантажити сторінку"
+  "app_proxy_reload_page": "Перезавантажити сторінку",
+  "krea_isolate_characters_label": "Ізолювати обличчя (без змішування LoRA)",
+  "krea_isolate_characters_sub": "Автоматично застосовує кожну LoRA окремо до свого обличчя",
+  "krea_isolate_characters_hint": "Спочатку створює чисту базову сцену без змішування LoRA, а потім окремо промальовує обличчя кожного персонажа своєю LoRA без перенесення рис",
+  "krea_stage_multi_char_base": "Базова сцена ({total} перс.)...",
+  "krea_stage_multi_char_face": "Промальовка {name} ({index}/{total})..."
 }
