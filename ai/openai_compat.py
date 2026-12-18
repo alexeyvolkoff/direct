@@ -289,9 +289,21 @@ async def ensure_strata_model_loaded_async(
     always gets full GPU VRAM for its expert cache (2500+ experts instead of falling back to CPU)."""
     base = _normalize_base_url(base_url)
     target = str(target_model or "").strip()
-    if not base or not target or target.lower() in ("strata", "auto", "default"):
+    if not base:
         return False
+    is_alias_target = (not target) or (target.lower() in ("strata", "auto", "default"))
     hdrs = _auth_headers(api_key)
+
+    def _is_model_loaded(cur_obj: dict) -> bool:
+        if not isinstance(cur_obj, dict):
+            return False
+        if cur_obj.get("loaded") is False:
+            return False
+        st = str((cur_obj.get("model") or {}).get("status") or "").strip().lower()
+        if st in ("unloaded", "stopped", "idle", "off"):
+            return False
+        return True
+
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0, connect=1.0)) as session:
             async with session.get(f"{base}/api/models/current", headers=hdrs) as resp:
@@ -299,29 +311,39 @@ async def ensure_strata_model_loaded_async(
                     return False
                 cur = await resp.json()
                 cur_id = str(cur.get("name") or (cur.get("model") or {}).get("id") or "").strip()
-                if cur_id == target:
+                if (is_alias_target or cur_id == target) and _is_model_loaded(cur):
                     return True
     except Exception:
         return False
 
     async with _get_switch_lock():
-        # Re-check inside lock in case another concurrent request already switched
+        # Re-check inside lock in case another concurrent request already switched/loaded
+        same_but_unloaded = False
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0, connect=1.0)) as session:
                 async with session.get(f"{base}/api/models/current", headers=hdrs) as resp:
                     if resp.status == 200:
                         cur = await resp.json()
                         cur_id = str(cur.get("name") or (cur.get("model") or {}).get("id") or "").strip()
-                        if cur_id == target:
-                            return True
+                        if is_alias_target or cur_id == target:
+                            if _is_model_loaded(cur):
+                                return True
+                            same_but_unloaded = True
         except Exception:
             return False
 
         if callable(before_switch):
             try:
-                await before_switch()
+                evicted = await before_switch()
+                if evicted:
+                    # Let CUDA driver release freed ComfyUI VRAM before PolyStrata checks min_free_vram_mib
+                    await asyncio.sleep(0.35)
             except Exception as b_exc:
                 logger.debug(f"[Strata] before_switch hook skipped: {b_exc}")
+
+        if same_but_unloaded:
+            logger.info(f"[Strata] PolyStrata model {target} is unloaded after GPU task; VRAM cleared for reload")
+            return True
 
         logger.info(f"[Strata] Switching PolyStrata model -> {target} at {base}")
         try:
