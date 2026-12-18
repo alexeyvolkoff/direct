@@ -26,7 +26,6 @@
 3. Never try to rebuild or restart Docker containers on localhost.
 4. Never try to restart or investigate nginx proxy on localhost. 
 5. AI backend restarts when you push, do not ask me to restart it.
-6. Never call shell commands that require `sudo`.
 
 ## SYSTEM COMPATIBILITY (Ubuntu 24.04)
 - Use standard bash syntax.

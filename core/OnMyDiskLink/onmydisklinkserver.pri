@@ -26,18 +26,13 @@ SOURCES += \
     $$PWD/remoteresource.cpp \
     $$PWD/localresource.cpp \
     $$PWD/rootresource.cpp \
-    $$PWD/hostresource.cpp \
-    $$PWD/sharedresource.cpp \
     $$PWD/cloudresource.cpp \
     $$PWD/crcollector.cpp \
     $$PWD/exifstructures.cpp \
     $$PWD/iresourcebackend.cpp \
     $$PWD/linkbackend.cpp \
     $$PWD/localfilebackend.cpp \
-    $$PWD/memfilebackend.cpp \
-    $$PWD/webdavbackend.cpp \
-    $$PWD/localdb.cpp \
-    $$PWD/wsbackend.cpp
+    $$PWD/memfilebackend.cpp
 
 
 
@@ -55,18 +50,13 @@ HEADERS += \
     $$PWD/remoteresource.h \
     $$PWD/localresource.h \
     $$PWD/rootresource.h \
-    $$PWD/hostresource.h \
-    $$PWD/sharedresource.h \
     $$PWD/cloudresource.h \
     $$PWD/crcollector.h \
     $$PWD/exifstructures.h \
     $$PWD/iresourcebackend.h \
     $$PWD/linkbackend.h \
     $$PWD/localfilebackend.h \
-    $$PWD/memfilebackend.h \
-    $$PWD/webdavbackend.h \
-    $$PWD/localdb.h \
-    $$PWD/wsbackend.h
+    $$PWD/memfilebackend.h
 
 
 

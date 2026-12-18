@@ -2,7 +2,6 @@
 #include "version.h"
 #include <QTimer>
 #include "notificationmanager.h"
-#include "wsbackend.h"
 #include "userevents.h"
 #include "httpserverbackend.h"
 #include "onmydisklinkserver.h"
@@ -193,78 +192,9 @@ ClientNotifier::~ClientNotifier()
    delete m_clientTransport;
 }
 
-QJsonObject ClientNotifier::getUserProfile(const QString &user)
-{
-    QJsonObject profile;
-    if (m_isAdmin )
-        profile = m_sessionAuth->getUserProfile(user);
-    else if ( m_isGroupAdmin && ! m_group.isEmpty())
-        profile = m_sessionAuth->getUserProfile(user, m_group);
-    return profile;
-}
-
-bool ClientNotifier::updateUserProfile(const QString &user, QJsonObject profile)
-{
-    //User profiles live on the legacy gateway during the GunDB migration
-    Q_UNUSED(user)
-    Q_UNUSED(profile)
-    return false;
-}
-
-bool ClientNotifier::addUserProfile(const QString &user, QJsonObject profile)
-{
-    //User profiles live on the legacy gateway during the GunDB migration
-    Q_UNUSED(user)
-    Q_UNUSED(profile)
-    return false;
-}
-
-bool ClientNotifier::addGroup(const QJsonObject group)
-{
-    //Groups live on the legacy gateway during the GunDB migration
-    Q_UNUSED(group)
-    return false;
-}
-
-bool ClientNotifier::updateGroup(const QString& group, QJsonObject groupData)
-{
-    //Groups live on the legacy gateway during the GunDB migration
-    Q_UNUSED(group)
-    Q_UNUSED(groupData)
-    return false;
-}
-
-bool ClientNotifier::removeGroup(const QString& group)
-{
-    //Groups live on the legacy gateway during the GunDB migration
-    Q_UNUSED(group)
-    return false;
-}
-
-bool ClientNotifier::removeUserProfile(const QString &user)
-{
-    //User profiles live on the legacy gateway during the GunDB migration
-    Q_UNUSED(user)
-    return false;
-}
-
-bool ClientNotifier::removeDevice(const QString &deviceId)
-{
-    //Device keys are not tracked by the gateway anymore: identities live in GunDB
-    Q_UNUSED(deviceId)
-    return false;
-}
-
 void ClientNotifier::expire()
 {
     emit sessionExpired();
-}
-
-
-QJsonArray ClientNotifier::getUsers()
-{
-   //User lists live on the legacy gateway during the GunDB migration
-   return QJsonArray();
 }
 
 QJsonArray ClientNotifier::getDevices(const QJsonArray& filterLinkIds)
@@ -275,106 +205,7 @@ QJsonArray ClientNotifier::getDevices(const QJsonArray& filterLinkIds)
     for (const QJsonValue &val : liveConnected) {
         devices.append(val);
     }
-    // qDebug() << "[ClientNotifier] getDevices returning total:" << devices.count() << "devices:" << devices;
     return devices;
-}
-
-QJsonArray ClientNotifier::getGroups()
-{
-   //Groups live on the legacy gateway during the GunDB migration
-   return QJsonArray();
-}
-
-
-
-void ClientNotifier::updateShareInfo(const QString &token, QJsonObject shareData, QJsonArray entryData, QJsonArray links)
-{
-    if (m_disconnected) {
-        return;
-    }
-
-    if (m_token != token) {
-        //qDebug() << "ClientNotifier::updateShareInfo: switching token from" << m_token << "to" << token;
-        if (doSubscribe(token)) {
-            if (! m_disconnected ) {
-                QString userId = m_isGuest ? token : m_user;
-                emit userConnected(userId);
-            }
-        } else {
-            qWarning() << "ClientNotifier::updateShareInfo: failed to subscribe with token" << token;
-            emit sessionExpired(); //reload fronend
-            return;
-        }
-    }
-
-    if (shareData.isEmpty()) {
-         return;
-    }
-
-    QHash<QString, QVariant> shareInfo = WebSocketBackend::jsonToData(shareData);
-    QHash<QString, QHash<QString, QVariant>> shareEntryInfo = WebSocketBackend::jsonToEntryData("name", entryData);
-    QHash<QString, QHash<QString, QVariant>> shareLinks = WebSocketBackend::jsonToEntryData("name", links);
-
-    QString shareName = shareInfo.value("name").toString();
-
-    if (shareName.isEmpty()) {
-         return;
-    }
-
-    QString linkID = shareInfo.value("storageID").toString();
-
-    if (!linkID.isEmpty() && m_linkID != linkID) {
-        m_linkID = linkID;
-        qInfo() << "WebSocket link connected:" << m_linkID << "user:" << m_user;
-        emit linkConnected(m_linkID);
-        emit NotificationManager::instance().linkConnected(m_linkID,  m_user);
-    }
-
-    m_shareName = shareName;
-    emit NotificationManager::instance().shareUpdated(m_linkID, m_user, m_shareName, shareInfo, shareEntryInfo, shareLinks);
-}
-
-void ClientNotifier::notifyPublicLinkAdded(const QString &itemPath, const QString &link, const QHash<QString, QVariant> &linkData)
-{
-    if (m_disconnected) return;
-    qInfo() << "Public Link created for" << itemPath << link;
-    qInfo() << "  notifier m_user:" << m_user << "m_token:" << m_token << "m_isGuest:" << m_isGuest;
-    emit UserEvents::instance().publicLinkRequested(m_linkID, itemPath, m_user, linkData);
-}
-
-
-//Javascript response
-void ClientNotifier::linkResponse(const QJsonObject responseData)
-{
-    if (m_disconnected) return;
-    emit responseReady(responseData);
-}
-
-QJsonObject ClientNotifier::fileApi(const QJsonObject cmd)
-{
-    if (m_disconnected) return QJsonObject();
-    QJsonObject rsp;
-    QEventLoop loop;
-    QString cmdId = cmd.contains("ID") ? cmd["ID"].toString() : "";
-    QPointer<ClientNotifier> guard(this);
-    QObject context;
-
-    connect(this, &ClientNotifier::userDisconnected, &loop, &QEventLoop::quit);
-    connect(this, &ClientNotifier::destroyed, &loop, &QEventLoop::quit);
-    connect(this, &ClientNotifier::responseReady, &context, [&loop, &rsp, cmdId, &guard] (const QJsonObject& response) {
-        if (guard.isNull()) return;
-        QString rspId = response.contains("ID") ? response["ID"].toString() : "";
-        if (cmdId == rspId) { //stop waiting when got response for our command
-            rsp = response;
-            loop.quit();
-        }
-    });
-
-    emit linkCommand(cmd); //call JavaScript
-    loop.exec(); //wait for response
-
-    if (guard.isNull()) return QJsonObject();
-    return rsp;
 }
 
 void ClientNotifier::onUserEvent(QString user, QString event, QJsonObject data)

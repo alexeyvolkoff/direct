@@ -2,7 +2,7 @@
 FROM fedora:34
 
 # Install runtime libraries
-RUN dnf update -y && dnf install binutils mesa-libGL openssl-libs qt5-qtbase qt5-qtxmlpatterns qt5-qtwebsockets qt5-qtwebchannel qt5-qtsvg taglib poppler-utils pandoc tzdata gdb heaptrack libasan -y && dnf clean all
+RUN dnf update -y && dnf install binutils mesa-libGL openssl-libs qt5-qtbase qt5-qtwebsockets qt5-qtwebchannel tzdata gdb -y && dnf clean all
 
 # Hacks for Qt
 RUN strip --remove-section=.note.ABI-tag /usr/lib64/libQt5Core.so.5

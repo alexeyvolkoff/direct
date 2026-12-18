@@ -1,21 +1,21 @@
-QT          += core network sql  webchannel websockets
+QT          += core network webchannel websockets
 CONFIG      += console rtti force_debug_info
 osx:CONFIG  -= app_bundle
 # SVAR is defined here, not in Gateway.pro: qmake does not propagate DEFINES
 # of a subdirs project to its subprojects.
-DEFINES += SERVER SVAR
+# P2P_ENABLED enables gateway-side P2P routing/public-share handling without
+# linking libdatachannel (the gateway only relays WebRTC SDP/ICE signaling).
+DEFINES += SERVER SVAR P2P_ENABLED
 
 
 
 include ($$PWD/qhttp/qhttp.pri)
 include ($$PWD/../OnMyDiskLink/onmydisklinkserver.pri)
-include ($$PWD/../common/libdatachannel.pri)
 include ($$PWD/../common/templateengine/templateengine.pri)
 include ($$PWD/../common/websockets/websockets.pri)
 include ($$PWD/../common/logging/logging.pri)
 include ($$PWD/../common/version/version.pri)
 include ($$PWD/../common/setupdirs.pri)
-include ($$PWD/../SMTPClient/SMTPClient.pri)
 
 
 TARGET       = omd-server
@@ -32,7 +32,7 @@ CONFIG(debug, debug|release) {
 }
 
 QMAKE_LFLAGS += -export-dynamic
-LIBS += -ldl  -ltag
+LIBS += -ldl -lssl -lcrypto
 unix:!macx:!android:LIBS += -lcrypt
 
 INCLUDEPATH += $$PWD/qhttp
@@ -53,15 +53,12 @@ HEADERS   += \
     $$PWD/src/httpnode/clientsession.h \
     $$PWD/src/httpnode/iauthorization.h \
     $$PWD/src/httpnode/httphandler.h \
-    $$PWD/src/httpnode/digestauth.h \
-    $$PWD/src/httpnode/basicauth.h \
     $$PWD/src/httpnode/deviceauth.h \
     $$PWD/src/httpnode/sessionauth.h \
     $$PWD/src/httpnode/clientnotifier.h \
     $$PWD/src/httpnode/templateparser.h \
     $$PWD/src/omdsettings.h \
     $$PWD/src/watchdog.h \
-    $$PWD/src/onmydiskmailer.h \
     $$PWD/src/userevents.h \
     $$PWD/src/notificationmanager.h
 
@@ -76,13 +73,10 @@ SOURCES   += \
     $$PWD/src/httpnode/clientsession.cpp \
     $$PWD/src/httpnode/httphandler.cpp \
     $$PWD/src/httpnode/deviceauth.cpp \
-    $$PWD/src/httpnode/digestauth.cpp \
-    $$PWD/src/httpnode/basicauth.cpp \
     $$PWD/src/httpnode/sessionauth.cpp \
     $$PWD/src/httpnode/clientnotifier.cpp \
     $$PWD/src/httpnode/templateparser.cpp \
     $$PWD/src/omdsettings.cpp \
-    $$PWD/src/onmydiskmailer.cpp \
     $$PWD/src/watchdog.cpp \
     $$PWD/src/server_main.cpp \
     $$PWD/src/userevents.cpp \

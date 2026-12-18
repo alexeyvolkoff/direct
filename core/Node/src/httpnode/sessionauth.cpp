@@ -13,6 +13,8 @@
 #include "omdsettings.h"
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QUrlQuery>
+#include <QJsonDocument>
 #include <QEventLoop>
 #include <QSettings>
 #include <QFileInfo>
@@ -153,35 +155,6 @@ void SessionAuth::removeGuestAccessByLink(QString linkId)
         }
     }
 }
-
-void SessionAuth::sharePathInCall(QString callID, QString LinkID, QString itemPath)
-{
-    QMutexLocker lock(&m_mutex);
-    Q_FOREACH(ClientSession* s, m_Sessions) {
-        if (s->getVar("CallId", "").toString() == callID) {
-            QHash<QString, QVariant> values;
-            values["Item"] = itemPath;
-            values["Link"] = LinkID;
-            values["directShare"] = true;
-            s->setSessionVariables(values);
-        }
-    }
-}
-
-void SessionAuth::unsharePathInCall(QString callID)
-{
-    QMutexLocker lock(&m_mutex);
-    Q_FOREACH(ClientSession* s, m_Sessions) {
-        if (s->getVar("CallId", "").toString() == callID) {
-            QHash<QString, QVariant> values;
-            values["Item"] = "";
-            values["Link"] = "";
-            values["directShare"] = false;
-            s->setSessionVariables(values);
-        }
-    }
-}
-
 
 void SessionAuth::closeAll()
 {

@@ -4,6 +4,9 @@
 //Used only to fire events in JavaScript.
 #include <QObject>
 #include <QPointer>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonDocument>
 #include <QWebChannel>
 #include <QWebSocketServer>
 
@@ -55,9 +58,6 @@ public:
     int getDeviceCount();
     void setDeviceCount(int count);
 
-    //PWA fileApi support
-    QJsonObject fileApi(const QJsonObject cmd);
-
     Q_PROPERTY(QString backendType READ  getBackendType CONSTANT)
     Q_PROPERTY(QString user READ  getUser CONSTANT)
     Q_PROPERTY(QString token READ  getToken WRITE setToken NOTIFY userConnected)
@@ -67,35 +67,19 @@ public:
 
     ~ClientNotifier();
 public slots:
-    QJsonObject getUserProfile(const QString& user);
-    bool updateUserProfile(const QString& user, QJsonObject profile);
-    bool addUserProfile(const QString& user, QJsonObject profile);
-    bool addGroup(const QJsonObject group);
-    bool updateGroup(const QString& group, QJsonObject groupData);
-    bool removeGroup(const QString& group);
-    bool removeUserProfile(const QString& user);
-    bool removeDevice(const QString& deviceId);
     void expire();
     void subscribe(QJsonObject subscription);
     bool subscribeChannel(const QString& token, const QString& linkID);
-    QJsonArray getUsers();
     QJsonArray getDevices(const QJsonArray& filterLinkIds = QJsonArray());
-    QJsonArray getGroups();
 
-    //Update Share info
-    void updateShareInfo(const QString &token, QJsonObject shareData, QJsonArray entryData, QJsonArray links = QJsonArray());
-    void linkResponse(const QJsonObject responseData);
     // Gateway → browser delivery of WebRTC signaling for this web device
     void pushWebSignal(const QJsonObject& signalData);
     bool sendSignaling(const QString &linkID, const QString &tunnelID, const QString &kind, const QString &payloadB64, quint16 port = 0, const QString &service = "");
-    void notifyPublicLinkAdded(const QString& itemPath, const QString& link, const QHash<QString, QVariant>& linkData);
     void onUserEvent(QString user, QString event, QJsonObject data);
 
 signals:
     void shareAdded(const QString& shareName);
     void shareRemoved(const QString& shareName);
-    void collectionChanged(const QString& collectionPath, QHash<QString, QVariant> shareData, QHash<QString, QHash<QString, QVariant>> shareEntryData);
-    void progress(float progress);
     void bytesUploaded(int bytes);
     void userConnected(const QString& user);
     void userDisconnected(const QString& user);
@@ -108,8 +92,6 @@ signals:
     void pushNotificationsSubscribed(const QString& user, const QString& token, QJsonObject subscription);
     void linkConnected(const QString& linkID);
     void linkDisconnected(const QString& linkID);
-    void linkCommand(const QJsonObject& cmd);
-    void responseReady(const  QJsonObject response);
     // Emitted to the browser when the gateway routes WebRTC signaling
     // (tunnel-open / offer / candidate) to this device's WebSocket channel.
     // payload field carries base64-encoded signaling data, kind identifies it.

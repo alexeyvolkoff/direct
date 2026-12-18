@@ -8,18 +8,16 @@
 #include <QMutex>
 #include <QRecursiveMutex>
 #include "cloudresource.h"
+#ifndef SERVER
 #include "webdavbackend.h"
+#endif
 #include "linksocket.h"
 #include "linkmessage.h"
 #include "timelogger.h"
 #include <QThread>
-#include <QThread>
 #include "memfilebackend.h"
 #include "iresourcebackend.h"
 #include "linkbackend.h"
-#ifdef SERVER
-#include "wsbackend.h"
-#endif
 
 class  RemoteResource: public CloudResource
 {
@@ -151,10 +149,9 @@ protected:
 
     MemFileBackend m_MemBackend;
     LinkBackend m_linkBackend;
-#ifdef SERVER
-    WebSocketBackend* m_wsBackend = nullptr;
-#endif
+#ifndef SERVER
     WebDAVBackend* m_webdavBackend = nullptr;
+#endif
     IResourceBackend* m_currentBackend;
 
     CloudResource *doGetChildClone(QStringList childPath, QString query, bool withChildren);
@@ -201,7 +198,9 @@ public:
     QString sharedLinkId(){ return m_sharedLinkId; }
     void updateChild(QString childName,  QString linkID, QString itemPath, QHash<QString, QVariant> data);
     void removeChildrenByLink(QString linkId);
+#ifndef SERVER
     bool initWebDAVBackend(const QHash<QString, QVariant> &webdavData);
+#endif
 };
 
 #endif // REMOTERESOURCE_H

@@ -2,7 +2,6 @@
 #define TICKETAUTH_H
 
 #include <QObject>
-#include <QtSql>
 #include <QTimer>
 #include <QUuid>
 #include "qhttpserver.hpp"

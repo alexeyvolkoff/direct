@@ -279,7 +279,6 @@ deploy_direct:
     - (cd web && export NODE_OPTIONS="--dns-result-order=ipv4first" && npm i --prefer-offline --legacy-peer-deps && npm run build)
     - test -f web/dist/index.html
     - rm -rf core/build/Node
-    - docker run --rm --user $(id -u):$(id -g) -v "$(pwd)/core":/onmydisk -v "$(pwd)/web":/web onmydisk/omd-builder:latest /onmydisk/omd-tunnel/deploy/setup-libdatachannel.sh || (cd core && ./omd-tunnel/deploy/setup-libdatachannel.sh)
     - docker run --rm --user $(id -u):$(id -g) -v $(pwd)/core:/onmydisk -v $(pwd)/web:/web -e buildversion=$CI_PIPELINE_ID -e buildproject=Gateway.pro onmydisk/omd-builder:latest
     - ssh -p 30333 -o StrictHostKeyChecking=no $DEPLOY_USER@disk.direct "mkdir -p /root/direct/bin /root/direct/www"
     - rsync -avz -e "ssh -p 30333 -o StrictHostKeyChecking=no" docker-compose.yml $DEPLOY_USER@disk.direct:/root/direct/

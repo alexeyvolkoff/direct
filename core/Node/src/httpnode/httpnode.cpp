@@ -52,7 +52,6 @@ OnMyDiskHttpNode::OnMyDiskHttpNode(QString configFile, QObject *parent) : OnMyDi
     m_crawler(Crawler::instance())
 
 {
-    qRegisterMetaType<CallInfo>("CallInfo");
     qRegisterMetaType<SiteInfo>("SiteInfo");
 
     m_rootResource->setCustomAttribute("version", APP_VERSION);

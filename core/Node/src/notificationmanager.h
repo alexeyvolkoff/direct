@@ -2,6 +2,8 @@
 #define NOTIFICATIONMANAGER_H
 
 #include <QObject>
+#include <QJsonObject>
+#include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QRecursiveMutex>
 

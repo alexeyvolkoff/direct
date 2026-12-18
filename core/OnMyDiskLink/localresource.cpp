@@ -9,7 +9,9 @@
 #include <QCache>
 #include <QMutex>
 #include "onmydisklinkclient.h"
+#ifndef SERVER
 #include "localdb.h"
+#endif
 #if  (SERVER || ROUTER || EMBEDDED) && !defined(P2P_ENABLED) && !defined(NO_WEB_UI)
 #include "template.h"
 #include "templateparser.h"
@@ -412,12 +414,16 @@ QString LocalResource::getPublicLink()
 
 QString LocalResource::getPublicLink(QHash<QString, QVariant> linkData)
 {
+#ifndef SERVER
     if (LocalDB::instance().dbConnected())
     {
        m_linkData = linkData;
        m_linkData["title"] = getCustomAttributes()["title"].toString();
        m_link = LocalDB::instance().addPublicLinkForFile(getRemotePath(), getLocalPath(), m_linkData);
     }
+#else
+    Q_UNUSED(linkData)
+#endif
 
     if (m_originalResource_ptr) {
         m_originalResource_ptr->m_linkData = m_linkData;
@@ -430,10 +436,12 @@ QString LocalResource::getPublicLink(QHash<QString, QVariant> linkData)
 
 void LocalResource::removePublicLink()
 {
+#ifndef SERVER
     if (LocalDB::instance().dbConnected())
     {
          LocalDB::instance().removePublicLinkForFile( getRemotePath());
     }
+#endif
     m_link = "";
     if (m_originalResource_ptr) {
         m_originalResource_ptr->m_link = "";

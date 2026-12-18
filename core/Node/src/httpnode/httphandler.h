@@ -22,6 +22,7 @@
 #include <QStorageInfo>
 #include <QThread>
 #include <QSettings>
+#include <QProcess>
 #include <QUuid>
 #include <openssl/bio.h>
 #include <openssl/err.h>
@@ -34,17 +35,19 @@
 #include "cloudresource.h"
 #include "localresource.h"
 #include "rootresource.h"
+#ifndef SERVER
 #include "hostresource.h"
+#endif
 #include "sslhelper.h"
 
 #include "sessionauth.h"
-#include "basicauth.h"
-#include "digestauth.h"
 #include "sessionauth.h"
 #include "httprange.h"
 #include "filereader.h"
 #include "clientsession.h"
+#ifndef SERVER
 #include "omdnode.h"
+#endif
 #include "timelogger.h"
 #include "crcollector.h"
 #include <QThread>
@@ -52,9 +55,6 @@
 #include "onmydisklink_global.h"
 #include "pkihelper.h"
 
-#ifdef SERVER
-#include "onmydiskmailer.h"
-#endif
 
 using namespace qhttp::server;
 
@@ -185,7 +185,6 @@ private:
     QProcess *m_converter = nullptr;
     QByteArray m_externalDoc;
     QString m_savePath;
-    QString m_transcodeError;
     bool m_rpcCall = false;
     QString m_rpcCallPath;
     QStringList m_requestedItemPathList;
@@ -257,18 +256,10 @@ private:
     void bridgeGetContent(QJsonObject request);
     void bridgeGetAttributes(QJsonObject request);
     void bridgeinvokeClient(QJsonObject request);
-    void bridgeGetVideoAttributes(QJsonObject request);
-    void bridgeTranscodeVideo(QJsonObject request);
-    void bridgeDownscaleVideo(QJsonObject request);
-    void bridgeTranscodeAbort(QJsonObject request);
-    void bridgeGetTranscodeProgress(QJsonObject request);
     void bridgeList(QJsonObject request);
     void bridgeList(QString path);
     void bridgeShareByLink(QJsonObject request);
     void bridgeUnshareByLink(QJsonObject request);
-    void bridgeSharePathToSession(QJsonObject request);
-    void bridgeUnsharePathFromSession(QJsonObject request);
-    void bridgeInviteUsersToCall(QJsonObject request);
     void bridgeGetProfileData(QJsonObject request);
     void bridgeGetPublicProfile(QJsonObject request);
     void bridgeGetUserInfo(QJsonObject request);
@@ -280,9 +271,6 @@ private:
     void bridgeRemoveSharedLink(QJsonObject request);
     void bridgeExcludeFromIndexing(QJsonObject request);
     void bridgeCreateNew(QJsonObject request);
-    void bridgeSubscribe(QJsonObject request);
-    void bridgeSubscriptionSuccess(QJsonObject request);
-    void bridgeUnsubscribe(QJsonObject request);
     void bridgeCreateSite(QJsonObject request);
     void bridgeSignInWithGoogle(QJsonObject request);
     void bridgeRelogin(QJsonObject request);
@@ -311,9 +299,6 @@ private:
 
     QString handleAddToQuery(const QString& query, const QString& addToQuery);
     void updateProfileWithRights(QJsonObject &profile, const QString &username, const QString &pkey, ClientSession* session = nullptr);
-    float readTranscodeProgress(QString transcodeLogFile);
-    float getSecondsFromLog(const QString& valueInLog);
-    bool removeTranscodeLog(QString transcodeLogFile, bool forced);
     void doReinit();
 public:
     int returnCode() const;

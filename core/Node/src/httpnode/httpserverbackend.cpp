@@ -31,12 +31,10 @@ HttpServerBackend::HttpServerBackend(QSettings *settings, QObject *parent) : QOb
     m_sessionProvider(QStringLiteral("OnMyDisk 2.0"), settings->value(QStringLiteral("SearchServerToken"), "").toString()),
     m_pkiHelper(m_Settings, this),
     m_LinkServer(OnMyDiskLinkServer::instance()),
-    m_mailer(OnMyDiskMailer::instance()),
     m_userEvents(UserEvents::instance()),
     m_notificationManager(NotificationManager::instance()),
     m_maxFileSize(m_Settings->value(QStringLiteral("Network/maxFileSize"), PACKET_SIZE).toULongLong())
 {
-    qRegisterMetaType<CallInfo>("CallInfo");
     qRegisterMetaType<SiteInfo>("SiteInfo");
 
     //Link Server
@@ -147,27 +145,20 @@ HttpServerBackend::HttpServerBackend(QSettings *settings, QObject *parent) : QOb
     m_publicRoot->addCustomThemeItem("mainlogo", themeRootPath + "/logo-dark.svg");
     m_publicRoot->addCustomThemeItem("mainlogo-chat", themeRootPath + "/logo-chat.svg");
     m_publicRoot->addCustomThemeItem("mainlogo-chat-dark", themeRootPath + "/logo-chat-dark.svg");
-    m_publicRoot->addCustomThemeItem("mainlogo-meet", themeRootPath + "/mainlogo-meet.svg");
     m_publicRoot->addCustomThemeItem("logo-white",  themeRootPath + "/logo.svg");
     m_publicRoot->addCustomThemeItem("logo",  themeRootPath + "/onmydisk.svg");
     m_publicRoot->addCustomThemeItem("logo.css", themeRootPath + "/logo.css");
-    m_publicRoot->addCustomThemeItem("meetlogo",  themeRootPath + "/meetlogo.svg");
-    m_publicRoot->addCustomThemeItem("meetlogo.css", themeRootPath + "/meetlogo.css");
     m_publicRoot->addCustomThemeItem("loginbackground", themeRootPath + "/canvas1.png");
     m_publicRoot->addCustomThemeItem("favicon.ico", themeRootPath + "/favicon.ico");
     m_publicRoot->addCustomThemeItem("logo-og.jpg", themeRootPath + "/logo-og.jpg");
 
-    m_publicRoot->addCustomRootItem(ADMIN_ROOT, ":/filemanager/admin");
-    m_publicRoot->addCustomRootItem(CALL_ROOT, ":/filemanager/call.html");
-
     m_nonAuthDestinations << "src" << "dist" << "img"  << "qwebchannel" << "theme" << "apps" << "node_modules" << "templates" << "mimetypes"
-                          << "home-back-b.jpg" << "logo-white.svg" << "customtheme" << "call/" << "manifest.json"
+                          << "home-back-b.jpg" << "logo-white.svg" << "customtheme" << "manifest.json"
                           << "favicon.ico"  <<  "signin" <<  "userinfo" <<  "tos" << "tos.html" << "about" << "about.html" << "about-i18n.js" << "robots.txt" << "service-worker.js" << "assets";
 #ifdef P2P_ENABLED
     m_nonAuthDestinations << "shared";
 #endif
 
-    m_adminDestinations << ADMIN_ROOT;
 	m_ignoredFiles << "angular.min.js.map";
 
     QDir logDir(settings->value(QStringLiteral("LogDir"), QStringLiteral("logs")).toString());
@@ -202,19 +193,12 @@ HttpServerBackend::HttpServerBackend(QSettings *settings, QObject *parent) : QOb
         m_fileServer.setTimeOut(800);
         if (m_fileServer.isListening())
         {
-            m_authProviders.append(new BasicAuth(QStringLiteral(ONMYDISK_REALM)));
             m_authProviders.append(new DeviceAuth(QStringLiteral(ONMYDISK_REALM)));
-            if (!m_keyLogin)
-                m_authProviders.append(new DigestAuth QStringLiteral(ONMYDISK_REALM));
 			connect(&m_fileServer, &QHttpServer::newRequest, this, &HttpServerBackend::handleRequest, Qt::DirectConnection);
         }
         else
             qCritical() << "Can't start Web UI";
     }
-
-    m_mailer.init(m_Settings, m_keyLogin);
-
-    connect(&m_LinkServer, &OnMyDiskLinkServer::publicLinkAdded, &m_mailer, &OnMyDiskMailer::publicLinkAdded);
 
     connect(&m_cleanupTimer, &QTimer::timeout, this, &HttpServerBackend::cleanUp);
 
@@ -229,11 +213,8 @@ HttpServerBackend::HttpServerBackend(QSettings *settings, QObject *parent) : QOb
     connect(&UserEvents::instance(), &UserEvents::publicLinkRemoved, this, &HttpServerBackend::removePublicLink);
     connect(&UserEvents::instance(), &UserEvents::publicLinkRequested, this, &HttpServerBackend::publicLinkRequested);
     connect(&UserEvents::instance(), &UserEvents::siteUpdated, this, &HttpServerBackend::siteUpdated);
-    connect(&UserEvents::instance(), &UserEvents::accountCreated, this, &HttpServerBackend::accountCreated);
     connect(&UserEvents::instance(), &UserEvents::fileRemoved, this, &HttpServerBackend::fileRemoved);
     connect(&UserEvents::instance(), &UserEvents::fileUpdated, this, &HttpServerBackend::fileUpdated);
-    connect(&UserEvents::instance(), &UserEvents::subscribe, this, &HttpServerBackend::subscribe);
-    connect(&UserEvents::instance(), &UserEvents::unsubscribe, this, &HttpServerBackend::unsubscribe);
     connect(&UserEvents::instance(), &UserEvents::siteCreated, this, &HttpServerBackend::siteCreated);
 
     m_cleanupTimer.setInterval(5000);
@@ -437,26 +418,6 @@ void HttpServerBackend::setupNotifications(QSettings *settings, QString settings
         connect(&m_notificationManager, &NotificationManager::notifierConnected, this, &HttpServerBackend::userConnected);
     }
 
-    // Bridge gateway → browser WebRTC signaling delivery: when a tunnel
-    // message targets a web device with a live WebSocket channel (registered
-    // via ClientNotifier::setLinkId), push it over QWebChannel instead of
-    // waiting for the HTTP polling fallback.
-    OnMyDiskLinkServer::instance().setWebPushHandler(
-                [this](const QString &linkId, const QString &tunnelId, const QString &kind, const QByteArray &payload) -> bool {
-            QSharedPointer<ClientNotifier> notifier = m_notificationManager.getLinkNotifier(linkId);
-            if (notifier.isNull())
-                return false;
-
-            QJsonObject sig;
-            sig["kind"] = kind;
-            sig["tunnelID"] = tunnelId;
-            sig["payload"] = QString::fromUtf8(payload.toBase64());
-
-            QMetaObject::invokeMethod(notifier.data(), "pushWebSignal", Qt::QueuedConnection,
-                                      Q_ARG(QJsonObject, sig));
-            return true;
-        });
-
 }
 
 //do not lock!
@@ -611,25 +572,6 @@ void HttpServerBackend::removePublicLink(QString linkID, QString path, QString o
         userRoot->removeRemoteResourcesByName("shared-by-me", refName);
     }
 
-}
-
-bool HttpServerBackend::isAuthRequest(QHttpRequest *req)
-{
-    return (req->url().path() == "/basicauth");
-}
-
-void HttpServerBackend::sendAuthOkResponse(QHttpResponse *resp)
-{
-    QString answerString = QStringLiteral("200 Authentication success");
-    resp->addHeader("WWW-Authenticate", "basic");
-    QByteArray body = answerString.toUtf8();
-    body.append("\n");
-    resp->addHeader("Content-Type", "text/plain; charset=UTF-8");
-    resp->addHeader("Content-Length", QString::number(body.size()).toUtf8());
-    resp->addHeader("Server", m_serverString.toUtf8());
-    resp->setStatusCode( qhttp::ESTATUS_OK);
-    //qDebug() << resp->headers();
-    resp->end(body);
 }
 
 void HttpServerBackend::performRequest(QHttpRequest* req, QHttpResponse* resp, bool isPublic, QString userID,  QString rootOwnerID, RootResource* rootResource)
@@ -838,14 +780,6 @@ void HttpServerBackend::handleRequest(QPointer<QHttpRequest> req, QPointer<QHttp
         }
 		case AUTH_OK:
         {
-            //just checking authentication?
-            if (isAuthRequest(req)) {
-                sendAuthOkResponse(resp);
-                return;
-            }
-
-			//if (req->method() != qhttp::EHTTP_PROPFIND)
-            
             RootResource* rootResource = this->getRootFor(userID);
             Q_UNUSED(linkID) //legacy link-based serving is gone
             performRequest(req, resp, false, userID, rootOwnerID, rootResource);
@@ -1471,39 +1405,6 @@ void HttpServerBackend::fileRemoved(const QString &owner, const QString &user, c
 
     //Remove for guests
     m_notificationManager.fileRemovedForGuests(user, filePath);
-
-    //Notify sync engine about file removals
-    }
-
-void HttpServerBackend::subscribe(const QString &userName, const QString &user, const QString &site)
-{
-    QMutexLocker lock(&m_mutex);
-    qInfo() << "Subscribing" << userName << "for" << (!user.isEmpty() ? ("user " + user) : !site.isEmpty() ? ("site: " + site) : "") ;
-
-    //Subscriptions live on the legacy gateway during the GunDB migration;
-    //only the in-memory search node subscriptions are maintained here.
-    if (! user.isEmpty() && m_searchNodes.contains(userName) && !m_searchNodes[userName].subscriptions.contains(user))
-        m_searchNodes[userName].subscriptions.append(user);
-
-    if (! site.isEmpty()) {
-        if (!m_sites.contains(site)) {
-            qCritical() << "Site not found" << site;
-            return;
-        };
-        if (m_searchNodes.contains(userName) && !m_searchNodes[userName].subscriptions.contains(site))
-            m_searchNodes[userName].subscriptions.append(site);
-    }
-}
-
-void HttpServerBackend::unsubscribe(const QString &userName, const QString &user, const QString &site)
-{
-    QMutexLocker lock(&m_mutex);
-    //Subscriptions live on the legacy gateway during the GunDB migration
-    if (! user.isEmpty() && m_searchNodes.contains(userName))
-        m_searchNodes[userName].subscriptions.removeAll(user);
-
-    if (! site.isEmpty() && m_searchNodes.contains(userName))
-        m_searchNodes[userName].subscriptions.removeAll(site);
 }
 
 void HttpServerBackend::siteCreated(QString owner, SiteInfo site)
@@ -1587,12 +1488,6 @@ void HttpServerBackend::publicLinkRequested(QString linkID, QString path, QStrin
 
 }
 
-void HttpServerBackend::accountCreated(QString user)
-{
-    //Account lifecycle is handled by the legacy gateway during the GunDB migration
-    Q_UNUSED(user)
-}
-
 AuthResult HttpServerBackend::checkAuth(QHttpRequest *req, QHttpResponse *resp, QString &userID, QString &linkID, QString &rootOwnerID, QString &itemPath)
 {
 
@@ -1652,7 +1547,7 @@ AuthResult HttpServerBackend::checkAuth(QHttpRequest *req, QHttpResponse *resp, 
 
 void HttpServerBackend::requestAuth(QHttpRequest *req, QHttpResponse *resp)
 {
-	if (req->method() == qhttp::EHTTP_PROPFIND || isAuthRequest(req))
+	if (req->method() == qhttp::EHTTP_PROPFIND)
     {
         QString answerString = QStringLiteral("401 Unauthorized");
         for (int i = 0; i < m_authProviders.length(); i++)

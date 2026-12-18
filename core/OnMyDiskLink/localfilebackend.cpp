@@ -1,5 +1,7 @@
 #include "localfilebackend.h"
+#ifndef SERVER
 #include "localdb.h"
+#endif
 #ifdef TAGLIB_SUPPORTED
 #include <taglib/fileref.h>
 #include <taglib/tag.h>
@@ -19,6 +21,7 @@
 #include <QMutexLocker>
 #include <QDateTime>
 #include <QHash>
+#include <QSettings>
 #include <QtEndian>
 #include <QRegExp>
 
@@ -493,6 +496,7 @@ QHash<QString, QVariant> LocalFileBackend::genData(QFileInfo fileInfo) const
     QHash<QString, QVariant> customAttributes = genCustomAttributes(fileInfo, fileCount);
 
 
+#ifndef SERVER
     //get link data from db
     if (LocalDB::instance().dbConnected() ) // don't ask for link  on server or for virtual items
     {
@@ -506,6 +510,7 @@ QHash<QString, QVariant> LocalFileBackend::genData(QFileInfo fileInfo) const
              customAttributes.insert("itemPath", itemPath);
          }
     }
+#endif
     resourceData.insert("customAttributes",  customAttributes);
 
     return resourceData;

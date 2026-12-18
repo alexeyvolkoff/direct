@@ -2,7 +2,6 @@
 #define SESSIONAUTH_H
 
 #include <QObject>
-#include <QtSql>
 #include <QTimer>
 #include <QUuid>
 #include <QMutex>
@@ -55,8 +54,6 @@ public:
     void updateGuestAccess(QString itemPath, QString accessRights);
     void removeGuestAccess(QString itemPath);
     void removeGuestAccessByLink(QString linkId);
-    void sharePathInCall(QString callID, QString LinkID,  QString itemPath);
-    void unsharePathInCall(QString callID);
     void closeAll();
     void setServer(const QString& server){ m_server = server; }
 private:

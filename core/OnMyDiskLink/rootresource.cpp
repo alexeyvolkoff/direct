@@ -170,6 +170,7 @@ void RootResource::addRemoteReference(QString refFolderName, QString refName,  Q
 }
 
 
+#ifndef SERVER
 void RootResource::addWebDAVResource(QString shareName, QHash<QString, QVariant> shareData)
 {
     QMutexLocker lock(&m_mutex);
@@ -196,6 +197,7 @@ void RootResource::addWebDAVResource(QString shareName, QHash<QString, QVariant>
         delete remoteResource;
     }
 }
+#endif
 
 void RootResource::addLinkedResource(QString shareName, QString linkID, QString itemPath,  QHash<QString, QVariant> shareData, QString contentType)
 {

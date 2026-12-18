@@ -27,14 +27,12 @@
 #include "userevents.h"
 #include "notificationmanager.h"
 
-#include "crawler.h"
 #include "watchdog.h"
 
 
 using namespace qhttp::server;
 
 
-class OnMyDiskMailer;
 
 class HttpServerBackend : public QObject
 {
@@ -54,8 +52,6 @@ private slots:
     void fileMoved(const QString &owner, const QString &user, const QString& origPath, const QString& newPath);
     void fileUpdated(const QString &owner, const QString &user, const QString& filePath);
     void fileRemoved(const QString &owner, const QString &user, const QString& filePath);
-    void subscribe(const QString &userName, const QString &user, const QString& site);
-    void unsubscribe(const QString &userName, const QString &user, const QString& site);
     void siteCreated(QString owner, SiteInfo site);
 
     //websockets
@@ -71,7 +67,6 @@ private slots:
 
     void publicLinkRequested(QString linkID, QString path, QString owner, QHash<QString, QVariant> linkData);
     void siteUpdated(QString owner, QString siteName, bool rebuild);
-    void accountCreated(QString user);
 private:
     QStringList m_indexFiles;
     QStringList m_sharedIndexFiles;
@@ -86,11 +81,6 @@ private:
     SessionAuth m_sessionProvider;
     PKIHelper m_pkiHelper;
     OnMyDiskLinkServer& m_LinkServer;
-    OnMyDiskMailer& m_mailer;
-    //Decentralized search
-    QMap<QString, QJsonObject> m_searcheNodeResponses;
-    QMap<QString, int> m_searcheNodeRequests;
-    QMap<QString, int> m_searcheNodeRequestsDone;
     UserEvents& m_userEvents;
     NotificationManager& m_notificationManager;
     QHash<QString, RootResource*> m_rootResources;
@@ -107,11 +97,9 @@ private:
     bool m_searchEnabled;
     QString m_publicAiNodeID;
     QStringList m_nonAuthDestinations;
-    QStringList m_adminDestinations;
     QStringList m_ignoredFiles;
     LocalResource* m_docRoot;
     LocalResource* m_themeRoot;
-    QHash<qint64, QString> m_publicLinks;
     RootResource* m_publicRoot;
 	QRecursiveMutex m_mutex;
 	QTimer m_cleanupTimer;
@@ -134,11 +122,9 @@ private:
     RootResource* getRootFor(QString login, bool canCreate = false);
     RootResource* getSharedRootFor(QString linkId, QString sharedItemPath, QString owner, bool directShare, bool writable, QString version);
     QString rootPathForLink(QString login,  QString linkId);
-	QString getOwnerOfLink(QString linkID, bool &isOk);
 
 	AuthResult checkAuth(QHttpRequest *req, QHttpResponse *resp, QString &userID, QString &linkID, QString &rootOwnerID, QString &itemPath);
     void requestAuth(QHttpRequest *req, QHttpResponse *resp);
-    void requestAuthKey(QHttpRequest *req, QHttpResponse *resp);
     void replyOffline(QHttpRequest *req, QHttpResponse *resp);
     void notFound(QHttpResponse *resp);
 	void notAllowed(QHttpResponse *resp);
@@ -151,13 +137,8 @@ private:
     void sharedSiteAdded(QString user, QString linkID, QString siteName, QString owner);
     void recomputeAgentAttributes(RootResource *userRoot, bool updateAgent = true);
 
-    //BasicAuth for integration
-    bool isAuthRequest(QHttpRequest *req);
-	void sendAuthOkResponse(QHttpResponse *resp);
 	void performRequest(QHttpRequest *req, QHttpResponse *resp, bool isPublic, QString userID,  QString rootOwnerID, RootResource *rootResource);
     void shutdown();
-    void disconnectNotifiers(QString user, QPointer<HttpHandler> handler);
-    void addSharedLink(RootResource *root, QString shareName, QString linkId, QString itemPath, bool writable);
 };
 
 #endif // HTTPBACKEND_H

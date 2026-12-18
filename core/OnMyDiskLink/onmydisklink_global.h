@@ -98,17 +98,6 @@ public:
 };
 
 typedef struct {
-    QString callId;
-    QString callTopic;
-    QString users;
-    bool setMeet;
-    QDateTime meet;
-    QString organizer;
-    QString organizerName;
-} CallInfo;
-Q_DECLARE_METATYPE(CallInfo)
-
-typedef struct {
     QString linkID;
     QString shareName;
     QString name;

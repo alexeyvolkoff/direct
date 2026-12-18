@@ -1,12 +1,8 @@
 #include "remoteresource.h"
+#ifndef SERVER
 #include "webdavbackend.h"
-#include <QTimer>
-
-#ifdef SERVER
-#include "notificationmanager.h"
-#include "clientnotifier.h"
-#include "onmydisklinkserver.h"
 #endif
+#include <QTimer>
 
 RemoteResource::RemoteResource(QString linkID, QString remotePath, QString query, bool sharedLink, RemoteResource *parent):
     CloudResource(), m_remotePath(remotePath), m_MemBackend(), m_linkBackend(linkID, remotePath, query)
@@ -40,26 +36,8 @@ RemoteResource::RemoteResource(QString linkID, QString remotePath, QString query
 	m_size = 0;
 	m_blockSize = 0;
 	m_parentExists = (m_parentResource_ptr != nullptr);
-#ifdef SERVER
-    QPointer<OnMyDiskLink> cLink = OnMyDiskLinkServer::instance().getLink(linkID);
-    if (cLink) {
-        m_currentBackendType = RemoteLinkBackend;
-        m_currentBackend = &m_linkBackend;
-    } else {
-        QSharedPointer<ClientNotifier> notifier = NotificationManager::instance().getLinkNotifier(linkID);
-        if (notifier) {
-            m_currentBackendType = WSBackend;
-            m_wsBackend = new WebSocketBackend(notifier, remotePath, query);
-            m_currentBackend = m_wsBackend;
-        } else {
-            m_currentBackendType = RemoteLinkBackend;
-            m_currentBackend = &m_linkBackend;
-        }
-    }
-#else
     m_currentBackendType = RemoteLinkBackend;
     m_currentBackend = &m_linkBackend;
-#endif
     m_query = query;
 
     m_remotePath = remotePath;
@@ -153,27 +131,11 @@ RemoteResource::RemoteResource(RemoteResource *resource, QString query):
     
     m_currentBackendType = resource->m_currentBackendType;
 #ifdef SERVER
-    QPointer<OnMyDiskLink> cLink = OnMyDiskLinkServer::instance().getLink(m_LinkID);
-    if (cLink) {
-        m_currentBackendType = RemoteLinkBackend;
-        m_currentBackend = &m_linkBackend;
-    } else if (m_currentBackendType == WSBackend ) {
-        QSharedPointer<ClientNotifier> notifier = NotificationManager::instance().getLinkNotifier(m_LinkID);
-        if (notifier) {
-            QString backendPath = !m_realPath.isEmpty() ? m_realPath : m_remotePath;
-            m_wsBackend = new WebSocketBackend(notifier, backendPath, m_query);
-            m_currentBackend = m_wsBackend;
-        } else {
-            m_currentBackendType = RemoteLinkBackend;
-            m_currentBackend = &m_linkBackend;
-        }
-    } else {
-        m_currentBackendType = RemoteLinkBackend;
-        m_currentBackend = &m_linkBackend;  
-    }
+    m_currentBackendType = RemoteLinkBackend;
+    m_currentBackend = &m_linkBackend;
     
     // Ensure LinkBackend uses the correct real path if available
-    if (m_currentBackendType == RemoteLinkBackend && !m_realPath.isEmpty()) {
+    if (!m_realPath.isEmpty()) {
          m_currentBackend->setRealPath(m_realPath);
     }
 
@@ -221,19 +183,16 @@ RemoteResource::~RemoteResource()
     if (! lock.isLocked())
         qWarning() << "Desctroing locked!!!" << m_remotePath;
     m_deleting = true;
-    #ifdef SERVER
-    if (m_wsBackend) {
-        delete m_wsBackend;
-        m_wsBackend = nullptr;
-    }
-    #endif
+#ifndef SERVER
     if (m_webdavBackend) {
         delete m_webdavBackend;
         m_webdavBackend = nullptr;
     }
+#endif
     removeAllChildren();
 }
 
+#ifndef SERVER
 bool RemoteResource::initWebDAVBackend(const QHash<QString, QVariant> &webdavData)
 {
     QString baseUrl = webdavData.value("baseUrl").toString();
@@ -264,6 +223,7 @@ bool RemoteResource::initWebDAVBackend(const QHash<QString, QVariant> &webdavDat
 
     return true;
 }
+#endif
 
 QHash<QString, QVariant> RemoteResource::getData() const
 {
@@ -387,12 +347,14 @@ void RemoteResource::LoadEntryData(QHash<QString, QHash<QString, QVariant>> entr
                 : (m_remotePath.endsWith("/") ? m_remotePath + childName : m_remotePath + "/" + childName);
             QString chilId =  entryData[childName].contains("linkID") ? entryData[childName]["linkID"].toString()  :  m_LinkID;
             RemoteResource* childResource = new RemoteResource(chilId, childRemotePath, QStringLiteral(""), false, this);
+#ifndef SERVER
             if (m_currentBackendType == CloudResource::WebDAVBackendType && m_webdavBackend) {
                 QHash<QString, QVariant> webdavData;
                 webdavData["baseUrl"] = m_webdavBackend->baseUrl();
                 webdavData["prefix"] = m_webdavBackend->prefix();
                 childResource->initWebDAVBackend(webdavData);
             }
+#endif
             childResource->LoadData(entryData[childName]);
             m_childResources.insert(childName, childResource);
         }
@@ -467,11 +429,6 @@ void RemoteResource::LoadData(QHash<QString, QVariant> resourceData)
     //Mounted link id
     if (resourceData.contains("sharedLinkId")) {
         m_sharedLinkId = resourceData["sharedLinkId"].toString();
-#ifdef SERVER
-        if (m_currentBackendType == WSBackend && m_wsBackend) {
-             m_wsBackend->setLinkID(m_sharedLinkId);
-        }
-#endif
     }
 
     if (resourceData.contains("lastModDate"))
@@ -488,35 +445,7 @@ void RemoteResource::LoadData(QHash<QString, QVariant> resourceData)
         m_remotePath = resourceData.value("remotePath").toString();
     
     if (resourceData.contains("linkID")) {
-        QString newLinkID = resourceData.value("linkID").toString();
-#ifdef SERVER
-        if (m_LinkID != newLinkID && m_currentBackendType == WSBackend) {
-            
-            if (m_wsBackend)
-                delete m_wsBackend;
-            
-            // Use realPath or itemPath if available (for ref items), fallback to m_remotePath
-            QString backendPath = m_remotePath;
-            if (m_customAttributes.contains("realPath"))
-                backendPath = m_customAttributes["realPath"].toString();
-            else if (m_customAttributes.contains("itemPath"))
-                backendPath = m_customAttributes["itemPath"].toString();
-            else if (resourceData.contains("itemPath"))
-                backendPath = resourceData["itemPath"].toString();
-                
-            QSharedPointer<ClientNotifier> notifier = NotificationManager::instance().getLinkNotifier(newLinkID);
-            if (notifier) {
-                m_wsBackend = new WebSocketBackend(notifier, backendPath, m_query);
-                if (!m_sharedLinkId.isEmpty())
-                     m_wsBackend->setLinkID(m_sharedLinkId);
-                m_currentBackend = m_wsBackend;
-            } else {
-                 m_currentBackendType = RemoteLinkBackend;
-                 m_currentBackend = &m_linkBackend;
-            }
-        }
-#endif
-        m_LinkID = newLinkID;
+        m_LinkID = resourceData.value("linkID").toString();
     }
 
 #ifndef SERVER
@@ -1004,12 +933,14 @@ CloudResource *RemoteResource::getChild(const QString &childName, bool create)
             child->m_sharedLinkId = this->m_sharedLinkId;
             child->m_overrideWritable = this->m_overrideWritable;
             child->m_owner = this->m_owner;
+#ifndef SERVER
             if (m_currentBackendType == CloudResource::WebDAVBackendType && m_webdavBackend) {
                 QHash<QString, QVariant> webdavData;
                 webdavData["baseUrl"] = m_webdavBackend->baseUrl();
                 webdavData["prefix"] = m_webdavBackend->prefix();
                 child->initWebDAVBackend(webdavData);
             }
+#endif
             m_childResources.insert(childName, child);
             if (! child->m_isActual) {
                 child->doRefresh();
@@ -1044,12 +975,14 @@ CloudResource* RemoteResource::doGetChild(QStringList childPath, bool create)
                 child->m_owner = this->m_owner;
 
                 // Propagate WebDAV backend from parent to child
+#ifndef SERVER
                 if (m_currentBackendType == CloudResource::WebDAVBackendType && m_webdavBackend) {
                     QHash<QString, QVariant> webdavData;
                     webdavData["baseUrl"] = m_webdavBackend->baseUrl();
                     webdavData["prefix"] = m_webdavBackend->prefix(); // inherit root prefix
                     child->initWebDAVBackend(webdavData);
                 }
+#endif
 
                 m_childResources.insert(childName, child);
                 if (! child->m_isActual) {
@@ -1130,12 +1063,14 @@ CloudResource* RemoteResource:: doGetChildClone(QStringList childPath, QString q
         childResource->m_isCopy = final;
 
         // Propagate WebDAV backend from parent to child
+#ifndef SERVER
         if (m_currentBackendType == CloudResource::WebDAVBackendType && m_webdavBackend) {
             QHash<QString, QVariant> webdavData;
             webdavData["baseUrl"] = m_webdavBackend->baseUrl();
             webdavData["prefix"] = m_webdavBackend->prefix(); // inherit root prefix
             childResource->initWebDAVBackend(webdavData);
         }
+#endif
 
         if (!final)
             m_childResources[childName] = childResource;

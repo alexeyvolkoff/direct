@@ -27,8 +27,6 @@ signals:
     void referenceRequested(QString linkID,  QString refName, QString path,  QVariantHash data);
     void accountCreated(QString user);
 #endif
-    void subscribe(QString owner, QString user, QString site);
-    void unsubscribe(QString owner, QString user, QString site);
     void siteUpdated(QString owner, QString site, bool rebuild);
     void fileRemoved(QString owner, QString user, QString path);
     void fileUpdated(QString owner, QString user, QString path);

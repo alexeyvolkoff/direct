@@ -28,7 +28,9 @@ public:
     void removeRemoteShare(QString shareName);
     void addRemoteReference(QString refFolderName, QString refName,  QString linkID, QString itemPath, QHash<QString, QVariant> data);
     void addLinkedResource(QString shareName,   QString linkID, QString itemPath, QHash<QString, QVariant> shareData, QString contentType = "folder-shared");
+#ifndef SERVER
     void addWebDAVResource(QString shareName, QHash<QString, QVariant> shareData);
+#endif
     void updateRemoteResource(QString shareName, QString linkID, QHash<QString, QVariant> shareData, QHash<QString, QHash<QString, QVariant> > shareEntryData);
     void addSharedRoot(QString linkID, QString itemPath, QString owner, bool directShare, bool writable); //called from HTTP thread
     void clearSharedRoot(); //called from HTTP thread
