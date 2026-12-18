@@ -3,6 +3,7 @@ import { getSharedGatewayChannel } from "./gateway-channel.js";
 import { getOrCreateLocalLinkId } from "./local-client.js";
 import { getViewerSettings } from "./viewer-settings.js";
 import { getGatewayTurnHost } from "./gateway-config.js";
+import { fetchIceServers } from "./ice-config.js";
 import { hasSensitiveTag, hasSensitiveReadmeContent } from "./content-mode.js";
 
 
@@ -157,10 +158,13 @@ export class WebRTCDataChannelDrive {
         this.scopePath = "";
         this.scopeWritable = false;
         this.iceConnectionType = "direct";
+        this._peerSupportsBinary = false;
+        this._binaryRxState = null;
     }
 
 
     _detachRtcObjects() {
+        this._binaryRxState = null;
         const dc = this.dc;
         this.dc = null;
         if (dc) {
@@ -403,17 +407,9 @@ export class WebRTCDataChannelDrive {
         this._detachRtcObjects();
         _reapOrphanedPeerDrives();
 
-        const turnHost = getGatewayTurnHost();
+        const iceServers = await fetchIceServers(this.targetLinkId);
         try {
-            this.pc = new RTCPeerConnection({
-                iceServers: [
-                    { urls: `stun:${turnHost}:3478` },
-                    { urls: "stun:stun.cloudflare.com:3478" },
-                    { urls: "stun:stun.l.google.com:19302" },
-                    { urls: "stun:stun1.l.google.com:19302" },
-                    ...WebRTCDataChannelDrive.turnServers()
-                ]
-            });
+            this.pc = new RTCPeerConnection({ iceServers });
         } catch (err) {
             this._isConnecting = false;
             this._notifyStatus("error");
@@ -424,9 +420,8 @@ export class WebRTCDataChannelDrive {
 
         try {
         this.dc = this.pc.createDataChannel("p2p-tunnel");
-        if (this.port || this.service || this.onRawMessage) {
-            this.dc.binaryType = "arraybuffer";
-        }
+        // Always receive binary frames as ArrayBuffer (required for both raw tunnels and OMDB binary file chunks)
+        this.dc.binaryType = "arraybuffer";
 
         // Ready handshake: the node signals __ready__ once its message handler
         // is connected. We wait for it before sending the first RPC so the
@@ -605,14 +600,15 @@ export class WebRTCDataChannelDrive {
             this._keepaliveMissed = 0;
 
             // Keepalive: respond to __ping__ with __pong__, reset counter on __pong__
+            // Skip keepalive probe when reassembling an in-progress OMDB binary payload
             let raw = "";
             if (typeof event.data === "string") {
                 raw = event.data;
-            } else if (event.data instanceof ArrayBuffer && event.data.byteLength < 32) {
+            } else if (!this._binaryRxState && event.data instanceof ArrayBuffer && event.data.byteLength < 32) {
                 try {
                     raw = (this.textDecoder || new TextDecoder()).decode(new Uint8Array(event.data));
                 } catch (_) {}
-            } else if (ArrayBuffer.isView(event.data) && event.data.byteLength < 32) {
+            } else if (!this._binaryRxState && ArrayBuffer.isView(event.data) && event.data.byteLength < 32) {
                 try {
                     raw = (this.textDecoder || new TextDecoder()).decode(event.data);
                 } catch (_) {}
@@ -642,6 +638,63 @@ export class WebRTCDataChannelDrive {
             if (this.port || this.service) {
                 return; // Raw byte stream tunnel, skip JSON-RPC parsing
             }
+
+            // Binary file chunk response ("OMDB" + reqId u32BE + totalLen u32BE + offset u64BE + raw bytes)
+            if (event.data instanceof ArrayBuffer || ArrayBuffer.isView(event.data)) {
+                const slice = event.data instanceof ArrayBuffer
+                    ? new Uint8Array(event.data)
+                    : new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
+
+                if (this._binaryRxState) {
+                    const st = this._binaryRxState;
+                    const take = Math.min(slice.byteLength, st.totalLen - st.received);
+                    if (take > 0) {
+                        st.buf.set(slice.subarray(0, take), st.received);
+                        st.received += take;
+                    }
+                    if (st.received >= st.totalLen) {
+                        this._binaryRxState = null;
+                        this._resolveBinaryResponse(st.reqId, st.offset, st.buf);
+                    }
+                    return;
+                }
+
+                if (
+                    slice.byteLength >= 20 &&
+                    slice[0] === 0x4F && // 'O'
+                    slice[1] === 0x4D && // 'M'
+                    slice[2] === 0x44 && // 'D'
+                    slice[3] === 0x42    // 'B'
+                ) {
+                    this._peerSupportsBinary = true;
+                    const view = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
+                    const reqId = view.getUint32(4, false);
+                    const totalLen = view.getUint32(8, false);
+                    const offsetHi = view.getUint32(12, false);
+                    const offsetLo = view.getUint32(16, false);
+                    const offset = offsetHi * 4294967296 + offsetLo;
+                    const initialPayload = slice.subarray(20);
+
+                    if (initialPayload.byteLength >= totalLen) {
+                        const exact = initialPayload.byteLength === totalLen
+                            ? initialPayload
+                            : initialPayload.subarray(0, totalLen);
+                        this._resolveBinaryResponse(reqId, offset, exact);
+                    } else {
+                        const buf = new Uint8Array(totalLen);
+                        buf.set(initialPayload, 0);
+                        this._binaryRxState = {
+                            reqId,
+                            totalLen,
+                            offset,
+                            buf,
+                            received: initialPayload.byteLength,
+                        };
+                    }
+                    return;
+                }
+            }
+
             if (!this.msgBuffer) {
                 this.msgBuffer = "";
                 this.textDecoder = new TextDecoder();
@@ -980,6 +1033,83 @@ export class WebRTCDataChannelDrive {
         return this.iceConnectionType || "direct";
     }
 
+    _resolveBinaryResponse(reqId, offset, bytes) {
+        if (this.pendingRequests.has(reqId)) {
+            const { resolve } = this.pendingRequests.get(reqId);
+            this.pendingRequests.delete(reqId);
+            resolve({ id: reqId, status: "ok", offset, size: bytes.byteLength, bytes });
+        }
+    }
+
+    _extractReadBytes(res) {
+        if (res && res.bytes instanceof Uint8Array) {
+            return res.bytes;
+        }
+        const dataStr = res?.data || "";
+        if (!dataStr) return new Uint8Array(0);
+        const binaryString = atob(dataStr);
+        const bytes = new Uint8Array(binaryString.length);
+        for (let i = 0; i < binaryString.length; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+        }
+        return bytes;
+    }
+
+    async sendBinaryRPC(cmd, params = {}, rawBytes = new Uint8Array(0), timeoutMs = 30000) {
+        if (!this.dc || this.dc.readyState !== "open") {
+            const connected = await this.reconnect();
+            if (!connected || !this.dc || this.dc.readyState !== "open") {
+                throw new Error("DataChannel not connected");
+            }
+        }
+
+        const payloadBytes = rawBytes instanceof Uint8Array
+            ? rawBytes
+            : new Uint8Array(rawBytes instanceof ArrayBuffer ? rawBytes : rawBytes.buffer);
+
+        return new Promise((resolve, reject) => {
+            const id = this.reqId++;
+            this.pendingRequests.set(id, { resolve, reject });
+
+            const metaBytes = new TextEncoder().encode(JSON.stringify({ id, cmd, ...params }));
+            const frame = new Uint8Array(12 + metaBytes.byteLength + payloadBytes.byteLength);
+            frame[0] = 0x4F; // 'O'
+            frame[1] = 0x4D; // 'M'
+            frame[2] = 0x44; // 'D'
+            frame[3] = 0x57; // 'W'
+            const view = new DataView(frame.buffer);
+            view.setUint32(4, metaBytes.byteLength, false);
+            view.setUint32(8, payloadBytes.byteLength, false);
+            frame.set(metaBytes, 12);
+            if (payloadBytes.byteLength > 0) {
+                frame.set(payloadBytes, 12 + metaBytes.byteLength);
+            }
+
+            try {
+                const maxSlice = 65536;
+                for (let off = 0; off < frame.byteLength; off += maxSlice) {
+                    const end = Math.min(off + maxSlice, frame.byteLength);
+                    this.dc.send(frame.subarray(off, end));
+                }
+            } catch (err) {
+                console.error(`[WebRTC] Error sending binary RPC ${cmd}:`, err);
+                this.pendingRequests.delete(id);
+                return reject(err);
+            }
+
+            setTimeout(() => {
+                if (this.pendingRequests.has(id)) {
+                    console.error(`[WebRTC] Binary RPC Timeout for: ${cmd} (ID: ${id})`);
+                    this.pendingRequests.delete(id);
+                    if (this.isConnected && timeoutMs >= 3000) {
+                        this.disconnect();
+                    }
+                    reject(new Error(`RPC timeout for command: ${cmd}`));
+                }
+            }, timeoutMs);
+        });
+    }
+
     async sendRPC(cmd, params = {}, timeoutMs = 30000) {
         if (!this.dc || this.dc.readyState !== "open") {
             console.warn(`[WebRTC] sendRPC called for '${cmd}' while DataChannel is not open. Attempting reconnect...`);
@@ -1159,6 +1289,7 @@ export class WebRTCDataChannelDrive {
         if (res && res.status === "ok" && res.result) {
             if (res.result.name) this.rootName = res.result.name;
             if (res.result.authLevel) this.authLevel = res.result.authLevel;
+            if (res.result.binary) this._peerSupportsBinary = true;
         }
         return res;
     }
@@ -1183,6 +1314,7 @@ export class WebRTCDataChannelDrive {
             if (res.result && res.result.name) {
                 this.rootName = res.result.name;
             }
+            if (res.result && res.result.binary) this._peerSupportsBinary = true;
         }
         return res;
     }
@@ -1210,6 +1342,7 @@ export class WebRTCDataChannelDrive {
                 if (res.result && res.result.name) {
                     this.rootName = res.result.name;
                 }
+                if (res.result && res.result.binary) this._peerSupportsBinary = true;
             }
             return res;
         } catch (e) {
@@ -1228,6 +1361,7 @@ export class WebRTCDataChannelDrive {
             if (res.result && res.result.name) {
                 this.rootName = res.result.name;
             }
+            if (res.result && res.result.binary) this._peerSupportsBinary = true;
             this.authLevel = res.result?.authLevel || "guest";
         }
         return res;
@@ -1269,17 +1403,12 @@ export class WebRTCDataChannelDrive {
             if (signal && signal.aborted) {
                 throw new Error("AbortError: Download cancelled");
             }
-            const readParams = { path: filePath, query: queryStr, offset: startOffset, size: (endOffset - startOffset) };
+            const readParams = { path: filePath, query: queryStr, offset: startOffset, size: (endOffset - startOffset), binary: true };
             if (handleId) readParams.handleId = handleId;
             const res = await this.sendRPC("Read", readParams);
             if (res.status !== "ok") throw new Error(res.error || "Failed to read file");
-            const dataStr = res.data || "";
-            if (!dataStr) return new Blob([]);
-            const binaryString = atob(dataStr);
-            const bytes = new Uint8Array(binaryString.length);
-            for (let i = 0; i < binaryString.length; i++) {
-                bytes[i] = binaryString.charCodeAt(i);
-            }
+            const bytes = this._extractReadBytes(res);
+            if (bytes.byteLength === 0) return new Blob([]);
             if (onProgress) onProgress(bytes.length, sizeToRead);
             return new Blob([bytes]);
         }
@@ -1307,22 +1436,17 @@ export class WebRTCDataChannelDrive {
 
                     const chunkOffset = startOffset + idx * chunkSize;
                     const currentChunkSize = Math.min(chunkSize, endOffset - chunkOffset);
-                    const readParams = { path: filePath, query: queryStr, offset: chunkOffset, size: currentChunkSize };
+                    const readParams = { path: filePath, query: queryStr, offset: chunkOffset, size: currentChunkSize, binary: true };
                     if (handleId) readParams.handleId = handleId;
 
                     try {
                         const res = await this.sendRPC("Read", readParams);
                         if (res.status !== "ok") throw new Error(res.error || "Failed to read file");
-                        const dataStr = res.data || "";
-                        if (!dataStr) {
+                        const bytes = this._extractReadBytes(res);
+                        if (bytes.byteLength === 0) {
                             chunks[idx] = new Uint8Array(0);
                             abort = true;
                             break;
-                        }
-                        const binaryString = atob(dataStr);
-                        const bytes = new Uint8Array(binaryString.length);
-                        for (let i = 0; i < binaryString.length; i++) {
-                            bytes[i] = binaryString.charCodeAt(i);
                         }
                         chunks[idx] = bytes;
                         completedBytes += bytes.length;
@@ -1359,21 +1483,12 @@ export class WebRTCDataChannelDrive {
                 throw new Error("AbortError: Download cancelled");
             }
             const currentChunkSize = Math.min(chunkSize, endOffset - offset);
-            const readParams = { path: filePath, query: queryStr, offset, size: currentChunkSize };
+            const readParams = { path: filePath, query: queryStr, offset, size: currentChunkSize, binary: true };
             if (handleId) readParams.handleId = handleId;
             const res = await this.sendRPC("Read", readParams);
             if (res.status !== "ok") throw new Error(res.error || "Failed to read file");
-            
-            const dataStr = res.data || "";
-            if (!dataStr) break;
-
-            const binaryString = atob(dataStr);
-            if (binaryString.length === 0) break;
-
-            const bytes = new Uint8Array(binaryString.length);
-            for (let i = 0; i < binaryString.length; i++) {
-                bytes[i] = binaryString.charCodeAt(i);
-            }
+            const bytes = this._extractReadBytes(res);
+            if (bytes.byteLength === 0) break;
             chunks.push(bytes);
             
             offset += bytes.length;
@@ -1389,7 +1504,40 @@ export class WebRTCDataChannelDrive {
         return res.data;
     }
 
+    async writeFileBytes(filePath, offset = 0, rawBytes = new Uint8Array(0), truncate = false, eof = true, cmd = "Write", extraParams = {}) {
+        const bytes = rawBytes instanceof Uint8Array
+            ? rawBytes
+            : new Uint8Array(rawBytes instanceof ArrayBuffer ? rawBytes : rawBytes.buffer);
+        if (this._peerSupportsBinary) {
+            const res = await this.sendBinaryRPC(
+                cmd,
+                { path: filePath, offset, truncate, eof, ...extraParams },
+                bytes
+            );
+            return res.written;
+        }
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        const res = await this.sendRPC(cmd, {
+            path: filePath,
+            offset,
+            data: btoa(bin),
+            truncate,
+            eof,
+            ...extraParams,
+        });
+        return res.written;
+    }
+
     async writeFile(filePath, offset = 0, dataBase64 = "", truncate = false, eof = true) {
+        if (this._peerSupportsBinary && dataBase64) {
+            const raw = atob(dataBase64);
+            const bytes = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+            return this.writeFileBytes(filePath, offset, bytes, truncate, eof, "Write");
+        }
         const res = await this.sendRPC("Write", { path: filePath, offset, data: dataBase64, truncate, eof });
         return res.written;
     }

@@ -68,16 +68,12 @@ HttpServerBackend::HttpServerBackend(QSettings *settings, QObject *parent) : QOb
     TemplateParser::instance().setStaticVar("COMPANY", m_Settings->value(QStringLiteral("Company"), QStringLiteral("Direct community")));
     TemplateParser::instance().setStaticVar("FILES_SLOGAN", m_Settings->value(QStringLiteral("Slogan"), QStringLiteral("Sharing your files right from your disk")));
     TemplateParser::instance().setStaticVar("SLOGAN", m_Settings->value(QStringLiteral("Slogan"), QStringLiteral("Sharing your files right from your disk")));
-    TemplateParser::instance().setStaticVar("MEET_APPTITLE", m_Settings->value(QStringLiteral("MeetTitle"), QStringLiteral("On My Meet")));
-    TemplateParser::instance().setStaticVar("MEET_SLOGAN", m_Settings->value(QStringLiteral("MeetSlogan"), QStringLiteral("Secure Meet & Share")));
     TemplateParser::instance().setStaticVar("CHAT_SLOGAN", m_Settings->value(QStringLiteral("ChatSlogan"), QStringLiteral("AI that keeps your data yours")));
     TemplateParser::instance().setStaticVar("VERIFICATION", m_Settings->value(QStringLiteral("Verification"), ""));
     TemplateParser::instance().setStaticVar("WSPORT", m_Settings->value(QStringLiteral("Notifications/Port"), "9988"));
     TemplateParser::instance().setStaticVar("KEYLOGIN", m_keyLogin);
     TemplateParser::instance().setStaticVar("LOGIN_LOGO", "login-logo");
     TemplateParser::instance().setStaticVar("LOGO_OG", "logo-og.jpg");
-    TemplateParser::instance().setStaticVar("MEET_LOGIN_LOGO", "meet-login-logo");
-    TemplateParser::instance().setStaticVar("MEET_LOGO_OG", "meet-loogo-og.jpg");
 #ifdef QT_DEBUG
     QString server =  QStringLiteral("localhost");
     QString serverUrl = QString("http://%1:8080").arg(server);
@@ -118,7 +114,6 @@ HttpServerBackend::HttpServerBackend(QSettings *settings, QObject *parent) : QOb
     TemplateParser::instance().setCondition("DEV", false);
 #endif
     TemplateParser::instance().setStaticVar("SYSTEMURL", serverUrl);
-    TemplateParser::instance().setStaticVar("MEETSERVER", m_Settings->value(QStringLiteral("MeetServer"), QString("jitsi.bineon.team")));
 
     CloudResource::m_maxFileSize = m_maxFileSize;
     m_serverUrl = serverUrl;
@@ -1611,7 +1606,7 @@ AuthResult HttpServerBackend::checkAuth(QHttpRequest *req, QHttpResponse *resp, 
     // resolve to their user name, guests to their session ID - this is the
     // owner key the signaling handlers check against.
     const bool signalingPath = req->urlPath().size() >= 2 && req->urlPath().at(0) == QStringLiteral("api") && req->urlPath().at(1) == QStringLiteral("signaling");
-    const bool devicesPath = req->urlPath().size() >= 2 && req->urlPath().at(0) == QStringLiteral("api") && (req->urlPath().at(1) == QStringLiteral("devices") || req->urlPath().at(1) == QStringLiteral("my-nearby") || req->urlPath().at(1) == QStringLiteral("ai-node"));
+    const bool devicesPath = req->urlPath().size() >= 2 && req->urlPath().at(0) == QStringLiteral("api") && (req->urlPath().at(1) == QStringLiteral("devices") || req->urlPath().at(1) == QStringLiteral("my-nearby") || req->urlPath().at(1) == QStringLiteral("ai-node") || req->urlPath().at(1) == QStringLiteral("ice-config"));
     const bool deviceRegisterPath = req->urlPath().size() >= 3 && req->urlPath().at(0) == QStringLiteral("api") && req->urlPath().at(1) == QStringLiteral("device") && req->urlPath().at(2) == QStringLiteral("register");
     if (signalingPath || devicesPath || deviceRegisterPath)
     {

@@ -815,7 +815,7 @@ AuthResult SessionAuth::validate(QHttpRequest *httpRequest, QHttpResponse *httpR
         bool isAuthPath = itemPath.startsWith("/rest/signin") || itemPath.startsWith("/rest/relogin") || itemPath.startsWith("/rest/signinwithgoogle");
         // WebRTC signaling and device registration are always allowed for
         // guest sessions so that public (shared) links work without login.
-        bool isSignalingPath = itemPath.startsWith("/api/signaling") || itemPath.startsWith("/api/device/register");
+        bool isSignalingPath = itemPath.startsWith("/api/signaling") || itemPath.startsWith("/api/device/register") || itemPath.startsWith("/api/ice-config");
         result = (session->isGuest() && !isAuthPath && !isSignalingPath) ? AUTH_FAIL : AUTH_OK;
     }
     setSafeSessionId(httpRequest, session->sessionID());

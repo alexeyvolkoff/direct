@@ -599,7 +599,7 @@ async function handleShareMeta(req, res) {
   const description = data.description ||
     (data.isDir ? `Shared folder "${title}"` : `Shared file "${title}"`) +
     ' via Disk Direct P2P storage';
-  const hasCover    = !!(data.hasCover || data.customAttributes?.cover || data.customAttributes?.preview);
+  const hasCover    = !!data.coverData;
   const ownerName   = data.ownerName || 'Disk Direct User';
   const mimeType    = data.mimeType || '';
   const isDir       = !!(data.isDir || data.type === 'folder');

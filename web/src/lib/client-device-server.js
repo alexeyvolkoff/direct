@@ -14,31 +14,13 @@ import { GatewayChannel, getSharedGatewayChannel } from "./gateway-channel.js";
 import { ensureChannelToken, getGatewayBase, getStoredOmdKey } from "./omd-key.js";
 import { getChatStore } from "./chat-store.js";
 import { getGatewayTurnHost } from "./gateway-config.js";
+import { fetchIceServers, getFallbackIceServers } from "./ice-config.js";
 
-function turnServers() {
-  const host = getGatewayTurnHost();
-  const servers = [
-    { urls: `turn:${host}:3478?transport=udp`, username: "turnuser", credential: "turnpass" },
-    { urls: `turn:${host}:3478?transport=tcp`, username: "turnuser", credential: "turnpass" }
-  ];
-  if (host !== "disk.direct") {
-    servers.push(
-      { urls: "turn:disk.direct:3478?transport=udp", username: "turnuser", credential: "turnpass" },
-      { urls: "turn:disk.direct:3478?transport=tcp", username: "turnuser", credential: "turnpass" }
-    );
+function getIceServers(dynamicServers = null) {
+  if (Array.isArray(dynamicServers) && dynamicServers.length > 0) {
+    return dynamicServers;
   }
-  return servers;
-}
-
-function getIceServers() {
-  const host = getGatewayTurnHost();
-  return [
-    { urls: `stun:${host}:3478` },
-    { urls: "stun:stun.cloudflare.com:3478" },
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    ...turnServers(),
-  ];
+  return getFallbackIceServers();
 }
 
 const POLL_INTERVAL_MS = 1200;
@@ -278,6 +260,12 @@ export class ClientDeviceServer {
     this._running = true;
     console.log("[ClientDeviceServer] Starting, linkId:", this.linkId);
 
+    fetchIceServers(this.linkId)
+      .then((servers) => {
+        if (servers) this._dynamicIceServers = servers;
+      })
+      .catch(() => {});
+
     try {
       this._token = await ensureChannelToken();
       await this._registerDevice(this._token);
@@ -469,7 +457,7 @@ export class ClientDeviceServer {
     };
     this._activeConnections.set(tunnelId, conn);
 
-    conn.pc = new RTCPeerConnection({ iceServers: getIceServers() });
+    conn.pc = new RTCPeerConnection({ iceServers: getIceServers(this._dynamicIceServers) });
 
     // Reap half-open incoming tunnels whose remote peer timed out or vanished before DataChannel opened
     conn.handshakeTimer = setTimeout(() => {

@@ -20,6 +20,8 @@
 #include <QRandomGenerator>
 #include <QDateTime>
 #include <QStandardPaths>
+#include <QtEndian>
+#include <cstring>
 #include <memory>
 #include "simplecrypt.h"
 #include "localfilebackend.h"
@@ -213,6 +215,7 @@ OnMyDiskLinkClient::OnMyDiskLinkClient(QSettings *settings, HostResource *root, 
     m_treatSslErrorsAsWarnings = true;
 
     connect(this, &OnMyDiskLinkClient::finished, this, &OnMyDiskLinkClient::requestFinished);
+    m_pingResponseTimer.setSingleShot(true);
     connect(&m_pingResponseTimer, &QTimer::timeout, this, &OnMyDiskLinkClient::pingTimeout);
     connect(&m_ragReindexTimer, &QTimer::timeout, this, &OnMyDiskLinkClient::ragReindexTick);
     connect(&m_ragFlushTimer, &QTimer::timeout, this, &OnMyDiskLinkClient::ragFlushPending);
@@ -473,6 +476,7 @@ void OnMyDiskLinkClient::disconnectFromCloud()
         m_pingResponseTimer.stop();
         m_pingMisses = 0;
         m_lastPingTickMs = 0;
+        m_lastPongMs = 0;
         m_linkStatus = Disconnected;
         m_connectedDataSockets = 0;
 
@@ -856,7 +860,34 @@ void OnMyDiskLinkClient::timeToPing()
    }
    m_lastPingTickMs = nowMs;
 
-   m_pingResponseTimer.start(PING_TIMEOUT);
+   // Independent watchdog: if no PingReply arrived within 30s (3 * PING_INTERVAL),
+   // the TCP link is half-open (e.g. pings queued in kernel Send-Q after a NAT drop).
+   const qint64 maxSilentMs = qMax<qint64>(30000, 3 * PING_INTERVAL);
+   if (m_lastPongMs > 0 && (nowMs - m_lastPongMs) >= maxSilentMs)
+   {
+       qWarning() << "Ping: no PingReply for" << (nowMs - m_lastPongMs)
+                  << "ms (half-open gateway socket), forcing reconnect";
+       disconnectFromCloud();
+       return;
+   }
+
+   // Do not restart an already-running response timer: because PING_INTERVAL == PING_TIMEOUT,
+   // restarting it on every periodic tick prevented pingTimeout() from ever firing.
+   if (m_pingResponseTimer.isActive())
+   {
+       ++m_pingMisses;
+       if (m_pingMisses >= 2)
+       {
+           qWarning() << "Ping: no reply after" << m_pingMisses << "consecutive pings, reconnecting";
+           disconnectFromCloud();
+           return;
+       }
+   }
+   else
+   {
+       m_pingResponseTimer.start(PING_TIMEOUT);
+   }
+
    LinkMessage message;
    message.setMessageType(LinkMessage::Ping);
    if (! socket->writeMessage(message))
@@ -940,7 +971,9 @@ void OnMyDiskLinkClient::handleConnectDataSockets(const LinkMessage &message)
             emit linkConnected();
 
             //Start ping timer
-            m_lastPingTickMs = QDateTime::currentMSecsSinceEpoch();
+            const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+            m_lastPingTickMs = nowMs;
+            m_lastPongMs = nowMs;
             serviceSocket->startPingTimer(PING_INTERVAL);
 
             //Register share
@@ -993,6 +1026,98 @@ static QString turnUrlFor(const QString &server)
         host.truncate(colon);
     return QStringLiteral("turn:%1:3478").arg(host);
 }
+
+#ifdef P2P_ENABLED
+void OnMyDiskLinkClient::refreshTurnCredentials(bool force)
+{
+    const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
+    if (!force && m_turnExpiresAtSec > nowSec + 300 && !m_turnUrl.isEmpty())
+        return;
+    if (m_turnFetchInFlight)
+        return;
+
+    QString server = m_omdSettings.server().trimmed();
+    if (server.isEmpty())
+        return;
+    if (!server.startsWith(QStringLiteral("http://")) && !server.startsWith(QStringLiteral("https://")))
+        server.prepend(QStringLiteral("https://"));
+    while (server.endsWith(QLatin1Char('/')))
+        server.chop(1);
+
+    QUrl url(server + QStringLiteral("/api/ice-config"));
+    QUrlQuery q;
+    const QString peerId = !m_linkId.isEmpty() ? m_linkId : m_deviceId;
+    if (!peerId.isEmpty())
+        q.addQueryItem(QStringLiteral("peerId"), peerId);
+    url.setQuery(q);
+
+    QNetworkRequest req(url);
+    req.setRawHeader("Accept", "application/json");
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    req.setTransferTimeout(5000);
+#endif
+    m_turnFetchInFlight = true;
+    QNetworkReply *reply = this->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        m_turnFetchInFlight = false;
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError)
+            return;
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isObject())
+            return;
+        const QJsonObject root = doc.object();
+        const int ttl = qBound(300, root.value(QStringLiteral("ttl")).toInt(3600), 86400);
+        const QJsonArray servers = root.value(QStringLiteral("iceServers")).toArray();
+        for (const QJsonValue &entryVal : servers) {
+            const QJsonObject entry = entryVal.toObject();
+            const QString user = entry.value(QStringLiteral("username")).toString();
+            const QString cred = entry.value(QStringLiteral("credential")).toString();
+            if (user.isEmpty() || cred.isEmpty())
+                continue;
+            QString turnUrl;
+            const QJsonValue urlsVal = entry.value(QStringLiteral("urls"));
+            if (urlsVal.isString()) {
+                turnUrl = urlsVal.toString();
+            } else if (urlsVal.isArray()) {
+                for (const QJsonValue &u : urlsVal.toArray()) {
+                    const QString s = u.toString();
+                    if (s.startsWith(QStringLiteral("turn:"))) {
+                        turnUrl = s;
+                        break;
+                    }
+                }
+            }
+            if (!turnUrl.isEmpty()) {
+                int qIdx = turnUrl.indexOf(QLatin1Char('?'));
+                if (qIdx > 0) turnUrl.truncate(qIdx);
+                m_turnUrl = turnUrl;
+                m_turnUser = user;
+                m_turnPass = cred;
+                m_turnExpiresAtSec = QDateTime::currentSecsSinceEpoch() + ttl;
+                qInfo() << "[P2P] Refreshed TURN credentials from /api/ice-config:"
+                        << m_turnUrl << "provider:" << root.value(QStringLiteral("provider")).toString();
+                return;
+            }
+        }
+    });
+}
+
+void OnMyDiskLinkClient::applyTurnServer(P2PTunnel *p2p)
+{
+    if (!p2p)
+        return;
+    const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
+    if (!m_turnUrl.isEmpty() && !m_turnUser.isEmpty() && !m_turnPass.isEmpty() && nowSec < m_turnExpiresAtSec) {
+        p2p->setTurnServer(m_turnUrl, m_turnUser, m_turnPass);
+        if (m_turnExpiresAtSec - nowSec < 600)
+            refreshTurnCredentials(false);
+    } else {
+        p2p->setTurnServer(turnUrlFor(m_omdSettings.server()), QStringLiteral("turnuser"), QStringLiteral("turnpass"));
+        refreshTurnCredentials(false);
+    }
+}
+#endif
 #endif
 
 void OnMyDiskLinkClient::handleTunnelOpenRequest(const LinkMessage &message)
@@ -1033,7 +1158,7 @@ QString ID = message.getData()["ID"].toString();
 #ifdef P2P_ENABLED
         qInfo() << "Opening P2P FS DataChannel tunnel" << ID;
         P2PTunnel *p2p = new P2PTunnel(P2PTunnel::Role::Answerer, this);
-        p2p->setTurnServer(turnUrlFor(m_omdSettings.server()), "turnuser", "turnpass");
+        applyTurnServer(p2p);
         m_p2pTunnels.insert(ID, p2p);
         connect(p2p, &P2PTunnel::signalReady, this, [this, ID](const QString &kind, const QByteArray &payload) {
             sendTunnelSignalingFor(ID, kind, payload);
@@ -1090,7 +1215,7 @@ QString ID = message.getData()["ID"].toString();
 
 #ifdef P2P_ENABLED
     P2PTunnel *p2p = new P2PTunnel(P2PTunnel::Role::Answerer, this);
-    p2p->setTurnServer(turnUrlFor(m_omdSettings.server()), "turnuser", "turnpass");
+    applyTurnServer(p2p);
     m_p2pTunnels.insert(ID, p2p);
 
     connect(p2p, &P2PTunnel::signalReady, this, [this, ID](const QString &kind, const QByteArray &payload) {
@@ -1857,25 +1982,71 @@ void OnMyDiskLinkClient::handleP2PFileRequest(P2PTunnel *p2p, const QByteArray &
     if (data.isEmpty() || !p2p)
         return;
 
-    QList<QJsonObject> commandsToProcess;
+    struct PendingP2PCommand {
+        QJsonObject req;
+        QByteArray binaryPayload;
+        bool hasBinary = false;
+    };
+    QList<PendingP2PCommand> commandsToProcess;
     {
         QMutexLocker locker(&m_p2pMutex);
         P2PSession &session = m_p2pSessions[p2p];
         session.rxBuffer.append(data);
 
         while (!session.rxBuffer.isEmpty()) {
+            // Binary upload frame: "OMDW" + metaLen (u32 BE) + payloadLen (u32 BE) + UTF-8 JSON meta + raw payload
+            if (session.rxBuffer.startsWith("OMDW")) {
+                if (session.rxBuffer.size() < 12) {
+                    break;
+                }
+                const uchar *hdr = reinterpret_cast<const uchar *>(session.rxBuffer.constData());
+                const quint32 metaLen = qFromBigEndian<quint32>(hdr + 4);
+                const quint32 payloadLen = qFromBigEndian<quint32>(hdr + 8);
+                if (metaLen == 0 || metaLen > 65536 || payloadLen > 8u * 1024u * 1024u) {
+                    qWarning() << "P2P FS: Invalid OMDW header (metaLen=" << metaLen << "payloadLen=" << payloadLen << "), clearing buffer";
+                    session.rxBuffer.clear();
+                    break;
+                }
+                const qint64 totalFrameLen = 12LL + static_cast<qint64>(metaLen) + static_cast<qint64>(payloadLen);
+                if (session.rxBuffer.size() < totalFrameLen) {
+                    break;
+                }
+                QByteArray metaBytes = session.rxBuffer.mid(12, static_cast<int>(metaLen));
+                QByteArray rawPayload = session.rxBuffer.mid(12 + static_cast<int>(metaLen), static_cast<int>(payloadLen));
+                session.rxBuffer.remove(0, static_cast<int>(totalFrameLen));
+
+                QJsonParseError binErr;
+                QJsonDocument binDoc = QJsonDocument::fromJson(metaBytes, &binErr);
+                if (binErr.error == QJsonParseError::NoError && binDoc.isObject()) {
+                    PendingP2PCommand item;
+                    item.req = binDoc.object();
+                    item.binaryPayload = rawPayload;
+                    item.hasBinary = true;
+                    commandsToProcess.append(item);
+                } else {
+                    qWarning() << "P2P FS: Malformed OMDW JSON metadata:" << binErr.errorString();
+                }
+                continue;
+            }
+
             // Strip leading whitespace or newlines
             while (!session.rxBuffer.isEmpty() && (session.rxBuffer.at(0) == '\n' || session.rxBuffer.at(0) == '\r' || session.rxBuffer.at(0) == ' ' || session.rxBuffer.at(0) == '\t')) {
                 session.rxBuffer.remove(0, 1);
             }
             if (session.rxBuffer.isEmpty()) break;
 
+            if (session.rxBuffer.startsWith("OMDW")) {
+                continue;
+            }
+
             QJsonParseError err;
             QJsonDocument doc = QJsonDocument::fromJson(session.rxBuffer, &err);
 
             if (err.error == QJsonParseError::NoError && doc.isObject()) {
                 session.rxBuffer.clear();
-                commandsToProcess.append(doc.object());
+                PendingP2PCommand item;
+                item.req = doc.object();
+                commandsToProcess.append(item);
                 break;
             }
 
@@ -1884,7 +2055,9 @@ void OnMyDiskLinkClient::handleP2PFileRequest(P2PTunnel *p2p, const QByteArray &
                 session.rxBuffer.remove(0, err.offset);
                 QJsonDocument subDoc = QJsonDocument::fromJson(firstMsg);
                 if (subDoc.isObject()) {
-                    commandsToProcess.append(subDoc.object());
+                    PendingP2PCommand item;
+                    item.req = subDoc.object();
+                    commandsToProcess.append(item);
                 }
                 continue;
             }
@@ -1898,8 +2071,8 @@ void OnMyDiskLinkClient::handleP2PFileRequest(P2PTunnel *p2p, const QByteArray &
         }
     }
 
-    for (const QJsonObject &req : commandsToProcess) {
-        processP2PFileCommand(p2p, req);
+    for (const PendingP2PCommand &item : commandsToProcess) {
+        processP2PFileCommand(p2p, item.req, item.hasBinary ? &item.binaryPayload : nullptr);
     }
 #else
     Q_UNUSED(p2p)
@@ -1907,7 +2080,7 @@ void OnMyDiskLinkClient::handleP2PFileRequest(P2PTunnel *p2p, const QByteArray &
 #endif
 }
 
-void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject &req)
+void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject &req, const QByteArray *binaryPayload)
 {
 #ifdef P2P_ENABLED
     if (!p2p) return;
@@ -1944,6 +2117,7 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
         result["hasPairedDids"] = hasPaired;
         result["paired"] = isPaired;
         result["guestPairing"] = guestPairingAllowed(m_settings);
+        result["binary"] = true;
         result["authLevel"] = (session.authLevel == P2PAuthLevel::Admin) ? "admin" :
                               (session.authLevel == P2PAuthLevel::ScopedGuest ? "guest" : "unauthenticated");
         resp["result"] = result;
@@ -2005,6 +2179,7 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
         result["name"] = m_hostRoot ? m_hostRoot->hostName() : QHostInfo::localHostName();
         result["linkId"] = m_linkId;
         result["paired"] = true;
+        result["binary"] = true;
         result["authLevel"] = "admin";
         if (!didPub.isEmpty() && !didRegisteredHere)
             qWarning() << "P2P Login: DID registration did not happen (didProof missing or invalid)";
@@ -2058,6 +2233,7 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
         result["name"] = m_hostRoot ? m_hostRoot->hostName() : QHostInfo::localHostName();
         result["linkId"] = m_linkId;
         result["paired"] = true;
+        result["binary"] = true;
         result["authLevel"] = "admin";
         resp["result"] = result;
         p2p->sendText(QJsonDocument(resp).toJson(QJsonDocument::Compact));
@@ -2103,6 +2279,7 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
         result["linkId"] = m_linkId;
         result["paired"] = true;
         result["guest"] = true;
+        result["binary"] = true;
         result["authLevel"] = "guest";
         resp["result"] = result;
         p2p->sendText(QJsonDocument(resp).toJson(QJsonDocument::Compact));
@@ -2601,7 +2778,7 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
             }
         }
 
-        QByteArray data = QByteArray::fromBase64(req.value("data").toString().toLatin1());
+        QByteArray data = binaryPayload ? *binaryPayload : QByteArray::fromBase64(req.value("data").toString().toLatin1());
         qint64 offset = req.value("offset").toVariant().toLongLong();
         bool truncate = req.value("truncate").toBool(offset == 0);
         bool eof = req.value("eof").toBool(true);
@@ -3205,6 +3382,21 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
         if (res->openResource(QIODevice::ReadOnly) != FILEHANDLE_ERROR) {
             QByteArray chunk = res->read(offset, size);
             res->close();
+            if (req.value("binary").toBool(false)) {
+                QByteArray frame;
+                frame.resize(20 + chunk.size());
+                char *dst = frame.data();
+                std::memcpy(dst, "OMDB", 4);
+                qToBigEndian<quint32>(static_cast<quint32>(reqId), reinterpret_cast<uchar *>(dst + 4));
+                qToBigEndian<quint32>(static_cast<quint32>(chunk.size()), reinterpret_cast<uchar *>(dst + 8));
+                qToBigEndian<quint64>(static_cast<quint64>(offset < 0 ? 0 : offset), reinterpret_cast<uchar *>(dst + 12));
+                if (!chunk.isEmpty()) {
+                    std::memcpy(dst + 20, chunk.constData(), static_cast<size_t>(chunk.size()));
+                }
+                if (res && res->isCopy()) delete res;
+                p2p->sendData(frame);
+                return;
+            }
             resp["status"] = "ok";
             resp["offset"] = offset;
             resp["size"] = chunk.size();
@@ -3224,7 +3416,7 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
     }
     else if (cmd == "Write" || cmd == "HomeWrite") {
         qint64 offset = req.value("offset").toVariant().toLongLong();
-        QByteArray chunk = QByteArray::fromBase64(req.value("data").toString().toLatin1());
+        QByteArray chunk = binaryPayload ? *binaryPayload : QByteArray::fromBase64(req.value("data").toString().toLatin1());
         bool truncate = req.value("truncate").toBool(false);
         bool eof = req.value("eof").toBool(true);
 
@@ -3815,6 +4007,7 @@ void OnMyDiskLinkClient::messageRecieved(LinkSocket* serverSocket, const LinkMes
             //qInfo() << "Ping reply recieved.";
             m_pingResponseTimer.stop();
             m_pingMisses = 0;
+            m_lastPongMs = QDateTime::currentMSecsSinceEpoch();
         }
             break;
         case LinkMessage::Null:
@@ -4027,6 +4220,7 @@ void OnMyDiskLinkClient::socketDisconnected()
             m_pingResponseTimer.stop();
             m_pingMisses = 0;
             m_lastPingTickMs = 0;
+            m_lastPongMs = 0;
 
             m_linkStatus = Disconnected;
 
@@ -4066,10 +4260,15 @@ void OnMyDiskLinkClient::socketConnected()
 {
     qDebug() << "Command socket connected";
     LinkSocket* socket = static_cast<LinkSocket*>( sender());
-    m_lastPingTickMs = QDateTime::currentMSecsSinceEpoch();
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    m_lastPingTickMs = nowMs;
+    m_lastPongMs = nowMs;
     socket->startPingTimer(PING_INTERVAL);
     m_pingResponseTimer.stop();
     m_pingMisses = 0;
+#ifdef P2P_ENABLED
+    refreshTurnCredentials(false);
+#endif
 }
 
 //Signed In with new API

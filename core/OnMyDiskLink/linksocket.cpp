@@ -445,7 +445,10 @@ void LinkSocket::stop()
 void LinkSocket::setKeepAlive()
 {
 #ifdef Q_OS_LINUX
-    uint socket = socketDescriptor();
+    qintptr fd = socketDescriptor();
+    if (fd < 0)
+        return;
+    int socket = static_cast<int>(fd);
     int optval = 1;
     socklen_t optlen = sizeof(optval);
     // Enable TCP keepalive
@@ -460,8 +463,16 @@ void LinkSocket::setKeepAlive()
     setsockopt(socket, IPPROTO_TCP, TCP_KEEPINTVL, &optval, optlen);
 
     // Set the number of keepalive probes before considering the connection dead
-    optval = 3;  // Total: 15s + 15s = 30s before fast failure
+    optval = 3;  // Total: 15s + 15s = 30s before fast failure when idle
     setsockopt(socket, IPPROTO_TCP, TCP_KEEPCNT, &optval, optlen);
+
+#ifdef TCP_USER_TIMEOUT
+    // Keepalive probes do NOT run while unacknowledged data sits in Send-Q.
+    // Without TCP_USER_TIMEOUT, Linux waits ~15 min (tcp_retries2=15) on a
+    // half-open socket after a NAT/network drop. Cap unacked transmit time to 30s.
+    optval = 30000;  // ms
+    setsockopt(socket, IPPROTO_TCP, TCP_USER_TIMEOUT, &optval, optlen);
+#endif
 #else
 #ifdef Q_OS_WIN
     // Windows: TCP_KEEPIDLE/TCP_KEEPINTVL/TCP_KEEPCNT setsockopt()s do not

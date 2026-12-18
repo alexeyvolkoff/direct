@@ -1,5 +1,6 @@
 #include "httphandler.h"
 #include <QCryptographicHash>
+#include <QMessageAuthenticationCode>
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -639,6 +640,110 @@ static QJsonObject fetchProfileFromGateway(const QString& omdToken, QSettings* s
     return omdProfile;
 }
 
+#ifdef SERVER
+void HttpHandler::handleIceConfigRequest(const QString &peerId, int requestedTtl)
+{
+    int ttl = requestedTtl > 0 ? requestedTtl : qEnvironmentVariableIntValue("TURN_TTL");
+    if (ttl <= 0) ttl = 3600;
+    ttl = qBound(300, ttl, 86400);
+
+    QString turnHost = QString::fromUtf8(qgetenv("TURN_HOST")).trimmed();
+    if (turnHost.isEmpty() && m_Settings)
+        turnHost = m_Settings->value(QStringLiteral("TurnHost")).toString().trimmed();
+    if (turnHost.isEmpty()) {
+        QString fwdHost = QString::fromUtf8(m_req->headers().value("x-forwarded-host")).section(',', 0, 0).trimmed();
+        QString reqHost = !fwdHost.isEmpty() ? fwdHost : QString::fromUtf8(m_req->headers().value("host")).trimmed();
+        int colon = reqHost.lastIndexOf(QLatin1Char(':'));
+        if (colon > 0 && !reqHost.mid(colon + 1).contains(QLatin1Char(':')))
+            reqHost.truncate(colon);
+        turnHost = reqHost.isEmpty() ? QStringLiteral("disk.direct") : reqHost;
+    }
+
+    int turnPort = qEnvironmentVariableIntValue("TURN_PORT");
+    if (turnPort <= 0 && m_Settings)
+        turnPort = m_Settings->value(QStringLiteral("TurnPort"), 3478).toInt();
+    if (turnPort <= 0) turnPort = 3478;
+
+    int turnTlsPort = qEnvironmentVariableIntValue("TURN_TLS_PORT");
+    if (turnTlsPort <= 0 && m_Settings)
+        turnTlsPort = m_Settings->value(QStringLiteral("TurnTlsPort"), 0).toInt();
+
+    QString turnSecret = QString::fromUtf8(qgetenv("TURN_SECRET")).trimmed();
+    if (turnSecret.isEmpty() && m_Settings)
+        turnSecret = m_Settings->value(QStringLiteral("TurnSecret")).toString().trimmed();
+
+    QJsonArray iceServers;
+    QJsonObject stunObj;
+    QJsonArray stunUrls;
+    stunUrls.append(QStringLiteral("stun:%1:%2").arg(turnHost).arg(turnPort));
+    stunUrls.append(QStringLiteral("stun:stun.l.google.com:19302"));
+    stunUrls.append(QStringLiteral("stun:stun1.l.google.com:19302"));
+    stunObj[QStringLiteral("urls")] = stunUrls;
+    iceServers.append(stunObj);
+
+    QString provider = QStringLiteral("stun-only");
+    if (!turnSecret.isEmpty()) {
+        QString safePeer;
+        for (const QChar &ch : peerId) {
+            if (ch.isLetterOrNumber() || ch == QLatin1Char('.') || ch == QLatin1Char('_') || ch == QLatin1Char('-'))
+                safePeer.append(ch);
+            if (safePeer.size() >= 48) break;
+        }
+        if (safePeer.isEmpty()) safePeer = QStringLiteral("peer");
+
+        const qint64 expiry = QDateTime::currentSecsSinceEpoch() + ttl;
+        const QString username = QStringLiteral("%1:%2").arg(expiry).arg(safePeer);
+        const QByteArray mac = QMessageAuthenticationCode::hash(
+            username.toUtf8(), turnSecret.toUtf8(), QCryptographicHash::Sha1);
+        const QString credential = QString::fromLatin1(mac.toBase64());
+
+        QJsonArray turnUrls;
+        turnUrls.append(QStringLiteral("turn:%1:%2?transport=udp").arg(turnHost).arg(turnPort));
+        turnUrls.append(QStringLiteral("turn:%1:%2?transport=tcp").arg(turnHost).arg(turnPort));
+        if (turnTlsPort > 0)
+            turnUrls.append(QStringLiteral("turns:%1:%2?transport=tcp").arg(turnHost).arg(turnTlsPort));
+
+        QJsonObject turnObj;
+        turnObj[QStringLiteral("urls")] = turnUrls;
+        turnObj[QStringLiteral("username")] = username;
+        turnObj[QStringLiteral("credential")] = credential;
+        iceServers.append(turnObj);
+        provider = QStringLiteral("coturn-hmac");
+    } else {
+        // Transition fallback while coturn still uses static credentials for legacy mobile apps
+        QString staticUser = QString::fromUtf8(qgetenv("TURN_USERNAME")).trimmed();
+        QString staticCred = QString::fromUtf8(qgetenv("TURN_CREDENTIAL")).trimmed();
+        if (staticUser.isEmpty() && m_Settings)
+            staticUser = m_Settings->value(QStringLiteral("TurnUsername"), QStringLiteral("turnuser")).toString();
+        if (staticCred.isEmpty() && m_Settings)
+            staticCred = m_Settings->value(QStringLiteral("TurnCredential"), QStringLiteral("turnpass")).toString();
+        if (staticUser.isEmpty()) staticUser = QStringLiteral("turnuser");
+        if (staticCred.isEmpty()) staticCred = QStringLiteral("turnpass");
+
+        QJsonArray turnUrls;
+        turnUrls.append(QStringLiteral("turn:%1:%2?transport=udp").arg(turnHost).arg(turnPort));
+        turnUrls.append(QStringLiteral("turn:%1:%2?transport=tcp").arg(turnHost).arg(turnPort));
+
+        QJsonObject turnObj;
+        turnObj[QStringLiteral("urls")] = turnUrls;
+        turnObj[QStringLiteral("username")] = staticUser;
+        turnObj[QStringLiteral("credential")] = staticCred;
+        iceServers.append(turnObj);
+        provider = QStringLiteral("static");
+    }
+
+    QJsonObject response;
+    response[QStringLiteral("status")] = QStringLiteral("ok");
+    response[QStringLiteral("provider")] = provider;
+    response[QStringLiteral("ttl")] = ttl;
+    response[QStringLiteral("iceServers")] = iceServers;
+
+    m_resp->addHeader("Cache-Control", "no-store");
+    m_resp->addHeader("Access-Control-Allow-Origin", "*");
+    endReply(QJsonDocument(response).toJson(QJsonDocument::Compact), "application/json", qhttp::ESTATUS_OK);
+}
+#endif
+
 void HttpHandler::endHandlePost()
 {
     if (!m_working || m_req.isNull() || m_resp.isNull()) {
@@ -662,6 +767,23 @@ void HttpHandler::endHandlePost()
     // Public AI node (AI Assistant Public Node) discovery:
     // returns the connected system AI node so the frontend can attach
     // a guest P2P chat channel without pairing the device.
+    if (reqPath.size() >= 2 && reqPath.at(0) == QStringLiteral("api") && reqPath.at(1) == QStringLiteral("ice-config"))
+    {
+        QString peerId;
+        int requestedTtl = 0;
+        m_buffer.seek(0);
+        QByteArray postData = m_buffer.readAll();
+        if (!postData.isEmpty()) {
+            QJsonDocument doc = QJsonDocument::fromJson(postData);
+            if (doc.isObject()) {
+                peerId = doc.object().value(QStringLiteral("peerId")).toString();
+                requestedTtl = doc.object().value(QStringLiteral("ttl")).toInt(0);
+            }
+        }
+        handleIceConfigRequest(peerId, requestedTtl);
+        return;
+    }
+
     if (reqPath.size() >= 2 && reqPath.at(0) == QStringLiteral("api") && reqPath.at(1) == QStringLiteral("ai-node"))
     {
         QJsonObject response;
@@ -5013,6 +5135,12 @@ void HttpHandler::handleGet(bool asHead)
 
     QString subUrl = "";
 #ifdef SERVER
+    if (urlPath == "/api/ice-config") {
+        QUrlQuery q(m_req->url());
+        handleIceConfigRequest(q.queryItemValue(QStringLiteral("peerId")), q.queryItemValue(QStringLiteral("ttl")).toInt());
+        return;
+    }
+
     if (urlPath == "/api/ai-node") {
         QJsonObject response;
         SiteInfo site;
@@ -5213,13 +5341,6 @@ void HttpHandler::handleGet(bool asHead)
         QString  userAgent = m_req->headers()["user-agent"];
 		QString  query = m_req->url().query(QUrl::FullyDecoded);
 
-        if (false) { //legacy Nextcloud integration removed
-			//request from externall service
-			query = "resize=true&width=960&height=960";
-			//qInfo() << "Resizing Nextcloud request" << query;
-		}
-
-
         subUrl =  m_req->subUrl();
         QUrlQuery q(query);
 
@@ -5277,7 +5398,8 @@ void HttpHandler::handleGet(bool asHead)
 
         if ( q.hasQueryItem("cover") || q.hasQueryItem("preview")  || q.hasQueryItem("poster") )
         {
-            m_resp->addHeader("Content-Type", "image/jpeg");
+            if (!isPublicLink)
+                m_resp->addHeader("Content-Type", "image/jpeg");
             attrQuery = true;
         }
 
@@ -5582,7 +5704,7 @@ void HttpHandler::handleGet(bool asHead)
     //injects computed variables into shared links; P2P_ENABLED auto-set for
     //server builds via libdatachannel.pri, so exclude only embedded connector)
     #if (!defined(P2P_ENABLED) && !defined(NO_WEB_UI)) || defined(SERVER)
-    bool showIndex = isPublicLink ? subUrl.isEmpty() : requestedResource->isDir();
+    bool showIndex = isPublicLink ? (subUrl.isEmpty() && !attrQuery) : requestedResource->isDir();
     if ( showIndex )
     {
         //Check for Chat App
@@ -5659,7 +5781,7 @@ void HttpHandler::handleGet(bool asHead)
 
 			if (indexResource->exists() && indexResource->isFile() && indexResource->isReadable())
 			{
-#if defined(P2P_ENABLED) || defined(NO_WEB_UI)
+#if defined(P2P_ENABLED) || defined(NO_WEB_UI) || defined(SERVER)
                 if (indexResource->openResource(QIODevice::ReadOnly) > 0)
                 {
                     QByteArray indexData = indexResource->read(0, indexResource->size());
@@ -5681,11 +5803,14 @@ void HttpHandler::handleGet(bool asHead)
                             address = address.split('/')[0];
 
                         QString scheme = m_req->headers().contains("x-forwarded-proto")
-                                         ? QString::fromUtf8(m_req->headers()["x-forwarded-proto"])
+                                         ? QString::fromUtf8(m_req->headers()["x-forwarded-proto"]).section(',', 0, 0).trimmed()
                                          : QStringLiteral("https");
-                        QString host = QString::fromUtf8(m_req->headers()["host"]);
-                        if (host.isEmpty()) host = QStringLiteral("disk.direct");
-                        QString serverUrl = scheme + "://" + host;
+                        if (scheme.isEmpty()) scheme = QStringLiteral("https");
+                        QString reqHost = QString::fromUtf8(m_req->headers()["host"]);
+                        QString fwdHost = QString::fromUtf8(m_req->headers()["x-forwarded-host"]);
+                        if (!fwdHost.isEmpty()) reqHost = fwdHost.section(',', 0, 0).trimmed();
+                        if (reqHost.isEmpty()) reqHost = QStringLiteral("disk.direct");
+                        QString serverUrl = scheme + "://" + reqHost;
 
                         QString title;
                         QString description;
@@ -5695,7 +5820,11 @@ void HttpHandler::handleGet(bool asHead)
 
                         if (!address.isEmpty())
                         {
-                            QString gunHubUrl = TemplateParser::instance().staticVar("GUN_HUB_URL").toString();
+                            QString gunHubUrl = QString::fromUtf8(qgetenv("GUN_HUB_URL")).trimmed();
+                            if (gunHubUrl.isEmpty())
+                                gunHubUrl = m_Settings->value(QStringLiteral("GunHubUrl")).toString().trimmed();
+                            if (gunHubUrl.isEmpty())
+                                gunHubUrl = TemplateParser::instance().staticVar("GUN_HUB_URL").toString().trimmed();
                             if (gunHubUrl.isEmpty())
                                 gunHubUrl = QStringLiteral("https://disk.direct:8765");
 
@@ -5707,11 +5836,11 @@ void HttpHandler::handleGet(bool asHead)
 
                             QEventLoop loop;
                             QNetworkReply *reply = m_externalAccessManager->get(metaReq);
-                            QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+                            QTimer::singleShot(5000, &loop, &QEventLoop::quit);
                             connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
                             loop.exec();
 
-                            if (reply && reply->error() == QNetworkReply::NoError)
+                            if (reply && reply->isFinished() && reply->error() == QNetworkReply::NoError)
                             {
                                 QByteArray body = reply->readAll();
                                 QJsonDocument doc = QJsonDocument::fromJson(body);
@@ -5724,6 +5853,10 @@ void HttpHandler::handleGet(bool asHead)
                                     hasCover = meta["hasCover"].toBool();
                                     isProtected = meta["protected"].toBool();
                                 }
+                            } else if (reply) {
+                                qWarning() << "[OG] /api/share-meta failed for" << address
+                                           << "url:" << gunHubUrl
+                                           << "err:" << reply->errorString();
                             }
                             if (reply) reply->deleteLater();
                         }
@@ -5735,24 +5868,26 @@ void HttpHandler::handleGet(bool asHead)
 
                         if (title.isEmpty()) title = appTitle;
                         else title = QStringLiteral("%1 - %2").arg(title, appTitle);
-                        if (ownerName.isEmpty()) ownerName = QStringLiteral("OMD User");
+                        if (ownerName.isEmpty()) ownerName = QStringLiteral("Disk Direct User");
 
-                        indexTemplate.setVariable("TITLE", title);
-                        indexTemplate.setVariable("DESCRIPTION", description);
-                        indexTemplate.setVariable("OWNER", ownerName);
+                        indexTemplate.setVariable("TITLE", title.toHtmlEscaped());
+                        indexTemplate.setVariable("DESCRIPTION", description.toHtmlEscaped());
+                        indexTemplate.setVariable("OWNER", ownerName.toHtmlEscaped());
                         indexTemplate.setVariable("LINKURL", QString(SHARED_LINK_PREFIX) + address);
                         indexTemplate.setVariable("SERVERURL", serverUrl);
                         indexTemplate.setVariable("COVERVERSION", QString::number(QDateTime::currentSecsSinceEpoch()));
-                        indexTemplate.setVariable("APPTITLE", appTitle);
+                        indexTemplate.setVariable("APPTITLE", appTitle.toHtmlEscaped());
 
                         if (hasCover && !isProtected) {
                             indexTemplate.setVariable("CARD", "summary_large_image");
+                            indexTemplate.setVariable("IMG_TYPE", "image/jpeg");
                             indexTemplate.setVariable("IMG_WIDTH", "1200");
                             indexTemplate.setVariable("IMG_HEIGHT", "630");
                         } else {
                             indexTemplate.setVariable("CARD", "summary");
-                            indexTemplate.setVariable("IMG_WIDTH", "400");
-                            indexTemplate.setVariable("IMG_HEIGHT", "400");
+                            indexTemplate.setVariable("IMG_TYPE", "image/png");
+                            indexTemplate.setVariable("IMG_WIDTH", "512");
+                            indexTemplate.setVariable("IMG_HEIGHT", "512");
                         }
                     } else {
                         QString appTitle = isChat
@@ -5794,7 +5929,7 @@ void HttpHandler::handleGet(bool asHead)
 	}
 #endif
 
-#if defined(P2P_ENABLED)
+#if defined(P2P_ENABLED) || defined(SERVER)
     if (isPublicLink && attrQuery)
     {
         QString urlPathStr = m_req->url().path(QUrl::FullyDecoded);
@@ -5808,7 +5943,13 @@ void HttpHandler::handleGet(bool asHead)
 
         if (!address.isEmpty())
         {
-            QString gunHubUrl = m_Settings->value(QStringLiteral("GunHubUrl")).toString();
+            QString gunHubUrl = QString::fromUtf8(qgetenv("GUN_HUB_URL")).trimmed();
+            if (gunHubUrl.isEmpty() && m_Settings)
+                gunHubUrl = m_Settings->value(QStringLiteral("GunHubUrl")).toString().trimmed();
+#ifdef SERVER
+            if (gunHubUrl.isEmpty())
+                gunHubUrl = TemplateParser::instance().staticVar("GUN_HUB_URL").toString().trimmed();
+#endif
             if (gunHubUrl.isEmpty())
                 gunHubUrl = QStringLiteral("https://disk.direct:8765");
 
@@ -5820,11 +5961,11 @@ void HttpHandler::handleGet(bool asHead)
 
             QEventLoop loop;
             QNetworkReply *reply = m_externalAccessManager->get(coverReq);
-            QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+            QTimer::singleShot(5000, &loop, &QEventLoop::quit);
             connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
             loop.exec();
 
-            if (reply && reply->error() == QNetworkReply::NoError)
+            if (reply && reply->isFinished() && reply->error() == QNetworkReply::NoError)
             {
                 QByteArray coverBytes = reply->readAll();
                 QByteArray contentType = reply->rawHeader("Content-Type");
@@ -5836,16 +5977,26 @@ void HttpHandler::handleGet(bool asHead)
                     m_resp->addHeader("Content-Type", contentType);
                     m_resp->addHeader("Cache-Control", "max-age=86400");
                     m_resp->addHeader("Access-Control-Allow-Origin", "*");
-                    endReply(coverBytes, qhttp::ESTATUS_OK);
+                    if (asHead) {
+                        m_resp->addHeader("Content-Length", QByteArray::number(coverBytes.size()));
+                        endReply(QByteArray(), qhttp::ESTATUS_OK);
+                    } else {
+                        endReply(coverBytes, qhttp::ESTATUS_OK);
+                    }
                     return;
                 }
             } else if (reply) {
+                qWarning() << "[OG] /api/share-cover failed for" << address
+                           << "url:" << gunHubUrl
+                           << "err:" << reply->errorString();
                 reply->deleteLater();
             }
         }
 
         // Fallback: serve default share icon from docRoot
         CloudResource* imgRes = m_rootResource->getChildClone(QStringList("icon-512.png"), "", false);
+        if (imgRes)
+            m_resourceCollector.watchFor(imgRes);
         if (imgRes && imgRes->exists() && imgRes->isFile() && imgRes->isReadable())
         {
             m_resp->addHeader("Content-Type", "image/png");

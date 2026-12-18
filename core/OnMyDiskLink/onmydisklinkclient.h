@@ -155,7 +155,7 @@ private:
     void handleTunnelCloseRequest(const LinkMessage &message);
     void handleTunnelSignalingRequest(const LinkMessage &message);
     void handleP2PFileRequest(P2PTunnel *p2p, const QByteArray &data);
-    void processP2PFileCommand(P2PTunnel *p2p, const QJsonObject &req);
+    void processP2PFileCommand(P2PTunnel *p2p, const QJsonObject &req, const QByteArray *binaryPayload = nullptr);
     void cleanupP2PTunnel(const QString &ID);
     // Tunnel caller identity: the gateway validated the initiator (owner /
     // shared user / guest) before routing TunnelOpen to this node. For port
@@ -214,6 +214,16 @@ private:
     QTimer m_pingResponseTimer;
     int m_pingMisses = 0;
     qint64 m_lastPingTickMs = 0;
+    qint64 m_lastPongMs = 0;
+#ifdef P2P_ENABLED
+    QString m_turnUrl;
+    QString m_turnUser;
+    QString m_turnPass;
+    qint64 m_turnExpiresAtSec = 0;
+    bool m_turnFetchInFlight = false;
+    void refreshTurnCredentials(bool force = false);
+    void applyTurnServer(P2PTunnel *p2p);
+#endif
     QTimer m_ragReindexTimer;
     QTimer m_ragFlushTimer;
     QTimer m_ragStartupTimer;

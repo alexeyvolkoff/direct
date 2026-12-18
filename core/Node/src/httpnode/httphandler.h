@@ -122,6 +122,7 @@ private slots:
     bool parsePostData(QHash<QByteArray, QByteArray> *parsedPostData);
     void endHandlePut();
 #ifdef SERVER
+    void handleIceConfigRequest(const QString &peerId, int requestedTtl);
 #endif
     void requestData();
     void requestedDataReady(const QByteArray& data, int size);

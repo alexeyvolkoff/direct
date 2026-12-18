@@ -20,6 +20,7 @@ services:
       - 127.0.0.1:${GATEWAY_SIGNAL_PORT:-9988}:9988
     networks:
       - onmydisk
+      - omd-network-prod
     volumes:
       - ./bin:/srv/bin
       - ./www:/srv/www
@@ -29,6 +30,9 @@ services:
       - ./logs:/srv/logs
     environment:
       - LSAN_OPTIONS=verbosity=1:log_threads=1
+      - GUN_HUB_URL=http://omd-gun-hub:8765
+      - TURN_HOST=${TURN_HOST:-disk.direct}
+      - TURN_SECRET=${TURN_SECRET:-}
 
   # GunDB relay + auth server (chats, profiles, settings, devices, DID certs).
   # Kept in the same compose so a single `docker compose up -d` brings up the
