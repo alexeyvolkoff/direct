@@ -8419,9 +8419,9 @@ async def generate_krea2_image(
         import face_engine as _fe
 
         try:
-            swap_denoise = round(max(0.45, min(0.96, float(sliders.get("swap_face_denoise", 0.78)))), 2)
+            swap_denoise = round(max(0.45, min(0.96, float(sliders.get("swap_face_denoise", 0.76)))), 2)
         except Exception:
-            swap_denoise = 0.78
+            swap_denoise = 0.76
 
         swap_style_loras = [
             (ln, lw)
