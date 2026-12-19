@@ -276,3 +276,19 @@ def test_face_engine_module_resolves_to_direct_ai():
 
     assert hasattr(face_engine, "detect_faces_for_compositing")
     assert Path(face_engine.__file__).resolve().parent == AI_DIR.resolve()
+
+
+def test_detect_faces_for_compositing_supports_min_size_and_embeddings():
+    sample_path = "/home/alexey/OnMyChat/generated/witcher_family/witcher_family_all_four_tavern_perfect.png"
+    if not os.path.isfile(sample_path):
+        pytest.skip("Local 4-character sample image not present")
+
+    import face_engine
+
+    faces = face_engine.detect_faces_for_compositing(
+        Path(sample_path).read_bytes(),
+        min_size_px=40,
+        return_embeddings=True,
+    )
+    assert len(faces) == 4
+    assert all(f.get("embedding") is not None for f in faces)
