@@ -269,3 +269,10 @@ def test_embed_multi_char_png_metadata_swap_face_mode():
     with Image.open(io.BytesIO(png_bytes)) as parsed:
         meta = json.loads(parsed.info["direct_multi_char"])
         assert meta["mode"] == "ref_lora_face_swap"
+
+
+def test_face_engine_module_resolves_to_direct_ai():
+    import face_engine
+
+    assert hasattr(face_engine, "detect_faces_for_compositing")
+    assert Path(face_engine.__file__).resolve().parent == AI_DIR.resolve()
