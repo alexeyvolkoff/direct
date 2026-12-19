@@ -292,3 +292,15 @@ def test_detect_faces_for_compositing_supports_min_size_and_embeddings():
     )
     assert len(faces) == 4
     assert all(f.get("embedding") is not None for f in faces)
+
+
+def test_detect_faces_for_compositing_handles_tight_closeup_with_padding():
+    donor_path = "/home/alexey/ai-disk/curator_donors/donor_f_01.jpg"
+    if not os.path.isfile(donor_path):
+        pytest.skip("Synthetic close-up donor image not present")
+
+    import face_engine
+
+    faces = face_engine.detect_faces_for_compositing(Path(donor_path).read_bytes())
+    assert len(faces) == 1
+    assert faces[0]["score"] >= 0.70
