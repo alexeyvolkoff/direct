@@ -2222,5 +2222,9 @@
   "share_social_publish": "פרסם עכשיו",
   "share_social_publishing": "מפרסם...",
   "share_social_published": "פורסם!",
-  "share_social_open_post": "פתח פוסט"
+  "share_social_open_post": "פתח פוסט",
+  "krea_ref_swap_face_short": "החלפת פנים",
+  "krea_ref_swap_face_hint": "החלפת פנים (LoRA inpaint): שומר 100% מתמונת הייחוס (תנוחה, לבוש, רקע) ומחליף רק את הפנים והשיער ב-LoRA הדמות שנבחרה",
+  "krea_ref_swap_strength_label": "עוצמה",
+  "krea_ref_swap_strength_hint": "עוצמת החלפת הפנים (65% שומר יותר מהבעת הפנים והשיער המקוריים, 78% מאוזן, 90% דמיון חזק ל-LoRA)"
 }

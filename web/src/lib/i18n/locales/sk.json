@@ -2222,5 +2222,9 @@
   "share_social_publish": "Publikovať teraz",
   "share_social_publishing": "Publikuje sa...",
   "share_social_published": "Publikované!",
-  "share_social_open_post": "Otvoriť príspevok"
+  "share_social_open_post": "Otvoriť príspevok",
+  "krea_ref_swap_face_short": "Vymeniť tvár",
+  "krea_ref_swap_face_hint": "Vymeniť tvár (LoRA inpaint): zachová 100 % referenčnej fotky (pózu, oblečenie, pozadie) a nahradí iba tvár a vlasy vybranou LoRA postavy",
+  "krea_ref_swap_strength_label": "Sila",
+  "krea_ref_swap_strength_hint": "Sila výmeny tváre (65 % zachová viac pôvodného výrazu/vlasov, 78 % vyvážené, 90 % silná podobnosť s LoRA)"
 }

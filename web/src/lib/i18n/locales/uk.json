@@ -2222,5 +2222,9 @@
   "share_social_publish": "Опублікувати",
   "share_social_publishing": "Публікація...",
   "share_social_published": "Опубліковано!",
-  "share_social_open_post": "Відкрити пост"
+  "share_social_open_post": "Відкрити пост",
+  "krea_ref_swap_face_short": "Заміна обличчя",
+  "krea_ref_swap_face_hint": "Заміна обличчя (LoRA inpaint): зберігає 100% вихідного фото (позу, одяг, фон) і замінює лише обличчя та волосся обраною LoRA персонажа",
+  "krea_ref_swap_strength_label": "Сила",
+  "krea_ref_swap_strength_hint": "Сила заміни обличчя (65% зберігає міміку та волосся оригіналу, 78% баланс, 90% максимальна схожість із LoRA)"
 }

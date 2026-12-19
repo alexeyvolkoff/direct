@@ -2222,5 +2222,9 @@
   "share_social_publish": "Opublikuj teraz",
   "share_social_publishing": "Publikowanie...",
   "share_social_published": "Opublikowano!",
-  "share_social_open_post": "Otwórz post"
+  "share_social_open_post": "Otwórz post",
+  "krea_ref_swap_face_short": "Zamień twarz",
+  "krea_ref_swap_face_hint": "Zamień twarz (LoRA inpaint): zachowuje 100% zdjęcia referencyjnego (poza, strój, tło) i zastępuje wyłącznie twarz i włosy wybraną LoRA postaci",
+  "krea_ref_swap_strength_label": "Siła",
+  "krea_ref_swap_strength_hint": "Siła zamiany twarzy (65% zachowuje więcej oryginalnej mimiki/włosów, 78% zbalansowana, 90% silne podobieństwo LoRA)"
 }

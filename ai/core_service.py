@@ -7397,12 +7397,14 @@ async def generate_krea2_image(
         raw_refs.append(reference_image)
 
     comfy_ref_names = []
+    comfy_ref_bytes = []
     for ref_item in raw_refs[:2]:
         ref_bytes = await resolve_reference_image_bytes(ctx, ref_item)
         if ref_bytes:
             c_name = await upload_reference_image_to_comfy(ref_bytes)
             if c_name:
                 comfy_ref_names.append(c_name)
+                comfy_ref_bytes.append(ref_bytes)
 
     comfy_ref_name = comfy_ref_names[0] if comfy_ref_names else None
 
@@ -8046,10 +8048,13 @@ async def generate_krea2_image(
         raw_pose_mode = str(sliders.get("ref_pose_mode") or "").strip().lower()
         if raw_pose_mode in ("beside", "new_pose", "repose", "free"):
             is_new_pose = True
-        elif raw_pose_mode in ("aligned", "exact", "strict"):
+        elif raw_pose_mode in ("aligned", "exact", "strict", "swap_face", "faceswap", "swap", "tryon"):
             is_new_pose = False
         else:
             is_new_pose = ref_boost_val < 2.5
+        if raw_pose_mode in ("swap_face", "faceswap", "swap", "tryon") and not comfy_ref_b:
+            # Fallback boost if no face is detected on the ref photo (e.g. headless outfit/lingerie ref)
+            ref_boost_val = min(ref_boost_val, 1.8)
 
         ref_pos_subject = "beside (right of target)" if is_new_pose else "aligned (trained)"
         ref_pos_scene = "aligned (trained)"
@@ -8305,6 +8310,12 @@ async def generate_krea2_image(
         and not comfy_ref_names
         and len(char_lora_items) >= 2
     )
+    req_ref_pose_mode = str(sliders.get("ref_pose_mode") or "").strip().lower()
+    use_ref_face_swap = (
+        not is_anima_base
+        and len(comfy_ref_bytes) == 1
+        and req_ref_pose_mode in ("swap_face", "faceswap", "swap", "tryon")
+    )
 
     # For local Krea 2 on 12 GB VRAM, run Ollama title/description AFTER ComfyUI finishes
     # so Ollama never competes with Krea 2 / Qwen3-VL-4B for GPU memory.
@@ -8312,95 +8323,259 @@ async def generate_krea2_image(
     if not force_local_krea and not (custom_title or custom_description) and clean_user_prompt:
         desc_task = asyncio.create_task(generate_neutral_description_and_title(ctx, clean_user_prompt))
 
-    if use_multi_char_isolation:
-        def _build_krea_isolation_wf(
-            stage_loras: list[tuple[str, float]],
-            stage_pos: str,
-            stage_neg: str,
-            stage_seed: int,
-            *,
-            inpaint_img_name: str | None = None,
-            inpaint_mask_name: str | None = None,
-            stage_denoise: float = 1.0,
-            suppress_saving: bool = False,
-            progress_extra: dict | None = None,
-        ) -> dict:
-            wf: dict = {
-                "1": {"class_type": "UNETLoader", "inputs": {"unet_name": unet_model, "weight_dtype": "default"}},
-                "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_model, "type": clip_type}},
-                "3": {"class_type": "VAELoader", "inputs": {"vae_name": vae_model}},
-            }
-            m_link = ["1", 0]
-            c_link = ["2", 0]
-            for li, (ln, lw) in enumerate(stage_loras):
-                nid = str(100 + li)
-                wf[nid] = {
-                    "class_type": "LoraLoader",
-                    "inputs": {
-                        "lora_name": ln,
-                        "strength_model": float(lw),
-                        "strength_clip": float(lw),
-                        "model": m_link,
-                        "clip": c_link,
-                    },
-                }
-                m_link = [nid, 0]
-                c_link = [nid, 1]
-
-            if use_strata_ring:
-                wf["88"] = {
-                    "class_type": "StrataRingOffload",
-                    "inputs": {
-                        "model": m_link,
-                        "vram_cache_mode": "pure_ring_min_vram",
-                        "manual_cache_gb": 0.0,
-                        "vram_headroom_gb": 3.5,
-                        "free_vram_after_sampling": True,
-                        "log_stats": True,
-                    },
-                }
-                m_link = ["88", 0]
-
-            wf["4"] = {"class_type": "CLIPTextEncode", "inputs": {"text": stage_pos, "clip": c_link}}
-            wf["5"] = {"class_type": "CLIPTextEncode", "inputs": {"text": stage_neg, "clip": c_link}}
-
-            if inpaint_img_name and inpaint_mask_name:
-                wf["20"] = {"class_type": "LoadImage", "inputs": {"image": inpaint_img_name}}
-                wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": ["3", 0]}}
-                wf["22"] = {"class_type": "LoadImageMask", "inputs": {"image": inpaint_mask_name, "channel": "red"}}
-                wf["6"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["21", 0], "mask": ["22", 0]}}
-            else:
-                wf["6"] = {
-                    "class_type": "EmptySD3LatentImage",
-                    "inputs": {"width": int(width), "height": int(height), "batch_size": 1},
-                }
-
-            wf["7"] = {
-                "class_type": "KSampler",
+    def _build_krea_isolation_wf(
+        stage_loras: list[tuple[str, float]],
+        stage_pos: str,
+        stage_neg: str,
+        stage_seed: int,
+        *,
+        inpaint_img_name: str | None = None,
+        inpaint_mask_name: str | None = None,
+        stage_denoise: float = 1.0,
+        suppress_saving: bool = False,
+        progress_extra: dict | None = None,
+    ) -> dict:
+        wf: dict = {
+            "1": {"class_type": "UNETLoader", "inputs": {"unet_name": unet_model, "weight_dtype": "default"}},
+            "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_model, "type": clip_type}},
+            "3": {"class_type": "VAELoader", "inputs": {"vae_name": vae_model}},
+        }
+        m_link = ["1", 0]
+        c_link = ["2", 0]
+        for li, (ln, lw) in enumerate(stage_loras):
+            nid = str(100 + li)
+            wf[nid] = {
+                "class_type": "LoraLoader",
                 "inputs": {
-                    "seed": int(stage_seed),
-                    "steps": int(steps),
-                    "cfg": float(cfg),
-                    "sampler_name": sampler_name,
-                    "scheduler": scheduler,
-                    "denoise": float(stage_denoise),
+                    "lora_name": ln,
+                    "strength_model": float(lw),
+                    "strength_clip": float(lw),
                     "model": m_link,
-                    "positive": ["4", 0],
-                    "negative": ["5", 0],
-                    "latent_image": ["6", 0],
+                    "clip": c_link,
                 },
             }
-            wf["8"] = {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["3", 0]}}
-            wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "generated/krea", "images": ["8", 0]}}
-            if force_local_krea:
-                wf["_force_local"] = True
-            if user_civitai_token_krea:
-                wf["_civitai_token"] = user_civitai_token_krea
-            if suppress_saving:
-                wf["_suppress_saving_stage"] = True
-            if progress_extra:
-                wf["_progress_extra"] = progress_extra
-            return wf
+            m_link = [nid, 0]
+            c_link = [nid, 1]
+
+        if use_strata_ring:
+            wf["88"] = {
+                "class_type": "StrataRingOffload",
+                "inputs": {
+                    "model": m_link,
+                    "vram_cache_mode": "pure_ring_min_vram",
+                    "manual_cache_gb": 0.0,
+                    "vram_headroom_gb": 3.5,
+                    "free_vram_after_sampling": True,
+                    "log_stats": True,
+                },
+            }
+            m_link = ["88", 0]
+
+        wf["4"] = {"class_type": "CLIPTextEncode", "inputs": {"text": stage_pos, "clip": c_link}}
+        wf["5"] = {"class_type": "CLIPTextEncode", "inputs": {"text": stage_neg, "clip": c_link}}
+
+        if inpaint_img_name and inpaint_mask_name:
+            wf["20"] = {"class_type": "LoadImage", "inputs": {"image": inpaint_img_name}}
+            wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": ["3", 0]}}
+            wf["22"] = {"class_type": "LoadImageMask", "inputs": {"image": inpaint_mask_name, "channel": "red"}}
+            wf["6"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["21", 0], "mask": ["22", 0]}}
+        else:
+            wf["6"] = {
+                "class_type": "EmptySD3LatentImage",
+                "inputs": {"width": int(width), "height": int(height), "batch_size": 1},
+            }
+
+        wf["7"] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": int(stage_seed),
+                "steps": int(steps),
+                "cfg": float(cfg),
+                "sampler_name": sampler_name,
+                "scheduler": scheduler,
+                "denoise": float(stage_denoise),
+                "model": m_link,
+                "positive": ["4", 0],
+                "negative": ["5", 0],
+                "latent_image": ["6", 0],
+            },
+        }
+        wf["8"] = {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["3", 0]}}
+        wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "generated/krea", "images": ["8", 0]}}
+        if force_local_krea:
+            wf["_force_local"] = True
+        if user_civitai_token_krea:
+            wf["_civitai_token"] = user_civitai_token_krea
+        if suppress_saving:
+            wf["_suppress_saving_stage"] = True
+        if progress_extra:
+            wf["_progress_extra"] = progress_extra
+        return wf
+
+    img_data = None
+    filename = None
+
+    if use_ref_face_swap:
+        import face_engine as _fe
+
+        try:
+            swap_denoise = round(max(0.45, min(0.96, float(sliders.get("swap_face_denoise", 0.78)))), 2)
+        except Exception:
+            swap_denoise = 0.78
+
+        swap_style_loras = [
+            (ln, lw)
+            for ln, lw in style_lora_chain
+            if "identity_edit" not in str(ln).lower() and "identity-edit" not in str(ln).lower()
+        ]
+        working_pil = await asyncio.to_thread(_mcc.prepare_ref_image_for_inpaint, comfy_ref_bytes[0])
+        prep_buf = io.BytesIO()
+        working_pil.save(prep_buf, format="PNG")
+        prep_png_bytes = prep_buf.getvalue()
+
+        detected_faces = []
+        try:
+            detected_faces = await asyncio.to_thread(_fe.detect_faces_for_compositing, prep_png_bytes)
+        except Exception as fe_err:
+            logging.warning(f"[Krea2 SwapFace] Face detection failed (falling back to Identity Edit): {fe_err}")
+
+        if detected_faces:
+            effective_swap_chars = list(char_lora_items) if char_lora_items else [{
+                "id": "prompt_face",
+                "name": persona_name or "Face",
+                "lora": "",
+                "strength": 0.0,
+                "trigger": "",
+                "description": clean_user_prompt or positive_text,
+            }]
+            assignments = _mcc.match_faces_to_characters(
+                detected_faces,
+                effective_swap_chars,
+                clean_user_prompt or positive_text,
+                pil_rgb=working_pil,
+                ignore_hair_tone=True,
+            )
+            logging.info(
+                f"[Krea2 SwapFace] ACTIVE on {working_pil.width}x{working_pil.height} ref: "
+                f"detected={len(detected_faces)} face(s), matched={len(assignments)}, denoise={swap_denoise}, "
+                f"style_loras={[s[0] for s in swap_style_loras]}, chars={[ch['name'] for _, ch, _ in assignments]}"
+            )
+            applied_char_loras: list[tuple[str, float]] = []
+            assignments_summary: list[dict] = []
+            swapped_any = False
+
+            for pass_idx, (face_dict, char_info, local_clause) in enumerate(assignments, 1):
+                is_last_pass = (pass_idx == len(assignments))
+                await emit_generation_progress(
+                    "generating",
+                    phase="multi_char_face",
+                    step=0,
+                    total_steps=int(steps),
+                    char_name=char_info["name"],
+                    pass_index=pass_idx,
+                    pass_total=len(assignments),
+                )
+                mask_l, mask_png_bytes = _mcc.build_face_inpaint_mask(
+                    working_pil.width,
+                    working_pil.height,
+                    face_dict["bbox"],
+                    x_pad_ratio=0.34,
+                    y_top_pad_ratio=0.46,
+                    y_bot_pad_ratio=0.22,
+                )
+                work_buf = io.BytesIO()
+                working_pil.save(work_buf, format="PNG")
+                up_work_name = await upload_reference_image_to_comfy(
+                    work_buf.getvalue(),
+                    filename=f"krea_swap_work_{uuid.uuid4().hex[:8]}.png",
+                )
+                up_mask_name = await upload_reference_image_to_comfy(
+                    mask_png_bytes,
+                    filename=f"krea_swap_mask_{uuid.uuid4().hex[:8]}.png",
+                )
+                if not up_work_name or not up_mask_name:
+                    logging.warning(f"[Krea2 SwapFace] Upload failed for pass {pass_idx} ({char_info['name']}); skipping.")
+                    continue
+
+                if char_info.get("lora"):
+                    face_pos = _mcc.build_face_pass_prompt(
+                        char_info,
+                        clean_user_prompt or positive_text,
+                        local_clause,
+                        effective_swap_chars,
+                    )
+                    pass_loras = swap_style_loras + [(char_info["lora"], char_info["strength"])]
+                else:
+                    face_pos = clean_user_prompt or positive_text
+                    pass_loras = list(swap_style_loras)
+
+                face_neg = _mcc.build_face_pass_negative(base_neg_for_krea, char_info, face_pos)
+                face_wf = _build_krea_isolation_wf(
+                    stage_loras=pass_loras,
+                    stage_pos=face_pos,
+                    stage_neg=face_neg,
+                    stage_seed=int(seed) + pass_idx * 101,
+                    inpaint_img_name=up_work_name,
+                    inpaint_mask_name=up_mask_name,
+                    stage_denoise=swap_denoise,
+                    suppress_saving=(not is_last_pass),
+                    progress_extra={
+                        "phase": "multi_char_face",
+                        "char_name": char_info["name"],
+                        "pass_index": pass_idx,
+                        "pass_total": len(assignments),
+                    },
+                )
+                try:
+                    face_img_bytes, pass_fn = await generate_image_workflow(face_wf)
+                except Exception as pass_err:
+                    logging.warning(f"[Krea2 SwapFace] Pass {pass_idx} ({char_info['name']}) failed: {pass_err}")
+                    continue
+                if face_img_bytes:
+                    working_pil = _mcc.composite_inpainted_face(working_pil, face_img_bytes, mask_l)
+                    swapped_any = True
+                    if pass_fn:
+                        filename = pass_fn
+                    if char_info.get("lora"):
+                        applied_char_loras.append((char_info["lora"], char_info["strength"]))
+                    assignments_summary.append({
+                        "name": char_info["name"],
+                        "lora": char_info.get("lora") or "",
+                        "strength": char_info.get("strength") or 0.0,
+                        "bbox": face_dict["bbox"],
+                        "gender": face_dict.get("gender"),
+                    })
+
+            if swapped_any:
+                img_data = _mcc.embed_multi_char_png_metadata(
+                    working_pil,
+                    unet_model=unet_model,
+                    clip_model=clip_model,
+                    clip_type=clip_type,
+                    vae_model=vae_model,
+                    positive_text=positive_text,
+                    negative_text=base_neg_for_krea,
+                    seed=int(seed),
+                    steps=int(steps),
+                    cfg=float(cfg),
+                    sampler_name=sampler_name,
+                    scheduler=scheduler,
+                    width=working_pil.width,
+                    height=working_pil.height,
+                    style_loras=swap_style_loras,
+                    applied_char_loras=applied_char_loras,
+                    use_strata_ring=use_strata_ring,
+                    assignments_summary=assignments_summary,
+                    mode="ref_lora_face_swap",
+                )
+                await emit_generation_progress("saving")
+        else:
+            logging.info(
+                "[Krea2 SwapFace] No face detected on reference photo (e.g. headless outfit ref) — "
+                "falling back cleanly to Krea 2 Identity Edit (aligned)."
+            )
+
+    if img_data is None and use_multi_char_isolation:
 
         try:
             iso_denoise = round(max(0.45, min(0.75, float(sliders.get("isolate_denoise", 0.60)))), 2)
@@ -8565,7 +8740,7 @@ async def generate_krea2_image(
             logging.warning("[Krea2 MultiChar] No faces matched in Stage-1 base image; returning clean base image.")
             img_data = base_img_bytes
             await emit_generation_progress("saving")
-    else:
+    elif img_data is None:
         logging.info(f"[Krea2] Generating with {unet_model} + {clip_model} (local={force_local_krea}, steps={steps}, size={width}x{height}, ref={bool(comfy_ref_name)})")
         try:
             img_data, filename = await generate_image_workflow(krea_workflow)

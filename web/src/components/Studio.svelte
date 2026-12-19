@@ -5317,12 +5317,18 @@
       ? overrideOpts.prompt.trim()
       : promptText.trim();
     const refCount = overrideRefs ? overrideRefs.length : attachedReferences.length;
+    const isKreaRefSwapReady = Boolean(
+      !isVideoGen &&
+      refCount === 1 &&
+      sliders.ref_pose_mode === "swap_face" &&
+      ((Array.isArray(sliders.archetypes) && sliders.archetypes.filter(Boolean).length > 0) || selectedPersonas.length > 0)
+    );
     if (!cleanPrompt && isVideoGen && !isExtendingVideo && refCount > 0) {
       cleanPrompt = refCount >= 2 && effectiveVideoRefMode === "keyframe"
         ? "<Picture 1> smoothly transitions into <Picture 2> with natural cinematic movement, fluid camera motion, and realistic lighting.\nAudio: Natural ambient environmental atmosphere and subtle realistic foley in crisp stereo."
         : "<Picture 1> comes alive with natural subtle movement, gentle breathing, realistic camera micro-motion, and cinematic lighting.\nAudio: Natural ambient room tone and subtle realistic environmental foley in crisp stereo.";
     }
-    if (!cleanPrompt && selectedPersonas.length === 0 && !isExtendingVideo && !overrideRefs) return null;
+    if (!cleanPrompt && selectedPersonas.length === 0 && !isExtendingVideo && !overrideRefs && !isKreaRefSwapReady) return null;
     if (mediaGenDisabled) {
       generationError = $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.");
       return null;
@@ -5514,7 +5520,10 @@
           : (typeof sliders.ref_boost === "number" ? sliders.ref_boost : 4.0),
         ref_pose_mode: (isOverride && typeof overrideOpts.ref_pose_mode === "string")
           ? overrideOpts.ref_pose_mode
-          : (sliders.ref_pose_mode || ((sliders.ref_boost ?? 4.0) < 2.5 ? "beside" : "aligned")),
+          : ((resolvedRefImages.length > 1 && sliders.ref_pose_mode === "swap_face")
+              ? "aligned"
+              : (sliders.ref_pose_mode || ((sliders.ref_boost ?? 4.0) < 2.5 ? "beside" : "aligned"))),
+        swap_face_denoise: typeof sliders.swap_face_denoise === "number" ? sliders.swap_face_denoise : 0.78,
         ...(isVideoGen
           ? {
               video_quality: effectiveVideoQuality,
@@ -11555,8 +11564,10 @@
           </div>
         {/if}
         {#if studioEngineMode !== "video" && studioEngineMode !== "sdxl" && studioEngineMode !== "turbo" && studioEngineMode !== "anima" && !isTurboH3}
-          {@const _refPoseMode = sliders.ref_pose_mode || ((sliders.ref_boost ?? 4.0) < 2.5 ? "beside" : "aligned")}
+          {@const _rawPoseMode = sliders.ref_pose_mode || ((sliders.ref_boost ?? 4.0) < 2.5 ? "beside" : "aligned")}
+          {@const _refPoseMode = (attachedReferences.length > 1 && _rawPoseMode === "swap_face") ? "aligned" : _rawPoseMode}
           {@const _refBoostVal = typeof sliders.ref_boost === "number" ? sliders.ref_boost : 4.0}
+          {@const _swapDenoiseVal = typeof sliders.swap_face_denoise === "number" ? sliders.swap_face_denoise : 0.78}
           <div class="sdxl-ref-controls">
             <div class="sdxl-ref-mode-group" role="tablist" aria-label="Reference pose mode">
               <button
@@ -11581,27 +11592,63 @@
               >
                 🎭 {$_("krea_ref_boost_repose_short", {}, "New pose")}
               </button>
+              {#if attachedReferences.length === 1}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={_refPoseMode === "swap_face"}
+                  class="sdxl-mode-pill"
+                  class:active={_refPoseMode === "swap_face"}
+                  title={$_("krea_ref_swap_face_hint", {}, "Swap face (LoRA inpaint): preserve 100% of the reference photo (pose, outfit, background) and replace only the face & hair with your selected Character LoRA")}
+                  on:click={() => { sliders = { ...sliders, ref_pose_mode: "swap_face", swap_face_denoise: _swapDenoiseVal }; }}
+                >
+                  👤 {$_("krea_ref_swap_face_short", {}, "Swap face")}
+                </button>
+              {/if}
             </div>
-            <label
-              class="krea-ref-boost-slider"
-              title={$_("krea_ref_boost_slider_hint", {}, "Reference similarity strength (ref_boost: 0.5 = loose, 2.0 = balanced, 4.0 = strong likeness)")}
-            >
-              <span class="krea-ref-boost-label">{$_("krea_ref_boost_label", {}, "Boost")}</span>
-              <input
-                type="range"
-                min="0.5"
-                max="6.0"
-                step="0.1"
-                value={_refBoostVal}
-                on:input={(e) => {
-                  const v = parseFloat(e.currentTarget.value);
-                  if (!Number.isNaN(v)) {
-                    sliders = { ...sliders, ref_boost: Math.round(v * 10) / 10, ref_pose_mode: _refPoseMode };
-                  }
-                }}
-              />
-              <span class="krea-ref-boost-val">{_refBoostVal.toFixed(1)}</span>
-            </label>
+            {#if _refPoseMode === "swap_face" && attachedReferences.length === 1}
+              <label
+                class="krea-ref-boost-slider"
+                title={$_("krea_ref_swap_strength_hint", {}, "Face swap strength (denoise: 0.65 = keep more original expression/hair, 0.78 = balanced, 0.90 = strong LoRA likeness)")}
+              >
+                <span class="krea-ref-boost-label">{$_("krea_ref_swap_strength_label", {}, "Strength")}</span>
+                <input
+                  type="range"
+                  min="0.50"
+                  max="0.95"
+                  step="0.02"
+                  value={_swapDenoiseVal}
+                  on:input={(e) => {
+                    const v = parseFloat(e.currentTarget.value);
+                    if (!Number.isNaN(v)) {
+                      sliders = { ...sliders, swap_face_denoise: Math.round(v * 100) / 100, ref_pose_mode: "swap_face" };
+                    }
+                  }}
+                />
+                <span class="krea-ref-boost-val">{Math.round(_swapDenoiseVal * 100)}%</span>
+              </label>
+            {:else}
+              <label
+                class="krea-ref-boost-slider"
+                title={$_("krea_ref_boost_slider_hint", {}, "Reference similarity strength (ref_boost: 0.5 = loose, 2.0 = balanced, 4.0 = strong likeness)")}
+              >
+                <span class="krea-ref-boost-label">{$_("krea_ref_boost_label", {}, "Boost")}</span>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="6.0"
+                  step="0.1"
+                  value={_refBoostVal}
+                  on:input={(e) => {
+                    const v = parseFloat(e.currentTarget.value);
+                    if (!Number.isNaN(v)) {
+                      sliders = { ...sliders, ref_boost: Math.round(v * 10) / 10, ref_pose_mode: _refPoseMode };
+                    }
+                  }}
+                />
+                <span class="krea-ref-boost-val">{_refBoostVal.toFixed(1)}</span>
+              </label>
+            {/if}
           </div>
         {/if}
         {#if studioEngineMode === "video"}
@@ -11871,7 +11918,7 @@
             type="button"
             class="generate-submit-btn"
             class:busy={isGenerating}
-            disabled={mediaGenDisabled || isGenerating || (!promptText.trim() && selectedPersonas.length === 0 && !(studioEngineMode === "video" && (attachedReferences.length > 0 || extendingVideoItem)))}
+            disabled={mediaGenDisabled || isGenerating || (!promptText.trim() && selectedPersonas.length === 0 && !(studioEngineMode === "video" && (attachedReferences.length > 0 || extendingVideoItem)) && !(attachedReferences.length === 1 && sliders.ref_pose_mode === "swap_face" && Array.isArray(sliders.archetypes) && sliders.archetypes.filter(Boolean).length > 0))}
             title={mediaGenDisabled
               ? $_("strata_media_gen_disabled", {}, "Image & video generation is paused while Strata MoE is active on the GPU. Browsing your gallery remains available.")
               : (studioEngineMode === "video"

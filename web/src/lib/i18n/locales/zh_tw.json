@@ -2222,5 +2222,9 @@
   "share_social_publish": "立即發佈",
   "share_social_publishing": "正在發佈...",
   "share_social_published": "已發佈！",
-  "share_social_open_post": "開啟貼文"
+  "share_social_open_post": "開啟貼文",
+  "krea_ref_swap_face_short": "換臉",
+  "krea_ref_swap_face_hint": "換臉（LoRA 重繪）：完整保留參考圖的姿勢、服裝與背景，僅使用所選角色 LoRA 替換臉部與髮型",
+  "krea_ref_swap_strength_label": "強度",
+  "krea_ref_swap_strength_hint": "換臉強度（65% 保留更多原圖神態與髮型，78% 均衡，90% 強角色 LoRA 相似度）"
 }

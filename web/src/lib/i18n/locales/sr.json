@@ -2222,5 +2222,9 @@
   "share_social_publish": "Објави одмах",
   "share_social_publishing": "Објављивање...",
   "share_social_published": "Објављено!",
-  "share_social_open_post": "Отвори објаву"
+  "share_social_open_post": "Отвори објаву",
+  "krea_ref_swap_face_short": "Замени лице",
+  "krea_ref_swap_face_hint": "Замени лице (LoRA inpaint): чува 100% референтне фотографије (позу, одећу, позадину) и замењује само лице и косу изабраном LoRA-ом лика",
+  "krea_ref_swap_strength_label": "Јачина",
+  "krea_ref_swap_strength_hint": "Јачина замене лица (65% чува више изворног израза/косе, 78% уравнотежено, 90% јака сличност са LoRA-ом)"
 }

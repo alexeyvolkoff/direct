@@ -24,7 +24,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 from PIL.PngImagePlugin import PngInfo
 
 
@@ -440,11 +440,37 @@ def build_stage1_base_prompt(
     return base
 
 
+def prepare_ref_image_for_inpaint(
+    ref_bytes: bytes,
+    max_side: int = 1280,
+    min_side: int = 512,
+) -> Image.Image:
+    """
+    Decodes a reference photo with EXIF orientation applied and resizes it cleanly
+    to multiples of 16 (required by Krea 2 VAE) while preserving aspect ratio.
+    """
+    with Image.open(io.BytesIO(ref_bytes)) as raw_im:
+        im = ImageOps.exif_transpose(raw_im).convert("RGB")
+        w, h = im.size
+        longest = max(w, h)
+        scale = 1.0
+        if longest > max_side:
+            scale = max_side / float(longest)
+        elif longest < min_side and longest > 0:
+            scale = min_side / float(longest)
+        new_w = max(64, int(round((w * scale) / 16.0)) * 16)
+        new_h = max(64, int(round((h * scale) / 16.0)) * 16)
+        if (new_w, new_h) != (w, h):
+            im = im.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        return im
+
+
 def match_faces_to_characters(
     faces: Sequence[Dict[str, Any]],
     char_loras: Sequence[Dict[str, Any]],
     full_prompt: str,
     pil_rgb: Optional[Image.Image] = None,
+    ignore_hair_tone: bool = False,
 ) -> List[Tuple[Dict[str, Any], Dict[str, Any], str]]:
     """
     Matches detected foreground faces to requested character LoRAs using optimal bipartite
@@ -455,12 +481,13 @@ def match_faces_to_characters(
     if not faces or not char_loras:
         return []
 
-    # If more faces were detected than requested character LoRAs (e.g. background extras),
-    # select the largest foreground faces and sort them left-to-right.
+    # Keep up to max(len(char_loras), 6) largest faces so gender matching can pick
+    # the right foreground person even when a larger opposite-gender face is present.
     selected_faces = list(faces)
-    if len(selected_faces) > len(char_loras):
+    max_candidates = max(len(char_loras), 6)
+    if len(selected_faces) > max_candidates:
         selected_faces.sort(key=lambda f: (float(f.get("area", 0)), float(f.get("score", 0))), reverse=True)
-        selected_faces = selected_faces[: len(char_loras)]
+        selected_faces = selected_faces[:max_candidates]
     selected_faces.sort(key=lambda f: float(f.get("x_center", 0.0)))
 
     # Order characters by prompt mention order when mentioned, preserving selection order otherwise
@@ -485,18 +512,20 @@ def match_faces_to_characters(
             "expected_x": _character_expected_x(full_prompt, ch, idx, n_chars, local_clause),
         })
 
+    max_area = max((float(f.get("area", 0) or 0) for f in selected_faces), default=1.0) or 1.0
     face_meta: List[Dict[str, Any]] = []
     for f in selected_faces:
         img_w = float(f.get("img_width") or (pil_rgb.size[0] if pil_rgb is not None else 1024))
         norm_x = max(0.0, min(1.0, float(f.get("x_center", 0.0)) / max(1.0, img_w)))
-        hair_obs = f.get("hair_tone")
-        if hair_obs is None and pil_rgb is not None and f.get("bbox"):
+        hair_obs = None if ignore_hair_tone else f.get("hair_tone")
+        if not ignore_hair_tone and hair_obs is None and pil_rgb is not None and f.get("bbox"):
             hair_obs = sample_face_hair_tone(pil_rgb, f["bbox"])
         face_meta.append({
             "face": f,
             "norm_x": norm_x,
             "gender": f.get("gender"),
             "hair": hair_obs,
+            "area_ratio": float(f.get("area", 0) or 0) / max_area,
         })
 
     k = min(len(face_meta), len(char_meta))
@@ -505,6 +534,9 @@ def match_faces_to_characters(
         fm = face_meta[fi]
         cm = char_meta[ci]
         cost = abs(fm["norm_x"] - cm["expected_x"]) * 12.0
+        # Mild preference for larger foreground faces when more faces than characters exist
+        if len(face_meta) > len(char_meta):
+            cost -= fm["area_ratio"] * 4.0
 
         fg = fm["gender"]
         cg = cm["gender"]
@@ -514,13 +546,14 @@ def match_faces_to_characters(
             else:
                 cost -= 6.0
 
-        fh = fm["hair"]
-        ch_h = cm["hair"]
-        if fh and ch_h:
-            if fh == ch_h:
-                cost -= 18.0
-            else:
-                cost += 9.0
+        if not ignore_hair_tone:
+            fh = fm["hair"]
+            ch_h = cm["hair"]
+            if fh and ch_h:
+                if fh == ch_h:
+                    cost -= 18.0
+                else:
+                    cost += 9.0
 
         return cost
 
@@ -684,6 +717,7 @@ def embed_multi_char_png_metadata(
     applied_char_loras: Sequence[Tuple[str, float]],
     use_strata_ring: bool,
     assignments_summary: Sequence[Dict[str, Any]],
+    mode: str = "zero_bleed_face_isolation",
 ) -> bytes:
     """
     Serializes `final_pil` to PNG bytes with embedded ComfyUI `prompt` JSON graph listing
@@ -762,7 +796,7 @@ def embed_multi_char_png_metadata(
         "direct_multi_char",
         json.dumps(
             {
-                "mode": "zero_bleed_face_isolation",
+                "mode": mode,
                 "assignments": list(assignments_summary),
             },
             ensure_ascii=False,

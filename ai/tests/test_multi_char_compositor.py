@@ -216,3 +216,56 @@ def test_real_insightface_detection_on_four_character_witcher_photo():
     for fd, ch, _ in matched:
         if fd["gender"] == "M":
             assert ch["name"] == "Geralt"
+
+
+def test_prepare_ref_image_for_inpaint_multiples_of_16():
+    src = Image.new("RGB", (1501, 2003), (10, 20, 30))
+    buf = io.BytesIO()
+    src.save(buf, format="PNG")
+    out = mcc.prepare_ref_image_for_inpaint(buf.getvalue(), max_side=1280)
+    assert out.width % 16 == 0
+    assert out.height % 16 == 0
+    assert max(out.width, out.height) <= 1280
+    assert out.height > out.width
+
+
+def test_match_faces_swap_face_picks_matching_gender_over_larger_opposite_gender():
+    faces = [
+        {"bbox": [100, 100, 360, 420], "x_center": 230.0, "area": 83200, "score": 0.99, "gender": "M", "img_width": 1000},
+        {"bbox": [520, 140, 720, 380], "x_center": 620.0, "area": 48000, "score": 0.97, "gender": "F", "img_width": 1000},
+    ]
+    chars = [
+        {"id": "kate", "name": "Kate", "lora": "kate_krea2.safetensors", "strength": 0.85, "trigger": "kate, platinum blonde woman", "description": "platinum blonde woman with blue eyes"},
+    ]
+    matched = mcc.match_faces_to_characters(faces, chars, "portrait", ignore_hair_tone=True)
+    assert len(matched) == 1
+    assert matched[0][0]["gender"] == "F"
+    assert matched[0][1]["name"] == "Kate"
+
+
+def test_embed_multi_char_png_metadata_swap_face_mode():
+    im = Image.new("RGB", (864, 1152), (12, 12, 12))
+    png_bytes = mcc.embed_multi_char_png_metadata(
+        im,
+        unet_model="krea2_turbo_bf16.safetensors",
+        clip_model="qwen3-vl-4b-heretic.safetensors",
+        clip_type="krea2",
+        vae_model="qwen_image_vae.safetensors",
+        positive_text="kate, platinum blonde",
+        negative_text="blurry",
+        seed=42,
+        steps=8,
+        cfg=1.0,
+        sampler_name="euler",
+        scheduler="simple",
+        width=864,
+        height=1152,
+        style_loras=[],
+        applied_char_loras=[("kate_krea2.safetensors", 0.85)],
+        use_strata_ring=True,
+        assignments_summary=[{"name": "Kate", "bbox": [200, 150, 450, 420]}],
+        mode="ref_lora_face_swap",
+    )
+    with Image.open(io.BytesIO(png_bytes)) as parsed:
+        meta = json.loads(parsed.info["direct_multi_char"])
+        assert meta["mode"] == "ref_lora_face_swap"

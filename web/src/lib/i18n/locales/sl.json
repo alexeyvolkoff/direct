@@ -2222,5 +2222,9 @@
   "share_social_publish": "Objavi zdaj",
   "share_social_publishing": "Objavljanje...",
   "share_social_published": "Objavljeno!",
-  "share_social_open_post": "Odpri objavo"
+  "share_social_open_post": "Odpri objavo",
+  "krea_ref_swap_face_short": "Zamenjaj obraz",
+  "krea_ref_swap_face_hint": "Zamenjaj obraz (LoRA inpaint): ohrani 100 % referenčne fotografije (pozo, oblačila, ozadje) in zamenja le obraz ter lase z izbrano LoRA lika",
+  "krea_ref_swap_strength_label": "Moč",
+  "krea_ref_swap_strength_hint": "Moč zamenjave obraza (65 % ohrani več izvirnega izraza/las, 78 % uravnoteženo, 90 % močna podobnost z LoRA)"
 }

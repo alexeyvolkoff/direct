@@ -2222,5 +2222,9 @@
   "share_social_publish": "Nu publiceren",
   "share_social_publishing": "Publiceren...",
   "share_social_published": "Gepubliceerd!",
-  "share_social_open_post": "Bericht openen"
+  "share_social_open_post": "Bericht openen",
+  "krea_ref_swap_face_short": "Gezicht wisselen",
+  "krea_ref_swap_face_hint": "Gezicht wisselen (LoRA inpaint): behoudt 100% van de referentiefoto (pose, outfit, achtergrond) en vervangt alleen gezicht en haar door de gekozen personage-LoRA",
+  "krea_ref_swap_strength_label": "Sterkte",
+  "krea_ref_swap_strength_hint": "Sterkte van gezichtswissel (65% behoudt meer originele uitdrukking/haar, 78% gebalanceerd, 90% sterke LoRA-gelijkenis)"
 }

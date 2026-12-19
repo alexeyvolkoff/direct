@@ -2222,5 +2222,9 @@
   "share_social_publish": "Şimdi Yayınla",
   "share_social_publishing": "Yayınlanıyor...",
   "share_social_published": "Yayınlandı!",
-  "share_social_open_post": "Gönderiyi aç"
+  "share_social_open_post": "Gönderiyi aç",
+  "krea_ref_swap_face_short": "Yüz değiştir",
+  "krea_ref_swap_face_hint": "Yüz değiştir (LoRA inpaint): referans fotoğrafın %100'ünü (poz, kıyafet, arka plan) korur ve yalnızca yüz ile saçı seçilen karakter LoRA'sı ile değiştirir",
+  "krea_ref_swap_strength_label": "Güç",
+  "krea_ref_swap_strength_hint": "Yüz değiştirme gücü (%65 orijinal ifade/saçı daha çok korur, %78 dengeli, %90 güçlü LoRA benzerliği)"
 }

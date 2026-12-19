@@ -2222,5 +2222,9 @@
   "share_social_publish": "انتشار اکنون",
   "share_social_publishing": "در حال انتشار...",
   "share_social_published": "منتشر شد!",
-  "share_social_open_post": "مشاهده پست"
+  "share_social_open_post": "مشاهده پست",
+  "krea_ref_swap_face_short": "تغییر چهره",
+  "krea_ref_swap_face_hint": "تغییر چهره (LoRA inpaint): صد درصد عکس مرجع (ژست، لباس، پس‌زمینه) را حفظ می‌کند و فقط چهره و مو را با LoRA شخصیت انتخابی جایگزین می‌کند",
+  "krea_ref_swap_strength_label": "قدرت",
+  "krea_ref_swap_strength_hint": "قدرت تغییر چهره (۶۵٪ حالت و موی اصلی را بیشتر حفظ می‌کند، ۷۸٪ متعادل، ۹۰٪ شباهت قوی به LoRA)"
 }

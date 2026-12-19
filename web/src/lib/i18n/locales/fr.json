@@ -2222,5 +2222,9 @@
   "share_social_publish": "Publier maintenant",
   "share_social_publishing": "Publication...",
   "share_social_published": "Publié !",
-  "share_social_open_post": "Ouvrir la publication"
+  "share_social_open_post": "Ouvrir la publication",
+  "krea_ref_swap_face_short": "Changer le visage",
+  "krea_ref_swap_face_hint": "Changer le visage (LoRA inpaint) : conserve 100 % de la photo de référence (pose, tenue, arrière-plan) et remplace uniquement le visage et les cheveux par la LoRA de personnage choisie",
+  "krea_ref_swap_strength_label": "Intensité",
+  "krea_ref_swap_strength_hint": "Intensité du remplacement (65 % conserve davantage l'expression/les cheveux d'origine, 78 % équilibré, 90 % forte ressemblance LoRA)"
 }
