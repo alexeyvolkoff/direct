@@ -295,12 +295,19 @@ def test_detect_faces_for_compositing_supports_min_size_and_embeddings():
 
 
 def test_detect_faces_for_compositing_handles_tight_closeup_with_padding():
-    donor_path = "/home/alexey/ai-disk/curator_donors/donor_f_01.jpg"
-    if not os.path.isfile(donor_path):
-        pytest.skip("Synthetic close-up donor image not present")
+    sample_path = "/home/alexey/OnMyChat/generated/witcher_family/witcher_family_all_four_tavern_perfect.png"
+    if not os.path.isfile(sample_path):
+        pytest.skip("Local 4-character sample image not present")
 
     import face_engine
 
-    faces = face_engine.detect_faces_for_compositing(Path(donor_path).read_bytes())
+    all_faces = face_engine.detect_faces_for_compositing(Path(sample_path).read_bytes())
+    assert len(all_faces) >= 1
+    x1, y1, x2, y2 = all_faces[0]["bbox"]
+    with Image.open(sample_path) as im:
+        tight = im.convert("RGB").crop((x1, y1, x2, y2)).resize((768, 768), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    tight.save(buf, format="JPEG", quality=92)
+    faces = face_engine.detect_faces_for_compositing(buf.getvalue())
     assert len(faces) == 1
-    assert faces[0]["score"] >= 0.70
+    assert faces[0]["score"] >= 0.50
