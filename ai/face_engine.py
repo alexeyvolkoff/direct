@@ -205,6 +205,12 @@ def detect_faces_for_compositing(
 
     bgr_img = rgb_img[:, :, ::-1]
     detected = app.get(bgr_img)
+    pad_px = 0
+    if not detected:
+        import cv2
+        pad_px = int(max(bgr_img.shape[:2]) * 0.40)
+        padded_bgr = cv2.copyMakeBorder(bgr_img, pad_px, pad_px, pad_px, pad_px, cv2.BORDER_REPLICATE)
+        detected = app.get(padded_bgr)
     total_area = float(max(1, orig_w * orig_h))
 
     faces: List[Dict[str, Any]] = []
@@ -213,10 +219,10 @@ def detect_faces_for_compositing(
         if score < min_score:
             continue
         raw_bbox = face.bbox
-        x1 = max(0, min(orig_w, int(round(float(raw_bbox[0]) * scale_x))))
-        y1 = max(0, min(orig_h, int(round(float(raw_bbox[1]) * scale_y))))
-        x2 = max(0, min(orig_w, int(round(float(raw_bbox[2]) * scale_x))))
-        y2 = max(0, min(orig_h, int(round(float(raw_bbox[3]) * scale_y))))
+        x1 = max(0, min(orig_w, int(round((float(raw_bbox[0]) - pad_px) * scale_x))))
+        y1 = max(0, min(orig_h, int(round((float(raw_bbox[1]) - pad_px) * scale_y))))
+        x2 = max(0, min(orig_w, int(round((float(raw_bbox[2]) - pad_px) * scale_x))))
+        y2 = max(0, min(orig_h, int(round((float(raw_bbox[3]) - pad_px) * scale_y))))
         bw = max(0, x2 - x1)
         bh = max(0, y2 - y1)
         area = bw * bh
