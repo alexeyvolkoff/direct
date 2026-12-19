@@ -2214,5 +2214,19 @@
   "krea_isolate_characters_sub": "Применяет каждую LoRA отдельно к своему лицу",
   "krea_isolate_characters_hint": "Сначала рисует чистую общую сцену без смешивания LoRA, затем отдельно прорисовывает лицо каждого персонажа своей LoRA без переноса шрамов и черт",
   "krea_stage_multi_char_base": "Базовая сцена ({total} перс.)...",
-  "krea_stage_multi_char_face": "Прорисовка {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Прорисовка {name} ({index}/{total})...",
+  "share_social_title": "Опубликовать в соцсеть",
+  "share_social_desc": "Прямая загрузка в подключённые аккаунты CivitAI или X",
+  "share_social_account": "Аккаунт",
+  "share_social_post_title": "Заголовок поста",
+  "share_social_post_title_ph": "Необязательный заголовок...",
+  "share_social_caption": "Описание / текст поста",
+  "share_social_caption_ph": "Напишите подпись или описание...",
+  "share_social_tags": "Теги",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Прикрепить метаданные генерации и LoRA",
+  "share_social_publish": "Опубликовать",
+  "share_social_publishing": "Публикация...",
+  "share_social_published": "Опубликовано!",
+  "share_social_open_post": "Открыть пост"
 }

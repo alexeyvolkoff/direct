@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Samodejno uporabi vsako LoRA ločeno na njenem obrazu",
   "krea_isolate_characters_hint": "Najprej izriše čisto osnovno sceno, nato pa vsak obraz posebej izpopolni z njegovo LoRA brez prelivanja potez",
   "krea_stage_multi_char_base": "Osnovna scena ({total} liki)...",
-  "krea_stage_multi_char_face": "Izpopolnjevanje {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Izpopolnjevanje {name} ({index}/{total})...",
+  "share_social_title": "Objavi na družbenem računu",
+  "share_social_desc": "Naloži neposredno na povezane račune CivitAI ali X",
+  "share_social_account": "Račun",
+  "share_social_post_title": "Naslov objave",
+  "share_social_post_title_ph": "Neobvezni naslov...",
+  "share_social_caption": "Opis",
+  "share_social_caption_ph": "Napišite opis ali besedilo...",
+  "share_social_tags": "Oznake",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Vključi metapodatke generiranja in povezave LoRA",
+  "share_social_publish": "Objavi zdaj",
+  "share_social_publishing": "Objavljanje...",
+  "share_social_published": "Objavljeno!",
+  "share_social_open_post": "Odpri objavo"
 }

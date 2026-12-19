@@ -8075,6 +8075,9 @@ async function blobToBase64(blob) {
         <ShareModal
           item={shareTargetItem}
           activeDevice={shareTargetDevice || activeDevice}
+          deviceDrive={(shareTargetDevice || activeDevice)?.drive || null}
+          httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
+          omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
           {identity}
           {isDarkTheme}
           on:close={() => { showShareModal = false; shareTargetItem = null; shareTargetDevice = null; }}

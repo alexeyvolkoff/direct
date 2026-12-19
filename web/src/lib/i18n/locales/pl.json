@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Automatycznie stosuje każdą LoRA osobno dla twarzy",
   "krea_isolate_characters_hint": "Najpierw generuje czystą scenę bazową, a potem osobno dopracowuje każdą twarz jej własną LoRA bez przenikania cech",
   "krea_stage_multi_char_base": "Scena bazowa ({total} postaci)...",
-  "krea_stage_multi_char_face": "Dopracowywanie {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Dopracowywanie {name} ({index}/{total})...",
+  "share_social_title": "Opublikuj na koncie społecznościowym",
+  "share_social_desc": "Prześlij bezpośrednio na połączone konta CivitAI lub X",
+  "share_social_account": "Konto",
+  "share_social_post_title": "Tytuł posta",
+  "share_social_post_title_ph": "Opcjonalny tytuł...",
+  "share_social_caption": "Opis",
+  "share_social_caption_ph": "Napisz podpis lub opis...",
+  "share_social_tags": "Tagi",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Dołącz metadane generowania i linki LoRA",
+  "share_social_publish": "Opublikuj teraz",
+  "share_social_publishing": "Publikowanie...",
+  "share_social_published": "Opublikowano!",
+  "share_social_open_post": "Otwórz post"
 }

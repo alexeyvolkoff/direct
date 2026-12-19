@@ -2214,5 +2214,19 @@
   "krea_isolate_characters_sub": "Applies each character LoRA per face automatically",
   "krea_isolate_characters_hint": "Renders a clean base group scene first, then refines each detected character face individually with its own LoRA to eliminate trait bleed",
   "krea_stage_multi_char_base": "Rendering base scene ({total} characters)...",
-  "krea_stage_multi_char_face": "Refining {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Refining {name} ({index}/{total})...",
+  "share_social_title": "Publish to Social Account",
+  "share_social_desc": "Upload directly to your connected CivitAI or X accounts",
+  "share_social_account": "Account",
+  "share_social_post_title": "Post Title",
+  "share_social_post_title_ph": "Optional title...",
+  "share_social_caption": "Caption",
+  "share_social_caption_ph": "Write a caption or description...",
+  "share_social_tags": "Tags",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Include generation metadata & LoRA links",
+  "share_social_publish": "Publish Now",
+  "share_social_publishing": "Publishing...",
+  "share_social_published": "Published!",
+  "share_social_open_post": "Open post"
 }

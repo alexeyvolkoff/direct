@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Wendet jede Charakter-LoRA automatisch pro Gesicht an",
   "krea_isolate_characters_hint": "Rendert zuerst eine saubere Basisszene und verfeinert dann jedes Gesicht einzeln mit der jeweiligen Charakter-LoRA ohne Merkmalsvermischung",
   "krea_stage_multi_char_base": "Basisszene wird erstellt ({total} Charaktere)...",
-  "krea_stage_multi_char_face": "Verfeinere {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Verfeinere {name} ({index}/{total})...",
+  "share_social_title": "In Social-Media-Konto veröffentlichen",
+  "share_social_desc": "Direkt auf verbundene CivitAI- oder X-Konten hochladen",
+  "share_social_account": "Konto",
+  "share_social_post_title": "Beitragstitel",
+  "share_social_post_title_ph": "Optionaler Titel...",
+  "share_social_caption": "Beschreibung",
+  "share_social_caption_ph": "Bildunterschrift oder Beschreibung eingeben...",
+  "share_social_tags": "Tags",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Generierungs-Metadaten & LoRA-Links einfügen",
+  "share_social_publish": "Jetzt veröffentlichen",
+  "share_social_publishing": "Wird veröffentlicht...",
+  "share_social_published": "Veröffentlicht!",
+  "share_social_open_post": "Beitrag öffnen"
 }

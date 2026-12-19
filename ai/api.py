@@ -6828,6 +6828,184 @@ async def krea_civitai_publish_endpoint(request: Request, data: CivitaiPublishIn
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class SocialPublishInput(BaseModel):
+    omd_key: Optional[str] = None
+    account_id: str = ""
+    platform: str = "civitai"
+    image: dict = {}
+    title: Optional[str] = ""
+    detail: Optional[str] = ""
+    tags: Optional[list[str] | str] = None
+    include_meta: bool = True
+    settings: Optional[dict] = None
+    mcp_keys: Optional[dict] = None
+
+
+@app.post("/krea/social/accounts")
+async def krea_social_accounts_endpoint(request: Request, data: Optional[KreaStatusInput] = None):
+    """Returns connected social publishing accounts (CivitAI from MCP keys + owner Autopilot CivitAI/X bots)."""
+    ctx = _build_krea_ctx(request, data)
+    is_owner = bool(trusted_owner_access(request))
+    if not is_owner:
+        status = await core_service.check_krea_status(ctx)
+        if not status.get("allowed") or status.get("tier") == "guest":
+            return {"accounts": []}
+
+    accounts: list[dict] = []
+    seen_civit_unames: set[str] = set()
+
+    try:
+        civit_list = await core_service.list_civitai_publish_accounts(ctx)
+        for acc in civit_list or []:
+            uname = str(acc.get("username") or "").strip()
+            if uname:
+                seen_civit_unames.add(uname.lower())
+            lbl = acc.get("label") or (f"@{uname}" if uname else acc.get("id"))
+            accounts.append({
+                "id": f"mcp:{acc.get('id')}",
+                "platform": "civitai",
+                "username": uname,
+                "label": f"CivitAI · {lbl}",
+            })
+    except Exception as exc:
+        logging.warning(f"[/krea/social/accounts] MCP CivitAI lookup failed: {exc}")
+
+    if is_owner:
+        try:
+            from extensions import autopilot as _ap
+            ap_data = _ap.load_autopilot_data()
+            for bot in ap_data.get("bots") or []:
+                if not bot.get("api_key"):
+                    continue
+                bid = str(bot.get("id") or "").strip()
+                uname = str(bot.get("username") or bot.get("name") or bid).strip()
+                if uname and uname.lower() in seen_civit_unames:
+                    continue
+                if uname:
+                    seen_civit_unames.add(uname.lower())
+                accounts.append({
+                    "id": f"ap_civitai:{bid}",
+                    "platform": "civitai",
+                    "username": uname,
+                    "label": f"CivitAI · @{uname}",
+                })
+            for xb in ap_data.get("x_bots") or []:
+                if not xb.get("access_token") and not xb.get("api_key"):
+                    continue
+                xid = str(xb.get("id") or "").strip()
+                xuname = str(xb.get("username") or xb.get("name") or xid).strip().lstrip("@")
+                accounts.append({
+                    "id": f"ap_x:{xid}",
+                    "platform": "x",
+                    "username": xuname,
+                    "label": f"X · @{xuname}",
+                })
+        except ImportError:
+            pass
+        except Exception as exc:
+            logging.warning(f"[/krea/social/accounts] Autopilot accounts lookup failed: {exc}")
+
+    return {"accounts": accounts}
+
+
+@app.post("/krea/social/publish")
+async def krea_social_publish_endpoint(request: Request, data: SocialPublishInput):
+    """Publishes a single shared media file directly to a selected CivitAI or X account."""
+    ctx = _build_krea_ctx(request, data)
+    is_owner = bool(trusted_owner_access(request))
+    if not is_owner:
+        status = await core_service.check_krea_status(ctx)
+        if not status.get("allowed") or status.get("tier") == "guest":
+            raise HTTPException(status_code=403, detail=status.get("krea_notice") or "Studio access required")
+
+    acc_id = str(data.account_id or "").strip()
+    platform = str(data.platform or "").strip().lower()
+    if not platform:
+        platform = "x" if acc_id.startswith("ap_x:") else "civitai"
+    img_spec = dict(data.image or {})
+    if not img_spec:
+        raise HTTPException(status_code=400, detail="Missing media payload")
+
+    if platform == "civitai":
+        custom_token = ""
+        mcp_acc_id = ""
+        if acc_id.startswith("ap_civitai:"):
+            if not is_owner:
+                raise HTTPException(status_code=403, detail="Owner access required for node bot accounts")
+            bid = acc_id.split(":", 1)[1]
+            try:
+                from extensions import autopilot as _ap
+                ap_data = _ap.load_autopilot_data()
+                bot = next((b for b in (ap_data.get("bots") or []) if str(b.get("id")) == bid and b.get("api_key")), None)
+                if not bot:
+                    raise HTTPException(status_code=404, detail="Selected CivitAI account not found")
+                custom_token = str(bot["api_key"]).strip()
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(status_code=500, detail=str(exc))
+        elif acc_id.startswith("mcp:"):
+            mcp_acc_id = acc_id.split(":", 1)[1]
+        else:
+            mcp_acc_id = acc_id
+
+        try:
+            pub_res = await core_service.publish_to_civitai(
+                ctx=ctx,
+                images=[img_spec],
+                title=data.title or "",
+                detail=data.detail or "",
+                tags=data.tags,
+                publish=True,
+                include_meta=bool(data.include_meta),
+                account_id=mcp_acc_id,
+                custom_token=custom_token,
+            )
+            return {
+                "ok": True,
+                "platform": "civitai",
+                "url": pub_res.get("post_url") or "",
+                "post_id": pub_res.get("post_id"),
+                "username": pub_res.get("username") or "",
+                "linked_resources": pub_res.get("linked_resources") or [],
+            }
+        except ValueError as ve:
+            raise HTTPException(status_code=400, detail=str(ve))
+        except Exception as exc:
+            logging.error(f"Error in /krea/social/publish (civitai): {exc}")
+            raise HTTPException(status_code=500, detail=str(exc))
+
+    if platform == "x":
+        if not is_owner:
+            raise HTTPException(status_code=403, detail="Owner access required for X publishing")
+        xid = acc_id.split(":", 1)[1] if acc_id.startswith("ap_x:") else acc_id
+        try:
+            from extensions import autopilot as _ap
+            ap_data = _ap.load_autopilot_data()
+            x_bot = next((xb for xb in (ap_data.get("x_bots") or []) if str(xb.get("id")) == xid), None)
+            if not x_bot:
+                raise HTTPException(status_code=404, detail="Selected X account not found")
+            img_bytes, fname, _ = core_service._resolve_civitai_publish_image_file(ctx, img_spec)
+            post_text = (data.detail or data.title or "").strip()[:280]
+            x_res = await _ap.publish_to_x(x_bot, img_bytes, fname, post_text)
+            return {
+                "ok": True,
+                "platform": "x",
+                "url": x_res.get("url") or "",
+                "tweet_id": x_res.get("tweet_id") or "",
+                "username": x_res.get("username") or str(x_bot.get("username") or "").lstrip("@"),
+            }
+        except HTTPException:
+            raise
+        except ValueError as ve:
+            raise HTTPException(status_code=400, detail=str(ve))
+        except Exception as exc:
+            logging.error(f"Error in /krea/social/publish (x): {exc}")
+            raise HTTPException(status_code=502, detail=str(exc))
+
+    raise HTTPException(status_code=400, detail=f"Unsupported platform: {platform}")
+
+
 @app.post("/krea/autopilot/intake")
 async def krea_autopilot_intake_endpoint(request: Request, data: CivitaiPublishInput):
     """Sends 1..20 images or videos from Creative Studio directly into Autopilot review queue (pending_review)."""

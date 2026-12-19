@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "اعمال خودکار هر LoRA شخصیت روی چهره خودش",
   "krea_isolate_characters_hint": "ابتدا صحنه گروهی پایه را بدون تداخل می‌سازد و سپس چهره هر شخصیت را جداگانه با LoRA اختصاصی خودش بهبود می‌دهد",
   "krea_stage_multi_char_base": "در حال ساخت صحنه پایه ({total} شخصیت)...",
-  "krea_stage_multi_char_face": "بهبود چهره {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "بهبود چهره {name} ({index}/{total})...",
+  "share_social_title": "انتشار در شبکه اجتماعی",
+  "share_social_desc": "بارگذاری مستقیم در حساب‌های متصل CivitAI یا X",
+  "share_social_account": "حساب کاربری",
+  "share_social_post_title": "عنوان پست",
+  "share_social_post_title_ph": "عنوان اختیاری...",
+  "share_social_caption": "توضیحات",
+  "share_social_caption_ph": "متن یا توضیحی بنویسید...",
+  "share_social_tags": "برچسب‌ها",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "افزودن فراداده تولید و پیوندهای LoRA",
+  "share_social_publish": "انتشار اکنون",
+  "share_social_publishing": "در حال انتشار...",
+  "share_social_published": "منتشر شد!",
+  "share_social_open_post": "مشاهده پست"
 }

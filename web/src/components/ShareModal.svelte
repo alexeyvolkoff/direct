@@ -3,9 +3,13 @@
   import { _ } from "../lib/i18n/index.js";
   import { createShare, revokeShare, findExistingShare } from "../lib/sharing.js";
   import { sharedLinkUrl } from "../lib/public-origin.js";
+  import { getMcpPayload } from "../lib/mcp-keys.js";
 
   export let item = null; // { id, name, type, size, isDir, mimeType }
   export let activeDevice = null; // { linkId, name }
+  export let deviceDrive = null;
+  export let httpDrive = null;
+  export let omdKey = "";
   export let identity = null;
   export let isDarkTheme = false;
 
@@ -26,7 +30,158 @@
   let errorMsg = "";
   let successMsg = "";
 
+  // Direct social publishing state (CivitAI / X)
+  let socialAccounts = [];
+  let socialLoading = false;
+  let socialOpen = false;
+  let selectedSocialId = "";
+  let socialTitle = "";
+  let socialCaption = "";
+  let socialTags = "";
+  let socialIncludeMeta = true;
+  let socialPublishing = false;
+  let socialError = "";
+  let socialPublishedUrl = "";
+  let socialPublishedLabel = "";
+
+  const MEDIA_EXT_RE = /\.(png|jpe?g|webp|gif|mp4|webm|mov|m4v)$/i;
+  $: isDirItem = !!(item?.type === "folder" || item?.isDir);
+  $: isMediaFile = (() => {
+    if (!item || isDirItem) return false;
+    const nm = String(item.name || item.value || item.id || "");
+    const mt = String(item.mimeType || item.customAttributes?.contentType || "").toLowerCase();
+    return mt.startsWith("image/") || mt.startsWith("video/") || MEDIA_EXT_RE.test(nm);
+  })();
+  $: selectedSocialAccount = socialAccounts.find((a) => a.id === selectedSocialId) || socialAccounts[0] || null;
+
+  function getAiFetch() {
+    if (httpDrive && typeof httpDrive.fetch === "function") {
+      return (p, opts) => httpDrive.fetch(p, opts);
+    }
+    return (p, opts) => fetch(p, opts);
+  }
+
+  function initSocialDefaults() {
+    const rawName = String(item?.title || item?.customAttributes?.title || item?.name || item?.value || "").trim();
+    socialTitle = rawName.replace(MEDIA_EXT_RE, "").replace(/[_-]+/g, " ").trim();
+    const rawDescr = String(item?.description || item?.customAttributes?.description || "").trim();
+    const mimeLow = String(item?.mimeType || item?.customAttributes?.contentType || "").trim().toLowerCase();
+    socialCaption = (!rawDescr || (mimeLow && rawDescr.toLowerCase() === mimeLow) || /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(rawDescr))
+      ? ""
+      : rawDescr;
+    if (Array.isArray(item?.tags) && item.tags.length) {
+      socialTags = item.tags.join(", ");
+    } else if (typeof item?.tags === "string") {
+      socialTags = item.tags;
+    } else {
+      socialTags = "";
+    }
+  }
+
+  async function loadSocialAccounts() {
+    if (!isMediaFile) return;
+    socialLoading = true;
+    try {
+      const fetchFn = getAiFetch();
+      const mcpPayload = getMcpPayload();
+      const res = await fetchFn("/krea/social/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
+          mcp_keys: mcpPayload,
+          settings: { mcp_keys: mcpPayload },
+        }),
+      });
+      if (res && res.ok) {
+        const data = await res.json();
+        const list = Array.isArray(data?.accounts) ? data.accounts : [];
+        socialAccounts = list;
+        if (list.length > 0) {
+          let saved = "";
+          try {
+            saved = window.localStorage.getItem("omc_share_social_account") || "";
+          } catch (_) {}
+          selectedSocialId = list.some((a) => a.id === saved) ? saved : list[0].id;
+        }
+      }
+    } catch (e) {
+      console.warn("[ShareModal] Social accounts lookup skipped:", e);
+    } finally {
+      socialLoading = false;
+    }
+  }
+
+  function handleSelectSocialAccount(e) {
+    selectedSocialId = e.target.value;
+    try {
+      window.localStorage.setItem("omc_share_social_account", selectedSocialId);
+    } catch (_) {}
+  }
+
+  async function handlePublishSocial() {
+    const acc = selectedSocialAccount;
+    if (!acc || !item) return;
+    socialPublishing = true;
+    socialError = "";
+    socialPublishedUrl = "";
+    socialPublishedLabel = "";
+
+    try {
+      const itemPath = String(item.path || item.id || item.name || "").trim();
+      const fileName = String(item.name || item.value || itemPath.split("/").pop() || "image.png").trim();
+      const imagePayload = {
+        path: itemPath,
+        name: fileName,
+        prompt: String(item.prompt || item.customAttributes?.prompt || ""),
+      };
+
+      // Attach raw file bytes from P2P drive when available (preserves original PNG metadata across nodes)
+      const drive = deviceDrive || activeDevice?.drive || null;
+      if (drive && typeof drive.homeRead === "function" && itemPath) {
+        try {
+          const b64 = await drive.homeRead(itemPath);
+          if (b64 && typeof b64 === "string" && b64.length > 32) {
+            imagePayload.data_b64 = b64;
+          }
+        } catch (_) {}
+      }
+
+      const fetchFn = getAiFetch();
+      const mcpPayload = getMcpPayload();
+      const res = await fetchFn("/krea/social/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
+          account_id: acc.id,
+          platform: acc.platform,
+          image: imagePayload,
+          title: socialTitle.trim(),
+          detail: socialCaption.trim(),
+          tags: socialTags.trim(),
+          include_meta: socialIncludeMeta,
+          mcp_keys: mcpPayload,
+          settings: { mcp_keys: mcpPayload },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
+      socialPublishedUrl = data.url || "";
+      socialPublishedLabel = acc.label || (data.username ? `@${data.username}` : acc.platform);
+    } catch (err) {
+      socialError = err?.message || "Failed to publish to social account.";
+    } finally {
+      socialPublishing = false;
+    }
+  }
+
   onMount(async () => {
+    initSocialDefaults();
+    loadSocialAccounts();
+
     if (!item || !activeDevice || !identity) {
       loading = false;
       return;
@@ -281,6 +436,123 @@
         {#if successMsg}
           <div class="alert success">{successMsg}</div>
         {/if}
+
+        {#if isMediaFile && socialAccounts.length > 0}
+          <div class="social-publish-section">
+            <button
+              type="button"
+              class="social-header-btn"
+              on:click={() => { socialOpen = !socialOpen; }}
+              aria-expanded={socialOpen}
+            >
+              <div class="social-header-left">
+                <span class="social-badge-dot"></span>
+                <div>
+                  <span class="option-title">{$_("share_social_title", {}, "Publish to Social Account")}</span>
+                  <span class="option-desc">{$_("share_social_desc", {}, "Upload directly to your connected CivitAI or X accounts")}</span>
+                </div>
+              </div>
+              <svg class="social-chevron {socialOpen ? 'open' : ''}" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+
+            {#if socialOpen}
+              <div class="social-body">
+                <div class="social-field">
+                  <label class="social-label" for="social-account-select">{$_("share_social_account", {}, "Account")}</label>
+                  <select
+                    id="social-account-select"
+                    class="select-styled social-select"
+                    value={selectedSocialId}
+                    on:change={handleSelectSocialAccount}
+                    disabled={socialPublishing}
+                  >
+                    {#each socialAccounts as acc}
+                      <option value={acc.id}>{acc.label}</option>
+                    {/each}
+                  </select>
+                </div>
+
+                {#if selectedSocialAccount?.platform === "civitai"}
+                  <div class="social-field">
+                    <label class="social-label" for="social-title-input">{$_("share_social_post_title", {}, "Post Title")}</label>
+                    <input
+                      id="social-title-input"
+                      class="text-input"
+                      type="text"
+                      placeholder={$_("share_social_post_title_ph", {}, "Optional title...")}
+                      bind:value={socialTitle}
+                      disabled={socialPublishing}
+                    />
+                  </div>
+                {/if}
+
+                <div class="social-field">
+                  <label class="social-label" for="social-caption-input">
+                    {$_("share_social_caption", {}, "Caption")}
+                    {#if selectedSocialAccount?.platform === "x"}
+                      <span class="social-char-count">({socialCaption.length}/280)</span>
+                    {/if}
+                  </label>
+                  <textarea
+                    id="social-caption-input"
+                    class="text-input social-textarea"
+                    rows="2"
+                    maxlength={selectedSocialAccount?.platform === "x" ? 280 : 2000}
+                    placeholder={$_("share_social_caption_ph", {}, "Write a caption or description...")}
+                    bind:value={socialCaption}
+                    disabled={socialPublishing}
+                  ></textarea>
+                </div>
+
+                {#if selectedSocialAccount?.platform === "civitai"}
+                  <div class="social-field">
+                    <label class="social-label" for="social-tags-input">{$_("share_social_tags", {}, "Tags")}</label>
+                    <input
+                      id="social-tags-input"
+                      class="text-input"
+                      type="text"
+                      placeholder={$_("share_social_tags_ph", {}, "portrait, photography, style")}
+                      bind:value={socialTags}
+                      disabled={socialPublishing}
+                    />
+                  </div>
+                  <div class="option-row compact">
+                    <span class="option-desc">{$_("share_social_include_meta", {}, "Include generation metadata & LoRA links")}</span>
+                    <label class="switch">
+                      <input type="checkbox" bind:checked={socialIncludeMeta} disabled={socialPublishing} />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                {/if}
+
+                {#if socialError}
+                  <div class="alert error">{socialError}</div>
+                {/if}
+                {#if socialPublishedUrl}
+                  <div class="alert success social-success-row">
+                    <span>{$_("share_social_published", {}, "Published!")} ({socialPublishedLabel})</span>
+                    <a href={socialPublishedUrl} target="_blank" rel="noopener noreferrer" class="social-open-link">
+                      {$_("share_social_open_post", {}, "Open post")} ↗
+                    </a>
+                  </div>
+                {/if}
+
+                <div class="social-actions">
+                  <button
+                    type="button"
+                    class="btn-social-publish"
+                    on:click={handlePublishSocial}
+                    disabled={socialPublishing || !selectedSocialAccount}
+                  >
+                    {socialPublishing
+                      ? $_("share_social_publishing", {}, "Publishing...")
+                      : $_("share_social_publish", {}, "Publish Now")}
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/if}
       {/if}
     </div>
 
@@ -412,6 +684,8 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    max-height: 74vh;
+    overflow-y: auto;
   }
 
   .loading-wrap {
@@ -685,5 +959,177 @@
 
   .btn-danger:hover {
     background: rgba(239, 68, 68, 0.2);
+  }
+
+  /* Direct Social Publishing Section */
+  .social-publish-section {
+    border-radius: 12px;
+    border: 1px solid rgba(139, 128, 163, 0.22);
+    overflow: hidden;
+  }
+
+  .light-theme .social-publish-section {
+    background: #F6F8FC;
+    border-color: #D8DCE8;
+  }
+
+  .dark-theme .social-publish-section {
+    background: #171B24;
+    border-color: #32394B;
+  }
+
+  .social-header-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    background: transparent;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .social-header-btn:hover {
+    background: rgba(123, 134, 196, 0.08);
+  }
+
+  .social-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .social-header-left .option-title,
+  .social-header-left .option-desc {
+    display: block;
+  }
+
+  .social-badge-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #EC4899;
+    flex-shrink: 0;
+  }
+
+  .social-chevron {
+    color: #7E869B;
+    transition: transform 0.18s ease;
+    flex-shrink: 0;
+  }
+
+  .social-chevron.open {
+    transform: rotate(180deg);
+  }
+
+  .social-body {
+    padding: 0 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid rgba(139, 128, 163, 0.15);
+    padding-top: 12px;
+  }
+
+  .light-theme .social-body {
+    border-top-color: #D8DCE8;
+  }
+
+  .dark-theme .social-body {
+    border-top-color: #32394B;
+  }
+
+  .social-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .social-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #7E869B;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .social-char-count {
+    font-size: 11px;
+    opacity: 0.85;
+  }
+
+  .social-select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    border: 1px solid rgba(139, 128, 163, 0.25);
+  }
+
+  .light-theme .social-select {
+    background: #ffffff;
+    color: #151821;
+    border-color: #D8DCE8;
+  }
+
+  .dark-theme .social-select {
+    background: #1F2430;
+    color: #ffffff;
+    border-color: #32394B;
+  }
+
+  .social-textarea {
+    resize: vertical;
+    min-height: 54px;
+    font-family: inherit;
+  }
+
+  .option-row.compact {
+    padding: 2px 0;
+  }
+
+  .social-success-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .social-open-link {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+  }
+
+  .social-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 2px;
+  }
+
+  .btn-social-publish {
+    padding: 8px 16px;
+    background: #EC4899;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+
+  .btn-social-publish:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  .btn-social-publish:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 </style>

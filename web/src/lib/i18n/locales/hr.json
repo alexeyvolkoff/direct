@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Automatski primjenjuje svaku LoRA na njezino lice",
   "krea_isolate_characters_hint": "Prvo generira čistu osnovnu scenu, a zatim zasebno dorađuje svako lice vlastitom LoRA-om bez prijenosa crta",
   "krea_stage_multi_char_base": "Osnovna scena ({total} lika)...",
-  "krea_stage_multi_char_face": "Dorada {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Dorada {name} ({index}/{total})...",
+  "share_social_title": "Objavi na društvenom računu",
+  "share_social_desc": "Prenesi izravno na povezane CivitAI ili X račune",
+  "share_social_account": "Račun",
+  "share_social_post_title": "Naslov objave",
+  "share_social_post_title_ph": "Neobavezni naslov...",
+  "share_social_caption": "Opis",
+  "share_social_caption_ph": "Napišite opis ili komentar...",
+  "share_social_tags": "Oznake",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Uključi metapodatke generiranja i LoRA poveznice",
+  "share_social_publish": "Objavi sada",
+  "share_social_publishing": "Objavljivanje...",
+  "share_social_published": "Objavljeno!",
+  "share_social_open_post": "Otvori objavu"
 }

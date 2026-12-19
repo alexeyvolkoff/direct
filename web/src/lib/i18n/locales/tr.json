@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Her karakter LoRA'sını kendi yüzüne otomatik uygular",
   "krea_isolate_characters_hint": "Önce temiz bir temel grup sahnesi oluşturur, ardından özellik karışmasını önlemek için her yüzü kendi LoRA'sıyla ayrı ayrı işler",
   "krea_stage_multi_char_base": "Temel sahne oluşturuluyor ({total} karakter)...",
-  "krea_stage_multi_char_face": "{name} işleniyor ({index}/{total})..."
+  "krea_stage_multi_char_face": "{name} işleniyor ({index}/{total})...",
+  "share_social_title": "Sosyal Hesapta Yayınla",
+  "share_social_desc": "Bağlı CivitAI veya X hesaplarına doğrudan yükle",
+  "share_social_account": "Hesap",
+  "share_social_post_title": "Gönderi Başlığı",
+  "share_social_post_title_ph": "İsteğe bağlı başlık...",
+  "share_social_caption": "Açıklama",
+  "share_social_caption_ph": "Bir açıklama veya metin yazın...",
+  "share_social_tags": "Etiketler",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Üretim meta verilerini ve LoRA bağlantılarını ekle",
+  "share_social_publish": "Şimdi Yayınla",
+  "share_social_publishing": "Yayınlanıyor...",
+  "share_social_published": "Yayınlandı!",
+  "share_social_open_post": "Gönderiyi aç"
 }

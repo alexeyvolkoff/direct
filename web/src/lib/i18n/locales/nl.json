@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Past elke personage-LoRA automatisch per gezicht toe",
   "krea_isolate_characters_hint": "Rendert eerst een schone basisscène en verfijnt daarna elk gezicht afzonderlijk met zijn eigen LoRA zonder vermenging van kenmerken",
   "krea_stage_multi_char_base": "Basisscène renderen ({total} personages)...",
-  "krea_stage_multi_char_face": "{name} verfijnen ({index}/{total})..."
+  "krea_stage_multi_char_face": "{name} verfijnen ({index}/{total})...",
+  "share_social_title": "Publiceren op sociaal account",
+  "share_social_desc": "Direct uploaden naar gekoppelde CivitAI- of X-accounts",
+  "share_social_account": "Account",
+  "share_social_post_title": "Berichttitel",
+  "share_social_post_title_ph": "Optionele titel...",
+  "share_social_caption": "Bijschrift",
+  "share_social_caption_ph": "Schrijf een bijschrift of beschrijving...",
+  "share_social_tags": "Tags",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Generatiemetadata en LoRA-links toevoegen",
+  "share_social_publish": "Nu publiceren",
+  "share_social_publishing": "Publiceren...",
+  "share_social_published": "Gepubliceerd!",
+  "share_social_open_post": "Bericht openen"
 }

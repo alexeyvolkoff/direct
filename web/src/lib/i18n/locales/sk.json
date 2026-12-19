@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Automaticky použije každú LoRA zvlášť pre jej tvár",
   "krea_isolate_characters_hint": "Najprv vygeneruje čistú základnú scénu a potom jednotlivo doladí každú tvár jej vlastnou LoRA bez prenosu čŕt",
   "krea_stage_multi_char_base": "Základná scéna ({total} postavy)...",
-  "krea_stage_multi_char_face": "Dolaďovanie {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Dolaďovanie {name} ({index}/{total})...",
+  "share_social_title": "Publikovať na sociálny účet",
+  "share_social_desc": "Nahrať priamo na prepojené účty CivitAI alebo X",
+  "share_social_account": "Účet",
+  "share_social_post_title": "Názov príspevku",
+  "share_social_post_title_ph": "Voliteľný názov...",
+  "share_social_caption": "Popis",
+  "share_social_caption_ph": "Napíšte popis alebo text...",
+  "share_social_tags": "Štítky",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Zahrnúť metadáta generovania a odkazy LoRA",
+  "share_social_publish": "Publikovať teraz",
+  "share_social_publishing": "Publikuje sa...",
+  "share_social_published": "Publikované!",
+  "share_social_open_post": "Otvoriť príspevok"
 }

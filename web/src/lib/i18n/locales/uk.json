@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Автоматично застосовує кожну LoRA окремо до свого обличчя",
   "krea_isolate_characters_hint": "Спочатку створює чисту базову сцену без змішування LoRA, а потім окремо промальовує обличчя кожного персонажа своєю LoRA без перенесення рис",
   "krea_stage_multi_char_base": "Базова сцена ({total} перс.)...",
-  "krea_stage_multi_char_face": "Промальовка {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Промальовка {name} ({index}/{total})...",
+  "share_social_title": "Опублікувати в соцмережу",
+  "share_social_desc": "Пряме завантаження у підключені акаунти CivitAI або X",
+  "share_social_account": "Акаунт",
+  "share_social_post_title": "Заголовок публікації",
+  "share_social_post_title_ph": "Необов’язковий заголовок...",
+  "share_social_caption": "Опис / текст",
+  "share_social_caption_ph": "Напишіть підпис або опис...",
+  "share_social_tags": "Теги",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Додати метадані генерації та LoRA",
+  "share_social_publish": "Опублікувати",
+  "share_social_publishing": "Публікація...",
+  "share_social_published": "Опубліковано!",
+  "share_social_open_post": "Відкрити пост"
 }

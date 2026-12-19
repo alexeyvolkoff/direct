@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "Aplica cada LoRA de personagem por rosto automaticamente",
   "krea_isolate_characters_hint": "Renderiza primeiro uma cena base limpa e depois refina cada rosto individualmente com sua própria LoRA para evitar mistura de traços",
   "krea_stage_multi_char_base": "Cena base ({total} personagens)...",
-  "krea_stage_multi_char_face": "Refinando {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "Refinando {name} ({index}/{total})...",
+  "share_social_title": "Publicar em rede social",
+  "share_social_desc": "Enviar diretamente para suas contas conectadas do CivitAI ou X",
+  "share_social_account": "Conta",
+  "share_social_post_title": "Título da publicação",
+  "share_social_post_title_ph": "Título opcional...",
+  "share_social_caption": "Legenda",
+  "share_social_caption_ph": "Escreva uma legenda ou descrição...",
+  "share_social_tags": "Tags",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "Incluir metadados de geração e links LoRA",
+  "share_social_publish": "Publicar agora",
+  "share_social_publishing": "Publicando...",
+  "share_social_published": "Publicado!",
+  "share_social_open_post": "Abrir publicação"
 }

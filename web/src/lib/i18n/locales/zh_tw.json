@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "自動為每張臉單獨套用對應的角色 LoRA",
   "krea_isolate_characters_hint": "先渲染乾淨的基礎多人場景，再分別為偵測到的每張角色臉部單獨套用對應的 LoRA，徹底消除特徵串聯",
   "krea_stage_multi_char_base": "正在生成基礎場景（{total} 位角色）...",
-  "krea_stage_multi_char_face": "正在精修 {name}（{index}/{total}）..."
+  "krea_stage_multi_char_face": "正在精修 {name}（{index}/{total}）...",
+  "share_social_title": "發佈到社群帳號",
+  "share_social_desc": "直接上傳至已連結的 CivitAI 或 X 帳號",
+  "share_social_account": "帳號",
+  "share_social_post_title": "貼文標題",
+  "share_social_post_title_ph": "選填標題...",
+  "share_social_caption": "說明文字",
+  "share_social_caption_ph": "輸入配文或描述...",
+  "share_social_tags": "標籤",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "包含生成中繼資料與 LoRA 連結",
+  "share_social_publish": "立即發佈",
+  "share_social_publishing": "正在發佈...",
+  "share_social_published": "已發佈！",
+  "share_social_open_post": "開啟貼文"
 }

@@ -2208,5 +2208,19 @@
   "krea_isolate_characters_sub": "מחיל כל LoRA של דמות על הפנים שלה אוטומטית",
   "krea_isolate_characters_hint": "יוצר תחילה סצנת בסיס נקייה ואז משפר כל פנים בנפרד עם ה-LoRA המתאים כדי למנוע זליגת תווים",
   "krea_stage_multi_char_base": "יוצר סצנת בסיס ({total} דמויות)...",
-  "krea_stage_multi_char_face": "מדייק את {name} ({index}/{total})..."
+  "krea_stage_multi_char_face": "מדייק את {name} ({index}/{total})...",
+  "share_social_title": "פרסם בחשבון חברתי",
+  "share_social_desc": "העלה ישירות לחשבונות CivitAI או X המחוברים שלך",
+  "share_social_account": "חשבון",
+  "share_social_post_title": "כותרת הפוסט",
+  "share_social_post_title_ph": "כותרת אופציונלית...",
+  "share_social_caption": "כיתוב",
+  "share_social_caption_ph": "כתוב כיתוב או תיאור...",
+  "share_social_tags": "תגיות",
+  "share_social_tags_ph": "portrait, photography, style",
+  "share_social_include_meta": "כלול מטא-דאטה של יצירה וקישורי LoRA",
+  "share_social_publish": "פרסם עכשיו",
+  "share_social_publishing": "מפרסם...",
+  "share_social_published": "פורסם!",
+  "share_social_open_post": "פתח פוסט"
 }
