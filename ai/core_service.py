@@ -8479,9 +8479,9 @@ async def generate_krea2_image(
                     working_pil.width,
                     working_pil.height,
                     face_dict["bbox"],
-                    x_pad_ratio=0.34,
-                    y_top_pad_ratio=0.46,
-                    y_bot_pad_ratio=0.22,
+                    x_pad_ratio=0.10,
+                    y_top_pad_ratio=0.15,
+                    y_bot_pad_ratio=0.10,
                 )
                 work_buf = io.BytesIO()
                 working_pil.save(work_buf, format="PNG")
@@ -8504,6 +8504,7 @@ async def generate_krea2_image(
                         local_clause,
                         effective_swap_chars,
                     )
+                    face_pos = f"{face_pos}, matching original skin tone and natural lighting, seamless blend"
                     pass_loras = swap_style_loras + [(char_info["lora"], char_info["strength"])]
                 else:
                     face_pos = clean_user_prompt or positive_text
