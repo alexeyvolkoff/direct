@@ -9,6 +9,12 @@ import re
 import mimetypes
 import configparser
 import os
+import sys
+_THIS_AI_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_AI_DIR not in sys.path or sys.path[0] != _THIS_AI_DIR:
+    if _THIS_AI_DIR in sys.path:
+        sys.path.remove(_THIS_AI_DIR)
+    sys.path.insert(0, _THIS_AI_DIR)
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
