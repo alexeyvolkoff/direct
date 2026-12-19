@@ -609,6 +609,7 @@
   // Gallery Story Subfolder Filter & Timeline / Auto-Albums State
   let storyFolders = [];
   let storyFolderCovers = {};
+  let storyFolderSensitive = {};
   let activeStorySubfolder = "";
   let hoveredVideoId = null;
   let playingVideoId = null;
@@ -695,7 +696,10 @@
 
   $: kreaAutoAlbums = (() => {
     const pickCover = (arr) =>
-      arr.find((x) => effectiveContentMode === "fun" || !x.sensitive) || arr[0] || null;
+      arr.find((x) => effectiveContentMode === "fun" || (!x.sensitive && !(x.hasSidecarReadme && !x.readmeLoaded))) ||
+      arr.find((x) => effectiveContentMode === "fun" || !x.sensitive) ||
+      arr[0] ||
+      null;
 
     // 1. Personas
     const pBuckets = new Map();
@@ -741,6 +745,7 @@
       slug: sf,
       title: sf.replace(/_/g, " "),
       coverUrl: storyFolderCovers[sf] || "",
+      sensitive: Boolean(storyFolderSensitive[sf]),
     }));
 
     // 3. Models & Formats
@@ -801,6 +806,20 @@
       totalCount: personaAlbums.length + storyAlbums.length + modelAlbums.length + tagAlbums.length,
     };
   })();
+
+  $: if (kreaGalleryMode === "albums" && !activeKreaAlbum && !activeStorySubfolder) {
+    const coverList = [
+      ...(kreaAutoAlbums.personas || []),
+      ...(kreaAutoAlbums.models || []),
+      ...(kreaAutoAlbums.tags || []),
+    ];
+    for (const alb of coverList) {
+      const ci = alb?.coverItem;
+      if (ci && ci.hasSidecarReadme && !ci.readmeLoaded) {
+        enqueueLazyReadme(ci);
+      }
+    }
+  }
 
   $: filteredKreaItems = (() => {
     const base = activeKreaAlbum && activeKreaAlbum.itemIds
@@ -4217,12 +4236,43 @@
                 const nm = x.name || x.value || "";
                 return nm && !x.isDir && /\.(mp4|webm|mov)$/i.test(nm);
               });
-              if (firstImg) {
-                const nm = firstImg.name || firstImg.value;
-                storyFolderCovers = { ...storyFolderCovers, [sf]: `/p2p/${dev}${encodeURI(`${sfPath}/${nm}`)}?resize=true&width=480&height=480` };
-              } else if (firstVid) {
-                const nm = (firstVid.name || firstVid.value).replace(/\.[^/.]+$/, ".cover.jpg");
-                storyFolderCovers = { ...storyFolderCovers, [sf]: `/p2p/${dev}${encodeURI(`${sfPath}/${nm}`)}?resize=true&width=480&height=480` };
+              const coverEntry = firstImg || firstVid;
+              if (coverEntry) {
+                let isStorySens = Boolean(
+                  coverEntry.isSensitive ||
+                  coverEntry.sensitive ||
+                  hasSensitiveTag(coverEntry) ||
+                  hasSensitiveReadmeContent(coverEntry.customAttributes?.description || "")
+                );
+                if (!isStorySens && activeDrive) {
+                  const folderReadmeName = sfFiles?.readmeFile?.name || "";
+                  if (folderReadmeName) {
+                    const folderMd = await readDriveText(activeDrive, `${sfPath}/${folderReadmeName}`).catch(() => null);
+                    if (folderMd && !isHtmlFallbackResponse(folderMd) && hasSensitiveReadmeContent(folderMd)) {
+                      isStorySens = true;
+                    }
+                  }
+                  if (!isStorySens) {
+                    const cName = coverEntry.name || coverEntry.value || "";
+                    const sidecarNm =
+                      coverEntry.companionReadmeName ||
+                      (coverEntry.hasCompanionReadme ? `${cName.replace(/\.[^/.]+$/, "")}.Readme.md` : "");
+                    if (sidecarNm) {
+                      const sidecarMd = await readDriveText(activeDrive, `${sfPath}/${sidecarNm}`).catch(() => null);
+                      if (sidecarMd && !isHtmlFallbackResponse(sidecarMd) && hasSensitiveReadmeContent(sidecarMd)) {
+                        isStorySens = true;
+                      }
+                    }
+                  }
+                }
+                storyFolderSensitive = { ...storyFolderSensitive, [sf]: isStorySens };
+                if (firstImg) {
+                  const nm = firstImg.name || firstImg.value;
+                  storyFolderCovers = { ...storyFolderCovers, [sf]: `/p2p/${dev}${encodeURI(`${sfPath}/${nm}`)}?resize=true&width=480&height=480` };
+                } else if (firstVid) {
+                  const nm = (firstVid.name || firstVid.value).replace(/\.[^/.]+$/, ".cover.jpg");
+                  storyFolderCovers = { ...storyFolderCovers, [sf]: `/p2p/${dev}${encodeURI(`${sfPath}/${nm}`)}?resize=true&width=480&height=480` };
+                }
               }
             } catch (_) {}
           }
@@ -4243,11 +4293,13 @@
       console.error("[KreaStudio] Error scanning folder:", err);
     }
 
-    const existingReadmeSet = new Set(
-      (rawList || [])
-        .map((f) => String(f?.name || f?.value || "").toLowerCase())
-        .filter((nm) => nm.endsWith(".readme.md"))
-    );
+    const existingReadmeMap = new Map();
+    for (const f of rawList || []) {
+      const nm = String(f?.name || f?.value || "");
+      if (nm && /\.readme\.md$/i.test(nm)) {
+        existingReadmeMap.set(nm.toLowerCase(), nm);
+      }
+    }
 
     const imageExtRegex = /\.(jpe?g|png|webp|gif|mp4|webm|mov)$/i;
     const imageFiles = (rawList || []).filter((f) => {
@@ -4266,9 +4318,23 @@
       const name = f.name || f.value;
       const cleanPath = `${effectiveFolder}/${name}`.replace(/\/+/g, "/");
       const isVid = videoExtRegex.test(name);
-      const readmeBaseLower = (name.replace(/\.[^/.]+$/, "") + ".Readme.md").toLowerCase();
-      const hasSidecarReadme = existingReadmeSet.has(readmeBaseLower);
+      const readmeBaseLower = (name.replace(/\.[^/.]+$/, "") + ".readme.md").toLowerCase();
+      const readmeFullLower = (name + ".readme.md").toLowerCase();
+      const companionReadmeName =
+        f.companionReadmeName ||
+        existingReadmeMap.get(readmeBaseLower) ||
+        existingReadmeMap.get(readmeFullLower) ||
+        "";
+      const hasSidecarReadme = Boolean(f.hasCompanionReadme || companionReadmeName);
       const cachedMeta = sidecarReadmeCache.get(cleanPath) || null;
+      const initialSensitive = Boolean(
+        cachedMeta?.sensitive ||
+        f.isSensitive ||
+        f.sensitive ||
+        hasSensitiveTag(f) ||
+        hasSensitiveReadmeContent(f.customAttributes?.description || "") ||
+        hasSensitiveReadmeContent(localPromptCache[name] || "")
+      );
       let mtime = getItemTimestamp({ name, date: f.lastModified || f.date || (f.mtime ? f.mtime * 1000 : null) }) || Date.now();
       return {
         id: name,
@@ -4278,8 +4344,9 @@
         title: cachedMeta?.title || name.replace(/\.[^.]+$/, ""),
         description: cachedMeta?.description || "",
         prompt: cachedMeta?.prompt || localPromptCache[name] || "",
-        sensitive: Boolean(cachedMeta?.sensitive),
+        sensitive: initialSensitive,
         hasSidecarReadme,
+        companionReadmeName,
         readmeLoaded: Boolean(cachedMeta || !hasSidecarReadme),
         blobUrl: imageBlobCache[cleanPath] || imageBlobCache[name] || null,
         thumbBlobUrl: thumbBlobCache[cleanPath] || thumbBlobCache[name] || null,
@@ -4330,17 +4397,25 @@
       if (loadSeq !== _studioRuntime.creationsLoadSeq || _studioRuntime.isDestroyed) return;
     }
 
+    // Reset lazy readme queue BEFORE mounting new cards so visible cards observed during tick() are not dropped
+    lazyReadmeQueue = [];
+    lazyReadmeInFlight.clear();
+
     items = sortItemsList(parsedItems, sortOrder);
     isLoadingFiles = false;
     dispatch("count-change", items.length);
 
+    if (activeStorySubfolder) {
+      for (const it of items) {
+        if (it && it.hasSidecarReadme && !it.readmeLoaded) {
+          enqueueLazyReadme(it);
+        }
+      }
+    }
+
     await tick();
     if (loadSeq !== _studioRuntime.creationsLoadSeq || _studioRuntime.isDestroyed) return;
     initLightGallery();
-
-    // Reset lazy readme queue for this folder load; visible cards load their .Readme.md on demand
-    lazyReadmeQueue = [];
-    lazyReadmeInFlight.clear();
   }
 
   // In-memory cache of parsed .Readme.md sidecars (keyed by item.path) to avoid re-reading on reload/visibilitychange
@@ -4349,17 +4424,30 @@
   const lazyReadmeInFlight = new Set();
   let lazyReadmeActiveWorkers = 0;
   let lazyReadmeFlushTimer = null;
+  let lazyReadmeFlushTick = 0;
   let lazyReadmeObserver = null;
   const lazyReadmeNodeMap = new WeakMap();
+
+  function resolveItemReadmeLocation(item) {
+    const fallbackBase = String(item?.name || "").replace(/\.[^/.]+$/, "") + ".Readme.md";
+    const baseName = item?.companionReadmeName || fallbackBase;
+    const itemPath = String(item?.path || "");
+    const lastSlash = itemPath.lastIndexOf("/");
+    const readmePath = lastSlash >= 0
+      ? `${itemPath.slice(0, lastSlash + 1)}${baseName}`
+      : baseName;
+    return { readmePath, baseName };
+  }
 
   function scheduleLazyReadmeFlush() {
     if (lazyReadmeFlushTimer || _studioRuntime.isDestroyed) return;
     lazyReadmeFlushTimer = setTimeout(() => {
       lazyReadmeFlushTimer = null;
       if (!_studioRuntime.isDestroyed) {
+        lazyReadmeFlushTick += 1;
         items = [...items];
       }
-    }, 220);
+    }, 80);
   }
 
   function formatGalleryCardLabel(item) {
@@ -4463,8 +4551,7 @@
     }
 
     const drive = getTargetDrive();
-    const readmePath = item.path.replace(/\.[^/.]+$/, "") + ".Readme.md";
-    const baseName = item.name.replace(/\.[^/.]+$/, "") + ".Readme.md";
+    const { readmePath, baseName } = resolveItemReadmeLocation(item);
     try {
       let txt = "";
       if (drive && (drive.isConnected || drive.status === "connected")) {
@@ -4499,14 +4586,16 @@
           description: item.description,
           sensitive: Boolean(item.sensitive),
         });
+        scheduleLazyReadmeFlush();
       }
     } catch (_) {
       item.readmeLoaded = true;
+      scheduleLazyReadmeFlush();
     }
   }
 
   function drainLazyReadmeQueue() {
-    const MAX_CONCURRENCY = 2;
+    const MAX_CONCURRENCY = 4;
     const seq = _studioRuntime.creationsLoadSeq;
     while (lazyReadmeActiveWorkers < MAX_CONCURRENCY && lazyReadmeQueue.length > 0) {
       const nextItem = lazyReadmeQueue.shift();
@@ -4591,7 +4680,7 @@
   async function executeDeleteCreation(item) {
     try {
       const fullPath = item.path;
-      const readmePath = fullPath.replace(/\.[^/.]+$/, "") + ".Readme.md";
+      const { readmePath } = resolveItemReadmeLocation(item);
       const coverPath = item.isVideo ? fullPath.replace(/\.[^/.]+$/, "") + ".cover.jpg" : "";
       const drive = getTargetDrive();
       if (drive && typeof drive.removeFile === "function") {
@@ -6407,7 +6496,7 @@
   let kreaSelectedIds = new Set();
 
   $: hasKreaStoryComic = Boolean(activeStorySubfolder && isStoryOrLongReadme(activeStoryReadme));
-  $: kreaComicMediaVer = items.length + Object.keys(imageBlobCache).length + Object.keys(thumbBlobCache).length;
+  $: kreaComicMediaVer = items.length + Object.keys(imageBlobCache).length + Object.keys(thumbBlobCache).length + lazyReadmeFlushTick;
 
   async function loadActiveKreaStoryReadme(slug = activeStorySubfolder) {
     if (!slug) {
@@ -6816,7 +6905,7 @@
 
   async function ensureItemPromptAndTitle(item) {
     if (!item) return;
-    if (item.title && item.title !== item.name.replace(/\.[^.]+$/, "") && item.prompt && item.description) return;
+    if (item.readmeLoaded && item.title && item.title !== item.name.replace(/\.[^.]+$/, "") && item.prompt && item.description) return;
     if (item.path && sidecarReadmeCache.has(item.path)) {
       const c = sidecarReadmeCache.get(item.path);
       if (c.title) item.title = c.title;
@@ -6826,8 +6915,7 @@
       item.readmeLoaded = true;
       return;
     }
-    const readmePath = item.path.replace(/\.[^/.]+$/, "") + ".Readme.md";
-    const baseName = item.name.replace(/\.[^/.]+$/, "") + ".Readme.md";
+    const { readmePath, baseName } = resolveItemReadmeLocation(item);
     try {
       const drive = getTargetDrive();
       let txt = "";
@@ -6853,8 +6941,12 @@
       }
       if (txt) {
         applyParsedSidecarToItem(item, txt);
+      } else {
+        item.readmeLoaded = true;
       }
-    } catch (_) {}
+    } catch (_) {
+      item.readmeLoaded = true;
+    }
   }
 
   function copyPrompt(text, id) {
@@ -6886,8 +6978,14 @@
   }
 
   async function openGallery(activeItem, scopeItems = null) {
-    if (activeItem && effectiveContentMode !== "fun" && activeItem.sensitive) {
-      return;
+    if (activeItem && effectiveContentMode !== "fun") {
+      if (!activeItem.sensitive && activeItem.hasSidecarReadme && !activeItem.readmeLoaded) {
+        await ensureItemPromptAndTitle(activeItem);
+        items = [...items];
+      }
+      if (activeItem.sensitive) {
+        return;
+      }
     }
     if (activeItem && activeItem.isVideo) {
       await ensureItemPromptAndTitle(activeItem);
@@ -6900,7 +6998,7 @@
       (it) =>
         it &&
         !it.isVideo &&
-        (effectiveContentMode === "fun" || !it.sensitive) &&
+        (effectiveContentMode === "fun" || (!it.sensitive && !(it.hasSidecarReadme && !it.readmeLoaded))) &&
         (it.blobUrl || it.url || it.path || it.id)
     );
     if (!validItems.length) return;
@@ -9165,7 +9263,7 @@
                   {#each kreaAutoAlbums.personas as pAlb (pAlb.id)}
                     {@const cItem = pAlb.coverItem}
                     {@const cUrl = cItem ? (cItem.isVideo ? getVideoPosterUrl(cItem) : getThumbnailUrl(cItem)) : ""}
-                    {@const blurCover = Boolean(cItem && effectiveContentMode !== "fun" && cItem.sensitive)}
+                    {@const blurCover = Boolean(cItem && effectiveContentMode !== "fun" && (cItem.sensitive || (cItem.hasSidecarReadme && !cItem.readmeLoaded)))}
                     <button type="button" class="krea-persona-album-tile" on:click={() => openKreaAlbum(pAlb)}>
                       <div class="krea-persona-ring">
                         {#if pAlb.avatarUrl}
@@ -9192,6 +9290,7 @@
                 </div>
                 <div class="krea-albums-grid">
                   {#each kreaAutoAlbums.stories as stAlb (stAlb.id)}
+                    {@const blurStoryCover = Boolean(effectiveContentMode !== "fun" && stAlb.sensitive)}
                     <div class="krea-album-card-wrap">
                       <button
                         type="button"
@@ -9203,7 +9302,7 @@
                       >
                         <div class="krea-album-cover">
                           {#if stAlb.coverUrl}
-                            <img src={stAlb.coverUrl} alt={stAlb.title} loading="lazy" />
+                            <img src={stAlb.coverUrl} alt={stAlb.title} loading="lazy" class:sensitive-blur={blurStoryCover} />
                           {:else}
                             <div class="krea-album-fallback folder-fallback">
                               <svg viewBox="0 0 16 16" width="64" height="64" aria-hidden="true">
@@ -9238,7 +9337,7 @@
                   {#each kreaAutoAlbums.models as mAlb (mAlb.id)}
                     {@const cItem = mAlb.coverItem}
                     {@const cUrl = cItem ? (cItem.isVideo ? getVideoPosterUrl(cItem) : getThumbnailUrl(cItem)) : ""}
-                    {@const blurCover = Boolean(cItem && effectiveContentMode !== "fun" && cItem.sensitive)}
+                    {@const blurCover = Boolean(cItem && effectiveContentMode !== "fun" && (cItem.sensitive || (cItem.hasSidecarReadme && !cItem.readmeLoaded)))}
                     <div class="krea-album-card-wrap">
                       <button type="button" class="krea-album-card compact" on:click={() => openKreaAlbum(mAlb)}>
                         <div class="krea-album-cover">
@@ -9275,7 +9374,7 @@
                   {#each kreaAutoAlbums.tags as tAlb (tAlb.id)}
                     {@const cItem = tAlb.coverItem}
                     {@const cUrl = cItem ? (cItem.isVideo ? getVideoPosterUrl(cItem) : getThumbnailUrl(cItem)) : ""}
-                    {@const blurCover = Boolean(cItem && effectiveContentMode !== "fun" && cItem.sensitive)}
+                    {@const blurCover = Boolean(cItem && effectiveContentMode !== "fun" && (cItem.sensitive || (cItem.hasSidecarReadme && !cItem.readmeLoaded)))}
                     <div class="krea-album-card-wrap">
                       <button type="button" class="krea-album-card compact" on:click={() => openKreaAlbum(tAlb)}>
                         <div class="krea-album-cover">
@@ -9327,7 +9426,7 @@
                   isSensitiveMedia={(rel) => {
                     const low = String(rel || "").split("/").pop().toLowerCase();
                     const m = items.find((x) => String(x?.name || "").toLowerCase() === low);
-                    return Boolean(m && m.sensitive);
+                    return Boolean(m && (m.sensitive || (m.hasSidecarReadme && !m.readmeLoaded)));
                   }}
                   canShare={true}
                   canEdit={true}
@@ -9425,7 +9524,9 @@
             {/if}
             {#each kGroup.items as item (item.id)}
               {@const itemRefIdx = getGalleryItemRefIndex(item, attachedReferences)}
-              {@const itemShouldBlur = effectiveContentMode !== "fun" && Boolean(item.sensitive)}
+              {@const itemPendingSensitive = effectiveContentMode !== "fun" && Boolean(item.hasSidecarReadme && !item.readmeLoaded)}
+              {@const itemConfirmedSensitive = effectiveContentMode !== "fun" && Boolean(item.sensitive)}
+              {@const itemShouldBlur = itemConfirmedSensitive || itemPendingSensitive}
               {@const clickScope = activeKreaAlbum ? filteredKreaItems : kGroup.items}
               {@const immediateMemUrl = getImmediateMemoryUrl(item, imageBlobCache, thumbBlobCache)}
               {@const isKreaSelected = kreaSelectedIds.has(item.id)}
@@ -9547,7 +9648,7 @@
                       </div>
                     {/if}
                   {/if}
-                  {#if itemShouldBlur}
+                  {#if itemConfirmedSensitive}
                     <div class="sensitive-gallery-badge">🔞 Sensitive</div>
                   {/if}
                   <div class="card-thumb-badges">
@@ -15162,7 +15263,7 @@
     height: 100%;
     object-fit: cover;
     opacity: 0;
-    transition: opacity 0.24s ease, transform 0.3s ease;
+    transition: opacity 0.24s ease, transform 0.3s ease, filter 0.16s ease;
     position: relative;
     z-index: 1;
   }
@@ -22323,7 +22424,9 @@
     overflow: hidden;
     cursor: default;
   }
-  .gallery-thumb.sensitive-blur {
+  .gallery-thumb.sensitive-blur,
+  .krea-album-cover img.sensitive-blur,
+  .krea-persona-ring img.sensitive-blur {
     filter: blur(26px) saturate(0.72);
     transform: scale(1.12);
     pointer-events: none;
