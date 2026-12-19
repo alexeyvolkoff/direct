@@ -8052,15 +8052,15 @@ async def generate_krea2_image(
             is_new_pose = False
         else:
             is_new_pose = ref_boost_val < 2.5
+        comfy_ref_a = comfy_ref_names[0]
+        comfy_ref_b = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
+
         if raw_pose_mode in ("swap_face", "faceswap", "swap", "tryon") and not comfy_ref_b:
             # Fallback boost if no face is detected on the ref photo (e.g. headless outfit/lingerie ref)
             ref_boost_val = min(ref_boost_val, 1.8)
 
         ref_pos_subject = "beside (right of target)" if is_new_pose else "aligned (trained)"
         ref_pos_scene = "aligned (trained)"
-
-        comfy_ref_a = comfy_ref_names[0]
-        comfy_ref_b = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
 
         if comfy_ref_b:
             # Trained Krea 2 Identity Edit 2-ref order (matching BOTH Krea2EditModelPatch and Krea2EditGroundedEncode):
