@@ -52,6 +52,8 @@ class AccessLogFilter(logging.Filter):
         "/rag/status",
         "/freevideo/status",
         "/admin/api/tickets/unread",
+        "/curator/api/status",
+        "/curator/api/image/",
     )
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -8479,6 +8481,16 @@ async def list_node_apps(request: Request):
             "entryPath": "/admin",
             "icon": "shield-lock-fill",
             "description": "Node, Gateway & Moderation Console",
+        }
+    has_curator = any(getattr(r, "path", "") == "/curator" for r in app.routes)
+    if has_curator:
+        discovered["curator"] = {
+            "slug": "curator",
+            "name": "Dataset Curator",
+            "port": self_port,
+            "entryPath": "/curator",
+            "icon": "collection-play-fill",
+            "description": "Local Video-to-LoRA Dataset Studio",
         }
 
     has_horde = any(getattr(r, "path", "") == "/horde" for r in app.routes)
