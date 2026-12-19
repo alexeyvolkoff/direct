@@ -184,6 +184,8 @@ def detect_faces_for_compositing(
     img_bytes: bytes,
     min_score: float = 0.45,
     min_area_ratio: float = 0.002,
+    min_size_px: int = 0,
+    return_embeddings: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Fast CPU-only face + gender detection for multi-character LoRA compositing.
@@ -220,6 +222,8 @@ def detect_faces_for_compositing(
         area = bw * bh
         if (area / total_area) < min_area_ratio:
             continue
+        if min_size_px > 0 and min(bw, bh) < min_size_px:
+            continue
 
         raw_gender = getattr(face, "gender", None)
         gender_str: Optional[str] = None
@@ -243,7 +247,7 @@ def detect_faces_for_compositing(
             except Exception:
                 pass
 
-        faces.append({
+        entry: Dict[str, Any] = {
             "index": idx,
             "bbox": [x1, y1, x2, y2],
             "score": score,
@@ -254,7 +258,13 @@ def detect_faces_for_compositing(
             "area": area,
             "img_width": orig_w,
             "img_height": orig_h,
-        })
+        }
+        if return_embeddings:
+            emb = getattr(face, "normed_embedding", None)
+            if emb is None:
+                emb = getattr(face, "embedding", None)
+            entry["embedding"] = emb
+        faces.append(entry)
 
     faces.sort(key=lambda f: f["x_center"])
     return faces
