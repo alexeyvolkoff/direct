@@ -4621,16 +4621,40 @@ def _load_base_krea_presets() -> dict:
         "/content/onmychat/krea_presets.json",
         os.path.join(APP_ROOT_DIR, "krea_presets.json"),
     ]
+    priv_path = os.path.join(os.path.dirname(__file__), "extensions", "krea_presets_private.json")
     for cp in cand_paths:
         if os.path.isfile(cp):
             try:
                 mtime = os.path.getmtime(cp)
+                if os.path.isfile(priv_path):
+                    mtime = max(mtime, os.path.getmtime(priv_path))
                 if _KREA_PRESETS_CACHE is not None and mtime <= _KREA_PRESETS_MTIME:
                     return _KREA_PRESETS_CACHE
                 with open(cp, "r", encoding="utf-8") as f:
-                    _KREA_PRESETS_CACHE = json.load(f)
-                    _KREA_PRESETS_MTIME = mtime
-                    return _KREA_PRESETS_CACHE
+                    merged = json.load(f)
+                if os.path.isfile(priv_path):
+                    try:
+                        with open(priv_path, "r", encoding="utf-8") as pf:
+                            priv = json.load(pf)
+                        if isinstance(priv, dict):
+                            loras_dir = SETTINGS.get("COMFY_LORAS_DIR") or "/home/alexey/models/comfyui_models/loras"
+                            for sec in ("art_styles", "archetypes"):
+                                base_list = list(merged.get(sec) or [])
+                                seen_ids = {str(x.get("id")) for x in base_list if isinstance(x, dict)}
+                                for item in (priv.get(sec) or []):
+                                    if not isinstance(item, dict) or not item.get("id") or str(item["id"]) in seen_ids:
+                                        continue
+                                    fn = str(item.get("filename") or "").strip()
+                                    if fn and not os.path.isfile(os.path.join(loras_dir, fn)):
+                                        continue
+                                    base_list.append(item)
+                                    seen_ids.add(str(item["id"]))
+                                merged[sec] = base_list
+                    except Exception as pe:
+                        logging.warning(f"[KreaPresets] Error reading private overlay {priv_path}: {pe}")
+                _KREA_PRESETS_CACHE = merged
+                _KREA_PRESETS_MTIME = mtime
+                return _KREA_PRESETS_CACHE
             except Exception as e:
                 logging.warning(f"[KreaPresets] Error reading {cp}: {e}")
     return _KREA_PRESETS_CACHE or {"art_styles": [], "archetypes": []}
