@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Zamijeni lice",
   "krea_ref_swap_face_hint": "Zamijeni lice (LoRA inpaint): čuva 100% referentne fotografije (pozu, odjeću, pozadinu) i zamjenjuje samo lice i kosu odabranom LoRA-om lika",
   "krea_ref_swap_strength_label": "Snaga",
-  "krea_ref_swap_strength_hint": "Snaga zamjene lica (65% čuva više izvornog izraza/kose, 78% uravnoteženo, 90% jaka sličnost s LoRA-om)"
+  "krea_ref_swap_strength_hint": "Snaga zamjene lica (65% čuva više izvornog izraza/kose, 78% uravnoteženo, 90% jaka sličnost s LoRA-om)",
+  "krea_ref_next_shot_short": "Sljed. kadar",
+  "krea_ref_next_shot_hint": "Sljedeći kadar (nastavak scene): čuva prostor, svjetlo i likove iz #1 dok oslobađa kadriranje za promjenu kuta ili uvođenje novog lika (#2)",
+  "krea_ref_next_shot_badge_1": "🎬 Čuva prostor i likove iz #1, omogućuje promjenu kadra i ulazak 3. lika",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Scena / prethodni kadar + #2 Novi lik",
+  "krea_video_ext_subject_badge": "🎞 Nastavak kraja videa + uvođenje lika (<Picture 1>)",
+  "krea_add_subject_ref_btn": "+ Lik",
+  "krea_add_subject_ref_hint": "Dodaj fotografiju lika (<Picture 1..3>) za očuvanje identiteta ili uvođenje u scenu"
 }

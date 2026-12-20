@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Yüz değiştir",
   "krea_ref_swap_face_hint": "Yüz değiştir (LoRA inpaint): referans fotoğrafın %100'ünü (poz, kıyafet, arka plan) korur ve yalnızca yüz ile saçı seçilen karakter LoRA'sı ile değiştirir",
   "krea_ref_swap_strength_label": "Güç",
-  "krea_ref_swap_strength_hint": "Yüz değiştirme gücü (%65 orijinal ifade/saçı daha çok korur, %78 dengeli, %90 güçlü LoRA benzerliği)"
+  "krea_ref_swap_strength_hint": "Yüz değiştirme gücü (%65 orijinal ifade/saçı daha çok korur, %78 dengeli, %90 güçlü LoRA benzerliği)",
+  "krea_ref_next_shot_short": "Sonraki kare",
+  "krea_ref_next_shot_hint": "Sonraki kare (sahne devamı): #1'deki ortamı, ışığı ve kişileri korurken açıyı değiştirmek veya yeni bir karakter (#2) eklemek için kadrajı serbest bırakır",
+  "krea_ref_next_shot_badge_1": "🎬 #1 ortamını ve kişilerini korur, kadraj değişimi ve 3. kişi girişini açar",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Sahne / önceki kare + #2 Yeni karakter",
+  "krea_video_ext_subject_badge": "🎞 Video sonundan devam + karakter ekleme (<Picture 1>)",
+  "krea_add_subject_ref_btn": "+ Karakter",
+  "krea_add_subject_ref_hint": "Kimliği korumak veya sahneye dahil etmek için karakter fotoğrafı (<Picture 1..3>) ekleyin"
 }

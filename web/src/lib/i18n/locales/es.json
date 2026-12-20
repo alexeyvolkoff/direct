@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Cambiar rostro",
   "krea_ref_swap_face_hint": "Cambiar rostro (LoRA inpaint): conserva el 100 % de la foto de referencia (pose, ropa, fondo) y reemplaza solo el rostro y el cabello con la LoRA de personaje seleccionada",
   "krea_ref_swap_strength_label": "Fuerza",
-  "krea_ref_swap_strength_hint": "Fuerza del cambio de rostro (65 % conserva más expresión/cabello original, 78 % equilibrado, 90 % gran parecido LoRA)"
+  "krea_ref_swap_strength_hint": "Fuerza del cambio de rostro (65 % conserva más expresión/cabello original, 78 % equilibrado, 90 % gran parecido LoRA)",
+  "krea_ref_next_shot_short": "Sig. plano",
+  "krea_ref_next_shot_hint": "Siguiente plano (continuación de escena): mantiene la sala, la luz y los personajes de #1 liberando el encuadre para alejar la cámara o incorporar un nuevo personaje (#2)",
+  "krea_ref_next_shot_badge_1": "🎬 Mantiene sala y personajes de #1, permitiendo cambiar encuadre y añadir un 3.er personaje",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Escena / plano anterior + #2 Personaje entrante",
+  "krea_video_ext_subject_badge": "🎞 Continuar el final del vídeo + incorporar personaje (<Picture 1>)",
+  "krea_add_subject_ref_btn": "+ Personaje",
+  "krea_add_subject_ref_hint": "Añade la foto de un personaje (<Picture 1..3>) para conservar su identidad o introducirlo en la escena"
 }

@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Gesicht tauschen",
   "krea_ref_swap_face_hint": "Gesicht tauschen (LoRA Inpaint): behält 100 % des Referenzfotos (Pose, Outfit, Hintergrund) und ersetzt nur Gesicht und Haare durch die gewählte Charakter-LoRA",
   "krea_ref_swap_strength_label": "Stärke",
-  "krea_ref_swap_strength_hint": "Stärke des Gesichtstauschs (65 % erhält mehr Originalausdruck/Haare, 78 % ausgewogen, 90 % starke LoRA-Ähnlichkeit)"
+  "krea_ref_swap_strength_hint": "Stärke des Gesichtstauschs (65 % erhält mehr Originalausdruck/Haare, 78 % ausgewogen, 90 % starke LoRA-Ähnlichkeit)",
+  "krea_ref_next_shot_short": "Nächste Szene",
+  "krea_ref_next_shot_hint": "Nächste Szene (Fortsetzung): behält Raum, Licht und Personen aus #1 bei und gibt den Bildausschnitt frei, um die Kamera zurückzuziehen oder eine neue Person (#2) einzuführen",
+  "krea_ref_next_shot_badge_1": "🎬 Behält Raum & Personen aus #1, gibt Ausschnitt & 3. Person frei",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Szene / letztes Bild + #2 Neue Person",
+  "krea_video_ext_subject_badge": "🎞 Video-Ende fortsetzen + Person (<Picture 1>) einführen",
+  "krea_add_subject_ref_btn": "+ Person",
+  "krea_add_subject_ref_hint": "Personenfoto (<Picture 1..3>) hinzufügen, um das Aussehen zu bewahren oder sie in die Szene einzuführen"
 }

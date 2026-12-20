@@ -11547,10 +11547,18 @@
             <button
               type="button"
               class="add-ref-mini-btn"
-              title={studioEngineMode === "video" ? $_("krea_add_end_keyframe", {}, "Загрузить файл или кликните 🎬 на второй карточке в галерее") : $_("krea_add_more_refs", {}, "Добавить ещё референс")}
+              title={studioEngineMode === "video"
+                ? (videoRefMode === "subject"
+                    ? $_("krea_add_subject_ref_hint", {}, "Добавить фото персонажа (<Picture 1..3>) для сохранения внешности или ввода в сцену")
+                    : $_("krea_add_end_keyframe", {}, "Загрузить файл или кликните 🎬 на второй карточке в галерее"))
+                : $_("krea_add_more_refs", {}, "Добавить ещё референс")}
               on:click={() => refFileInputEl?.click()}
             >
-              {studioEngineMode === "video" ? $_("krea_add_end_frame_btn", {}, "+ Финальный кадр") : $_("krea_add_ref_btn", {}, "+ Ещё картинка")}
+              {studioEngineMode === "video"
+                ? (videoRefMode === "subject"
+                    ? $_("krea_add_subject_ref_btn", {}, "+ Персонаж")
+                    : $_("krea_add_end_frame_btn", {}, "+ Финальный кадр"))
+                : $_("krea_add_ref_btn", {}, "+ Ещё картинка")}
             </button>
           {/if}
         </div>
@@ -11591,6 +11599,17 @@
                 on:click={() => { sliders = { ...sliders, ref_pose_mode: "beside", ref_boost: 2.0 }; }}
               >
                 🎭 {$_("krea_ref_boost_repose_short", {}, "New pose")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={_refPoseMode === "next_shot"}
+                class="sdxl-mode-pill"
+                class:active={_refPoseMode === "next_shot"}
+                title={$_("krea_ref_next_shot_hint", {}, "Next shot (scene continuation): keep room, lighting & existing actors from #1 while unlocking framing to pull back, restage, or bring a new character (#2) into the scene")}
+                on:click={() => { sliders = { ...sliders, ref_pose_mode: "next_shot", ref_boost: attachedReferences.length > 1 ? 1.8 : 0.65 }; }}
+              >
+                🎬 {$_("krea_ref_next_shot_short", {}, "Next shot")}
               </button>
               {#if attachedReferences.length === 1}
                 <button
@@ -11635,19 +11654,26 @@
                 <span class="krea-ref-boost-label">{$_("krea_ref_boost_label", {}, "Boost")}</span>
                 <input
                   type="range"
-                  min="0.5"
+                  min="0.2"
                   max="6.0"
-                  step="0.1"
+                  step="0.05"
                   value={_refBoostVal}
                   on:input={(e) => {
                     const v = parseFloat(e.currentTarget.value);
                     if (!Number.isNaN(v)) {
-                      sliders = { ...sliders, ref_boost: Math.round(v * 10) / 10, ref_pose_mode: _refPoseMode };
+                      sliders = { ...sliders, ref_boost: Math.round(v * 100) / 100, ref_pose_mode: _refPoseMode };
                     }
                   }}
                 />
-                <span class="krea-ref-boost-val">{_refBoostVal.toFixed(1)}</span>
+                <span class="krea-ref-boost-val">{_refBoostVal.toFixed(2).replace(/0$/, "")}</span>
               </label>
+            {/if}
+            {#if _refPoseMode === "next_shot"}
+              <span class="sdxl-duo-hint">
+                {attachedReferences.length > 1
+                  ? $_("krea_ref_next_shot_badge_2", {}, "🎬 #1 Сцена/прошлый кадр + #2 Входящий персонаж")
+                  : $_("krea_ref_next_shot_badge_1", {}, "🎬 Сохраняет комнату и героев #1, открывая смену ракурса и ввод 3-го персонажа")}
+              </span>
             {/if}
           </div>
         {/if}
@@ -11694,7 +11720,9 @@
               {videoRefMode === "swap"
                 ? $_("krea_video_swap_badge", {}, "🎭 Замена персонажа в видео на #1")
                 : (videoRefMode === "subject"
-                    ? $_("krea_video_ref2va_badge", {}, "👤 Свободная сцена с сохранением лица (<Picture 1>)")
+                    ? (extendingVideoItem
+                        ? $_("krea_video_ext_subject_badge", {}, "🎞 Продолжение хвоста видео + ввод персонажа (<Picture 1>)")
+                        : $_("krea_video_ref2va_badge", {}, "👤 Свободная сцена с сохранением лица (<Picture 1>)"))
                     : (extendingVideoItem
                         ? (attachedReferences.length >= 2
                             ? $_("krea_video_ext_mid_end_badge", {}, "🎞 Продолжение → #1 Предфинал → #2 Финал (со звуком)")

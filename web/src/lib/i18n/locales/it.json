@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Cambia volto",
   "krea_ref_swap_face_hint": "Cambia volto (LoRA inpaint): mantiene il 100% della foto di riferimento (posa, abito, sfondo) e sostituisce solo volto e capelli con la LoRA personaggio selezionata",
   "krea_ref_swap_strength_label": "Forza",
-  "krea_ref_swap_strength_hint": "Forza della sostituzione volto (65% mantiene più espressione/capelli originali, 78% bilanciato, 90% forte somiglianza LoRA)"
+  "krea_ref_swap_strength_hint": "Forza della sostituzione volto (65% mantiene più espressione/capelli originali, 78% bilanciato, 90% forte somiglianza LoRA)",
+  "krea_ref_next_shot_short": "Scena succ.",
+  "krea_ref_next_shot_hint": "Scena successiva (continuazione): mantiene stanza, luce e personaggi da #1 sbloccando l'inquadratura per allargare la ripresa o far entrare un nuovo personaggio (#2)",
+  "krea_ref_next_shot_badge_1": "🎬 Mantiene ambiente e personaggi di #1, sbloccando inquadratura e ingresso di un 3° personaggio",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Scena / fotogramma prec. + #2 Personaggio in ingresso",
+  "krea_video_ext_subject_badge": "🎞 Continua la coda del video + inserisci personaggio (<Picture 1>)",
+  "krea_add_subject_ref_btn": "+ Personaggio",
+  "krea_add_subject_ref_hint": "Aggiungi foto di un personaggio (<Picture 1..3>) per mantenerne l'identità o farlo entrare nella scena"
 }

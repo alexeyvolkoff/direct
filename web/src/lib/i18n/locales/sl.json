@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Zamenjaj obraz",
   "krea_ref_swap_face_hint": "Zamenjaj obraz (LoRA inpaint): ohrani 100 % referenčne fotografije (pozo, oblačila, ozadje) in zamenja le obraz ter lase z izbrano LoRA lika",
   "krea_ref_swap_strength_label": "Moč",
-  "krea_ref_swap_strength_hint": "Moč zamenjave obraza (65 % ohrani več izvirnega izraza/las, 78 % uravnoteženo, 90 % močna podobnost z LoRA)"
+  "krea_ref_swap_strength_hint": "Moč zamenjave obraza (65 % ohrani več izvirnega izraza/las, 78 % uravnoteženo, 90 % močna podobnost z LoRA)",
+  "krea_ref_next_shot_short": "Nasl. kader",
+  "krea_ref_next_shot_hint": "Naslednji kader (nadaljevanje prizora): ohrani prostor, svetlobo in osebe iz #1 ter sprosti kadriranje za spremembo kota ali vstop nove osebe (#2)",
+  "krea_ref_next_shot_badge_1": "🎬 Ohrani prostor in osebe iz #1, sprosti kadriranje in vstop 3. osebe",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Prizor / prejšnji kader + #2 Nova oseba",
+  "krea_video_ext_subject_badge": "🎞 Nadaljevanje konca videa + vstop osebe (<Picture 1>)",
+  "krea_add_subject_ref_btn": "+ Oseba",
+  "krea_add_subject_ref_hint": "Dodajte fotografijo osebe (<Picture 1..3>) za ohranitev videza ali vstop v prizor"
 }

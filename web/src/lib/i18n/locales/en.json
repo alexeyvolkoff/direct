@@ -2232,5 +2232,12 @@
   "krea_ref_swap_face_short": "Swap face",
   "krea_ref_swap_face_hint": "Swap face (LoRA inpaint): preserve 100% of the reference photo (pose, outfit, background) and replace only the face and hair with your selected Character LoRA",
   "krea_ref_swap_strength_label": "Strength",
-  "krea_ref_swap_strength_hint": "Face swap strength (denoise: 65% keeps more original expression/hair, 78% balanced, 90% strong LoRA likeness)"
+  "krea_ref_swap_strength_hint": "Face swap strength (denoise: 65% keeps more original expression/hair, 78% balanced, 90% strong LoRA likeness)",
+  "krea_ref_next_shot_short": "Next shot",
+  "krea_ref_next_shot_hint": "Next shot (scene continuation): keep room, lighting and existing actors from #1 while unlocking framing to pull back, restage, or bring a new character (#2) into the scene",
+  "krea_ref_next_shot_badge_1": "🎬 Keeps room & actors from #1 while unlocking framing and 3rd-character entry",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Scene / previous frame + #2 Incoming character",
+  "krea_video_ext_subject_badge": "🎞 Continue video tail + bring character (<Picture 1>) into the shot",
+  "krea_add_subject_ref_btn": "+ Character",
+  "krea_add_subject_ref_hint": "Attach character photo (<Picture 1..3>) to preserve identity or introduce them into the scene"
 }

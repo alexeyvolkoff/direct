@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Gezicht wisselen",
   "krea_ref_swap_face_hint": "Gezicht wisselen (LoRA inpaint): behoudt 100% van de referentiefoto (pose, outfit, achtergrond) en vervangt alleen gezicht en haar door de gekozen personage-LoRA",
   "krea_ref_swap_strength_label": "Sterkte",
-  "krea_ref_swap_strength_hint": "Sterkte van gezichtswissel (65% behoudt meer originele uitdrukking/haar, 78% gebalanceerd, 90% sterke LoRA-gelijkenis)"
+  "krea_ref_swap_strength_hint": "Sterkte van gezichtswissel (65% behoudt meer originele uitdrukking/haar, 78% gebalanceerd, 90% sterke LoRA-gelijkenis)",
+  "krea_ref_next_shot_short": "Volgend shot",
+  "krea_ref_next_shot_hint": "Volgend shot (scène vervolgen): behoudt ruimte, licht en personen uit #1 en geeft het kader vrij om uit te zoomen of een nieuw personage (#2) toe te voegen",
+  "krea_ref_next_shot_badge_1": "🎬 Behoudt ruimte & personen uit #1, geeft kader en 3e personage vrij",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Scène / vorig beeld + #2 Nieuw personage",
+  "krea_video_ext_subject_badge": "🎞 Video-einde vervolgen + personage (<Picture 1>) toevoegen",
+  "krea_add_subject_ref_btn": "+ Personage",
+  "krea_add_subject_ref_hint": "Voeg een foto van een personage (<Picture 1..3>) toe om het gezicht te behouden of in de scène te brengen"
 }

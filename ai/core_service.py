@@ -8011,12 +8011,17 @@ async def generate_krea2_image(
     )
 
     # Если есть референсное лицо и доступен krea2-identity-edit, подключаем его родную LoRA (приоритет v2 над v1.2)
+    raw_pose_mode_krea = str(sliders.get("ref_pose_mode") or "").strip().lower()
+    is_next_shot_krea = raw_pose_mode_krea in ("next_shot", "nextshot", "scene", "continue", "bag")
     if comfy_ref_name and has_krea2_edit and sliders.get("use_identity_edit_lora") is not False:
         lora_pool = available_loras or (_krea_model_cache.get("loras", []) if _krea_model_cache else [])
         id_lora = _select_krea2_identity_edit_lora(lora_pool, use_remote_modal=use_remote_modal)
         if id_lora and not any(id_lora == l[0] for l in resolved_lora_chain):
-            logging.info(f"[Krea2] Attaching Identity Edit LoRA: '{id_lora}' (strength=1.0)")
-            resolved_lora_chain.append((id_lora, 1.0))
+            # In Next Shot mode, soften the SFW-trained Identity Edit LoRA (0.60/0.65 vs 1.0)
+            # so scene staging, camera pullbacks, 3rd-character entry, and NSFW LoRAs are not suppressed.
+            id_lora_str = (0.65 if len(comfy_ref_names) > 1 else 0.60) if is_next_shot_krea else 1.0
+            logging.info(f"[Krea2] Attaching Identity Edit LoRA: '{id_lora}' (strength={id_lora_str})")
+            resolved_lora_chain.append((id_lora, id_lora_str))
 
     # Base models
     current_model_link = ["1", 0]
@@ -8044,31 +8049,49 @@ async def generate_krea2_image(
     base_neg_for_krea = negative_text
 
     if comfy_ref_names and has_krea2_edit:
-        ref_boost_val = max(0.0, min(10.0, float(sliders.get("ref_boost", 4.0))))
         raw_pose_mode = str(sliders.get("ref_pose_mode") or "").strip().lower()
-        if raw_pose_mode in ("beside", "new_pose", "repose", "free"):
+        is_next_shot = raw_pose_mode in ("next_shot", "nextshot", "scene", "continue", "bag")
+        comfy_ref_a = comfy_ref_names[0]
+        comfy_ref_b = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
+
+        default_boost = (1.8 if comfy_ref_b else 0.65) if is_next_shot else 4.0
+        ref_boost_val = max(0.1, min(10.0, float(sliders.get("ref_boost", default_boost))))
+        if is_next_shot:
+            is_new_pose = True
+        elif raw_pose_mode in ("beside", "new_pose", "repose", "free"):
             is_new_pose = True
         elif raw_pose_mode in ("aligned", "exact", "strict", "swap_face", "faceswap", "swap", "tryon"):
             is_new_pose = False
         else:
             is_new_pose = ref_boost_val < 2.5
-        comfy_ref_a = comfy_ref_names[0]
-        comfy_ref_b = comfy_ref_names[1] if len(comfy_ref_names) > 1 else None
 
         if raw_pose_mode in ("swap_face", "faceswap", "swap", "tryon") and not comfy_ref_b:
             # Fallback boost if no face is detected on the ref photo (e.g. headless outfit/lingerie ref)
             ref_boost_val = min(ref_boost_val, 1.8)
 
-        ref_pos_subject = "beside (right of target)" if is_new_pose else "aligned (trained)"
-        ref_pos_scene = "aligned (trained)"
+        if is_next_shot:
+            # Next Shot / Scene Continuation:
+            #   1-ref: 'bag of features' drops the pixel-layout pin while keeping room, lighting & existing actors
+            #          so camera pullbacks, new poses, and 3rd-character entry actually happen.
+            #   2-ref: #1 scene = 'bag of features' (boost_a=0.65) + #2 incoming character = 'beside' (boost=ref_boost_val).
+            ref_pos_subject = "beside (right of target)" if comfy_ref_b else "bag of features"
+            ref_pos_scene = "bag of features"
+            ref_boost_scene = 0.65
+            grounding_px_val = 512
+        else:
+            ref_pos_subject = "beside (right of target)" if is_new_pose else "aligned (trained)"
+            ref_pos_scene = "aligned (trained)"
+            ref_boost_scene = 1.0
+            grounding_px_val = 768
 
         if comfy_ref_b:
             # Trained Krea 2 Identity Edit 2-ref order (matching BOTH Krea2EditModelPatch and Krea2EditGroundedEncode):
-            #   #1 (slot A / image)   = Scene / Outfit / Pose (aligned, ref_boost_a = 1.0)
-            #   #2 (slot B / image_b) = Person / Identity     (ref_position = beside in New pose, ref_boost = Boost)
+            #   #1 (slot A / image)   = Scene / Outfit / Pose (aligned or bag of features in Next Shot)
+            #   #2 (slot B / image_b) = Person / Identity     (ref_position = beside in New pose / Next Shot, ref_boost = Boost)
             logging.info(
-                f"[Krea2] Injecting native Krea2 Identity Edit (2-ref): scene(#1)='{comfy_ref_a}', "
-                f"person(#2)='{comfy_ref_b}', ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}"
+                f"[Krea2] Injecting native Krea2 Identity Edit (2-ref, mode={raw_pose_mode or 'auto'}): "
+                f"scene(#1)='{comfy_ref_a}' ({ref_pos_scene}, boost_a={ref_boost_scene}), "
+                f"person(#2)='{comfy_ref_b}' ({ref_pos_subject}, boost={ref_boost_val}), grounding_px={grounding_px_val}"
             )
             face_ref_nodes["72"] = {
                 "class_type": "LoadImage",
@@ -8090,7 +8113,7 @@ async def generate_krea2_image(
                 "source_image_b": ["74", 0],
                 "target_latent": ["6", 0],
                 "ref_boost": ref_boost_val,
-                "ref_boost_a": 1.0,
+                "ref_boost_a": ref_boost_scene,
                 "fit_mode": "fit"
             }
             if force_local_krea:
@@ -8101,19 +8124,19 @@ async def generate_krea2_image(
                 "prompt": positive_text,
                 "image": ["72", 0],
                 "image_b": ["74", 0],
-                "grounding_px": 768
+                "grounding_px": grounding_px_val
             }
             neg_inputs = {
                 "clip": current_clip_link,
                 "prompt": negative_text,
                 "image": ["72", 0],
                 "image_b": ["74", 0],
-                "grounding_px": 768
+                "grounding_px": grounding_px_val
             }
         else:
             logging.info(
-                f"[Krea2] Injecting native Krea2 Identity Edit (1-ref): ref='{comfy_ref_a}', "
-                f"ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}"
+                f"[Krea2] Injecting native Krea2 Identity Edit (1-ref, mode={raw_pose_mode or 'auto'}): "
+                f"ref='{comfy_ref_a}', ref_boost={ref_boost_val}, ref_pos={ref_pos_subject}, grounding_px={grounding_px_val}"
             )
             face_ref_nodes["72"] = {
                 "class_type": "LoadImage",
@@ -8139,13 +8162,13 @@ async def generate_krea2_image(
                 "clip": current_clip_link,
                 "prompt": positive_text,
                 "image": ["72", 0],
-                "grounding_px": 768
+                "grounding_px": grounding_px_val
             }
             neg_inputs = {
                 "clip": current_clip_link,
                 "prompt": negative_text,
                 "image": ["72", 0],
-                "grounding_px": 768
+                "grounding_px": grounding_px_val
             }
 
         face_ref_nodes["79"] = {
@@ -9104,9 +9127,119 @@ def _extract_audio_from_mp4(mp4_bytes: bytes, max_tail_sec: float = 10.0) -> byt
                     pass
 
 
-def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes, xfade_sec: float = 0.25) -> bytes | None:
+def _extract_tail_mp4_for_guide(
+    mp4_bytes: bytes,
+    tail_frames: int = 22,
+) -> tuple[bytes, int, bool] | None:
+    """Extracts the last `tail_frames` frames (22 or 5, matching MiniMaxH3AddGuide's 17k+5 rule)
+    plus synchronized stereo audio (if present) from MP4 bytes at 24fps for seamless continuation.
+    Returns (tail_mp4_bytes, guide_frames, has_audio) or None on failure / clips < 5 frames."""
+    if not mp4_bytes:
+        return None
+    import tempfile, subprocess
+    p_in = p_out = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f_in:
+            f_in.write(mp4_bytes)
+            p_in = f_in.name
+        p_out = p_in + ".tail.mp4"
+
+        pr_dur = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p_in],
+            timeout=10, capture_output=True, text=True,
+        )
+        try:
+            dur = float((pr_dur.stdout or "").strip())
+        except Exception:
+            dur = 0.0
+        if dur < 0.25:
+            return None
+
+        pr_aud = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", p_in],
+            timeout=10, capture_output=True, text=True,
+        )
+        has_audio = bool((pr_aud.stdout or "").strip())
+
+        target_frames = 22 if (tail_frames >= 22 and dur >= 1.0) else 5
+        ss = max(0.0, dur - (target_frames / 24.0) - 0.04)
+        cmd = [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-ss", f"{ss:.3f}", "-i", p_in,
+            "-vf", "fps=24,format=yuv420p",
+            "-frames:v", str(target_frames),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
+        ]
+        if has_audio:
+            cmd.extend(["-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k", "-shortest"])
+        else:
+            cmd.append("-an")
+        cmd.extend(["-movflags", "+faststart", p_out])
+        res = subprocess.run(cmd, timeout=30, capture_output=True)
+        if res.returncode != 0 or not os.path.isfile(p_out) or os.path.getsize(p_out) < 512:
+            return None
+
+        pr_nf = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", p_out],
+            timeout=10, capture_output=True, text=True,
+        )
+        try:
+            actual_frames = int((pr_nf.stdout or "").strip())
+        except Exception:
+            actual_frames = target_frames
+        if actual_frames < 5:
+            return None
+        guide_frames = 22 if actual_frames >= 22 else 5
+
+        pr_out_aud = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", p_out],
+            timeout=10, capture_output=True, text=True,
+        )
+        out_has_audio = bool((pr_out_aud.stdout or "").strip())
+
+        with open(p_out, "rb") as fo:
+            return fo.read(), guide_frames, out_has_audio
+    except Exception as e:
+        logging.warning(f"[MiniMax-H3] Tail MP4 extraction failed: {e}")
+        return None
+    finally:
+        for p in (p_in, p_out):
+            if p and os.path.exists(p):
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
+
+
+async def upload_video_to_comfy(mp4_bytes: bytes, filename: str | None = None) -> str | None:
+    """Uploads an MP4 clip into ComfyUI's input directory via /upload/image so LoadVideo can read it."""
+    if not mp4_bytes:
+        return None
+    filename = filename or f"h3_tail_{uuid.uuid4().hex[:10]}.mp4"
+    effective_comfy = get_effective_comfy_url()
+    if await is_comfy_available():
+        try:
+            data = aiohttp.FormData()
+            data.add_field("image", mp4_bytes, filename=filename, content_type="video/mp4")
+            data.add_field("overwrite", "true")
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30.0)) as session:
+                async with session.post(f"{effective_comfy}/upload/image", data=data) as resp:
+                    if resp.status == 200:
+                        resp_data = await resp.json()
+                        return resp_data.get("name", filename)
+        except Exception as e:
+            logging.warning(f"[MiniMax-H3] ComfyUI video upload failed: {e}")
+    return None
+
+
+def _concat_mp4_segments(
+    part1_bytes: bytes,
+    part2_bytes: bytes,
+    xfade_sec: float = 0.25,
+    skip_part2_frames: int = 1,
+) -> bytes | None:
     """Seamlessly stitches two MP4 clips (video + audio) via ffmpeg with a smooth crossfade
-    (trims the duplicate boundary frame and applies synchronized xfade + acrossfade)."""
+    (trims the overlapping anchor frames from part2 and applies synchronized xfade + acrossfade)."""
     import tempfile, subprocess
     p1 = p2 = pout = None
     try:
@@ -9138,28 +9271,33 @@ def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes, xfade_sec: floa
         a1, a2 = _has_audio(p1), _has_audio(p2)
         dur1 = _probe_dur(p1)
         dur2 = _probe_dur(p2)
-        use_xfade = bool(xfade_sec and xfade_sec > 0.05 and dur1 > xfade_sec + 0.5 and dur2 > xfade_sec + 0.5)
+        trim_f = max(0, int(skip_part2_frames or 0))
+        trim_s = round(trim_f / 24.0, 3)
+        eff_dur2 = max(0.0, dur2 - trim_s)
+        use_xfade = bool(xfade_sec and xfade_sec > 0.05 and dur1 > xfade_sec + 0.5 and eff_dur2 > xfade_sec + 0.5)
         xf = round(float(xfade_sec), 3) if use_xfade else 0.0
         xf_offset = round(max(0.1, dur1 - xf), 3) if use_xfade else 0.0
+        v1_trim = f",trim=start_frame={trim_f},setpts=PTS-STARTPTS" if trim_f > 0 else ""
+        a1_trim = f",atrim=start={trim_s:.3f},asetpts=PTS-STARTPTS" if trim_f > 0 else ""
 
         if a1 and a2:
             if use_xfade:
                 fc = (
                     "[0:v]fps=24,format=yuv420p,setsar=1,settb=AVTB[v0];"
                     "[1:v][v0]scale2ref[v1s][v0r];"
-                    "[v1s]fps=24,format=yuv420p,setsar=1,trim=start_frame=1,setpts=PTS-STARTPTS,settb=AVTB[v1];"
+                    f"[v1s]fps=24,format=yuv420p,setsar=1{v1_trim},settb=AVTB[v1];"
                     f"[v0r][v1]xfade=transition=fade:duration={xf}:offset={xf_offset}[v];"
                     "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
-                    "[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=0.042,asetpts=PTS-STARTPTS[a1];"
+                    f"[1:a]aresample=48000,aformat=channel_layouts=stereo{a1_trim}[a1];"
                     f"[a0][a1]acrossfade=d={xf}:c1=tri:c2=tri[a]"
                 )
             else:
                 fc = (
                     "[0:v]fps=24,setsar=1[v0];"
                     "[1:v][v0]scale2ref[v1s][v0r];"
-                    "[v1s]fps=24,setsar=1[v1];"
+                    f"[v1s]fps=24,setsar=1{v1_trim}[v1];"
                     "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
-                    "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
+                    f"[1:a]aresample=48000,aformat=channel_layouts=stereo{a1_trim}[a1];"
                     "[v0r][a0][v1][a1]concat=n=2:v=1:a=1[v][a]"
                 )
             cmd = [
@@ -9176,14 +9314,14 @@ def _concat_mp4_segments(part1_bytes: bytes, part2_bytes: bytes, xfade_sec: floa
                 fc = (
                     "[0:v]fps=24,format=yuv420p,setsar=1,settb=AVTB[v0];"
                     "[1:v][v0]scale2ref[v1s][v0r];"
-                    "[v1s]fps=24,format=yuv420p,setsar=1,trim=start_frame=1,setpts=PTS-STARTPTS,settb=AVTB[v1];"
+                    f"[v1s]fps=24,format=yuv420p,setsar=1{v1_trim},settb=AVTB[v1];"
                     f"[v0r][v1]xfade=transition=fade:duration={xf}:offset={xf_offset}[v]"
                 )
             else:
                 fc = (
                     "[0:v]fps=24,setsar=1[v0];"
                     "[1:v][v0]scale2ref[v1s][v0r];"
-                    "[v1s]fps=24,setsar=1[v1];"
+                    f"[v1s]fps=24,setsar=1{v1_trim}[v1];"
                     "[v0r][v1]concat=n=2:v=1:a=0[v]"
                 )
             cmd = [
@@ -9657,14 +9795,19 @@ async def _generate_video_via_local_strataring_bf16(
     assets: dict,
     use_ref2va: bool = False,
     is_uncensored: bool = False,
+    ext_source_bytes: bytes | None = None,
+    video_ref_mode: str = "keyframe",
 ) -> tuple[bytes, str, bytes | None]:
     """
-    Runs full-precision MiniMax-H3 (FL2VA or Ref2VA) BF16 video + stereo audio locally on ComfyUI (:8190)
+    Runs full-precision MiniMax-H3 (FL2VA or Ref2VA) BF16 video + stereo audio locally on ComfyUI
     using StrataRingOffload (pure_ring_min_vram) with 8-step Turbo LoRA (falls back to 4-step only if 8-step is absent).
+    Supports seamless Video Extend via MiniMaxH3AddGuide (22-frame AV tail anchor) in BOTH:
+      - FL2VA mode (pure continuation OR continuation toward target mid/final keyframe(s))
+      - Ref2VA mode (continuation from previous video tail + introducing/keeping subject(s) from <Picture 1..3>!)
     """
     await emit_generation_progress("generating", phase="loading_models", step=0)
     await unload_ollama_models()
-    local_url = str(COMFY_API_URL or SETTINGS.get("FREEVIDEO_URL") or "http://127.0.0.1:8190").strip().rstrip("/")
+    local_url = str(COMFY_API_URL or SETTINGS.get("FREEVIDEO_URL") or "http://127.0.0.1:8188").strip().rstrip("/")
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4.0)) as s_free:
             await s_free.post(f"{local_url}/free", json={"unload_models": True, "free_memory": True})
@@ -9672,7 +9815,31 @@ async def _generate_video_via_local_strataring_bf16(
         pass
 
     dur_clamped = max(3.0, min(16.0, float(duration or 5.0)))
-    total_frames = align_minimax_h3_frames(dur_clamped)
+    is_extend = ext_source_bytes is not None
+    tail_vid_name: str | None = None
+    tail_img_name: str | None = None
+    tail_has_audio = False
+    anchor_frames = 0
+    if is_extend:
+        tail_info = await asyncio.to_thread(_extract_tail_mp4_for_guide, ext_source_bytes, 22)
+        if tail_info:
+            tail_bytes, anchor_frames, tail_has_audio = tail_info
+            tail_vid_name = await upload_video_to_comfy(tail_bytes, filename=f"h3_tail_{uuid.uuid4().hex[:10]}.mp4")
+        if not tail_vid_name:
+            last_jpg = await asyncio.to_thread(_extract_frame_from_mp4, ext_source_bytes, last=True)
+            if not last_jpg:
+                raise RuntimeError("Не удалось извлечь последний кадр исходного видео для продолжения.")
+            tail_img_name = await upload_reference_image_to_comfy(last_jpg, filename=f"h3_ext_last_{uuid.uuid4().hex[:10]}.png")
+            if not tail_img_name:
+                raise RuntimeError("Не удалось загрузить последний кадр в локальный ComfyUI.")
+            anchor_frames = 1
+            tail_has_audio = False
+        raw_ext_frames = anchor_frames + max(34, int(round(dur_clamped * 24.0)) - 1)
+        while raw_ext_frames % 17 != 5:
+            raw_ext_frames += 1
+        total_frames = raw_ext_frames
+    else:
+        total_frames = align_minimax_h3_frames(dur_clamped)
     is_landscape = int(width or 1024) > int(height or 768)
 
     if use_ref2va and assets.get("unet_ref2va") and (assets.get("lora_ref2v_8step") or assets.get("lora_ref2v_4step")):
@@ -9833,21 +10000,110 @@ async def _generate_video_via_local_strataring_bf16(
             "height": int(height),
             "length": int(total_frames),
         }
-        for idx_r, c_name in enumerate(comfy_ref_names[:2]):
-            nid_img = f"ref_img_{idx_r}"
-            wf[nid_img] = {
-                "class_type": "LoadImage",
-                "inputs": {"image": c_name},
-            }
-            if idx_r == 0:
-                i2v_inputs["first_frame"] = [nid_img, 0]
-            elif idx_r == 1:
-                i2v_inputs["last_frame"] = [nid_img, 0]
+        if not is_extend:
+            for idx_r, c_name in enumerate(comfy_ref_names[:2]):
+                nid_img = f"ref_img_{idx_r}"
+                wf[nid_img] = {
+                    "class_type": "LoadImage",
+                    "inputs": {"image": c_name},
+                }
+                if idx_r == 0:
+                    i2v_inputs["first_frame"] = [nid_img, 0]
+                elif idx_r == 1:
+                    i2v_inputs["last_frame"] = [nid_img, 0]
 
         wf["8"] = {
             "class_type": "MiniMaxH3ImageToVideo",
             "inputs": i2v_inputs,
         }
+
+    cond_link = ["8", 0]
+    if is_extend:
+        if tail_vid_name:
+            wf["8_vid"] = {
+                "class_type": "LoadVideo",
+                "inputs": {"file": tail_vid_name},
+            }
+            wf["8_comp"] = {
+                "class_type": "GetVideoComponents",
+                "inputs": {"video": ["8_vid", 0]},
+            }
+            guide_inputs: dict = {
+                "positive": cond_link,
+                "vae": ["4", 0],
+                "latent": ["8", 1],
+                "image": ["8_comp", 0],
+                "frame_idx": 0,
+            }
+            if tail_has_audio:
+                guide_inputs["audio_vae"] = ["5", 0]
+                guide_inputs["audio"] = ["8_comp", 1]
+            wf["8_guide"] = {
+                "class_type": "MiniMaxH3AddGuide",
+                "inputs": guide_inputs,
+            }
+            cond_link = ["8_guide", 0]
+        elif tail_img_name:
+            wf["8_tail_img"] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": tail_img_name},
+            }
+            wf["8_guide"] = {
+                "class_type": "MiniMaxH3AddGuide",
+                "inputs": {
+                    "positive": cond_link,
+                    "vae": ["4", 0],
+                    "latent": ["8", 1],
+                    "image": ["8_tail_img", 0],
+                    "frame_idx": 0,
+                },
+            }
+            cond_link = ["8_guide", 0]
+
+        # In FL2VA Extend mode, any attached keyframe image(s) anchor the target mid/final frame(s)
+        if not use_ref2va and video_ref_mode == "keyframe" and comfy_ref_names:
+            for idx_k, c_name in enumerate(comfy_ref_names[:2]):
+                wf[f"ext_kf_{idx_k}"] = {
+                    "class_type": "LoadImage",
+                    "inputs": {"image": c_name},
+                }
+            if len(comfy_ref_names) >= 2:
+                mid_idx = max(anchor_frames + 12, min(total_frames - 12, int(anchor_frames + (total_frames - anchor_frames) * 0.55)))
+                wf["8_guide_mid"] = {
+                    "class_type": "MiniMaxH3AddGuide",
+                    "inputs": {
+                        "positive": cond_link,
+                        "vae": ["4", 0],
+                        "latent": ["8", 1],
+                        "image": ["ext_kf_0", 0],
+                        "frame_idx": mid_idx,
+                    },
+                }
+                cond_link = ["8_guide_mid", 0]
+                wf["8_guide_end"] = {
+                    "class_type": "MiniMaxH3AddGuide",
+                    "inputs": {
+                        "positive": cond_link,
+                        "vae": ["4", 0],
+                        "latent": ["8", 1],
+                        "image": ["ext_kf_1", 0],
+                        "frame_idx": -1,
+                    },
+                }
+                cond_link = ["8_guide_end", 0]
+            else:
+                wf["8_guide_end"] = {
+                    "class_type": "MiniMaxH3AddGuide",
+                    "inputs": {
+                        "positive": cond_link,
+                        "vae": ["4", 0],
+                        "latent": ["8", 1],
+                        "image": ["ext_kf_0", 0],
+                        "frame_idx": -1,
+                    },
+                }
+                cond_link = ["8_guide_end", 0]
+
     wf["9"] = {
         "class_type": "RandomNoise",
         "inputs": {"noise_seed": int(seed)},
@@ -9869,7 +10125,7 @@ async def _generate_video_via_local_strataring_bf16(
         "class_type": "BasicGuider",
         "inputs": {
             "model": sampled_model_ref,
-            "conditioning": ["8", 0],
+            "conditioning": cond_link,
         },
     }
     wf["13"] = {
@@ -9914,8 +10170,9 @@ async def _generate_video_via_local_strataring_bf16(
         },
     }
 
+    ext_tag = f"+Extend(tail={anchor_frames}f)" if is_extend else ""
     logging.info(
-        f"[MiniMax-H3 StrataRing BF16] Launching {'Ref2VA' if use_ref2va else 'FL2VA'} {width}x{height}, "
+        f"[MiniMax-H3 StrataRing BF16] Launching {'Ref2VA' if use_ref2va else 'FL2VA'}{ext_tag} {width}x{height}, "
         f"{total_frames} frames (~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, shift={shift_video}/{shift_audio}, "
         f"unet={unet_name}, lora={turbo_lora}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
     )
@@ -9931,6 +10188,19 @@ async def _generate_video_via_local_strataring_bf16(
             pass
     if not mp4_bytes:
         raise RuntimeError("MiniMax-H3 StrataRing BF16 workflow returned no video bytes")
+    if is_extend and ext_source_bytes:
+        await emit_generation_progress("saving")
+        merged = await asyncio.to_thread(
+            _concat_mp4_segments,
+            ext_source_bytes,
+            mp4_bytes,
+            0.12 if anchor_frames >= 5 else 0.20,
+            max(1, anchor_frames),
+        )
+        if merged:
+            mp4_bytes = merged
+        else:
+            logging.warning("[MiniMax-H3 StrataRing BF16] Extend concat fallback: returning continuation clip alone")
     cover_jpg = await asyncio.to_thread(_extract_frame_from_mp4, mp4_bytes, last=False)
     logging.info(
         f"[MiniMax-H3 StrataRing BF16] Completed in {round(time.time() - t0, 1)}s: "
@@ -10430,9 +10700,10 @@ async def generate_krea_video(
         if extend_payload is not None:
             overlap_sec = round(overlap_frames / 24.0, 2)
             next_act = clean_prompt or "Continue the same uninterrupted live-action shot naturally with fluid motion, natural expressions, and consistent camera flow."
+            subj_refs_joined = ", ".join(f"<Subject {i + 1}> (from <Picture {i + 1}>)" for i in range(len(comfy_ref_names[:3])))
             prompt_blocks.append(subj_def_header)
             prompt_blocks.append(
-                f"detailed_description:\nThe opening {overlap_sec}s is overlapping context from the end of the preceding shot. Weld seamlessly to that tail in appearance, pose, lighting, camera motion, and sound. After the overlap, <Subject 1> continues: {next_act}"
+                f"detailed_description:\nThe opening {overlap_sec}s is overlapping context from the end of the preceding shot. Weld seamlessly to that tail in existing characters, pose, room, lighting, camera motion, and sound. After the overlap, continue the uninterrupted shot incorporating {subj_refs_joined} as described: {next_act}"
             )
         elif not clean_prompt:
             prompt_blocks.append(subj_def_header)
@@ -10447,9 +10718,14 @@ async def generate_krea_video(
     elif extend_payload is not None:
         overlap_sec = round(overlap_frames / 24.0, 2)
         next_act = clean_prompt or "Continue the same uninterrupted live-action shot naturally, preserving exact character identity, wardrobe, lighting, camera momentum, and synchronized sound."
-        prompt_blocks.append(
-            f"The opening {overlap_sec}s is overlapping context from the end of the preceding shot. Weld seamlessly to that tail in subject identity, pose, lighting, camera, and sound. After the overlap, next action: {next_act}"
-        )
+        if comfy_ref_names:
+            prompt_blocks.append(
+                f"The opening {overlap_sec}s is overlapping context from the end of the preceding shot. Weld seamlessly to that tail in subject identity, pose, lighting, camera, and sound, then transition smoothly into the anchored closing frame: {next_act}"
+            )
+        else:
+            prompt_blocks.append(
+                f"The opening {overlap_sec}s is overlapping context from the end of the preceding shot. Weld seamlessly to that tail in subject identity, pose, lighting, camera, and sound. After the overlap, next action: {next_act}"
+            )
     elif comfy_ref_names:
         if not clean_prompt:
             if len(comfy_ref_names) >= 2 and num_segments == 1:
@@ -10778,12 +11054,12 @@ async def generate_krea_video(
     desc_task = None
     is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
 
-    # Prefer bare-metal `sfumato-ai/tela` for local MiniMax-H3 video + stereo audio (~2x faster DiT,
+    # Prefer bare-metal `sfumato-ai/tela` for single-shot local MiniMax-H3 video + stereo audio (~2x faster DiT,
     # ~3-5x faster INT8 ViT3D VAE decode, 0 MB VRAM leak on exit), falling back to local ComfyUI +
-    # StrataRingOffload BF16, FreeVideo Agent API (Extend / Swap), or remote P2P / Modal ComfyUI.
+    # StrataRingOffload BF16 (which also supports seamless Extend + Ref2VA 3rd-character entry!),
+    # FreeVideo Agent API (legacy Swap), or remote P2P / Modal ComfyUI.
     can_use_strataring_bf16 = (
         not is_remote_rn
-        and ext_source_bytes is None
         and req_ref_mode != "swap"
         and not tela_assets
     )
@@ -10855,6 +11131,8 @@ async def generate_krea_video(
             assets=strataring_h3_assets,
             use_ref2va=use_ref2va,
             is_uncensored=is_fun_video,
+            ext_source_bytes=ext_source_bytes,
+            video_ref_mode=req_ref_mode if req_ref_mode in ("keyframe", "subject", "swap") else "keyframe",
         )
         # Generate title/description AFTER StrataRing released GPU so Ollama never competes for VRAM
         if not (custom_title or custom_description) and clean_user_prompt:

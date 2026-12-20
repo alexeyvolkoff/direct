@@ -2226,5 +2226,12 @@
   "krea_ref_swap_face_short": "Vymeniť tvár",
   "krea_ref_swap_face_hint": "Vymeniť tvár (LoRA inpaint): zachová 100 % referenčnej fotky (pózu, oblečenie, pozadie) a nahradí iba tvár a vlasy vybranou LoRA postavy",
   "krea_ref_swap_strength_label": "Sila",
-  "krea_ref_swap_strength_hint": "Sila výmeny tváre (65 % zachová viac pôvodného výrazu/vlasov, 78 % vyvážené, 90 % silná podobnosť s LoRA)"
+  "krea_ref_swap_strength_hint": "Sila výmeny tváre (65 % zachová viac pôvodného výrazu/vlasov, 78 % vyvážené, 90 % silná podobnosť s LoRA)",
+  "krea_ref_next_shot_short": "Ďalší záber",
+  "krea_ref_next_shot_hint": "Ďalší záber (pokračovanie scény): zachová miestnosť, svetlo a postavy z #1 a uvoľní kompozíciu na zmenu uhla alebo príchod novej postavy (#2)",
+  "krea_ref_next_shot_badge_1": "🎬 Zachová miestnosť a postavy z #1, umožní zmeniť záber a pridať 3. postavu",
+  "krea_ref_next_shot_badge_2": "🎬 #1 Scéna / predchádzajúci záber + #2 Nová postava",
+  "krea_video_ext_subject_badge": "🎞 Pokračovanie konca videa + vstup postavy (<Picture 1>)",
+  "krea_add_subject_ref_btn": "+ Postava",
+  "krea_add_subject_ref_hint": "Pridajte fotku postavy (<Picture 1..3>) na zachovanie podoby alebo jej uvedenie do scény"
 }
