@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 Scène / vorig beeld + #2 Nieuw personage",
   "krea_video_ext_subject_badge": "🎞 Video-einde vervolgen + personage (<Picture 1>) toevoegen",
   "krea_add_subject_ref_btn": "+ Personage",
-  "krea_add_subject_ref_hint": "Voeg een foto van een personage (<Picture 1..3>) toe om het gezicht te behouden of in de scène te brengen"
+  "krea_add_subject_ref_hint": "Voeg een foto van een personage (<Picture 1..3>) toe om het gezicht te behouden of in de scène te brengen",
+  "krea_video_mode_end_frame": "Eindbeeld",
+  "krea_video_mode_end_frame_hint": "FL2VA: foto #1 wordt het exacte eindbeeld van het vervolg (gebruik een volledige scène, geen portret)"
 }

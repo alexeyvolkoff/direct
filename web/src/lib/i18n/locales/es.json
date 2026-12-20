@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 Escena / plano anterior + #2 Personaje entrante",
   "krea_video_ext_subject_badge": "🎞 Continuar el final del vídeo + incorporar personaje (<Picture 1>)",
   "krea_add_subject_ref_btn": "+ Personaje",
-  "krea_add_subject_ref_hint": "Añade la foto de un personaje (<Picture 1..3>) para conservar su identidad o introducirlo en la escena"
+  "krea_add_subject_ref_hint": "Añade la foto de un personaje (<Picture 1..3>) para conservar su identidad o introducirlo en la escena",
+  "krea_video_mode_end_frame": "Final",
+  "krea_video_mode_end_frame_hint": "FL2VA: la foto #1 se convierte en el fotograma final exacto de la continuación (usa un plano de escena, no un retrato)"
 }

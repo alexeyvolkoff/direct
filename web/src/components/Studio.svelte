@@ -2839,9 +2839,9 @@
       videoSource
     };
     switchEngineMode("video");
-    if (attachedReferences.length > 0) {
-      setVideoRefMode("subject");
-    }
+    // When extending a video, default attached images to Subject/Character (Ref2VA + Tail Guide)
+    // so uploading a character portrait introduces them into the scene instead of locking frame_idx=-1 as a static end frame.
+    setVideoRefMode("subject");
     activeTab = "gallery";
     await tick();
     if (textareaEl) {
@@ -11686,10 +11686,12 @@
                 aria-selected={videoRefMode === "keyframe"}
                 class="sdxl-mode-pill"
                 class:active={videoRefMode === "keyframe"}
-                title={$_("krea_video_mode_keyframe_hint", {}, "FL2VA: #1 становится точным стартовым кадром видео (и #2 — финальным кадром перехода)")}
+                title={extendingVideoItem
+                  ? $_("krea_video_mode_end_frame_hint", {}, "FL2VA: фото #1 становится точным финальным кадром продолжения (используйте готовый кадр сцены, а не портрет)")
+                  : $_("krea_video_mode_keyframe_hint", {}, "FL2VA: #1 становится точным стартовым кадром видео (и #2 — финальным кадром перехода)")}
                 on:click={() => setVideoRefMode("keyframe")}
               >
-                <span>🎬 {$_("krea_video_mode_keyframe", {}, "Кадр")}</span>
+                <span>🎬 {extendingVideoItem ? $_("krea_video_mode_end_frame", {}, "Финал") : $_("krea_video_mode_keyframe", {}, "Кадр")}</span>
               </button>
               <button
                 type="button"

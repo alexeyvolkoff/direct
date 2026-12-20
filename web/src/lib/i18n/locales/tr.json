@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 Sahne / önceki kare + #2 Yeni karakter",
   "krea_video_ext_subject_badge": "🎞 Video sonundan devam + karakter ekleme (<Picture 1>)",
   "krea_add_subject_ref_btn": "+ Karakter",
-  "krea_add_subject_ref_hint": "Kimliği korumak veya sahneye dahil etmek için karakter fotoğrafı (<Picture 1..3>) ekleyin"
+  "krea_add_subject_ref_hint": "Kimliği korumak veya sahneye dahil etmek için karakter fotoğrafı (<Picture 1..3>) ekleyin",
+  "krea_video_mode_end_frame": "Son kare",
+  "krea_video_mode_end_frame_hint": "FL2VA: #1 fotoğraf devamın tam son karesi olur (portre yerine tam sahne karesi kullanın)"
 }

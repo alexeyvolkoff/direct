@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 场景/上一帧 + #2 新入场角色",
   "krea_video_ext_subject_badge": "🎞 衔接视频结尾 + 引入角色 (<Picture 1>)",
   "krea_add_subject_ref_btn": "+ 角色",
-  "krea_add_subject_ref_hint": "添加角色照片 (<Picture 1..3>) 以保持外貌一致或将其引入场景"
+  "krea_add_subject_ref_hint": "添加角色照片 (<Picture 1..3>) 以保持外貌一致或将其引入场景",
+  "krea_video_mode_end_frame": "尾帧",
+  "krea_video_mode_end_frame_hint": "FL2VA：图片 #1 将成为续写视频的精确结束帧（请使用完整场景帧，而非人像照）"
 }

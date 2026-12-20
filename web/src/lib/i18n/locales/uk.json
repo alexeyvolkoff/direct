@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 Сцена/минулий кадр + #2 Новий персонаж",
   "krea_video_ext_subject_badge": "🎞 Продовження хвоста відео + поява персонажа (<Picture 1>)",
   "krea_add_subject_ref_btn": "+ Персонаж",
-  "krea_add_subject_ref_hint": "Додати фото персонажа (<Picture 1..3>) для збереження зовнішності або введення у сцену"
+  "krea_add_subject_ref_hint": "Додати фото персонажа (<Picture 1..3>) для збереження зовнішності або введення у сцену",
+  "krea_video_mode_end_frame": "Фінал",
+  "krea_video_mode_end_frame_hint": "FL2VA: фото #1 стає точним фінальним кадром продовження (використовуйте готовий кадр сцени, а не портрет)"
 }

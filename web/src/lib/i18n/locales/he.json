@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 סצנה / פריים קודם + #2 דמות נכנסת",
   "krea_video_ext_subject_badge": "🎞 המשך סוף הווידאו + הכנסת דמות (<Picture 1>)",
   "krea_add_subject_ref_btn": "+ דמות",
-  "krea_add_subject_ref_hint": "צרף תמונת דמות (<Picture 1..3>) לשמירת הזהות או להכנסתה לסצנה"
+  "krea_add_subject_ref_hint": "צרף תמונת דמות (<Picture 1..3>) לשמירת הזהות או להכנסתה לסצנה",
+  "krea_video_mode_end_frame": "פריים סיום",
+  "krea_video_mode_end_frame_hint": "FL2VA: תמונה #1 הופכת לפריים הסיום המדויק של ההמשך (השתמש בפריים סצנה, לא בפורטרט)"
 }

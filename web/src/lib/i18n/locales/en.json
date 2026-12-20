@@ -2239,5 +2239,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 Scene / previous frame + #2 Incoming character",
   "krea_video_ext_subject_badge": "🎞 Continue video tail + bring character (<Picture 1>) into the shot",
   "krea_add_subject_ref_btn": "+ Character",
-  "krea_add_subject_ref_hint": "Attach character photo (<Picture 1..3>) to preserve identity or introduce them into the scene"
+  "krea_add_subject_ref_hint": "Attach character photo (<Picture 1..3>) to preserve identity or introduce them into the scene",
+  "krea_video_mode_end_frame": "End frame",
+  "krea_video_mode_end_frame_hint": "FL2VA: photo #1 becomes the exact final frame of the continuation (use a full scene keyframe, not a portrait)"
 }

@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 Scena / poprzednia klatka + #2 Nowa postać",
   "krea_video_ext_subject_badge": "🎞 Kontynuacja końcówki wideo + wprowadzenie postaci (<Picture 1>)",
   "krea_add_subject_ref_btn": "+ Postać",
-  "krea_add_subject_ref_hint": "Dodaj zdjęcie postaci (<Picture 1..3>), aby zachować wygląd lub wprowadzić ją do sceny"
+  "krea_add_subject_ref_hint": "Dodaj zdjęcie postaci (<Picture 1..3>), aby zachować wygląd lub wprowadzić ją do sceny",
+  "krea_video_mode_end_frame": "Finał",
+  "krea_video_mode_end_frame_hint": "FL2VA: zdjęcie #1 staje się dokładną klatką końcową kontynuacji (użyj kadru sceny, nie portretu)"
 }

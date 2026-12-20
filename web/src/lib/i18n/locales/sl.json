@@ -2233,5 +2233,7 @@
   "krea_ref_next_shot_badge_2": "🎬 #1 Prizor / prejšnji kader + #2 Nova oseba",
   "krea_video_ext_subject_badge": "🎞 Nadaljevanje konca videa + vstop osebe (<Picture 1>)",
   "krea_add_subject_ref_btn": "+ Oseba",
-  "krea_add_subject_ref_hint": "Dodajte fotografijo osebe (<Picture 1..3>) za ohranitev videza ali vstop v prizor"
+  "krea_add_subject_ref_hint": "Dodajte fotografijo osebe (<Picture 1..3>) za ohranitev videza ali vstop v prizor",
+  "krea_video_mode_end_frame": "Konec",
+  "krea_video_mode_end_frame_hint": "FL2VA: fotografija #1 postane natančen končni kader nadaljevanja (uporabite kader prizora, ne portreta)"
 }
