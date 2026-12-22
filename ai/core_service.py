@@ -9743,6 +9743,18 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         (u for u in unets if u.lower() == "minimax_h3_ref2va_pruned_bf16.safetensors"),
         next((u for u in unets if "minimax_h3_ref2va" in u.lower() and "bf16" in u.lower()), ""),
     )
+    cfg_fun_unet = str(SETTINGS.get("H3_FUN_UNET") or "").strip()
+    unet_fun_hybrid = ""
+    if cfg_fun_unet:
+        unet_fun_hybrid = next(
+            (u for u in unets if u.lower() == cfg_fun_unet.lower()),
+            next((u for u in unets if cfg_fun_unet.lower() in u.lower()), ""),
+        )
+    if not unet_fun_hybrid:
+        unet_fun_hybrid = next(
+            (u for u in unets if "turbofusion" in u.lower() and "h3" in u.lower()),
+            "",
+        )
     clip_h3 = next(
         (c for c in clips if "minimax_h3" in c.lower() or "qwen3vl_32b_minimax" in c.lower()),
         "",
@@ -9790,6 +9802,7 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
     assets = {
         "unet": unet_bf16,
         "unet_ref2va": unet_ref2va_bf16,
+        "unet_fun_hybrid": unet_fun_hybrid,
         "clip": clip_h3,
         "video_vae": video_vae,
         "audio_vae": audio_vae,
@@ -9865,8 +9878,38 @@ async def _generate_video_via_local_strataring_bf16(
     else:
         total_frames = align_minimax_h3_frames(dur_clamped)
     is_landscape = int(width or 1024) > int(height or 768)
+    sampler_name = "res_multistep"
+    skip_turbo_lora = False
+    skip_fun_loras = False
+    turbo_lora = ""
 
-    if use_ref2va and assets.get("unet_ref2va") and (assets.get("lora_ref2v_8step") or assets.get("lora_ref2v_4step")):
+    if is_uncensored and assets.get("unet_fun_hybrid"):
+        unet_name = assets["unet_fun_hybrid"]
+        low_u = unet_name.lower()
+        if "turbofusion" in low_u or "baked" in low_u:
+            # Baked 8-step TurboFusion checkpoint (hybrid ref2va/fl2va):
+            # MUST NOT stack external Turbo LoRAs; recommended: 8 steps, Euler, shift 12 / 3.
+            skip_turbo_lora = True
+            skip_fun_loras = True
+            eff_steps = 8
+            shift_video, shift_audio = 12.0, 3.0
+            sampler_name = "euler"
+        else:
+            skip_fun_loras = True
+            if use_ref2va and assets.get("lora_ref2v_8step"):
+                turbo_lora = assets["lora_ref2v_8step"]
+                eff_steps = 8
+                shift_video = 6.0 if "768p" in turbo_lora.lower() else 12.0
+                shift_audio = 3.0
+            elif assets.get("lora_8step_mixed"):
+                turbo_lora = assets["lora_8step_mixed"]
+                eff_steps = 8
+                shift_video, shift_audio = 12.0, 3.0
+            else:
+                turbo_lora = assets.get("lora_8step") or assets.get("lora_4step") or ""
+                eff_steps = 8 if assets.get("lora_8step") else 4
+                shift_video, shift_audio = 12.0, 3.0
+    elif use_ref2va and assets.get("unet_ref2va") and (assets.get("lora_ref2v_8step") or assets.get("lora_ref2v_4step")):
         unet_name = assets["unet_ref2va"]
         if assets.get("lora_ref2v_8step"):
             turbo_lora = assets["lora_ref2v_8step"]
@@ -9910,18 +9953,21 @@ async def _generate_video_via_local_strataring_bf16(
                 "weight_dtype": "default",
             },
         },
-        "2": {
+    }
+    if not skip_turbo_lora and turbo_lora:
+        wf["2"] = {
             "class_type": "LoraLoaderModelOnly",
             "inputs": {
                 "model": ["1", 0],
                 "lora_name": turbo_lora,
                 "strength_model": 1.0,
             },
-        },
-    }
-    model_src = ["2", 0]
+        }
+        model_src = ["2", 0]
+    else:
+        model_src = ["1", 0]
 
-    if is_uncensored and _video_prompt_needs_unlocked_lora(prompt):
+    if is_uncensored and not skip_fun_loras and _video_prompt_needs_unlocked_lora(prompt):
         _has_dr34m = bool(assets.get("lora_dr34ml4y"))
         _attached_fun = []
         if assets.get("lora_unlocked"):
@@ -10134,7 +10180,7 @@ async def _generate_video_via_local_strataring_bf16(
     }
     wf["10"] = {
         "class_type": "KSamplerSelect",
-        "inputs": {"sampler_name": "res_multistep"},
+        "inputs": {"sampler_name": sampler_name},
     }
     wf["11"] = {
         "class_type": "BasicScheduler",
@@ -10196,9 +10242,9 @@ async def _generate_video_via_local_strataring_bf16(
 
     ext_tag = f"+Extend(tail={anchor_frames}f)" if is_extend else ""
     logging.info(
-        f"[MiniMax-H3 StrataRing BF16] Launching {'Ref2VA' if use_ref2va else 'FL2VA'}{ext_tag} {width}x{height}, "
-        f"{total_frames} frames (~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, shift={shift_video}/{shift_audio}, "
-        f"unet={unet_name}, lora={turbo_lora}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
+        f"[MiniMax-H3 StrataRing] Launching {'Ref2VA' if use_ref2va else 'FL2VA'}{ext_tag} {width}x{height}, "
+        f"{total_frames} frames (~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, sampler={sampler_name}, shift={shift_video}/{shift_audio}, "
+        f"unet={unet_name}, lora={turbo_lora or 'baked'}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
     )
     t0 = time.time()
     try:
@@ -10435,11 +10481,19 @@ async def generate_krea_video(
     else:
         use_ref2va = False
 
+    is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
     is_remote_rn = p2p_comfy_client.is_render_node_active()
+    _fun_strataring_probe = (
+        await _local_comfy_strataring_h3_bf16_assets()
+        if (is_fun_video and not is_remote_rn and req_ref_mode != "swap")
+        else None
+    )
+    prefer_fun_hybrid_h3 = bool(_fun_strataring_probe and _fun_strataring_probe.get("unet_fun_hybrid"))
     can_use_local_tela = (
         not is_remote_rn
         and ext_source_bytes is None
         and req_ref_mode != "swap"
+        and not prefer_fun_hybrid_h3
     )
     tela_assets = (
         await tela_video_client.probe_tela_assets_async(SETTINGS)
@@ -11076,11 +11130,10 @@ async def generate_krea_video(
     fv_enabled, _fv_url, _fv_tok, _fv_dir = _get_local_freevideo_config()
     freevideo_lib_id: str | None = None
     desc_task = None
-    is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
 
     # Prefer bare-metal `sfumato-ai/tela` for single-shot local MiniMax-H3 video + stereo audio (~2x faster DiT,
     # ~3-5x faster INT8 ViT3D VAE decode, 0 MB VRAM leak on exit), falling back to local ComfyUI +
-    # StrataRingOffload BF16 (which also supports seamless Extend + Ref2VA 3rd-character entry!),
+    # StrataRingOffload (which also supports seamless Extend + Ref2VA 3rd-character entry + custom H3_FUN_UNET!),
     # FreeVideo Agent API (legacy Swap), or remote P2P / Modal ComfyUI.
     can_use_strataring_bf16 = (
         not is_remote_rn
@@ -11088,12 +11141,13 @@ async def generate_krea_video(
         and not tela_assets
     )
     strataring_h3_assets = (
-        await _local_comfy_strataring_h3_bf16_assets()
-        if can_use_strataring_bf16
-        else None
+        _fun_strataring_probe
+        if (_fun_strataring_probe and can_use_strataring_bf16)
+        else (await _local_comfy_strataring_h3_bf16_assets() if can_use_strataring_bf16 else None)
     )
     if strataring_h3_assets and use_ref2va:
-        if not (
+        has_hybrid_fun = bool(is_fun_video and strataring_h3_assets.get("unet_fun_hybrid"))
+        if not has_hybrid_fun and not (
             strataring_h3_assets.get("unet_ref2va")
             and (strataring_h3_assets.get("lora_ref2v_8step") or strataring_h3_assets.get("lora_ref2v_4step"))
         ):
