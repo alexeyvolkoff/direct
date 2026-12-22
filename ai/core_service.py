@@ -10483,6 +10483,9 @@ async def generate_krea_video(
 
     is_fun_video = await resolve_effective_fun_mode(ctx, kwargs.get("sliders") or {})
     is_remote_rn = p2p_comfy_client.is_render_node_active()
+    # Default video pipeline runs 100% on local ComfyUI + StrataRingOffload (Work & Fun, single-shot & Extend).
+    # `tela` is strictly opt-in via LOCAL_TELA_ENABLED=true in config.ini.
+    tela_opt_in = str(SETTINGS.get("LOCAL_TELA_ENABLED") or "false").strip().lower() in ("1", "true", "yes", "on")
     _fun_strataring_probe = (
         await _local_comfy_strataring_h3_bf16_assets()
         if (is_fun_video and not is_remote_rn and req_ref_mode != "swap")
@@ -10490,7 +10493,8 @@ async def generate_krea_video(
     )
     prefer_fun_hybrid_h3 = bool(_fun_strataring_probe and _fun_strataring_probe.get("unet_fun_hybrid"))
     can_use_local_tela = (
-        not is_remote_rn
+        tela_opt_in
+        and not is_remote_rn
         and ext_source_bytes is None
         and req_ref_mode != "swap"
         and not prefer_fun_hybrid_h3
@@ -11131,10 +11135,9 @@ async def generate_krea_video(
     freevideo_lib_id: str | None = None
     desc_task = None
 
-    # Prefer bare-metal `sfumato-ai/tela` for single-shot local MiniMax-H3 video + stereo audio (~2x faster DiT,
-    # ~3-5x faster INT8 ViT3D VAE decode, 0 MB VRAM leak on exit), falling back to local ComfyUI +
-    # StrataRingOffload (which also supports seamless Extend + Ref2VA 3rd-character entry + custom H3_FUN_UNET!),
-    # FreeVideo Agent API (legacy Swap), or remote P2P / Modal ComfyUI.
+    # Run all local MiniMax-H3 video + stereo audio generation through our own ComfyUI + StrataRingOffload
+    # pipeline (Work BF16 & Fun hybrid checkpoints, single-shot, Ref2VA, and seamless Extend).
+    # External `tela` is only used if explicitly opted in via LOCAL_TELA_ENABLED=true.
     can_use_strataring_bf16 = (
         not is_remote_rn
         and req_ref_mode != "swap"
