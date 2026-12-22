@@ -587,6 +587,298 @@
       color: var(--text-sub);
     }
 
+    /* ==================== APP SHOWCASE COLLAGE ==================== */
+    .showcase-wrap {
+      margin: 6px auto 52px;
+      position: relative;
+    }
+
+    .showcase-banner {
+      position: relative;
+      padding: 34px 24px 28px;
+      border-radius: var(--radius-lg);
+      background:
+        radial-gradient(ellipse 70% 80% at 50% 50%, var(--primary-glow), transparent 72%),
+        var(--card-bg);
+      border: 1px solid var(--card-border);
+      overflow: hidden;
+    }
+
+    .showcase-fan {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 6px 14px;
+      position: relative;
+    }
+
+    .showcase-card {
+      appearance: none;
+      border: 1.5px solid var(--card-border);
+      padding: 0;
+      margin: 0 -22px;
+      background: var(--bg-elevated);
+      border-radius: 14px;
+      overflow: hidden;
+      cursor: pointer;
+      position: relative;
+      flex: 0 0 23%;
+      max-width: 265px;
+      aspect-ratio: 16 / 10;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.28s ease,
+                  border-color 0.22s ease,
+                  z-index 0s;
+      color: inherit;
+      text-align: left;
+    }
+
+    :root.light-theme .showcase-card {
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root:not(.dark-theme) .showcase-card {
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+      }
+    }
+
+    .showcase-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top left;
+      display: block;
+      transition: transform 0.32s ease;
+    }
+
+    .showcase-card[data-slot="0"] {
+      transform: translateY(16px) rotate(-5.5deg) scale(0.88);
+      z-index: 1;
+    }
+
+    .showcase-card[data-slot="1"] {
+      transform: translateY(6px) rotate(-2.8deg) scale(0.95);
+      z-index: 2;
+    }
+
+    .showcase-card[data-slot="2"] {
+      flex: 0 0 28%;
+      max-width: 320px;
+      transform: translateY(-4px) rotate(0deg) scale(1.03);
+      z-index: 4;
+      border-color: var(--card-border-hover);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.44), 0 0 0 1px var(--primary-glow);
+    }
+
+    :root.light-theme .showcase-card[data-slot="2"] {
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2), 0 0 0 1px var(--primary-glow);
+    }
+
+    .showcase-card[data-slot="3"] {
+      transform: translateY(6px) rotate(2.8deg) scale(0.95);
+      z-index: 2;
+    }
+
+    .showcase-card[data-slot="4"] {
+      transform: translateY(16px) rotate(5.5deg) scale(0.88);
+      z-index: 1;
+    }
+
+    .showcase-card:hover,
+    .showcase-card:focus-visible {
+      transform: translateY(-10px) rotate(0deg) scale(1.08);
+      z-index: 12;
+      border-color: var(--primary);
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.5), 0 0 24px var(--primary-glow);
+      outline: none;
+    }
+
+    .showcase-caption {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 22px 12px 9px;
+      background: linear-gradient(to top, rgba(9, 10, 18, 0.88) 0%, rgba(9, 10, 18, 0.45) 60%, transparent 100%);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      opacity: 0.88;
+      transition: opacity 0.2s ease;
+    }
+
+    .showcase-card[data-slot="2"] .showcase-caption,
+    .showcase-card:hover .showcase-caption {
+      opacity: 1;
+    }
+
+    .showcase-zoom {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .showcase-hint {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--text-sub);
+      opacity: 0.85;
+    }
+
+    /* Showcase Lightbox Modal */
+    .showcase-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(8, 9, 15, 0.84);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .showcase-lightbox.open {
+      display: flex;
+    }
+
+    .showcase-lb-dialog {
+      position: relative;
+      max-width: 1080px;
+      width: 100%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--card-border-hover);
+      border-radius: var(--radius-lg);
+      padding: 14px 14px 16px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .showcase-lb-img-wrap {
+      position: relative;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: #0d0e14;
+      aspect-ratio: 16 / 10;
+      max-height: 75vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .showcase-lb-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .showcase-lb-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 4px;
+    }
+
+    .showcase-lb-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .showcase-lb-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .showcase-lb-btn {
+      appearance: none;
+      border: 1px solid var(--card-border);
+      background: var(--card-bg);
+      color: var(--text-main);
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .showcase-lb-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-glow);
+      color: var(--primary);
+    }
+
+    .qs-browser-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+      margin-top: 2px;
+    }
+
+    .qs-highlights {
+      list-style: none;
+      margin: 0;
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--code-bg);
+      border: 1px solid var(--code-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .qs-highlights li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--text-muted);
+    }
+
+    .qs-hl-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--primary-glow);
+      color: var(--primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .qs-actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
     /* ==================== P2P DIAGRAM STRIP ==================== */
     .diagram-card {
       margin: 20px auto 68px;
@@ -1011,6 +1303,36 @@
       .nav-links {
         display: none;
       }
+      .showcase-banner {
+        padding: 20px 14px 18px;
+      }
+      .showcase-fan {
+        justify-content: flex-start;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        gap: 14px;
+        padding: 4px 6px 10px;
+        scrollbar-width: none;
+      }
+      .showcase-fan::-webkit-scrollbar {
+        display: none;
+      }
+      .showcase-card,
+      .showcase-card[data-slot="0"],
+      .showcase-card[data-slot="1"],
+      .showcase-card[data-slot="2"],
+      .showcase-card[data-slot="3"],
+      .showcase-card[data-slot="4"] {
+        flex: 0 0 78%;
+        max-width: 340px;
+        margin: 0;
+        transform: none;
+        scroll-snap-align: center;
+        z-index: 1;
+      }
+      .showcase-card:hover {
+        transform: translateY(-2px);
+      }
     }
 
     @media (max-width: 600px) {
@@ -1115,6 +1437,72 @@
       </p>
     </section>
 
+    <!-- ==================== 2B. APP SHOWCASE COLLAGE ==================== -->
+    <section class="showcase-wrap" aria-label="Application preview gallery">
+      <div class="showcase-banner">
+        <div class="showcase-fan" id="showcase-fan">
+          <button type="button" class="showcase-card" data-slot="0">
+            <img src="/img/showcase/sharing.webp" alt="P2P Share Links" loading="eager" decoding="async" />
+            <span class="showcase-caption">
+              <span data-i18n="sc_f1">P2P Share Links</span>
+              <span class="showcase-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+            </span>
+          </button>
+          <button type="button" class="showcase-card" data-slot="1">
+            <img src="/img/showcase/memory_cards.webp" alt="Memory Cards &amp; Media" loading="eager" decoding="async" />
+            <span class="showcase-caption">
+              <span data-i18n="sc_f2">Memory Cards &amp; Media</span>
+              <span class="showcase-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+            </span>
+          </button>
+          <button type="button" class="showcase-card" data-slot="2">
+            <img src="/img/showcase/file_manager.webp" alt="File Manager" loading="eager" decoding="async" />
+            <span class="showcase-caption">
+              <span data-i18n="sc_f3">File Manager</span>
+              <span class="showcase-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+            </span>
+          </button>
+          <button type="button" class="showcase-card" data-slot="3">
+            <img src="/img/showcase/coding.webp" alt="P2P WebSSH Terminal" loading="eager" decoding="async" />
+            <span class="showcase-caption">
+              <span data-i18n="sc_f4">P2P WebSSH Terminal</span>
+              <span class="showcase-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+            </span>
+          </button>
+          <button type="button" class="showcase-card" data-slot="4">
+            <img src="/img/showcase/app_proxy_comfyui.webp" alt="P2P App Proxy" loading="eager" decoding="async" />
+            <span class="showcase-caption">
+              <span data-i18n="sc_f5">P2P App Proxy</span>
+              <span class="showcase-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+            </span>
+          </button>
+        </div>
+        <p class="showcase-hint" data-i18n="sc_hint">Click any preview to enlarge</p>
+      </div>
+    </section>
+
+    <div class="showcase-lightbox" id="showcase-lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+      <div class="showcase-lb-dialog">
+        <div class="showcase-lb-img-wrap">
+          <img id="showcase-lb-img" src="" alt="" />
+        </div>
+        <div class="showcase-lb-bar">
+          <div class="showcase-lb-title" id="showcase-lb-title"></div>
+          <div class="showcase-lb-controls">
+            <button type="button" class="showcase-lb-btn" id="showcase-lb-prev" aria-label="Previous">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <button type="button" class="showcase-lb-btn" id="showcase-lb-next" aria-label="Next">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+            <button type="button" class="showcase-lb-btn" id="showcase-lb-close" aria-label="Close">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== 3. HOW IT WORKS (PLAIN LANGUAGE DIAGRAM) ==================== -->
     <section class="diagram-card" id="how-it-works">
       <div class="diagram-label" data-i18n="diag_label">How Direct Peer-to-Peer Works</div>
@@ -1213,10 +1601,33 @@
               <a href="https://disk.direct" target="_blank" rel="noopener noreferrer">disk.direct</a>.
             </p>
           </div>
-          <div>
-            <a class="btn btn-primary" href="/?launch=1" onclick="return launchApp('');">
-              <span data-i18n="qs1_btn">Launch Web App &rarr;</span>
-            </a>
+          <div class="qs-browser-panel">
+            <ul class="qs-highlights">
+              <li>
+                <span class="qs-hl-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                <span data-i18n="qs1_h1">Mount a local folder directly from your browser &mdash; zero cloud upload</span>
+              </li>
+              <li>
+                <span class="qs-hl-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                <span data-i18n="qs1_h2">Instant cryptographic DID identity &mdash; no email, no passwords</span>
+              </li>
+              <li>
+                <span class="qs-hl-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                <span data-i18n="qs1_h3">Installable desktop PWA and native iOS / Android apps</span>
+              </li>
+            </ul>
+            <div class="qs-actions-row">
+              <a class="btn btn-primary" href="/?launch=1" onclick="return launchApp('');">
+                <span data-i18n="qs1_btn">Launch Web App &rarr;</span>
+              </a>
+              <a class="btn btn-outline" id="qs1-docs-link" href="https://docs.disk.direct" target="_blank" rel="noopener noreferrer">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                <span data-i18n="qs1_docs_btn">Documentation &rarr;</span>
+              </a>
+            </div>
+            <div style="font-size: 13px; color: var(--text-sub);" data-i18n="qs1_footer">
+              Works in Chrome, Brave, Edge, Safari &amp; Firefox &mdash; zero sign-up required.
+            </div>
           </div>
         </div>
 
@@ -1310,6 +1721,110 @@
       </div>
     </div>
   </footer>
+
+  <script>
+    (function () {
+      var rootCl = document.documentElement.classList;
+      var isImagine = rootCl.contains("skin-imagine");
+      var isChat = !isImagine && rootCl.contains("skin-chat");
+      var isOmd = !isImagine && rootCl.contains("skin-omd");
+
+      var SETS = {
+        files: [
+          { src: "/img/showcase/sharing.webp", key: "sc_f1", fallback: "P2P Share Links" },
+          { src: "/img/showcase/memory_cards.webp", key: "sc_f2", fallback: "Memory Cards & Media" },
+          { src: "/img/showcase/file_manager.webp", key: "sc_f3", fallback: "File Manager" },
+          { src: "/img/showcase/coding.webp", key: "sc_f4", fallback: "P2P WebSSH Terminal" },
+          { src: "/img/showcase/app_proxy_comfyui.webp", key: "sc_f5", fallback: "P2P App Proxy" }
+        ],
+        chat: [
+          { src: "/img/showcase/persona.webp", key: "sc_c1", fallback: "AI Personas & Prompts" },
+          { src: "/img/showcase/memory_cards.webp", key: "sc_c2", fallback: "Multimodal Memory Cards" },
+          { src: "/img/showcase/ai_assistant_ui.webp", key: "sc_c3", fallback: "Private AI Assistant" },
+          { src: "/img/showcase/rag.webp", key: "sc_c4", fallback: "Grounded Local RAG" },
+          { src: "/img/showcase/mcp_result.webp", key: "sc_c5", fallback: "Agentic Loop & Office Docs" }
+        ],
+        imagine: [
+          { src: "/img/showcase/persona.webp", key: "sc_i1", fallback: "Custom Characters & LoRAs" },
+          { src: "/img/showcase/horde_worker.webp", key: "sc_i2", fallback: "GPU Bridge & AI Horde" },
+          { src: "/img/showcase/creations.webp", key: "sc_i3", fallback: "Imagine Creative Studio" },
+          { src: "/img/showcase/app_proxy_comfyui.webp", key: "sc_i4", fallback: "ComfyUI & StrataRing" },
+          { src: "/img/showcase/ai_assistant_ui.webp", key: "sc_i5", fallback: "Built-in AI Chat" }
+        ]
+      };
+
+      var items = isImagine ? SETS.imagine : (isChat ? SETS.chat : SETS.files);
+      var cards = document.querySelectorAll("#showcase-fan .showcase-card");
+      for (var i = 0; i < cards.length && i < items.length; i++) {
+        var img = cards[i].querySelector("img");
+        var lbl = cards[i].querySelector(".showcase-caption [data-i18n]");
+        if (img) {
+          img.src = items[i].src;
+          img.alt = items[i].fallback;
+        }
+        if (lbl) {
+          lbl.setAttribute("data-i18n", items[i].key);
+          lbl.textContent = items[i].fallback;
+        }
+      }
+
+      if (isOmd) {
+        var docsLink = document.getElementById("qs1-docs-link");
+        if (docsLink) docsLink.setAttribute("href", "https://onmydisk.org");
+      }
+
+      var lb = document.getElementById("showcase-lightbox");
+      var lbImg = document.getElementById("showcase-lb-img");
+      var lbTitle = document.getElementById("showcase-lb-title");
+      var lbPrev = document.getElementById("showcase-lb-prev");
+      var lbNext = document.getElementById("showcase-lb-next");
+      var lbClose = document.getElementById("showcase-lb-close");
+      var activeIdx = 2;
+
+      function showSlide(idx) {
+        activeIdx = (idx + items.length) % items.length;
+        var it = items[activeIdx];
+        var labelText = (window.getAboutString ? window.getAboutString(it.key, it.fallback) : it.fallback);
+        if (lbImg) {
+          lbImg.src = it.src;
+          lbImg.alt = labelText;
+        }
+        if (lbTitle) lbTitle.textContent = labelText;
+      }
+
+      function openLightbox(idx) {
+        showSlide(idx);
+        if (lb) lb.classList.add("open");
+        document.body.style.overflow = "hidden";
+      }
+
+      function closeLightbox() {
+        if (lb) lb.classList.remove("open");
+        document.body.style.overflow = "";
+      }
+
+      for (var c = 0; c < cards.length; c++) {
+        (function (slotIdx) {
+          cards[slotIdx].addEventListener("click", function () { openLightbox(slotIdx); });
+        })(c);
+      }
+
+      if (lbPrev) lbPrev.addEventListener("click", function () { showSlide(activeIdx - 1); });
+      if (lbNext) lbNext.addEventListener("click", function () { showSlide(activeIdx + 1); });
+      if (lbClose) lbClose.addEventListener("click", closeLightbox);
+      if (lb) {
+        lb.addEventListener("click", function (ev) {
+          if (ev.target === lb) closeLightbox();
+        });
+      }
+      document.addEventListener("keydown", function (ev) {
+        if (!lb || !lb.classList.contains("open")) return;
+        if (ev.key === "Escape") closeLightbox();
+        else if (ev.key === "ArrowLeft") showSlide(activeIdx - 1);
+        else if (ev.key === "ArrowRight") showSlide(activeIdx + 1);
+      });
+    })();
+  </script>
 
   <script>
     (function () {
