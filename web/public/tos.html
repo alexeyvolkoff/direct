@@ -15,19 +15,30 @@
     (function () {
       try {
         var host = (window.location && window.location.hostname ? window.location.hostname : "").trim().toLowerCase().replace(/\.+$/, "");
+        var qMode = "";
+        try { qMode = (new URLSearchParams(window.location.search || "").get("mode") || "").trim().toLowerCase(); } catch (_) {}
         var cachedPreset = "";
         try { cachedPreset = localStorage.getItem("omd_gateway_skin_preset") || ""; } catch (_) {}
-        var isOmd = host === "direct.onmydisk.net" || host === "onmydisk.net" || /\.onmydisk\.net$/.test(host) || cachedPreset === "omd-classic";
-        var isChat = !isOmd && (host === "ai-agent.direct" || host.indexOf("ai-agent.") !== -1 || host === "aiassistant.direct" || host.indexOf("aiassistant") !== -1 || host.indexOf("chat.") === 0 || /\.onmychat\.com$/.test(host));
-        document.documentElement.classList.add(isOmd ? "skin-omd" : (isChat ? "skin-chat" : "skin-files"));
-        if (isOmd) {
+        var isImagine = qMode === "imagine" || qMode === "studio" || host === "imagine.direct" || /\.imagine\.direct$/.test(host) || host.indexOf("imagine.") === 0;
+        var isOmd = !isImagine && (host === "direct.onmydisk.net" || host === "onmydisk.net" || /\.onmydisk\.net$/.test(host) || cachedPreset === "omd-classic");
+        var isChat = !isImagine && !isOmd && (host === "ai-agent.direct" || host.indexOf("ai-agent.") !== -1 || host === "aiassistant.direct" || host.indexOf("aiassistant") !== -1 || host.indexOf("chat.") === 0 || /\.onmychat\.com$/.test(host));
+        document.documentElement.classList.add(isImagine ? "skin-imagine" : (isOmd ? "skin-omd" : (isChat ? "skin-chat" : "skin-files")));
+        try {
+          var savedTheme = (localStorage.getItem("omd_theme") || "").trim().toLowerCase();
+          if (savedTheme === "dark") document.documentElement.classList.add("dark-theme");
+          else if (savedTheme === "light") document.documentElement.classList.add("light-theme");
+        } catch (_) {}
+        if (isImagine) {
+          var imIcons = document.querySelectorAll('link[rel*="icon"]');
+          for (var mIdx = 0; mIdx < imIcons.length; mIdx++) imIcons[mIdx].href = "/customtheme/imagine.svg";
+        } else if (isOmd) {
           var omdIcons = document.querySelectorAll('link[rel*="icon"]');
           for (var j = 0; j < omdIcons.length; j++) omdIcons[j].href = "/customtheme/favicon-omd.ico";
         } else if (isChat) {
           var icons = document.querySelectorAll('link[rel*="icon"]');
           for (var k = 0; k < icons.length; k++) icons[k].href = "/customtheme/favicon-chat.ico";
         }
-        if (typeof fetch === "function") {
+        if (typeof fetch === "function" && !isImagine) {
           fetch("/.well-known/direct-gateway.json", { cache: "no-cache" })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (m) {
@@ -74,7 +85,8 @@
       --radius-lg: 16px;
     }
 
-    html.skin-chat {
+    html.skin-chat,
+    html.skin-imagine {
       --bg: #FCF7FA;
       --sticky-bg: rgba(252, 247, 250, 0.85);
       --card-bg: #FFFFFF;
@@ -140,7 +152,8 @@
         --shadow-card: 0 4px 24px -2px rgba(0, 0, 0, 0.45);
       }
 
-      html.skin-chat {
+      html.skin-chat,
+      html.skin-imagine {
         --bg: #0F0A10;
         --sticky-bg: rgba(26, 18, 29, 0.85);
         --card-bg: #1A121D;
@@ -247,12 +260,77 @@
     }
 
     html.skin-omd .brand-logo-link .logo-files,
-    html.skin-omd .brand-logo-link .logo-chat {
+    html.skin-omd .brand-logo-link .logo-chat,
+    html.skin-omd .brand-logo-link .logo-imagine {
       display: none !important;
     }
 
     html.skin-omd .brand-logo-link .logo-omd {
       display: inline-flex !important;
+    }
+
+    html.skin-imagine .brand-logo-link .logo-files,
+    html.skin-imagine .brand-logo-link .logo-chat,
+    html.skin-imagine .brand-logo-link .logo-omd,
+    .brand-logo-link[data-app*="Imagine" i] .logo-files,
+    .brand-logo-link[data-app*="Imagine" i] .logo-chat {
+      display: none !important;
+    }
+
+    html.skin-imagine .brand-logo-link .logo-imagine,
+    .brand-logo-link[data-app*="Imagine" i] .logo-imagine {
+      display: inline-flex !important;
+    }
+
+    html:not(.skin-imagine) .imagine-only {
+      display: none !important;
+    }
+
+    html.skin-imagine .default-only {
+      display: none !important;
+    }
+
+    html.dark-theme.skin-imagine {
+      --bg: #0F0A10;
+      --sticky-bg: rgba(26, 18, 29, 0.85);
+      --card-bg: #1A121D;
+      --card-border: #352339;
+      --text-main: #FDF8FB;
+      --text-muted: #DEC8D8;
+      --text-sub: #998094;
+      --primary: #F472B6;
+      --primary-hover: #F9A8D4;
+      --primary-gradient: linear-gradient(135deg, #DB2777 0%, #A855F7 100%);
+      --primary-shadow: rgba(219, 39, 119, 0.34);
+      --primary-shadow-hover: rgba(236, 72, 153, 0.46);
+      --accent-soft: rgba(236, 72, 153, 0.12);
+      --accent-border: rgba(244, 114, 182, 0.28);
+      --pill-bg: #26192B;
+      --pill-text: #DEC8D8;
+      --pill-active-bg: #DB2777;
+      --pill-active-text: #FFFFFF;
+      --shadow-card: 0 4px 24px -2px rgba(0, 0, 0, 0.45);
+    }
+
+    html.light-theme.skin-imagine {
+      --bg: #FCF7FA;
+      --sticky-bg: rgba(252, 247, 250, 0.85);
+      --card-bg: #FFFFFF;
+      --card-border: #E6D3DF;
+      --text-main: #211320;
+      --text-muted: #664D5F;
+      --text-sub: #998094;
+      --primary: #DB2777;
+      --primary-hover: #EC4899;
+      --primary-gradient: linear-gradient(135deg, #DB2777 0%, #A855F7 100%);
+      --primary-shadow: rgba(219, 39, 119, 0.30);
+      --primary-shadow-hover: rgba(219, 39, 119, 0.42);
+      --accent-soft: #FCE7F3;
+      --accent-border: #F9A8D4;
+      --pill-bg: #F7ECF2;
+      --pill-text: #664D5F;
+      --pill-active-bg: #DB2777;
+      --pill-active-text: #FFFFFF;
     }
 
     .brand-logo-link img {
@@ -524,6 +602,10 @@
     <!-- Header -->
     <header class="page-header">
       <a href="/" class="brand-logo-link" data-app="{APPTITLE}" aria-label="{APPTITLE}">
+        <picture class="logo-imagine">
+          <source srcset="/customtheme/logo-imagine.svg" media="(prefers-color-scheme: dark)" />
+          <img src="/customtheme/logo-imagine-dark.svg" alt="Imagine Direct" height="38" />
+        </picture>
         <picture class="logo-omd">
           <source srcset="/customtheme/logo-omd.svg" media="(prefers-color-scheme: dark)" />
           <img src="/customtheme/logo-omd-dark.svg" alt="{APPTITLE}" height="38" />
@@ -577,8 +659,11 @@
           <div class="clause-header">
             <h3 class="clause-title">1. Introduction</h3>
           </div>
-          <p class="clause-body">
+          <p class="clause-body default-only">
             {APPTITLE} is a personal peer-to-peer cloud and private AI service operated by <a href="{COMPANYURL}" target="_blank" rel="noopener noreferrer">{COMPANY}</a>. These terms of service (&ldquo;Terms&rdquo;) govern your use of {APPTITLE}&rsquo;s services and website (collectively, the &ldquo;Service&rdquo;). By using the Service, you agree to be bound by these Terms. If you do not agree to these Terms, you may not use the Service.
+          </p>
+          <p class="clause-body imagine-only">
+            <strong>Imagine Direct</strong> (<code>imagine.direct</code>) is a peer-to-peer AI Creative Studio and private workspace operated by <a href="{COMPANYURL}" target="_blank" rel="noopener noreferrer">{COMPANY}</a>, built on the open-source Direct P2P platform. These Terms of Service (&ldquo;Terms&rdquo;) govern your use of Imagine Direct&rsquo;s web client, public demo nodes, signaling relay, and website (collectively, the &ldquo;Service&rdquo;). By accessing or using the Service, you agree to be bound by these Terms.
           </p>
         </div>
 
@@ -586,8 +671,20 @@
           <div class="clause-header">
             <h3 class="clause-title">2. Service Description</h3>
           </div>
-          <p class="clause-body">
+          <p class="clause-body default-only">
             {APPTITLE} allows users to store, access, and share their personal files, photos, videos, and other content (&ldquo;User Content&rdquo;) from any device with an internet connection. The Service also provides users with the ability to collaborate with others by sharing User Content with others.
+          </p>
+          <p class="clause-body imagine-only">
+            Imagine Direct provides a browser-based creative studio for AI image and video generation (including Krea 2, MiniMax H3, SDXL, Z-Image, and custom LoRA workflows), private local AI assistant chat and document RAG, and encrypted peer-to-peer file and gallery sharing directly from your own devices. You may run generation workloads on your own home GPU, on a third-party cloud GPU node you provision (BYO-GPU, such as Vast.ai via StrataRing), or on rate-limited SFW public community demo nodes.
+          </p>
+        </div>
+
+        <div class="clause imagine-only">
+          <div class="clause-header">
+            <h3 class="clause-title">2a. Self-Hosted &amp; BYO-GPU Render Nodes, Third-Party Models &amp; Integrations</h3>
+          </div>
+          <p class="clause-body">
+            When you pair your own local PC/GPU or a cloud GPU instance you rent (e.g., Vast.ai, RunPod), all diffusion models, LoRA weights, prompts, and generated images or videos execute strictly on your hardware and remain stored locally on your disk or encrypted browser workspace. Imagine Direct does not centrally store, inspect, sell, or train on your private generations. Optional third-party integrations (such as publishing directly to CivitAI or connecting cloud GPU API keys) use credentials stored end-to-end encrypted in your browser DID vault and are additionally subject to those third-party platforms&rsquo; own terms of service.
           </p>
         </div>
 
@@ -649,8 +746,11 @@
           <div class="clause-header">
             <h3 class="clause-title">9. Eligibility &amp; Minimum Age</h3>
           </div>
-          <p class="clause-body">
+          <p class="clause-body default-only">
             You must be at least 13 years old (or 16 years old, or the minimum age required by applicable law in your jurisdiction, such as under GDPR Art. 8 or COPPA) to use the Service. If you are under the age of majority in your jurisdiction, you may only use the Service with the consent and supervision of a parent or legal guardian.
+          </p>
+          <p class="clause-body imagine-only">
+            You must be at least 13 years old (or 16 years old, or the minimum age required under GDPR Art. 8 or COPPA) to use general SFW workspace and peer-to-peer file sharing features, and you must be at least <strong>18 years old</strong> (or the age of majority in your jurisdiction) to enable mature/unrestricted creative studio modes on your own self-hosted or BYO-GPU hardware. Public shared demo nodes enforce strict SFW-only safety policies for all users.
           </p>
         </div>
       </div>
@@ -752,8 +852,11 @@
           <div class="clause-header">
             <h3 class="clause-title">2. Data Processing, Technical Logs &amp; Purpose</h3>
           </div>
-          <p class="clause-body">
+          <p class="clause-body default-only">
             {APPTITLE} is built on a peer-to-peer architecture: your files, photos, and personal knowledge index stay on your own devices and are not stored on our central servers. To coordinate encrypted WebRTC connections, push notifications, and gateway security, our signaling and TURN relay servers temporarily process minimal technical metadata (IP address, connection timestamps, device Link ID, and optional Google Sign-In profile email/name). Technical server access logs are retained solely for security, abuse prevention, and diagnostics for up to 30 days and are automatically purged thereafter.
+          </p>
+          <p class="clause-body imagine-only">
+            Imagine Direct is built on a peer-to-peer architecture: your creative prompts, LoRA libraries, generated images and videos, shared folders, and personal knowledge index remain on your own devices/GPU nodes and are never stored on our central servers. To coordinate encrypted WebRTC connections, push notifications, and gateway security, our signaling and TURN relay servers temporarily process minimal technical metadata (IP address, connection timestamps, device Link ID, and optional Google Sign-In profile email/name). Technical access logs are retained solely for security, abuse prevention, and diagnostics for up to 30 days and are automatically purged thereafter.
           </p>
         </div>
 
@@ -861,13 +964,16 @@
       <div class="clause-list">
         <div class="clause">
           <div class="clause-header">
-            <h3 class="clause-title">1. Responsible Use Agreement &mdash; Shared Public Node</h3>
+            <h3 class="clause-title">1. Responsible Use Agreement &mdash; AI Studio &amp; Shared Public Nodes</h3>
           </div>
-          <p class="clause-body">
+          <p class="clause-body default-only">
             You are about to connect to the AI Assistant Public Node &mdash; a shared system node operated over a direct peer-to-peer channel. Chats, history, and your personal knowledge stay encrypted on your side; public knowledge and queries are processed by the public node.
           </p>
+          <p class="clause-body imagine-only">
+            Imagine Direct connects your browser directly over encrypted WebRTC P2P to either your own private GPU node (local PC or BYO-GPU cloud node) or an optional SFW public demo node. Your prompts, creative history, API keys, and generated galleries stay on your side; shared public demo nodes process ephemeral SFW requests only and never retain your private workspace data.
+          </p>
           <div class="callout-box">
-            <b>Privacy by Design:</b> Your private conversations, chat histories, and local documents remain end-to-end encrypted on your device. The shared public node only processes your ephemeral queries.
+            <b>Privacy by Design:</b> Your private creations, prompts, chat histories, API keys, and local folders remain end-to-end encrypted or stored strictly on your own hardware.
           </div>
         </div>
 
@@ -929,16 +1035,36 @@
           .trim()
           .toLowerCase()
           .replace(/\.+$/, "");
-        var isOmd = document.documentElement.classList.contains("skin-omd") || host === "direct.onmydisk.net" || host === "onmydisk.net" || /\.onmydisk\.net$/.test(host);
-        var isChat = !isOmd && (host === "ai-agent.direct" || host.indexOf("ai-agent.") !== -1 || host === "aiassistant.direct" || /\.onmychat\.com$/.test(host));
-        var brand = isOmd ? "On My Disk" : (isChat ? "AI Agent Direct" : "Disk Direct");
-        if (document.title.indexOf("{") !== -1) {
-          document.title = document.title.replace(/\{APPTITLE\}|\{TITLE\}/g, brand);
+        var isImagine = document.documentElement.classList.contains("skin-imagine") || host === "imagine.direct" || /\.imagine\.direct$/.test(host) || host.indexOf("imagine.") === 0;
+        var isOmd = !isImagine && (document.documentElement.classList.contains("skin-omd") || host === "direct.onmydisk.net" || host === "onmydisk.net" || /\.onmydisk\.net$/.test(host));
+        var isChat = !isImagine && !isOmd && (host === "ai-agent.direct" || host.indexOf("ai-agent.") !== -1 || host === "aiassistant.direct" || /\.onmychat\.com$/.test(host));
+        var brand = isImagine ? "Imagine Direct" : (isOmd ? "On My Disk" : (isChat ? "AI Agent Direct" : "Disk Direct"));
+        if (isImagine || document.title.indexOf("{") !== -1) {
+          document.title = "Terms of Service & Policies — " + brand;
         }
         var brandLink = document.querySelector(".brand-logo-link[data-app]");
-        if (brandLink && (brandLink.getAttribute("data-app") || "").indexOf("{") !== -1) {
+        if (brandLink && (isImagine || (brandLink.getAttribute("data-app") || "").indexOf("{") !== -1)) {
           brandLink.setAttribute("data-app", brand);
           brandLink.setAttribute("aria-label", brand);
+        }
+        if (isImagine) {
+          var sub = document.querySelector(".page-subtitle");
+          if (sub) sub.textContent = "Private Peer-to-Peer AI Creative Studio";
+          var tosDesc = document.querySelector("#tos .policy-desc");
+          if (tosDesc) tosDesc.textContent = "Rules and responsibilities governing your use of Imagine Direct";
+          var agreeBtn = document.querySelector(".btn-agree span:last-child");
+          if (agreeBtn) agreeBtn.textContent = "By using Imagine Direct, I agree to these Terms";
+          // Replace any gateway-injected Disk Direct / {APPTITLE} mentions cleanly inside remaining shared clauses
+          var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          var node;
+          while ((node = walker.nextNode())) {
+            if (node.nodeValue && (/Disk Direct|AI Agent Direct|\{APPTITLE\}/.test(node.nodeValue))) {
+              node.nodeValue = node.nodeValue
+                .replace(/\{APPTITLE\}/g, "Imagine Direct")
+                .replace(/\bDisk Direct\b/g, "Imagine Direct")
+                .replace(/\bAI Agent Direct\b/g, "Imagine Direct");
+            }
+          }
         }
       } catch (e) {}
     })();

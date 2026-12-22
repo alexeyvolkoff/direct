@@ -30,12 +30,23 @@
     (function () {
       try {
         var host = (window.location && window.location.hostname ? window.location.hostname : "").trim().toLowerCase().replace(/\.+$/, "");
+        var qMode = "";
+        try { qMode = (new URLSearchParams(window.location.search || "").get("mode") || "").trim().toLowerCase(); } catch (_) {}
         var cachedPreset = "";
         try { cachedPreset = localStorage.getItem("omd_gateway_skin_preset") || ""; } catch (_) {}
-        var isOmd = host === "direct.onmydisk.net" || host === "onmydisk.net" || /\.onmydisk\.net$/.test(host) || cachedPreset === "omd-classic";
-        var isChat = !isOmd && (host === "ai-agent.direct" || host.indexOf("ai-agent.") !== -1 || host === "aiassistant.direct" || host.indexOf("aiassistant") !== -1 || host.indexOf("chat.") === 0 || /\.onmychat\.com$/.test(host));
-        document.documentElement.classList.add(isOmd ? "skin-omd" : (isChat ? "skin-chat" : "skin-files"));
-        if (isOmd) {
+        var isImagine = qMode === "imagine" || qMode === "studio" || host === "imagine.direct" || /\.imagine\.direct$/.test(host) || host.indexOf("imagine.") === 0;
+        var isOmd = !isImagine && (host === "direct.onmydisk.net" || host === "onmydisk.net" || /\.onmydisk\.net$/.test(host) || cachedPreset === "omd-classic");
+        var isChat = !isImagine && !isOmd && (host === "ai-agent.direct" || host.indexOf("ai-agent.") !== -1 || host === "aiassistant.direct" || host.indexOf("aiassistant") !== -1 || host.indexOf("chat.") === 0 || /\.onmychat\.com$/.test(host));
+        document.documentElement.classList.add(isImagine ? "skin-imagine" : (isOmd ? "skin-omd" : (isChat ? "skin-chat" : "skin-files")));
+        try {
+          var savedTheme = (localStorage.getItem("omd_theme") || "").trim().toLowerCase();
+          if (savedTheme === "light") document.documentElement.classList.add("light-theme");
+          else if (savedTheme === "dark") document.documentElement.classList.add("dark-theme");
+        } catch (_) {}
+        if (isImagine) {
+          var imIcons = document.querySelectorAll('link[rel*="icon"]');
+          for (var mIdx = 0; mIdx < imIcons.length; mIdx++) imIcons[mIdx].href = "/customtheme/imagine.svg";
+        } else if (isOmd) {
           var omdIcons = document.querySelectorAll('link[rel*="icon"]');
           for (var j = 0; j < omdIcons.length; j++) omdIcons[j].href = "/customtheme/favicon-omd.ico";
         } else if (isChat) {
@@ -55,7 +66,7 @@
             window.location.replace("/?launch=1" + hash);
           }
         }
-        if (typeof fetch === "function") {
+        if (typeof fetch === "function" && !isImagine) {
           fetch("/.well-known/direct-gateway.json", { cache: "no-cache" })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (m) {
@@ -81,11 +92,12 @@
           localStorage.setItem("omd_locale", window.__aboutCurrentLang);
         }
       } catch (e) {}
-      window.location.href = "/?launch=1" + (targetHash || "");
+      var finalHash = targetHash || (document.documentElement.classList.contains("skin-imagine") ? "#/chat/creations" : "");
+      window.location.href = "/?launch=1" + finalHash;
       return false;
     }
   </script>
-  <script src="/about-i18n.js?v=20261106a" defer></script>
+  <script src="/about-i18n.js?v=20261222a" defer></script>
 
   <style>
     /* ==================== DESIGN TOKENS (Dual-Skin: Duplex Stream & Neural Orbit) ==================== */
@@ -120,7 +132,8 @@
       --max-w: 1080px;
     }
 
-    html.skin-chat {
+    html.skin-chat,
+    html.skin-imagine {
       --bg: #0F0A10;
       --bg-elevated: #1A121D;
       --card-bg: rgba(26, 18, 29, 0.82);
@@ -192,7 +205,8 @@
         --copy-text: #181326;
       }
 
-      html.skin-chat {
+      html.skin-chat,
+      html.skin-imagine {
         --bg: #FCF7FA;
         --bg-elevated: #FFFFFF;
         --card-bg: rgba(255, 255, 255, 0.92);
@@ -321,12 +335,83 @@
     }
 
     html.skin-omd .brand .logo-files,
-    html.skin-omd .brand .logo-chat {
+    html.skin-omd .brand .logo-chat,
+    html.skin-omd .brand .logo-imagine {
       display: none !important;
     }
 
     html.skin-omd .brand .logo-omd {
       display: inline-flex !important;
+    }
+
+    html.skin-imagine .brand .logo-files,
+    html.skin-imagine .brand .logo-chat,
+    html.skin-imagine .brand .logo-omd,
+    .brand[data-app*="Imagine" i] .logo-files,
+    .brand[data-app*="Imagine" i] .logo-chat {
+      display: none !important;
+    }
+
+    html.skin-imagine .brand .logo-imagine,
+    .brand[data-app*="Imagine" i] .logo-imagine {
+      display: inline-flex !important;
+    }
+
+    html:not(.skin-imagine) .imagine-only {
+      display: none !important;
+    }
+
+    html.skin-imagine .non-imagine-only {
+      display: none !important;
+    }
+
+    /* Explicit theme override support (when user toggled light/dark theme in app) */
+    html.light-theme.skin-imagine {
+      --bg: #FCF7FA;
+      --bg-elevated: #FFFFFF;
+      --card-bg: rgba(255, 255, 255, 0.92);
+      --card-border: #E6D3DF;
+      --card-border-hover: #EC4899;
+      --text-main: #211320;
+      --text-muted: #664D5F;
+      --text-sub: #998094;
+      --primary: #DB2777;
+      --primary-strong: #BE185D;
+      --primary-glow: rgba(219, 39, 119, 0.10);
+      --primary-grad: linear-gradient(135deg, #DB2777 0%, #A855F7 100%);
+      --primary-shadow: rgba(219, 39, 119, 0.28);
+      --primary-shadow-hover: rgba(219, 39, 119, 0.40);
+      --hero-grad: linear-gradient(135deg, #BE185D 0%, #EC4899 50%, #9333EA 100%);
+      --code-bg: #F7ECF2;
+      --code-border: #E6D3DF;
+      --code-text: #211320;
+      --copy-bg: #FFFFFF;
+      --copy-border: #E6D3DF;
+      --copy-text: #211320;
+    }
+
+    html.dark-theme.skin-imagine {
+      --bg: #0F0A10;
+      --bg-elevated: #1A121D;
+      --card-bg: rgba(26, 18, 29, 0.82);
+      --card-border: rgba(212, 190, 207, 0.16);
+      --card-border-hover: rgba(244, 114, 182, 0.44);
+      --text-main: #FDF8FB;
+      --text-muted: #DEC8D8;
+      --text-sub: #998094;
+      --primary: #F472B6;
+      --primary-strong: #DB2777;
+      --primary-glow: rgba(236, 72, 153, 0.18);
+      --primary-grad: linear-gradient(135deg, #DB2777 0%, #A855F7 100%);
+      --primary-shadow: rgba(219, 39, 119, 0.34);
+      --primary-shadow-hover: rgba(236, 72, 153, 0.48);
+      --hero-grad: linear-gradient(135deg, #F9A8D4 0%, #EC4899 50%, #C084FC 100%);
+      --code-bg: #140D17;
+      --code-border: rgba(212, 190, 207, 0.20);
+      --code-text: #F7ECF2;
+      --copy-bg: rgba(255, 255, 255, 0.06);
+      --copy-border: rgba(212, 190, 207, 0.24);
+      --copy-text: #FDF8FB;
     }
 
     .brand img {
@@ -951,6 +1036,10 @@
   <header class="navbar">
     <div class="navbar-inner">
       <a href="/about" class="brand" data-app="{APPTITLE}" aria-label="{APPTITLE}">
+        <picture class="logo-imagine">
+          <source srcset="/customtheme/logo-imagine-dark.svg" media="(prefers-color-scheme: light)" />
+          <img src="/customtheme/logo-imagine.svg" alt="Imagine Direct" height="34" />
+        </picture>
         <picture class="logo-omd">
           <source srcset="/customtheme/logo-omd-dark.svg" media="(prefers-color-scheme: light)" />
           <img src="/customtheme/logo-omd.svg" alt="{APPTITLE}" height="34" />
@@ -1160,10 +1249,16 @@
               </button>
             </div>
             <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 2px;">
-              <a class="btn btn-outline" href="https://docs.disk.direct/advanced/" target="_blank" rel="noopener noreferrer">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                <span data-i18n="qs2_adv_btn">Advanced Configuration &rarr;</span>
-              </a>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                <a class="btn btn-outline imagine-only" href="https://github.com/alexeyvolkoff/ComfyUI-StrataRing" target="_blank" rel="noopener noreferrer">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  <span data-i18n="qs2_strataring_btn">StrataRing 12GB GPU &amp; Vast.ai &rarr;</span>
+                </a>
+                <a class="btn btn-outline" href="https://docs.disk.direct/advanced/" target="_blank" rel="noopener noreferrer">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  <span data-i18n="qs2_adv_btn">Advanced Configuration &rarr;</span>
+                </a>
+              </div>
               <div style="font-size: 13px; color: var(--text-sub);" data-i18n-html="qs2_footer">
                 Source code on GitHub:
                 <a href="https://github.com/alexeyvolkoff/direct" target="_blank" rel="noopener noreferrer">github.com/alexeyvolkoff/direct</a>
@@ -1265,6 +1360,9 @@
         });
       }
       if (gpuCheck) {
+        if (document.documentElement.classList.contains("skin-imagine")) {
+          gpuCheck.checked = true;
+        }
         gpuCheck.addEventListener("change", renderInstaller);
       }
 

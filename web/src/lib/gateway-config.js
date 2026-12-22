@@ -1,6 +1,6 @@
 import { writable } from "svelte/store";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { APP_MODE_CHAT, isAiDomainMode, resolveAppMode } from "./app-mode.js";
+import { APP_MODE_CHAT, APP_MODE_IMAGINE, isAiDomainMode, resolveAppMode } from "./app-mode.js";
 
 export const DEFAULT_GATEWAY_ORIGIN = "https://disk.direct";
 const ACTIVE_GATEWAY_STORAGE_KEY = "omd_active_gateway_v1";
@@ -323,8 +323,10 @@ export function getGatewayDocsUrl(subpath = "") {
 }
 
 export function getGatewayTosUrl() {
-  if (isAiDomainMode(resolveAppMode())) {
-    return isLocalBrowserHost() ? "https://ai-agent.direct/tos" : "/tos";
+  const mode = resolveAppMode();
+  if (isAiDomainMode(mode)) {
+    const fallbackOrigin = mode === APP_MODE_IMAGINE ? "https://imagine.direct" : "https://ai-agent.direct";
+    return isLocalBrowserHost() ? `${fallbackOrigin}/tos` : "/tos";
   }
   const gw = getActiveGateway();
   if (!isLocalBrowserHost() && !gw.isCustom && gw.origin === window.location.origin) {
@@ -334,8 +336,10 @@ export function getGatewayTosUrl() {
 }
 
 export function getGatewayPrivacyUrl() {
-  if (isAiDomainMode(resolveAppMode())) {
-    return isLocalBrowserHost() ? "https://ai-agent.direct/tos#gdpr" : "/tos#gdpr";
+  const mode = resolveAppMode();
+  if (isAiDomainMode(mode)) {
+    const fallbackOrigin = mode === APP_MODE_IMAGINE ? "https://imagine.direct" : "https://ai-agent.direct";
+    return isLocalBrowserHost() ? `${fallbackOrigin}/tos#gdpr` : "/tos#gdpr";
   }
   const gw = getActiveGateway();
   if (!isLocalBrowserHost() && !gw.isCustom && gw.origin === window.location.origin) {

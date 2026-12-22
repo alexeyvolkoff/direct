@@ -59,6 +59,33 @@
         var isImagine = (m === "imagine" || m === "studio" || h === "imagine.direct" || h.endsWith(".imagine.direct") || h.indexOf("imagine.") === 0);
         var isChat = !isImagine && (m === "chat" || h === "ai-agent.direct" || h.endsWith(".ai-agent.direct") || h === "aiassistant.direct" || h.endsWith(".aiassistant.direct") || h.indexOf("chat.") === 0 || h.indexOf("ai.") === 0 || h === "onmychat.com" || h.endsWith(".onmychat.com"));
         var isAiSkin = isChat || isImagine;
+        // Client-side Smart Root guard for first-time incognito / marketing visitors on Studio & Chat hosts:
+        // Ensures imagine.direct / ai-agent.direct redirect immediately to `/about` before the SPA login mounts,
+        // even if the gateway binary hasn't yet been rebuilt or marketing query params (?ref=, ?utm_*) are present.
+        try {
+          var isNativeCap = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+          var p = (window.location && window.location.pathname) || "/";
+          var hash = (window.location && window.location.hash) || "";
+          if (isAiSkin && !isNativeCap && (p === "/" || p === "/index.html") && (!hash || hash === "#" || hash === "#/")) {
+            var sp = new URLSearchParams(window.location.search || "");
+            var isLandingQuery = true;
+            sp.forEach(function (_v, k) {
+              var lk = String(k || "").toLowerCase();
+              if (lk !== "lang" && lk !== "ref" && lk.indexOf("utm_") !== 0 && lk !== "fbclid" && lk !== "gclid") {
+                isLandingQuery = false;
+              }
+            });
+            var hasCookie = (document.cookie || "").indexOf("omd_entered=1") !== -1;
+            var hasStorage = false;
+            try {
+              hasStorage = (window.localStorage && (window.localStorage.getItem("omd_entered") === "1" || !!window.localStorage.getItem("omd_local_linkid")));
+            } catch (_) {}
+            if (isLandingQuery && !hasCookie && !hasStorage) {
+              window.location.replace("/about" + (window.location.search || ""));
+              return;
+            }
+          }
+        } catch (_) {}
         var isOmd = !isAiSkin && (h === "onmydisk.net" || h.endsWith(".onmydisk.net") || h === "onmydisk.com" || h.endsWith(".onmydisk.com"));
         var storedBrand = "";
         var storedFavicon = "";

@@ -60,9 +60,29 @@
 #endif
 #define CHAT_PREFIX         "/ai"
 
+/* True when the request host belongs to the Creative Studio frontend (imagine.direct). */
+static inline bool isImagineHost(const QString &host)
+{
+    if (host.isEmpty())
+        return false;
+    QString h = host.trimmed().toLower();
+    if (h.startsWith('[')) {
+        return false;
+    }
+    const int colon = h.indexOf(':');
+    if (colon > 0)
+        h = h.left(colon);
+    while (h.endsWith('.'))
+        h.chop(1);
+    return h == QStringLiteral("imagine.direct")
+        || h.endsWith(QStringLiteral(".imagine.direct"))
+        || h.startsWith(QStringLiteral("imagine."));
+}
+
 /* True when the request host belongs to the chat frontend. The same backend
- * serves both chat (ai-agent.direct / aiassistant.direct / chat.disk.direct) and files (disk.direct)
- * domains, so this must be evaluated per request, not cached globally. */
+ * serves chat (ai-agent.direct / aiassistant.direct / chat.disk.direct),
+ * studio (imagine.direct), and files (disk.direct) domains, so this must be
+ * evaluated per request, not cached globally. */
 static inline bool isChatHost(const QString &host)
 {
     if (host.isEmpty())

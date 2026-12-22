@@ -5057,7 +5057,8 @@ void HttpHandler::handleGet(bool asHead)
          QString host = QString::fromUtf8(m_req->headers()["host"]);
          QString forwardedHost = QString::fromUtf8(m_req->headers()["x-forwarded-host"]);
          if (!forwardedHost.isEmpty()) host = forwardedHost.section(',', 0, 0).trimmed();
-         bool isChat = isChatHost(host);
+         bool isImagine = isImagineHost(host);
+         bool isChat = !isImagine && isChatHost(host);
 
          // Read and parse: packaged qrc manifest first, then docRoot (SVAR dist)
          QFile manifestFile(":/filemanager/manifest.json");
@@ -5071,8 +5072,12 @@ void HttpHandler::handleGet(bool asHead)
              QString manifestSource = QString::fromUtf8(manifestFile.readAll());
              Template manifestTemplate(manifestSource, "manifest");
 
-             QString appTitle = isChat ? TemplateParser::instance().staticVar("CHATS_APPTITLE").toString() : TemplateParser::instance().staticVar("FILES_APPTITLE").toString();
-             QString slogan = isChat ? TemplateParser::instance().staticVar("CHAT_SLOGAN").toString() : TemplateParser::instance().staticVar("FILES_SLOGAN").toString();
+             QString appTitle = isImagine
+                 ? QStringLiteral("Imagine Direct")
+                 : (isChat ? TemplateParser::instance().staticVar("CHATS_APPTITLE").toString() : TemplateParser::instance().staticVar("FILES_APPTITLE").toString());
+             QString slogan = isImagine
+                 ? QStringLiteral("Private Peer-to-Peer AI Creative Studio")
+                 : (isChat ? TemplateParser::instance().staticVar("CHAT_SLOGAN").toString() : TemplateParser::instance().staticVar("FILES_SLOGAN").toString());
 
              manifestTemplate.setVariable("APPTITLE", appTitle);
              manifestTemplate.setVariable("SLOGAN", slogan);
@@ -5100,9 +5105,19 @@ void HttpHandler::handleGet(bool asHead)
         QString forwardedHost = QString::fromUtf8(m_req->headers()["x-forwarded-host"]);
         if (!forwardedHost.isEmpty()) host = forwardedHost.section(',', 0, 0).trimmed();
 
-        bool isChat = isChatHost(host);
+        bool isImagine = isImagineHost(host);
+        bool isChat = !isImagine && isChatHost(host);
 
-        if (isChat)
+        if (isImagine)
+        {
+             QString sessionId = m_req->sessionId();
+             if (!sessionId.isEmpty())
+             {
+                 m_sessionAuthProvider->setSessionVariable(sessionId, "AppTitle", QStringLiteral("Imagine Direct"));
+                 m_sessionAuthProvider->setSessionVariable(sessionId, "Slogan", QStringLiteral("Private Peer-to-Peer AI Creative Studio"));
+                 m_sessionAuthProvider->setSessionVariable(sessionId, "ChatApp", true);
+             }
+        } else if (isChat)
         {
              QString sessionId = m_req->sessionId();
              if (!sessionId.isEmpty())
@@ -5122,18 +5137,29 @@ void HttpHandler::handleGet(bool asHead)
              }
         }
 
-        // Smart Root `/` on Chat hosts (e.g. aiassistant.direct):
+        // Smart Root `/` on Chat & Studio hosts (e.g. ai-agent.direct, imagine.direct):
         // - `?launch=1` records `omd_entered=1` cookie and serves the web app (`index.html`).
-        // - First-time visitors and bots on bare `/` (no `omd_entered=1` cookie, no query params)
+        // - First-time visitors and bots on bare `/` (no `omd_entered=1` cookie, only optional lang/utm/ref params)
         //   receive `about.html` directly for instant landing/SEO without loading the SPA bundle.
         QUrlQuery rootQuery(m_req->url());
-        bool isLandingQuery = m_req->url().query().isEmpty()
-            || (rootQuery.queryItems().size() == 1 && rootQuery.hasQueryItem(QStringLiteral("lang")));
+        bool isLandingQuery = true;
+        if (!m_req->url().query().isEmpty()) {
+            const auto qItems = rootQuery.queryItems();
+            for (const auto &qi : qItems) {
+                const QString k = qi.first.toLower();
+                if (k != QStringLiteral("lang") && k != QStringLiteral("ref")
+                    && !k.startsWith(QStringLiteral("utm_"))
+                    && k != QStringLiteral("fbclid") && k != QStringLiteral("gclid")) {
+                    isLandingQuery = false;
+                    break;
+                }
+            }
+        }
         if (rootQuery.hasQueryItem(QStringLiteral("launch")))
         {
             m_resp->addHeader("Set-Cookie", "omd_entered=1; Path=/; Max-Age=31536000; SameSite=Lax");
         }
-        else if (isChat && !isPublicLink && (urlPath == "/" || urlPath.isEmpty()) && isLandingQuery)
+        else if ((isChat || isImagine) && !isPublicLink && (urlPath == "/" || urlPath.isEmpty()) && isLandingQuery)
         {
             QHash<QString, QString> cookies = m_req->parseCookies();
             QByteArray rawCookieHeader = m_req->headers().value("cookie");
@@ -7075,15 +7101,20 @@ bool HttpHandler::serveHtmlTemplatePage(const QString& fileName, const QString& 
     QString host = QString::fromUtf8(m_req->headers()["host"]);
     QString forwardedHost = QString::fromUtf8(m_req->headers()["x-forwarded-host"]);
     if (!forwardedHost.isEmpty()) host = forwardedHost.section(',', 0, 0).trimmed();
-    bool isChat = isChatHost(host);
+    bool isImagine = isImagineHost(host);
+    bool isChat = !isImagine && isChatHost(host);
 
-    QString appTitle = isChat ? TemplateParser::instance().staticVar("CHATS_APPTITLE").toString()
-                              : TemplateParser::instance().staticVar("FILES_APPTITLE").toString();
+    QString appTitle = isImagine
+        ? QStringLiteral("Imagine Direct")
+        : (isChat ? TemplateParser::instance().staticVar("CHATS_APPTITLE").toString()
+                  : TemplateParser::instance().staticVar("FILES_APPTITLE").toString());
     if (appTitle.isEmpty()) appTitle = TemplateParser::instance().staticVar("APPTITLE").toString();
     if (appTitle.isEmpty()) appTitle = QStringLiteral("Disk Direct");
 
-    QString slogan = isChat ? TemplateParser::instance().staticVar("CHAT_SLOGAN").toString()
-                            : TemplateParser::instance().staticVar("FILES_SLOGAN").toString();
+    QString slogan = isImagine
+        ? QStringLiteral("Private Peer-to-Peer AI Creative Studio")
+        : (isChat ? TemplateParser::instance().staticVar("CHAT_SLOGAN").toString()
+                  : TemplateParser::instance().staticVar("FILES_SLOGAN").toString());
     if (slogan.isEmpty()) slogan = TemplateParser::instance().staticVar("SLOGAN").toString();
     if (slogan.isEmpty()) slogan = QStringLiteral("Delivering content right from your disk");
 
