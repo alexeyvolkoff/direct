@@ -5085,9 +5085,8 @@ void HttpHandler::handleGet(bool asHead)
              QByteArray manifestBytes = TemplateParser::instance().parse(manifestTemplate);
              manifestFile.close();
 
-             m_resp->addHeader("Content-Type", "application/json; charset=UTF-8");
              m_resp->addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-             endReply(manifestBytes, qhttp::ESTATUS_OK);
+             endReply(manifestBytes, QStringLiteral("application/json; charset=UTF-8"), qhttp::ESTATUS_OK);
              return;
          }
     }
@@ -5318,11 +5317,10 @@ void HttpHandler::handleGet(bool asHead)
                     indexTemplate.setVariable("APP_MODE", (isChat && !isPublicLink) ? "chat" : "files");
 
                     QByteArray parsedBytes = TemplateParser::instance().parse(indexTemplate);
-                    m_resp->addHeader("Content-Type", "text/html; charset=UTF-8");
                     m_resp->addHeader("Cache-Control", "max-age=0,no-cache,no-store,must-revalidate");
                     m_resp->addHeader("Pragma", "no-cache");
                     m_resp->addHeader("Expires", "Tue, 01 Jan 1970 00:00:00 GMT");
-                    endReply(parsedBytes, qhttp::ESTATUS_OK);
+                    endHtmlReply(parsedBytes, qhttp::ESTATUS_OK);
                     return;
                 }
 #endif
@@ -5388,14 +5386,13 @@ void HttpHandler::handleGet(bool asHead)
 
                 if (!coverBytes.isEmpty())
                 {
-                    m_resp->addHeader("Content-Type", contentType);
                     m_resp->addHeader("Cache-Control", "max-age=86400");
                     m_resp->addHeader("Access-Control-Allow-Origin", "*");
                     if (asHead) {
                         m_resp->addHeader("Content-Length", QByteArray::number(coverBytes.size()));
-                        endReply(QByteArray(), qhttp::ESTATUS_OK);
+                        endReply(QByteArray(), QString::fromUtf8(contentType), qhttp::ESTATUS_OK);
                     } else {
-                        endReply(coverBytes, qhttp::ESTATUS_OK);
+                        endReply(coverBytes, QString::fromUtf8(contentType), qhttp::ESTATUS_OK);
                     }
                     return;
                 }
@@ -6707,7 +6704,7 @@ void HttpHandler::endReply(QByteArray body, const QString &contentType, qhttp::T
         if (!skipCleanup)
             body.append("\n");
 
-        if (!contentType.isEmpty())
+        if (!contentType.isEmpty() && !m_resp->headers().has("Content-Type"))
             m_resp->addHeader("Content-Type", contentType.toUtf8());
 
         if (!body.isEmpty() && (!m_resp->headers().has("Content-Length") || !skipCleanup))
