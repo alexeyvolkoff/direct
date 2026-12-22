@@ -2304,6 +2304,99 @@
   let unsubPrompts = null;
   let unsubKnowledge = null;
   let unsubChatMeta = null;
+  let unsubMessages = null;
+
+  function mapHistoryToUiMessages(historyList) {
+    if (!Array.isArray(historyList) || !historyList.length) return [];
+    return historyList.map((m) => {
+      const parts = [
+        {
+          type: "text",
+          text: typeof m.content === "string" ? m.content : JSON.stringify(m.content || ""),
+        },
+      ];
+      if (m.facts) {
+        parts.unshift({ type: "data-facts", data: { facts: m.facts } });
+      }
+      if (m.newFact) {
+        parts.unshift({ type: "data-new-fact", data: { fact: m.newFact } });
+      }
+      if (Array.isArray(m.sources) && m.sources.length) {
+        const seenSourceUrls = new Set();
+        for (const s of m.sources) {
+          if (!s) continue;
+          const isStr = typeof s === "string";
+          let rawVal = isStr ? s : (s.fullPath || s.path || s.document_id || s.url || "");
+          if (rawVal.startsWith("http://") || rawVal.startsWith("https://")) {
+            try {
+              const u = new URL(rawVal);
+              rawVal = decodeURIComponent(u.pathname);
+            } catch (_) {
+              rawVal = rawVal.replace(/^https?:\/\/[^\/]+/, "");
+            }
+          }
+          const url = isStr ? rawVal : (s.url && !s.url.includes("onmydisk.net") ? s.url : rawVal);
+          if (seenSourceUrls.has(url || rawVal)) continue;
+          seenSourceUrls.add(url || rawVal);
+          const fullPath = isStr ? rawVal : (s.fullPath || s.path || s.document_id || rawVal);
+          const path = isStr ? rawVal : (s.path || s.fullPath || s.document_id || rawVal);
+          const title = isStr ? rawVal.split("/").pop() : (s.title || path.split("/").pop() || rawVal);
+          parts.push({
+            type: "source-url",
+            sourceId: isStr ? rawVal : (s.path || s.url || s.fullPath || Math.random().toString()),
+            url,
+            title,
+            mimetype: isStr ? "" : s.mimetype,
+            owner: isStr ? "" : s.owner,
+            fullPath,
+            path,
+            document_id: isStr ? rawVal : (s.document_id || fullPath || path),
+            linkId: isStr ? "" : (s.linkId || ""),
+            size: isStr ? 0 : (s.size || 0),
+          });
+        }
+      }
+      if (m.image) {
+        const textIdx = parts.findIndex((p) => p.type === "text");
+        if (textIdx >= 0) {
+          parts.splice(textIdx, 0, { type: "data-image", data: m.image });
+        } else {
+          parts.unshift({ type: "data-image", data: m.image });
+        }
+      }
+      const restoredMeta = {};
+      if (m.workerInfo) restoredMeta.workerInfo = m.workerInfo;
+      if (m.hordeMeta) restoredMeta.hordeMeta = m.hordeMeta;
+      return {
+        id: String(m.nonce || m.timestamp || Math.random().toString(36).slice(2)),
+        nonce: m.nonce ? String(m.nonce) : null,
+        timestamp: m.timestamp || null,
+        role: m.role === "assistant" ? "assistant" : "user",
+        parts,
+        ...(Object.keys(restoredMeta).length ? { metadata: restoredMeta } : {}),
+      };
+    });
+  }
+
+  function hasSyncedMessagesDelta(currentUiMsgs, nextHistory) {
+    const cur = Array.isArray(currentUiMsgs) ? currentUiMsgs : [];
+    const nxt = Array.isArray(nextHistory) ? nextHistory : [];
+    if (cur.length !== nxt.length) return true;
+    for (let i = 0; i < nxt.length; i++) {
+      const c = cur[i];
+      const n = nxt[i];
+      const cRole = c?.role === "assistant" ? "assistant" : "user";
+      const nRole = n?.role === "assistant" ? "assistant" : "user";
+      if (cRole !== nRole) return true;
+      const cText = (c?.parts || []).filter((p) => p?.type === "text").map((p) => p.text || "").join("");
+      const nText = typeof n?.content === "string" ? n.content : JSON.stringify(n?.content || "");
+      if (cText !== nText) return true;
+      const cHasImg = Boolean((c?.parts || []).some((p) => p?.type === "data-image" && p.data));
+      const nHasImg = Boolean(n?.image);
+      if (cHasImg !== nHasImg) return true;
+    }
+    return false;
+  }
 
   async function loadImageBlob(data) {
     const key = data?.path || data?.url;
@@ -2881,6 +2974,10 @@
   }
 
   async function initChatSession(id) {
+    if (unsubMessages) {
+      unsubMessages();
+      unsubMessages = null;
+    }
     if (!id || !chatStore || !httpDrive) {
       isChatLoading = false;
       return;
@@ -3031,79 +3128,28 @@
       chat = new Chat({ id, transport });
 
       if (history && history.length) {
-        chat.state.setMessages(
-          history.map((m) => {
-            const parts = [
-              {
-                type: "text",
-                text: typeof m.content === "string" ? m.content : JSON.stringify(m.content || ""),
-              },
-            ];
-            if (m.facts) {
-              parts.unshift({ type: "data-facts", data: { facts: m.facts } });
-            }
-            if (m.newFact) {
-              parts.unshift({ type: "data-new-fact", data: { fact: m.newFact } });
-            }
-            if (Array.isArray(m.sources) && m.sources.length) {
-              const seenSourceUrls = new Set();
-              for (const s of m.sources) {
-                if (!s) continue;
-                const isStr = typeof s === "string";
-                let rawVal = isStr ? s : (s.fullPath || s.path || s.document_id || s.url || "");
-                if (rawVal.startsWith("http://") || rawVal.startsWith("https://")) {
-                  try {
-                    const u = new URL(rawVal);
-                    rawVal = decodeURIComponent(u.pathname);
-                  } catch (_) {
-                    rawVal = rawVal.replace(/^https?:\/\/[^\/]+/, "");
-                  }
-                }
-                const url = isStr ? rawVal : (s.url && !s.url.includes("onmydisk.net") ? s.url : rawVal);
-                if (seenSourceUrls.has(url || rawVal)) continue;
-                seenSourceUrls.add(url || rawVal);
-                const fullPath = isStr ? rawVal : (s.fullPath || s.path || s.document_id || rawVal);
-                const path = isStr ? rawVal : (s.path || s.fullPath || s.document_id || rawVal);
-                const title = isStr ? rawVal.split("/").pop() : (s.title || path.split("/").pop() || rawVal);
-                parts.push({
-                  type: "source-url",
-                  sourceId: isStr ? rawVal : (s.path || s.url || s.fullPath || Math.random().toString()),
-                  url,
-                  title,
-                  mimetype: isStr ? "" : s.mimetype,
-                  owner: isStr ? "" : s.owner,
-                  fullPath,
-                  path,
-                  document_id: isStr ? rawVal : (s.document_id || fullPath || path),
-                  linkId: isStr ? "" : (s.linkId || ""),
-                  size: isStr ? 0 : (s.size || 0),
-                });
-              }
-            }
-            if (m.image) {
-              const textIdx = parts.findIndex((p) => p.type === "text");
-              if (textIdx >= 0) {
-                parts.splice(textIdx, 0, { type: "data-image", data: m.image });
-              } else {
-                parts.unshift({ type: "data-image", data: m.image });
-              }
-            }
-            const restoredMeta = {};
-            if (m.workerInfo) restoredMeta.workerInfo = m.workerInfo;
-            if (m.hordeMeta) restoredMeta.hordeMeta = m.hordeMeta;
-            return {
-              id: String(m.nonce || m.timestamp || Math.random().toString(36).slice(2)),
-              nonce: m.nonce ? String(m.nonce) : null,
-              timestamp: m.timestamp || null,
-              role: m.role === "assistant" ? "assistant" : "user",
-              parts,
-              ...(Object.keys(restoredMeta).length ? { metadata: restoredMeta } : {}),
-            };
-          })
-        );
+        chat.state.setMessages(mapHistoryToUiMessages(history));
 
         // Восстанавливаем карточки приаттаченных документов
         reconstructAttachedCards();
+      }
+
+      // Live cross-device / delayed GunDB relay sync: if messages arrive after initial open
+      // (cold chat created on another device, slow relay, or another device sending a reply),
+      // merge them seamlessly without requiring the user to switch chats back and forth.
+      if (chatStore && typeof chatStore.onMessagesChanged === "function") {
+        unsubMessages = chatStore.onMessagesChanged(id, (syncedHistory) => {
+          const busy = isStreaming || chat?.status === "submitted" || chat?.status === "streaming";
+          if (sessionLoadId !== currentSessionLoadId || chatId !== id || !chat || busy) return;
+          if (!hasSyncedMessagesDelta(chat.messages, syncedHistory)) return;
+          const prevCount = Array.isArray(chat.messages) ? chat.messages.length : 0;
+          chat.state.setMessages(mapHistoryToUiMessages(syncedHistory));
+          chat = chat;
+          reconstructAttachedCards();
+          if (prevCount === 0 || shouldAutoScroll) {
+            tick().then(() => scrollToBottom(false));
+          }
+        });
       }
 
       await tick();
@@ -3557,6 +3603,14 @@
     if (unsubChatMeta) {
       unsubChatMeta();
       unsubChatMeta = null;
+    }
+    if (unsubKnowledge) {
+      unsubKnowledge();
+      unsubKnowledge = null;
+    }
+    if (unsubMessages) {
+      unsubMessages();
+      unsubMessages = null;
     }
     if (mutationObserver) {
       mutationObserver.disconnect();

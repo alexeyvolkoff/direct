@@ -186,6 +186,20 @@ export class ChatStore {
     this._promptsListener = null;
     this._promptsNotifyTimer = null;
     this._autoIntentCache = new Map();
+    this._chatSoulListeners = new Map();
+    this._messageStreams = new Map();
+    this._lastResyncTs = 0;
+    this._boundResync = null;
+    if (typeof window !== "undefined") {
+      this._boundResync = () => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        this._resyncOnWake();
+      };
+      window.addEventListener("online", this._boundResync);
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", this._boundResync);
+      }
+    }
   }
 
   get ready() {
@@ -253,19 +267,17 @@ export class ChatStore {
     }
   }
 
-  _subscribeChats() {
+  _fetchChatsSnapshot() {
     const rootNode = this.gun.get("chats_" + this.tokenHash);
-
-    // Initial load: fetch all keys and resolve souls
     rootNode.once((data) => {
       if (!data) return;
       for (const k of Object.keys(data)) {
         if (k === "_" || !k) continue;
         const item = data[k];
-        if (item && typeof item === "object" && item["#"]) {
-          this.gun.get(item["#"]).once((resolved) => {
-            if (resolved) this._processChatRecord(resolved, k);
-          });
+        if (item === null) {
+          this._processChatRecord(null, k);
+        } else if (item && typeof item === "object" && item["#"]) {
+          this._watchChatSoul(k, item["#"]);
         } else if (item && typeof item === "object") {
           this._processChatRecord(item, k);
         } else {
@@ -275,14 +287,57 @@ export class ChatStore {
         }
       }
     });
+  }
 
-    // Real-time map listener
+  _watchChatSoul(chatKey, soul) {
+    if (!chatKey || !soul) return;
+    const prev = this._chatSoulListeners.get(chatKey);
+    if (prev && prev.soul === soul) {
+      // Already watching live updates on this soul; do a lightweight once poke to pull latest
+      try {
+        this.gun.get(soul).once((resolved) => {
+          if (resolved) this._processChatRecord(resolved, chatKey);
+        });
+      } catch (_) {}
+      return;
+    }
+    if (prev && prev.chain) {
+      try { prev.chain.off?.(); } catch (_) {}
+    }
+    const chain = this.gun.get(soul).on((resolved) => {
+      if (resolved !== undefined) this._processChatRecord(resolved, chatKey);
+    });
+    this._chatSoulListeners.set(chatKey, { soul, chain });
+  }
+
+  _resyncOnWake() {
+    const now = Date.now();
+    if (now - this._lastResyncTs < 4000) return;
+    this._lastResyncTs = now;
+    if (this._listener) {
+      try { this._fetchChatsSnapshot(); } catch (_) {}
+    }
+    for (const chatId of this._messageStreams.keys()) {
+      this._fetchMessagesSnapshot(chatId).catch(() => {});
+    }
+  }
+
+  _subscribeChats() {
+    const rootNode = this.gun.get("chats_" + this.tokenHash);
+
+    // Initial load: fetch all keys and resolve souls
+    this._fetchChatsSnapshot();
+
+    // Real-time map listener (handles additions, live soul updates, and cross-device deletes)
     this._listener = rootNode.map().on((val, key) => {
+      if (!key || key === "_") return;
+      if (val === null) {
+        this._processChatRecord(null, key);
+        return;
+      }
       if (!val) return;
       if (val["#"]) {
-        this.gun.get(val["#"]).once((resolved) => {
-          if (resolved) this._processChatRecord(resolved, key);
-        });
+        this._watchChatSoul(key, val["#"]);
       } else {
         this._processChatRecord(val, key);
       }
@@ -477,55 +532,150 @@ export class ChatStore {
     this._notify(true);
   }
 
-  async getMessages(chatId) {
-    await this.ready;
+  _toMessageTime(ts) {
+    if (!ts) return 0;
+    if (typeof ts === "number") return ts;
+    const num = Number(ts);
+    if (!isNaN(num) && !String(ts).includes("-") && !String(ts).includes("T")) return num;
+    const d = new Date(ts).getTime();
+    return isNaN(d) ? 0 : d;
+  }
+
+  async _decodeGunMessage(val, nonce) {
+    if (!val || typeof val !== "object") return null;
+    let source = val;
+    if ("#" in source && Object.keys(source).filter((k) => k !== "_").length === 1) {
+      const resolved = await getWithTimeout(this.gun.get(source["#"]), 2000);
+      if (!resolved || typeof resolved !== "object") return null;
+      source = resolved;
+    }
+    let raw = { ...source };
+    delete raw._;
+    raw = await resolveGunLinks(raw, this.gun);
+    raw = deserializeFromGun(raw);
+    if (raw.content && raw.content.encrypted) {
+      try {
+        raw.content = await this.crypto.decrypt(raw.content);
+      } catch (e) {
+        raw.content = raw.content?.ciphertext ? "[unable to decrypt]" : raw.content;
+      }
+    }
+    if (raw.sender && !raw.role) raw.role = raw.sender;
+    const hasContent = raw.content && (typeof raw.content === "string" ? raw.content.trim().length > 0 : true);
+    const hasMedia = raw.image || raw.facts || raw.newFact || raw.sources || raw.diffs;
+    const isSystemEvent = ["delete", "removechat"].includes(raw.type);
+    if (!hasContent && !hasMedia && !isSystemEvent && !raw.role) return null;
+    const mNonce = String(raw.nonce || nonce);
+    return { ...raw, nonce: mNonce };
+  }
+
+  _mergeMessageIntoCache(chatId, decoded) {
+    if (!chatId || !decoded) return false;
     const cached = this._getCachedMessages(chatId);
+    const mNonce = String(decoded.nonce);
+    const idx = cached.findIndex((m) => String(m.nonce) === mNonce);
+    let changed = false;
+    if (idx >= 0) {
+      const merged = { ...cached[idx], ...decoded, nonce: mNonce };
+      if (
+        merged.content !== cached[idx].content ||
+        merged.timestamp !== cached[idx].timestamp ||
+        merged.role !== cached[idx].role ||
+        Boolean(merged.image) !== Boolean(cached[idx].image) ||
+        Boolean(merged.sources) !== Boolean(cached[idx].sources)
+      ) {
+        cached[idx] = merged;
+        changed = true;
+      }
+    } else {
+      cached.push(decoded);
+      changed = true;
+    }
+    if (changed) {
+      cached.sort((a, b) => this._toMessageTime(a.timestamp) - this._toMessageTime(b.timestamp));
+      this._setCachedMessages(chatId, cached);
+    }
+    return changed;
+  }
 
-    const toTime = (ts) => {
-      if (!ts) return 0;
-      if (typeof ts === "number") return ts;
-      const num = Number(ts);
-      if (!isNaN(num) && !String(ts).includes("-") && !String(ts).includes("T")) return num;
-      const d = new Date(ts).getTime();
-      return isNaN(d) ? 0 : d;
+  _removeMessageFromCache(chatId, nonce) {
+    if (!chatId || !nonce) return false;
+    const strNonce = String(nonce);
+    const cached = this._getCachedMessages(chatId);
+    const next = cached.filter((m) => String(m.nonce || m.id) !== strNonce);
+    if (next.length !== cached.length) {
+      this._setCachedMessages(chatId, next);
+      return true;
+    }
+    return false;
+  }
+
+  _notifyMessageSubscribers(chatId, immediate = false) {
+    const stream = this._messageStreams.get(chatId);
+    if (!stream || stream.callbacks.size === 0) return;
+    if (stream.notifyTimer) {
+      clearTimeout(stream.notifyTimer);
+      stream.notifyTimer = null;
+    }
+    const fire = () => {
+      const current = this._messageStreams.get(chatId);
+      if (!current || current.callbacks.size === 0) return;
+      const list = this._getCachedMessages(chatId);
+      for (const cb of current.callbacks) {
+        try { cb(list); } catch (e) { console.warn("[chat-store] onMessagesChanged cb error:", e); }
+      }
     };
+    if (immediate) {
+      fire();
+    } else {
+      stream.notifyTimer = setTimeout(fire, 60);
+    }
+  }
 
+  async _ingestRemoteMessage(chatId, val, key) {
+    if (!key || key === "_") return false;
+    if (val === null) {
+      const removed = this._removeMessageFromCache(chatId, key);
+      if (removed) this._notifyMessageSubscribers(chatId);
+      return removed;
+    }
+    if (!val || typeof val !== "object") return false;
     try {
-      const nodeData = await getWithTimeout(this.gun.get("chat_messages_" + chatId), 1800);
-      if (nodeData) {
-        const keys = Object.keys(nodeData).filter((k) => k !== "_");
+      await this.ready;
+      const decoded = await this._decodeGunMessage(val, key);
+      if (!decoded) return false;
+      const changed = this._mergeMessageIntoCache(chatId, decoded);
+      if (changed) this._notifyMessageSubscribers(chatId);
+      return changed;
+    } catch (e) {
+      console.warn("[chat-store] message ingest failed:", chatId, key, e);
+      return false;
+    }
+  }
+
+  async _fetchMessagesSnapshot(chatId, rootTimeoutMs = 2200, itemTimeoutMs = 1800) {
+    await this.ready;
+    let changedAny = false;
+    try {
+      const msgRoot = this.gun.get("chat_messages_" + chatId);
+      const nodeData = await getWithTimeout(msgRoot, rootTimeoutMs);
+      if (nodeData && typeof nodeData === "object") {
+        const keys = Object.keys(nodeData).filter((k) => k && k !== "_");
         if (keys.length) {
           await Promise.allSettled(
             keys.map(async (nonce) => {
-              const val = await getWithTimeout(this.gun.get("chat_messages_" + chatId).get(nonce), 1500);
+              const rawEntry = nodeData[nonce];
+              if (rawEntry === null) {
+                if (this._removeMessageFromCache(chatId, nonce)) changedAny = true;
+                return;
+              }
+              const val = (rawEntry && typeof rawEntry === "object" && !("#" in rawEntry))
+                ? rawEntry
+                : await getWithTimeout(msgRoot.get(nonce), itemTimeoutMs);
               if (val) {
-                try {
-                  let raw = { ...val };
-                  delete raw._;
-                  raw = await resolveGunLinks(raw, this.gun);
-                  raw = deserializeFromGun(raw);
-                  if (raw.content && raw.content.encrypted) {
-                    try {
-                      raw.content = await this.crypto.decrypt(raw.content);
-                    } catch (e) {
-                      raw.content = raw.content?.ciphertext ? "[unable to decrypt]" : raw.content;
-                    }
-                  }
-                  if (raw.sender && !raw.role) raw.role = raw.sender;
-                  const hasContent = raw.content && (typeof raw.content === "string" ? raw.content.trim().length > 0 : true);
-                  const hasMedia = raw.image || raw.facts || raw.newFact || raw.sources || raw.diffs;
-                  const isSystemEvent = ["delete", "removechat"].includes(raw.type);
-                  if (hasContent || hasMedia || isSystemEvent || raw.role) {
-                    const mNonce = String(raw.nonce || nonce);
-                    const idx = cached.findIndex((m) => String(m.nonce) === mNonce);
-                    if (idx >= 0) {
-                      cached[idx] = { ...cached[idx], ...raw, nonce: mNonce };
-                    } else {
-                      cached.push({ ...raw, nonce: mNonce });
-                    }
-                  }
-                } catch (e) {
-                  console.warn("[chat-store] message parse failed:", nonce, e);
+                const decoded = await this._decodeGunMessage(val, nonce);
+                if (decoded && this._mergeMessageIntoCache(chatId, decoded)) {
+                  changedAny = true;
                 }
               }
             })
@@ -535,10 +685,123 @@ export class ChatStore {
     } catch (e) {
       console.warn("[chat-store] remote message fetch fallback to local cache:", e);
     }
+    if (changedAny) {
+      this._notifyMessageSubscribers(chatId);
+    }
+    return this._getCachedMessages(chatId);
+  }
 
-    cached.sort((a, b) => toTime(a.timestamp) - toTime(b.timestamp));
-    this._setCachedMessages(chatId, cached);
-    return cached;
+  onMessagesChanged(chatId, cb) {
+    if (!chatId || typeof cb !== "function") return () => {};
+    let stream = this._messageStreams.get(chatId);
+    if (!stream) {
+      const msgRoot = this.gun.get("chat_messages_" + chatId);
+      const soulListeners = new Map();
+      stream = {
+        callbacks: new Set(),
+        notifyTimer: null,
+        soulListeners,
+        chain: null,
+      };
+      this._messageStreams.set(chatId, stream);
+
+      // Real-time listener for incoming/updated/deleted messages from any device or slow Gun relay
+      stream.chain = msgRoot.map().on((val, key) => {
+        if (!key || key === "_") return;
+        if (val === null) {
+          this._ingestRemoteMessage(chatId, null, key);
+          return;
+        }
+        if (!val) return;
+        if (typeof val === "object" && val["#"] && Object.keys(val).filter((k) => k !== "_").length === 1) {
+          const soul = val["#"];
+          const prev = soulListeners.get(key);
+          if (!prev || prev.soul !== soul) {
+            if (prev && prev.chain) {
+              try { prev.chain.off?.(); } catch (_) {}
+            }
+            const sChain = this.gun.get(soul).on((resolved) => {
+              if (resolved !== undefined) {
+                this._ingestRemoteMessage(chatId, resolved, key);
+              }
+            });
+            soulListeners.set(key, { soul, chain: sChain });
+          }
+          return;
+        }
+        this._ingestRemoteMessage(chatId, val, key);
+      });
+
+      // Kick off an explicit snapshot fetch to wake cold Gun nodes on the relay
+      this._fetchMessagesSnapshot(chatId, 2500, 1800).catch(() => {});
+    }
+
+    stream.callbacks.add(cb);
+
+    return () => {
+      const cur = this._messageStreams.get(chatId);
+      if (!cur) return;
+      cur.callbacks.delete(cb);
+      if (cur.callbacks.size === 0) {
+        if (cur.notifyTimer) clearTimeout(cur.notifyTimer);
+        if (cur.chain) {
+          try { cur.chain.off?.(); } catch (_) {}
+        }
+        for (const s of cur.soulListeners.values()) {
+          try { s.chain?.off?.(); } catch (_) {}
+        }
+        cur.soulListeners.clear();
+        this._messageStreams.delete(chatId);
+      }
+    };
+  }
+
+  async getMessages(chatId) {
+    await this.ready;
+    const initialCached = this._getCachedMessages(chatId);
+
+    // If local cache is empty (cold chat created on another device), attach a live
+    // collector so slow/chunked Gun relay replies settle cleanly on the FIRST open
+    // instead of timing out with `[]` and requiring a re-click.
+    if (initialCached.length === 0) {
+      await new Promise((resolve) => {
+        let settled = false;
+        let settleTimer = null;
+        let maxTimer = null;
+        let unsub = null;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (settleTimer) clearTimeout(settleTimer);
+          if (maxTimer) clearTimeout(maxTimer);
+          if (unsub) {
+            try { unsub(); } catch (_) {}
+          }
+          resolve();
+        };
+
+        unsub = this.onMessagesChanged(chatId, (list) => {
+          if (Array.isArray(list) && list.length > 0) {
+            if (settleTimer) clearTimeout(settleTimer);
+            settleTimer = setTimeout(finish, 320);
+          }
+        });
+
+        // Also await snapshot fetch; if it immediately brings messages, settle after short window
+        this._fetchMessagesSnapshot(chatId, 2800, 1800).then((list) => {
+          if (Array.isArray(list) && list.length > 0) {
+            if (settleTimer) clearTimeout(settleTimer);
+            settleTimer = setTimeout(finish, 260);
+          }
+        }).catch(() => {});
+
+        maxTimer = setTimeout(finish, 3200);
+      });
+      return this._getCachedMessages(chatId);
+    }
+
+    // Warm chat: quickly merge any remote updates without blocking long
+    return this._fetchMessagesSnapshot(chatId, 1500, 1400);
   }
 
   async addMessage(chatId, msg) {
@@ -1439,6 +1702,27 @@ export class ChatStore {
     if (this._promptsListener) {
       try { this._promptsListener.off?.(); } catch (_) {}
       this._promptsListener = null;
+    }
+    for (const s of this._chatSoulListeners.values()) {
+      try { s.chain?.off?.(); } catch (_) {}
+    }
+    this._chatSoulListeners.clear();
+    for (const stream of this._messageStreams.values()) {
+      if (stream.notifyTimer) clearTimeout(stream.notifyTimer);
+      try { stream.chain?.off?.(); } catch (_) {}
+      for (const s of stream.soulListeners.values()) {
+        try { s.chain?.off?.(); } catch (_) {}
+      }
+      stream.soulListeners.clear();
+      stream.callbacks.clear();
+    }
+    this._messageStreams.clear();
+    if (this._boundResync && typeof window !== "undefined") {
+      window.removeEventListener("online", this._boundResync);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", this._boundResync);
+      }
+      this._boundResync = null;
     }
   }
 }
