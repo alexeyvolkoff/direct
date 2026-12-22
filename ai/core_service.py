@@ -10605,7 +10605,7 @@ async def generate_krea_video(
         if "audio:" not in low and "soundscape" not in low:
             return (
                 p_txt
-                + "\n\nAudio: Realistic natural ambient room tone and environmental stereo foley synchronized with every movement, subtle fabric rustle and natural breathing. No background music, no text, no watermarks."
+                + "\n\nAudio: Realistic natural ambient room tone and environmental stereo foley synchronized with every movement, subtle fabric rustle and natural breathing. Pure diegetic room audio only."
             )
         return p_txt
 
