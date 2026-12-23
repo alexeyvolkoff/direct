@@ -15,6 +15,7 @@
 import { writable } from "svelte/store";
 import { getGatewayBase } from "./omd-key.js";
 import { WebRTCDataChannelDrive } from "./webrtc-drive.js";
+import { setGlobalContentMode } from "./content-mode.js";
 
 export const AI_NODE_AGREEMENT_VERSION = "1.0";
 
@@ -300,6 +301,9 @@ export function hydrateAiNodeState() {
 export function setAiNodeChoice(choice) {
   if (typeof localStorage !== "undefined") {
     localStorage.setItem(CHOICE_KEY, choice);
+    if (choice === AI_NODE_MODE_HORDE && !localStorage.getItem("onmychat_mode")) {
+      setGlobalContentMode("fun");
+    }
   }
   aiNodeStore.update((s) => ({ ...s, choice }));
 }
@@ -308,6 +312,9 @@ export function setAiMode(mode) {
   const m = [AI_MODE_LOCAL, AI_MODE_HYBRID, AI_MODE_HORDE, AI_MODE_AGENTIC].includes(mode) ? mode : AI_MODE_LOCAL;
   if (typeof localStorage !== "undefined") {
     localStorage.setItem(AI_MODE_KEY, m);
+    if (m === AI_MODE_HORDE && !localStorage.getItem("onmychat_mode")) {
+      setGlobalContentMode("fun");
+    }
   }
   aiNodeStore.update((s) => ({ ...s, aiMode: m }));
 }

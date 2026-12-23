@@ -2,10 +2,39 @@ import { writable, get } from "svelte/store";
 
 const STORAGE_KEY = "onmychat_mode";
 
+function isHordeDefaultCandidate() {
+    if (typeof window === "undefined") return false;
+    try {
+        const ref = (typeof document !== "undefined" ? document.referrer || "" : "").toLowerCase();
+        if (ref.includes("aihorde.net") || ref.includes("stablehorde.net")) return true;
+        const params = new URLSearchParams(window.location?.search || "");
+        const src = (params.get("utm_source") || params.get("ref") || params.get("via") || "").toLowerCase();
+        if (src.includes("horde")) return true;
+        const acqRaw = localStorage.getItem("direct_acq_v1");
+        if (acqRaw) {
+            const acq = JSON.parse(acqRaw);
+            const rh = String(acq?.ref_host || acq?.utm_source || "").toLowerCase();
+            if (rh === "aihorde.net" || rh.includes("horde")) return true;
+        }
+        const aiChoice = (localStorage.getItem("omd_ai_node_choice") || "").toLowerCase();
+        const aiMode = (localStorage.getItem("omd_ai_mode") || "").toLowerCase();
+        if (aiChoice === "horde" || aiMode === "horde") return true;
+    } catch {
+        // ignore storage/URL errors
+    }
+    return false;
+}
+
 function readInitialMode() {
     if (typeof window === "undefined") return "work";
     try {
-        return localStorage.getItem(STORAGE_KEY) === "fun" ? "fun" : "work";
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved === "fun" || saved === "work") return saved;
+        if (isHordeDefaultCandidate()) {
+            localStorage.setItem(STORAGE_KEY, "fun");
+            return "fun";
+        }
+        return "work";
     } catch {
         return "work";
     }

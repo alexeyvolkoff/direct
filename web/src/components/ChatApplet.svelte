@@ -124,9 +124,7 @@
   let renamingChatId = null;  let renamingTitle = "";
   let chatMenuOpenId = null;
 
-  let contentMode = typeof localStorage !== "undefined"
-    ? localStorage.getItem("onmychat_mode") || "work"
-    : "work";
+  let contentMode = $contentModeStore || "work";
   $: if ($contentModeStore && $contentModeStore !== contentMode) {
     contentMode = $contentModeStore;
   }
