@@ -10173,7 +10173,7 @@
                 <div class="rn-error-msg">{renderNodeError}</div>
               {/if}
               <div class="rn-template-link">
-                <a href="https://cloud.vast.ai/create/?template_id=45168425ef72cf5b06238f627a8f5dc2" target="_blank" rel="noopener noreferrer">
+                <a href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935" target="_blank" rel="noopener noreferrer">
                   ↗ {$_("krea_render_node_launch_vast", {}, "Launch GPU node on Vast.ai")}
                 </a>
               </div>
