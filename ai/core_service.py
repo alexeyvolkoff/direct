@@ -15974,7 +15974,7 @@ _BUILTIN_UTILITY_LORA_VIDS: dict[str, tuple[int, str]] = {
     _norm_lora_key("minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors"): (3454204, "MiniMax H3 Turbo 8-step"),
 }
 
-_STRATARING_CIVITAI_VID = 3527242  # https://civitai.com/models/3081627 (StrataRing v0.1.7 Workflows)
+_STRATARING_CIVITAI_VID = 3529591  # https://civitai.com/models/3081627 (StrataRing v0.1.7 Workflows)
 
 
 def _comfy_graph_uses_strataring(comfy_graph: dict | None) -> bool:
