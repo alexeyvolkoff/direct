@@ -376,6 +376,15 @@ def get_fun_instruction(ctx=None) -> str:
     """Returns final recency-position instruction for fun/roleplay mode."""
     return "Stay naturally in character and respond with a warm, relaxed, conversational tone."
 
+def get_extra_h3_video_loras(
+    prompt: str,
+    available_loras: list[str],
+    is_uncensored: bool = False,
+) -> list[tuple[str, float]]:
+    """Optional hook returning extra (lora_name, strength) pairs for local MiniMax-H3 workflows."""
+    return []
+
+
 def get_image_fun(ctx=None) -> str:
     """Returns image fun directives (gated to private/owner mode by default; overridden by extensions)."""
     if ctx is not None and (getattr(ctx, "private_mode", False) or getattr(ctx, "trusted_owner", False)):
@@ -9814,6 +9823,7 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         "lora_ref2v_4step": lora_ref2v_4step,
         "lora_unlocked": lora_unlocked,
         "lora_dr34ml4y": lora_dr34ml4y,
+        "loras": list(loras),
     }
     _local_h3_strataring_assets_cache["assets"] = assets
     return assets
@@ -9995,6 +10005,37 @@ async def _generate_video_via_local_strataring_bf16(
             _attached_fun.append((assets["lora_dr34ml4y"], 0.65))
         if _attached_fun:
             logging.info(f"[H3 StrataRing] Fun LoRAs attached: {_attached_fun}")
+
+    if callable(get_extra_h3_video_loras):
+        try:
+            _extra_h3_loras = get_extra_h3_video_loras(
+                prompt,
+                assets.get("loras") or [],
+                is_uncensored=is_uncensored,
+            ) or []
+        except Exception as _eh_err:
+            logging.warning(f"[H3 StrataRing] get_extra_h3_video_loras hook failed: {_eh_err}")
+            _extra_h3_loras = []
+        _attached_extra = []
+        for _ei, _item in enumerate(_extra_h3_loras):
+            if not isinstance(_item, (tuple, list)) or len(_item) < 2:
+                continue
+            _el_name, _el_str = str(_item[0] or "").strip(), float(_item[1])
+            if not _el_name or _el_str <= 0:
+                continue
+            _node_id = f"2_extra_{_ei}"
+            wf[_node_id] = {
+                "class_type": "LoraLoaderModelOnly",
+                "inputs": {
+                    "model": model_src,
+                    "lora_name": _el_name,
+                    "strength_model": _el_str,
+                },
+            }
+            model_src = [_node_id, 0]
+            _attached_extra.append((_el_name, _el_str))
+        if _attached_extra:
+            logging.info(f"[H3 StrataRing] Extra H3 LoRAs attached: {_attached_extra}")
 
     wf["2_shift"] = {
         "class_type": "MiniMaxH3SigmaShift",
