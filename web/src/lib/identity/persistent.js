@@ -360,12 +360,13 @@ export class PersistentIdentity {
     if (resp.status === 410) throw accountDeletedError();
     if (!resp.ok) throw new Error(`Auth failed: ${resp.status}`);
     const data = await resp.json();
-    const { certificate, mainPub, did, profile, googleUser } = data;
+    const { certificate, mainPub, did, profile, googleUser, masterPair } = data;
 
     const omdKey = (profile && profile.omd_key) || data.token || data.omd_key || readLegacyStorage() || generateOmdKey();
 
     this.mainPub = mainPub;
     this.did = did;
+    this.masterPair = (masterPair && masterPair.priv && masterPair.pub === mainPub) ? masterPair : null;
     this.devicePair = devicePair;
     this.certificate = certificate;
     this.deleteToken = data.deleteToken || null;
@@ -430,12 +431,13 @@ export class PersistentIdentity {
       throw new Error(errDetail || `Apple auth failed: ${resp.status}`);
     }
     const data = await resp.json();
-    const { certificate, mainPub, did, profile, appleUser } = data;
+    const { certificate, mainPub, did, profile, appleUser, masterPair } = data;
 
     const omdKey = (profile && profile.omd_key) || data.token || data.omd_key || readLegacyStorage() || generateOmdKey();
 
     this.mainPub = mainPub;
     this.did = did;
+    this.masterPair = (masterPair && masterPair.priv && masterPair.pub === mainPub) ? masterPair : null;
     this.devicePair = devicePair;
     this.certificate = certificate;
     this.deleteToken = data.deleteToken || null;
@@ -1686,7 +1688,7 @@ export class PersistentIdentity {
     try {
       const fetchPromise = fetch(`${hubUrl}/api/devices?mainPub=${encodeURIComponent(this.mainPub)}`)
         .then(r => r.ok ? r.json() : null);
-      const toPromise = new Promise(r => setTimeout(() => r(null), 1200));
+      const toPromise = new Promise(r => setTimeout(() => r(null), 4000));
       const json = await Promise.race([fetchPromise, toPromise]);
       if (json && Array.isArray(json.devices)) {
         let updated = false;

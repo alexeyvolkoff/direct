@@ -209,6 +209,131 @@ function persistMcpKeysStore(next) {
 
 let mcpKeysByDid = loadMcpKeysStore();
 
+// ── Durable OAuth Provider → DID Mapping (Google / Apple) ──────
+// GunDB SEA rejects unsigned writes to `~`-prefixed souls (such as the legacy
+// `~@google:<sub>` / `~@apple:<sub>`), which previously caused every OAuth
+// login to mint a brand-new DID and discard masterPair.priv. Keeping the
+// authoritative mapping + masterPair in a 0600 server-side JSON store ensures
+// all devices of a Google/Apple user converge on one DID and can prove DID
+// ownership during P2P node pairing (Login / PairAuth).
+const PROVIDER_DIDS_FILE = path.join(repoPath, 'provider-dids.json');
+
+function loadProviderDids() {
+  try {
+    if (!fs.existsSync(PROVIDER_DIDS_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(PROVIDER_DIDS_FILE, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch (err) {
+    console.warn('[hub] Could not read provider-dids file:', err?.message || err);
+  }
+  return {};
+}
+
+function persistProviderDids(next) {
+  const tmpFile = PROVIDER_DIDS_FILE + '.tmp';
+  fs.writeFileSync(tmpFile, JSON.stringify(next, null, 2), { mode: 0o600 });
+  fs.renameSync(tmpFile, PROVIDER_DIDS_FILE);
+}
+
+let providerDids = loadProviderDids();
+
+function providerDidKey(provider, sub) {
+  return `${String(provider || '').toLowerCase()}:${String(sub || '').trim()}`;
+}
+
+function getProviderDid(provider, sub) {
+  if (!provider || !sub) return null;
+  const entry = providerDids[providerDidKey(provider, sub)];
+  return (entry && entry.mainPub) ? entry : null;
+}
+
+function saveProviderDid(provider, sub, entry) {
+  if (!provider || !sub || !entry || !entry.mainPub) return;
+  const key = providerDidKey(provider, sub);
+  const cleanPair = (entry.masterPair && entry.masterPair.pub && entry.masterPair.priv)
+    ? {
+        pub: entry.masterPair.pub,
+        priv: entry.masterPair.priv,
+        epub: entry.masterPair.epub || '',
+        epriv: entry.masterPair.epriv || '',
+      }
+    : null;
+  const next = {
+    ...providerDids,
+    [key]: {
+      provider: String(provider).toLowerCase(),
+      sub: String(sub).trim(),
+      mainPub: entry.mainPub,
+      masterPair: cleanPair,
+      email: entry.email || '',
+      name: entry.name || '',
+      createdAt: entry.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    },
+  };
+  try {
+    persistProviderDids(next);
+    providerDids = next;
+  } catch (err) {
+    console.error('[hub] Failed to persist provider-dids file:', err?.message || err);
+  }
+  // Mirror ONLY public (non-secret) metadata to a non-~ GunDB soul for relay replication.
+  try {
+    gun.get(`omd_provider_${String(provider).toLowerCase()}/${String(sub).trim()}`).put({
+      mainPub: entry.mainPub,
+      email: entry.email || '',
+      name: entry.name || '',
+      createdAt: entry.createdAt || Date.now(),
+    });
+  } catch (_) {}
+}
+
+function deleteProviderDid(provider, sub, expectedMainPub = '') {
+  if (!provider || !sub) return;
+  const key = providerDidKey(provider, sub);
+  const cur = providerDids[key];
+  if (cur && (!expectedMainPub || cur.mainPub === expectedMainPub)) {
+    const next = { ...providerDids };
+    delete next[key];
+    try {
+      persistProviderDids(next);
+      providerDids = next;
+    } catch (err) {
+      console.warn('[hub] Failed to update provider-dids file on delete:', err?.message || err);
+    }
+  }
+}
+
+// ── Durable Device Registry Store (per DID) ────────────────────
+// Backed by JSON alongside GunDB `devices:<mainPub>` so /api/devices responds
+// immediately without waiting on a 1000ms GunDB map timeout and survives
+// radata/SEA hiccups.
+const DEVICES_STORE_FILE = path.join(repoPath, 'devices-store.json');
+
+function loadDevicesStore() {
+  try {
+    if (!fs.existsSync(DEVICES_STORE_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(DEVICES_STORE_FILE, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch (err) {
+    console.warn('[hub] Could not read devices-store file:', err?.message || err);
+  }
+  return {};
+}
+
+function persistDevicesStore(next) {
+  try {
+    const tmpFile = DEVICES_STORE_FILE + '.tmp';
+    fs.writeFileSync(tmpFile, JSON.stringify(next, null, 2), { mode: 0o600 });
+    fs.renameSync(tmpFile, DEVICES_STORE_FILE);
+  } catch (err) {
+    console.warn('[hub] Could not persist devices-store file:', err?.message || err);
+  }
+}
+
+let devicesByDid = loadDevicesStore();
+const hydratedDeviceDids = new Set();
+
 function makeDeleteToken(mainPub, provider, subject) {
   const payload = Buffer.from(JSON.stringify({
     m: mainPub,
@@ -664,7 +789,26 @@ async function handlePublishDevice(req, res) {
   };
 
   try {
-    gun.get('~' + mainPub).get('devices').get(linkId).put(data);
+    const existingForDid = (devicesByDid[mainPub] && typeof devicesByDid[mainPub] === 'object')
+      ? devicesByDid[mainPub]
+      : {};
+    const nextDidMap = {
+      ...existingForDid,
+      [linkId]: {
+        linkId: data.linkId,
+        name: data.name,
+        type: data.type,
+        devicePub: data.devicePub,
+        originDevicePub: data.originDevicePub,
+        online: data.online,
+        lastSeen: data.last_seen,
+        capabilities: data.capabilities,
+        deleted: false,
+      },
+    };
+    devicesByDid = { ...devicesByDid, [mainPub]: nextDidMap };
+    persistDevicesStore(devicesByDid);
+
     gun.get('devices:' + mainPub).get(linkId).put(data);
     console.log(`[hub] Published device for ~${mainPub.slice(0, 10)}...: ${linkId} (${data.name})`);
     return json(res, 200, { ok: true });
@@ -685,7 +829,16 @@ async function handleRemoveDevice(req, res) {
   }
 
   try {
-    gun.get('~' + mainPub).get('devices').get(linkId).put(null);
+    const existingForDid = (devicesByDid[mainPub] && typeof devicesByDid[mainPub] === 'object')
+      ? devicesByDid[mainPub]
+      : {};
+    const nextDidMap = {
+      ...existingForDid,
+      [linkId]: { deleted: true, deletedAt: Date.now() },
+    };
+    devicesByDid = { ...devicesByDid, [mainPub]: nextDidMap };
+    persistDevicesStore(devicesByDid);
+
     gun.get('devices:' + mainPub).get(linkId).put(null);
     console.log(`[hub] Removed device for ~${mainPub.slice(0, 10)}...: ${linkId}`);
     return json(res, 200, { ok: true });
@@ -702,20 +855,20 @@ async function handleGetDevices(req, res) {
     return json(res, 400, { error: 'Missing mainPub' });
   }
 
+  const storedForDid = (devicesByDid[mainPub] && typeof devicesByDid[mainPub] === 'object')
+    ? devicesByDid[mainPub]
+    : null;
   const devsMap = new Map();
-  let answered = false;
+  const deletedIds = new Set();
 
-  const finish = () => {
-    if (answered) return;
-    answered = true;
-    json(res, 200, { ok: true, devices: Array.from(devsMap.values()) });
-  };
-
-  const timeout = setTimeout(finish, 1000);
-
-  try {
-    gun.get('devices:' + mainPub).map().once((v, k) => {
-      if (v && typeof v === 'object' && v.linkId) {
+  if (storedForDid) {
+    for (const [k, v] of Object.entries(storedForDid)) {
+      if (!v || typeof v !== 'object') continue;
+      if (v.deleted === true) {
+        deletedIds.add(k);
+        continue;
+      }
+      if (v.linkId) {
         devsMap.set(v.linkId, {
           linkId: v.linkId,
           name: v.name || v.linkId,
@@ -723,16 +876,62 @@ async function handleGetDevices(req, res) {
           devicePub: v.devicePub || v.linkId,
           originDevicePub: v.originDevicePub || '',
           online: v.online !== false,
-          lastSeen: v.last_seen || v.lastSeen || Date.now(),
+          lastSeen: v.lastSeen || v.last_seen || Date.now(),
           capabilities: v.capabilities || 'files',
         });
+      }
+    }
+  }
+
+  if (hydratedDeviceDids.has(mainPub)) {
+    return json(res, 200, { ok: true, devices: Array.from(devsMap.values()) });
+  }
+
+  let answered = false;
+  let mergedFromGun = false;
+
+  const finish = () => {
+    if (answered) return;
+    answered = true;
+    hydratedDeviceDids.add(mainPub);
+    if (mergedFromGun && devsMap.size > 0) {
+      const nextDidMap = { ...(storedForDid || {}) };
+      for (const [lid, dev] of devsMap.entries()) {
+        nextDidMap[lid] = { ...dev, deleted: false };
+      }
+      devicesByDid = { ...devicesByDid, [mainPub]: nextDidMap };
+      persistDevicesStore(devicesByDid);
+    }
+    json(res, 200, { ok: true, devices: Array.from(devsMap.values()) });
+  };
+
+  const timeout = setTimeout(finish, 500);
+
+  try {
+    gun.get('devices:' + mainPub).map().once((v, k) => {
+      if (v && typeof v === 'object' && v.linkId && !deletedIds.has(v.linkId)) {
+        const prev = devsMap.get(v.linkId);
+        const ts = v.last_seen || v.lastSeen || 0;
+        if (!prev || ts > (prev.lastSeen || 0)) {
+          devsMap.set(v.linkId, {
+            linkId: v.linkId,
+            name: v.name || v.linkId,
+            type: v.type || 'desktop',
+            devicePub: v.devicePub || v.linkId,
+            originDevicePub: v.originDevicePub || '',
+            online: v.online !== false,
+            lastSeen: ts || Date.now(),
+            capabilities: v.capabilities || 'files',
+          });
+          mergedFromGun = true;
+        }
       }
     });
   } catch (err) {
     if (!answered) {
       answered = true;
       clearTimeout(timeout);
-      json(res, 500, { error: err.message, devices: [] });
+      json(res, 500, { error: err.message, devices: Array.from(devsMap.values()) });
     }
   }
 }
@@ -1013,28 +1212,52 @@ async function handleGoogleLink(req, res) {
   try { googleUser = await verifyGoogleToken(idToken); }
   catch (e) { return json(res, 401, { error: 'Google auth failed: ' + e.message }); }
 
-  const mappingKey = '~@google:' + googleUser.sub;
-  let existing = await gunOnce(mappingKey);
+  const gunMappingKey = 'omd_provider_google/' + googleUser.sub;
+  let existing = getProviderDid('google', googleUser.sub);
+  if (!existing) {
+    const gunExisting = await gunOnce(gunMappingKey);
+    if (gunExisting && gunExisting.mainPub) existing = gunExisting;
+  }
+  if (!existing) {
+    const legacyExisting = await gunOnce('~@google:' + googleUser.sub);
+    if (legacyExisting && legacyExisting.mainPub) existing = legacyExisting;
+  }
 
   // A deleted DID leaves a tombstone. The provider token proves ownership of
   // this Google subject, so discard the stale mapping and create a fresh
   // identity instead of locking the user out forever.
   if (existing && existing.mainPub && await isDidDeleted(existing.mainPub)) {
     console.log('[auth] discarding tombstoned Google mapping:', existing.mainPub);
-    await gunPut(mappingKey, null);
+    deleteProviderDid('google', googleUser.sub, existing.mainPub);
+    await deleteNodeIfMatches(gunMappingKey, existing.mainPub);
     existing = null;
   }
 
   let mainPub;
+  let masterPair = null;
   if (existing && existing.mainPub) {
     mainPub = existing.mainPub;
+    masterPair = (existing.masterPair && existing.masterPair.pub === mainPub && existing.masterPair.priv)
+      ? existing.masterPair
+      : null;
     if (clientMainPub && clientMainPub !== mainPub)
       return json(res, 409, { error: 'Account linked to a different identity' });
+    // Ensure durable store is synced (e.g. if hydrated from GunDB fallback or name/email changed)
+    if (!getProviderDid('google', googleUser.sub) || existing.email !== googleUser.email || existing.name !== googleUser.name) {
+      saveProviderDid('google', googleUser.sub, {
+        mainPub,
+        masterPair,
+        email: googleUser.email || existing.email || '',
+        name: googleUser.name || existing.name || '',
+        createdAt: existing.createdAt || Date.now(),
+      });
+    }
   } else {
-    const masterPair = await Gun.SEA.pair();
+    masterPair = await Gun.SEA.pair();
     mainPub = masterPair.pub;
-    gun.get(mappingKey).put({
+    saveProviderDid('google', googleUser.sub, {
       mainPub,
+      masterPair,
       email: googleUser.email,
       name: googleUser.name,
       createdAt: Date.now(),
@@ -1109,20 +1332,16 @@ async function handleGoogleLink(req, res) {
     omd_key: omdKey,
   };
 
-  // Seed / update Gun profile
-  gun.get('~' + mainPub).get('profile').put({
-    user: googleHandle,
-    name: googleName,
-    email: googleEmail,
-    image: googlePic,
-    omd_key: omdKey,
-    updatedAt: Date.now(),
-  });
-
   json(res, 200, {
     certificate: cert,
     mainPub,
     did: 'did:gun:' + mainPub,
+    masterPair: masterPair ? {
+      pub: masterPair.pub,
+      priv: masterPair.priv,
+      epub: masterPair.epub || '',
+      epriv: masterPair.epriv || '',
+    } : null,
     googleUser: { email: googleEmail, name: googleName, picture: googlePic },
     profile: finalProfile,
     token: omdKey,
@@ -1239,26 +1458,49 @@ async function handleAppleLink(req, res) {
   try { appleUser = await verifyAppleToken(idToken); }
   catch (e) { return json(res, 401, { error: 'Apple auth failed: ' + e.message }); }
 
-  const mappingKey = '~@apple:' + appleUser.sub;
-  let existing = await gunOnce(mappingKey);
+  const gunMappingKey = 'omd_provider_apple/' + appleUser.sub;
+  let existing = getProviderDid('apple', appleUser.sub);
+  if (!existing) {
+    const gunExisting = await gunOnce(gunMappingKey);
+    if (gunExisting && gunExisting.mainPub) existing = gunExisting;
+  }
+  if (!existing) {
+    const legacyExisting = await gunOnce('~@apple:' + appleUser.sub);
+    if (legacyExisting && legacyExisting.mainPub) existing = legacyExisting;
+  }
 
   if (existing && existing.mainPub && await isDidDeleted(existing.mainPub)) {
     console.log('[auth] discarding tombstoned Apple mapping:', existing.mainPub);
-    await gunPut(mappingKey, null);
+    deleteProviderDid('apple', appleUser.sub, existing.mainPub);
+    await deleteNodeIfMatches(gunMappingKey, existing.mainPub);
     existing = null;
   }
 
   let mainPub;
+  let masterPair = null;
   if (existing && existing.mainPub) {
     mainPub = existing.mainPub;
+    masterPair = (existing.masterPair && existing.masterPair.pub === mainPub && existing.masterPair.priv)
+      ? existing.masterPair
+      : null;
     if (clientMainPub && clientMainPub !== mainPub)
       return json(res, 409, { error: 'Account linked to a different identity' });
+    if (!getProviderDid('apple', appleUser.sub)) {
+      saveProviderDid('apple', appleUser.sub, {
+        mainPub,
+        masterPair,
+        email: appleUser.email || existing.email || '',
+        name: existing.name || (appleUser.email ? appleUser.email.split('@')[0] : 'Apple User'),
+        createdAt: existing.createdAt || Date.now(),
+      });
+    }
   } else {
-    const masterPair = await Gun.SEA.pair();
+    masterPair = await Gun.SEA.pair();
     mainPub = masterPair.pub;
     const providedName = user?.name ? `${user.name.givenName || ''} ${user.name.familyName || ''}`.trim() : '';
-    gun.get(mappingKey).put({
+    saveProviderDid('apple', appleUser.sub, {
       mainPub,
+      masterPair,
       email: appleUser.email || '',
       name: providedName || (appleUser.email ? appleUser.email.split('@')[0] : 'Apple User'),
       createdAt: Date.now(),
@@ -1303,20 +1545,16 @@ async function handleAppleLink(req, res) {
     omd_key: omdKey,
   };
 
-  // Seed / update Gun profile
-  gun.get('~' + mainPub).get('profile').put({
-    user: appleHandle,
-    name: appleName,
-    email: appleEmail,
-    image: finalProfile.image,
-    omd_key: omdKey,
-    updatedAt: Date.now(),
-  });
-
   json(res, 200, {
     certificate: cert,
     mainPub,
     did: 'did:gun:' + mainPub,
+    masterPair: masterPair ? {
+      pub: masterPair.pub,
+      priv: masterPair.priv,
+      epub: masterPair.epub || '',
+      epriv: masterPair.epriv || '',
+    } : null,
     appleUser: { email: appleEmail, name: appleName, sub: appleUser.sub },
     profile: finalProfile,
     token: omdKey,
@@ -1549,16 +1787,6 @@ async function handleGatewaySignin(req, res) {
     image: (existingGunProfile && existingGunProfile.image) ? existingGunProfile.image : userAvatar,
     omd_key: (existingGunProfile && existingGunProfile.omd_key) ? existingGunProfile.omd_key : omdKey,
   };
-
-  // Populate Gun profile
-  gun.get('~' + mainPub).get('profile').put({
-    user: finalProfile.user,
-    name: finalProfile.name,
-    email: finalProfile.email,
-    image: finalProfile.image,
-    omd_key: finalProfile.omd_key,
-    updatedAt: Date.now(),
-  });
 
   const cert = await issueCertificate(devicePub, [
     { '*': 'devices', '+': '*' },
@@ -1824,9 +2052,9 @@ async function handleRegister(req, res) {
 
   // Store email → DID mapping (for future recovery)
   if (email && typeof email === 'string' && email.includes('@')) {
-    const emailKey = '~@email:' + email.toLowerCase();
-    const existingEmail = await gunOnce(emailKey);
-    if (existingEmail && existingEmail.mainPub && existingEmail.mainPub !== mainPub) {
+    const emailKey = 'omd_email/' + email.toLowerCase();
+    const existingEmail = (await gunOnce(emailKey)) || (await gunOnce('~@email:' + email.toLowerCase()));
+    if (existingEmail && existingEmail.mainPub && existingEmail.mainPub !== mainPub && !(await isDidDeleted(existingEmail.mainPub))) {
       return json(res, 409, { error: 'Email already associated with another account' });
     }
     gun.get(emailKey).put({
@@ -1855,9 +2083,6 @@ async function handleRegister(req, res) {
     { '*': 'profile', '+': '*' },
   ]);
 
-  // Ensure omd_key is stored in Gun profile
-  gun.get('~' + mainPub).get('profile').get('omd_key').put(omdKey);
-
   json(res, 200, {
     certificate: cert,
     mainPub,
@@ -1879,8 +2104,8 @@ async function handleLegacyLink(req, res) {
   if (!omdKey || !devicePub)
     return json(res, 400, { error: 'Missing omdKey or devicePub' });
 
-  const mappingKey = '~@legacy:' + omdKey;
-  const existing = await gunOnce(mappingKey);
+  const mappingKey = 'omd_legacy/' + omdKey;
+  const existing = (await gunOnce(mappingKey)) || (await gunOnce('~@legacy:' + omdKey));
 
   let mainPub;
   if (existing && existing.mainPub) {
@@ -2029,6 +2254,13 @@ async function purgeDidGraph(mainPub) {
     await gunPutChild('~' + mainPub, key, null);
   }
   await clearFlatNode('devices:' + mainPub);
+  if (Object.prototype.hasOwnProperty.call(devicesByDid, mainPub)) {
+    const nextDevs = { ...devicesByDid };
+    delete nextDevs[mainPub];
+    devicesByDid = nextDevs;
+    persistDevicesStore(devicesByDid);
+  }
+  hydratedDeviceDids.delete(mainPub);
   await clearFlatNode('sharing:' + mainPub);
   await clearFlatNode('mcp_keys:' + mainPub);
   await clearFlatNode('ssh_creds:' + mainPub);
@@ -2064,7 +2296,9 @@ async function verifyDeleteProof(body) {
   if (body.googleIdToken) {
     try {
       const googleUser = await verifyGoogleToken(body.googleIdToken);
-      const mapping = await gunOnce('~@google:' + googleUser.sub);
+      const mapping = getProviderDid('google', googleUser.sub)
+        || (await gunOnce('omd_provider_google/' + googleUser.sub))
+        || (await gunOnce('~@google:' + googleUser.sub));
       if (mapping && mapping.mainPub === mainPub) {
         return { type: 'google', provider: 'google', subject: googleUser.sub };
       }
@@ -2074,7 +2308,9 @@ async function verifyDeleteProof(body) {
   if (body.appleIdToken) {
     try {
       const appleUser = await verifyAppleToken(body.appleIdToken);
-      const mapping = await gunOnce('~@apple:' + appleUser.sub);
+      const mapping = getProviderDid('apple', appleUser.sub)
+        || (await gunOnce('omd_provider_apple/' + appleUser.sub))
+        || (await gunOnce('~@apple:' + appleUser.sub));
       if (mapping && mapping.mainPub === mainPub) {
         return { type: 'apple', provider: 'apple', subject: appleUser.sub };
       }
@@ -2103,6 +2339,7 @@ async function purgeAccountRecords(mainPub, proof, body) {
   if (body.email) emails.add(String(body.email).toLowerCase().trim());
   for (const email of emails) {
     if (!email || !email.includes('@')) continue;
+    await deleteNodeIfMatches('omd_email/' + email, mainPub);
     await deleteNodeIfMatches('~@email:' + email, mainPub);
   }
 
@@ -2118,16 +2355,12 @@ async function purgeAccountRecords(mainPub, proof, body) {
   // Remove the provider mapping only if it still points at this DID. This
   // lets the same Google/Apple account create a fresh identity afterwards.
   if (proof.provider === 'google' && proof.subject) {
-    const mapping = await gunOnce('~@google:' + proof.subject);
-    if (mapping && mapping.mainPub === mainPub) {
-      await gunPut('~@google:' + proof.subject, null);
-    }
+    deleteProviderDid('google', proof.subject, mainPub);
+    await deleteNodeIfMatches('omd_provider_google/' + proof.subject, mainPub);
   }
   if (proof.provider === 'apple' && proof.subject) {
-    const mapping = await gunOnce('~@apple:' + proof.subject);
-    if (mapping && mapping.mainPub === mainPub) {
-      await gunPut('~@apple:' + proof.subject, null);
-    }
+    deleteProviderDid('apple', proof.subject, mainPub);
+    await deleteNodeIfMatches('omd_provider_apple/' + proof.subject, mainPub);
   }
 
   await purgeDidGraph(mainPub);
@@ -2216,6 +2449,13 @@ async function handleAdminPurgeDeleted(req, res) {
     const item = { mainPub, purged: [] };
     try {
       await clearFlatNode('devices:' + mainPub);
+      if (Object.prototype.hasOwnProperty.call(devicesByDid, mainPub)) {
+        const nextDevs = { ...devicesByDid };
+        delete nextDevs[mainPub];
+        devicesByDid = nextDevs;
+        persistDevicesStore(devicesByDid);
+      }
+      hydratedDeviceDids.delete(mainPub);
       await clearFlatNode('sharing:' + mainPub);
       await clearFlatNode('mcp_keys:' + mainPub);
       await clearFlatNode('ssh_creds:' + mainPub);
@@ -2233,6 +2473,7 @@ async function handleAdminPurgeDeleted(req, res) {
         item.purged.push('alias', 'legacy_user');
       }
       if (record.email) {
+        await deleteNodeIfMatches('omd_email/' + record.email, mainPub);
         await deleteNodeIfMatches('~@email:' + record.email, mainPub);
         item.purged.push('email');
       }
@@ -2242,11 +2483,13 @@ async function handleAdminPurgeDeleted(req, res) {
         item.purged.push('legacy');
       }
       if (record.provider === 'google' && record.subject) {
-        await deleteNodeIfMatches('~@google:' + record.subject, mainPub);
+        deleteProviderDid('google', record.subject, mainPub);
+        await deleteNodeIfMatches('omd_provider_google/' + record.subject, mainPub);
         item.purged.push('google');
       }
       if (record.provider === 'apple' && record.subject) {
-        await deleteNodeIfMatches('~@apple:' + record.subject, mainPub);
+        deleteProviderDid('apple', record.subject, mainPub);
+        await deleteNodeIfMatches('omd_provider_apple/' + record.subject, mainPub);
         item.purged.push('apple');
       }
       item.ok = true;
@@ -2303,8 +2546,8 @@ async function handleRequestEmailChange(req, res) {
   if (!mainPub || !newEmail || !newEmail.includes('@'))
     return json(res, 400, { error: 'Valid mainPub and newEmail required' });
 
-  // Store pending email update in user graph
-  gun.get('~' + mainPub).get('profile').get('pendingEmail').put({
+  // Store pending email update on non-~ soul (SEA rejects unsigned writes to ~<pub>)
+  gun.get('omd_pending_email/' + mainPub).put({
     email: newEmail,
     requestedAt: Date.now(),
   });

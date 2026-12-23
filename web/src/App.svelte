@@ -1947,9 +1947,9 @@
             ? dev.capabilities
             : ["files"];
           const isNativeNode = caps.includes("chat") || caps.includes("terminal") || devType === "embedded";
-          // Only publish our own local web/mobile device or paired C++ nodes —
-          // never overwrite remote browser/mobile clients' metadata in GunDB.
-          if (!dev.local && !isNativeNode) continue;
+          // Only publish our own local web/mobile device or admin-paired C++ nodes —
+          // never overwrite remote browser/mobile clients' metadata or publish unauthenticated/guest nodes.
+          if (!dev.local && (!isNativeNode || dev.drive?.authLevel !== "admin")) continue;
           identity.publishDevice(
             dev.linkId,
             dev.name || dev.linkId,
