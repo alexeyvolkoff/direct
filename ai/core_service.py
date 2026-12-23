@@ -12318,7 +12318,44 @@ async def _perform_prompt_gen(ctx: UserContext,
         provided_knowledge = None
 
     if intent == "chat":
-        # Для простого чата не ищем в базе — инжектим только то, что явно передано в контексте
+        # Для простого чата не ищем в базе — инжектим только действительно релевантный контекст.
+        # Клиентский RAG шлёт кандидатов с мягким порогом 0.25 (под поисковые запросы), поэтому
+        # на обычной болтовне ("Привет, есть идея") без жёсткой отсечки к ответу прилипают
+        # случайные фотки/файлы в Sources (5).
+        # В Fun-режиме на plain chat без rag_focus/attached_docs убираем файловые/фото-карточки
+        # и слабый шум (оставляем только явный overview или сильные текстовые карточки памяти без document_id).
+        if provided_knowledge and not rag_focus and not attached_docs:
+            chat_score_floor = float(SETTINGS.get("CHAT_KNOWLEDGE_MIN_SCORE", "0.55" if fun_mode else "0.52"))
+            filtered_chat_cards = []
+            for card in provided_knowledge:
+                if not isinstance(card, dict):
+                    continue
+                if card.get("overview"):
+                    filtered_chat_cards.append(card)
+                    continue
+                raw_score = card.get("score")
+                has_doc = bool(str(card.get("document_id") or "").strip())
+                # In Fun plain-chat, never attach unrelated file/photo cards as Sources
+                if (fun_mode or _is_horde_chat_request(ctx, fun_mode)) and has_doc:
+                    continue
+                if raw_score is not None:
+                    try:
+                        if float(raw_score) < chat_score_floor:
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+                elif fun_mode or _is_horde_chat_request(ctx, fun_mode):
+                    # Unscored unrequested cards on Fun plain-chat are suppressed
+                    continue
+                filtered_chat_cards.append(card)
+            dropped_n = len(provided_knowledge) - len(filtered_chat_cards)
+            if dropped_n > 0:
+                logging.info(
+                    f"[inject_facts] chat filter (fun={fun_mode}, floor={chat_score_floor:.2f}): "
+                    f"kept {len(filtered_chat_cards)}/{len(provided_knowledge)} provided cards"
+                )
+            provided_knowledge = filtered_chat_cards or None
+
         if provided_knowledge:
             facts, sources = await inject_facts(ctx, rag_query, kb_tag, mem_id, provided_knowledge=provided_knowledge, skip_db=True, focus=rag_focus, attached_docs=None)
             logging.info(f"[inject_facts] context cards done in {_time.time()-_t0:.3f}s: {len(facts)} facts, {len(sources)} sources")
