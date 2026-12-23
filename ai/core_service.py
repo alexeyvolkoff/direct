@@ -10037,6 +10037,15 @@ async def _generate_video_via_local_strataring_bf16(
         if _attached_extra:
             logging.info(f"[H3 StrataRing] Extra H3 LoRAs attached: {_attached_extra}")
 
+    # Strip inline H3 LoRA strength control tags (e.g. <hmcumshot:0.35> or <hmcumshot:0>)
+    # without touching <Picture 1..3> or <d>...</d> dialogue tags.
+    clean_video_prompt = re.sub(
+        r"\s*<\s*[a-zA-Z0-9_]+\s*:\s*(?:off|none|\d+(?:\.\d+)?)\s*>\s*",
+        " ",
+        prompt or "",
+        flags=re.IGNORECASE,
+    ).strip()
+
     wf["2_shift"] = {
         "class_type": "MiniMaxH3SigmaShift",
         "inputs": {
@@ -10094,7 +10103,7 @@ async def _generate_video_via_local_strataring_bf16(
                 "clip": ["3", 0],
                 "vae": ["4", 0],
                 "audio_vae": ["5", 0],
-                "prompt": prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
+                "prompt": clean_video_prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
                 "width": int(width),
                 "height": int(height),
                 "length": int(total_frames),
@@ -10106,7 +10115,7 @@ async def _generate_video_via_local_strataring_bf16(
         i2v_inputs: dict = {
             "clip": ["3", 0],
             "vae": ["4", 0],
-            "prompt": prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
+            "prompt": clean_video_prompt or "Smooth cinematic live-action motion, natural lighting, realistic ambient sound.",
             "width": int(width),
             "height": int(height),
             "length": int(total_frames),
