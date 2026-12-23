@@ -12556,6 +12556,8 @@ async def _perform_prompt_gen(ctx: UserContext,
         )
     else:
         user_work_prompt = (ctx.settings.get("system_prompt") or "").strip()
+        if user_work_prompt and "sales assistant for the On My Chat product" in user_work_prompt:
+            user_work_prompt = user_context.DEFAULT_USER_PROMPT
         if user_work_prompt:
             system_prompt += f"\n\n*Personality:*\n{user_work_prompt}"
 
