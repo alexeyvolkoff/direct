@@ -18,6 +18,7 @@
       category: "wild",
       emoji: "🐺",
       badge: "Trending",
+      preview_url: "/img/booth/white_wolf.webp",
       gradient: "linear-gradient(135deg, #1e3a5f 0%, #4b79a1 50%, #c9d6df 100%)",
       accent: "#60a5fa",
       title: "Snowy White Wolf",
@@ -28,6 +29,7 @@
       category: "wild",
       emoji: "🐆",
       badge: "Viral",
+      preview_url: "/img/booth/black_panther.webp",
       gradient: "linear-gradient(135deg, #0f2027 0%, #203a43 55%, #2c5364 100%)",
       accent: "#34d399",
       title: "Black Panther",
@@ -38,6 +40,7 @@
       category: "travel",
       emoji: "🗼",
       badge: "Classic",
+      preview_url: "/img/booth/paris_twilight.webp",
       gradient: "linear-gradient(135deg, #2b1d4a 0%, #7b4397 50%, #dc9c6b 100%)",
       accent: "#f59e0b",
       title: "Parisian Twilight",
@@ -48,6 +51,7 @@
       category: "winter",
       emoji: "🏔️",
       badge: "Cozy",
+      preview_url: "/img/booth/alpine_chalet.webp",
       gradient: "linear-gradient(135deg, #3c2a21 0%, #8b5a2b 50%, #d4a373 100%)",
       accent: "#fb923c",
       title: "Alpine Winter Chalet",
@@ -58,6 +62,7 @@
       category: "luxury",
       emoji: "🏎️",
       badge: "Luxury",
+      preview_url: "/img/booth/monaco_supercar.webp",
       gradient: "linear-gradient(135deg, #18181b 0%, #3f3f46 50%, #b45309 100%)",
       accent: "#fbbf24",
       title: "Monaco Night Supercar",
@@ -68,6 +73,7 @@
       category: "travel",
       emoji: "🌌",
       badge: "Epic",
+      preview_url: "/img/booth/aurora_iceland.webp",
       gradient: "linear-gradient(135deg, #09203f 0%, #1d5b79 50%, #2af598 100%)",
       accent: "#2dd4bf",
       title: "Iceland Northern Lights",
@@ -78,6 +84,7 @@
       category: "urban",
       emoji: "🌧️",
       badge: "Neon",
+      preview_url: "/img/booth/tokyo_neon.webp",
       gradient: "linear-gradient(135deg, #1a103c 0%, #6d28d9 50%, #ec4899 100%)",
       accent: "#f472b6",
       title: "Tokyo Neon Rain",
@@ -88,6 +95,7 @@
       category: "studio",
       emoji: "📸",
       badge: "Studio",
+      preview_url: "/img/booth/magazine_cover.webp",
       gradient: "linear-gradient(135deg, #1f1c2c 0%, #4a4560 55%, #928dab 100%)",
       accent: "#a78bfa",
       title: "Editorial Studio Portrait",
@@ -576,6 +584,15 @@
               on:click={() => { selectedPresetId = preset.id; }}
             >
               <div class="booth-scene-art">
+                {#if preset.preview_url}
+                  <img
+                    src={preset.preview_url}
+                    alt={preset.title}
+                    class="booth-scene-thumb"
+                    loading="lazy"
+                    on:error={(e) => { e.currentTarget.style.display = "none"; }}
+                  />
+                {/if}
                 <span class="booth-scene-emoji" aria-hidden="true">{preset.emoji}</span>
                 {#if preset.badge}
                   <span class="booth-scene-badge">{preset.badge}</span>
@@ -1003,10 +1020,27 @@
 
   .booth-scene-art {
     position: relative;
-    height: 86px;
+    aspect-ratio: 4 / 5;
+    min-height: 150px;
     background: var(--card-grad);
     display: grid;
     place-items: center;
+    overflow: hidden;
+  }
+
+  .booth-scene-thumb {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+    z-index: 1;
+    transition: transform 0.25s ease;
+  }
+
+  .booth-scene-card:hover .booth-scene-thumb {
+    transform: scale(1.04);
   }
 
   .booth-scene-emoji {
@@ -1018,11 +1052,12 @@
     position: absolute;
     top: 7px;
     left: 7px;
+    z-index: 2;
     font-size: 10px;
     font-weight: 700;
-    padding: 2px 7px;
+    padding: 3px 8px;
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(0, 0, 0, 0.56);
     color: #ffffff;
     backdrop-filter: blur(6px);
   }
@@ -1031,8 +1066,9 @@
     position: absolute;
     top: 7px;
     right: 7px;
-    width: 22px;
-    height: 22px;
+    z-index: 2;
+    width: 24px;
+    height: 24px;
     border-radius: 999px;
     background: #ffffff;
     color: #111827;
@@ -1040,6 +1076,7 @@
     font-weight: 800;
     display: grid;
     place-items: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   }
 
   .booth-scene-text {

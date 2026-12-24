@@ -53,6 +53,7 @@ def get_public_booth_presets() -> list[dict[str, Any]]:
             "category": str(p.get("category") or "trending"),
             "emoji": str(p.get("emoji") or "✨"),
             "badge": str(p.get("badge") or ""),
+            "preview_url": str(p.get("preview_url") or ""),
             "gradient": str(p.get("gradient") or "linear-gradient(135deg, #312e81, #4f46e5)"),
             "accent": str(p.get("accent") or "#818cf8"),
             "title": str(p.get("title") or p["id"]),
