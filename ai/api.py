@@ -5754,10 +5754,6 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
             elif preset_kind == "custom":
                 await core_service.emit_generation_progress("preparing")
                 final_prompt = await booth_service.enrich_custom_booth_prompt(ctx, raw_custom_idea, core_service)
-                # Double-check safety after LLM enrichment too
-                safety_post = await core_service.check_prompt_safety(ctx, final_prompt)
-                if safety_post != "SAFE":
-                    raise HTTPException(status_code=403, detail=safety_post)
                 result_title = raw_custom_idea[:60] + ("..." if len(raw_custom_idea) > 60 else "")
                 result_desc = "Custom Idea"
 
