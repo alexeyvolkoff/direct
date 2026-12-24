@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "Görsel kopyalandı — Facebook gönderinize yapıştırın veya ekleyin!",
   "booth_share_fb_saved": "Fotoğraf kaydedildi — Facebook gönderinize ekleyin!",
   "booth_share_ig_ready": "Fotoğraf kaydedildi ve açıklama kopyalandı — Instagram'a yükleyin!",
-  "booth_nav_label": "Fotoğraf Kabini"
+  "booth_nav_label": "Fotoğraf Kabini",
+  "booth_back": "Geri",
+  "booth_saved_gallery_toast": "Fotoğraflara kaydedildi!",
+  "booth_share_caption_copied": "Açıklama kopyalandı — gönderinize yapıştırın!",
+  "booth_save_failed": "Fotoğraf işlemi tamamlanamadı. Lütfen tekrar deneyin.",
+  "booth_inapp_title": "Uygulama içi tarayıcıda açıldı",
+  "booth_inapp_desc": "Tek dokunuşla kaydetmek ve paylaşmak için Disk Direct uygulamasında veya tarayıcınızda açın.",
+  "booth_open_in_app": "Uygulamada Aç",
+  "booth_open_in_browser": "Tarayıcı",
+  "booth_inapp_save_tip": "İpucu: Kaydetmek için yukarıdaki fotoğrafa basılı tutun veya Disk Direct uygulamasında açın.",
+  "booth_inapp_longpress_toast": "Açıklama kopyalandı — kaydetmek için fotoğrafa basılı tutun veya Disk Direct'te açın."
 }

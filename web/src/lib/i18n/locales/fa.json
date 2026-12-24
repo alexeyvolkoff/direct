@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "تصویر کپی شد — در فیس‌بوک جای‌گذاری یا پیوست کنید!",
   "booth_share_fb_saved": "عکس ذخیره شد — آن را به پست فیس‌بوک پیوست کنید!",
   "booth_share_ig_ready": "عکس ذخیره و متن کپی شد — آن را در اینستاگرام بارگذاری کنید!",
-  "booth_nav_label": "غرفه عکاسی"
+  "booth_nav_label": "غرفه عکاسی",
+  "booth_back": "بازگشت",
+  "booth_saved_gallery_toast": "در گالری ذخیره شد!",
+  "booth_share_caption_copied": "متن کپی شد — آن را در پست خود جای‌گذاری کنید!",
+  "booth_save_failed": "انجام عملیات روی عکس ممکن نشد. لطفاً دوباره تلاش کنید.",
+  "booth_inapp_title": "در مرورگر داخلی باز شده است",
+  "booth_inapp_desc": "برای ذخیره و اشتراک‌گذاری سریع، در اپلیکیشن Disk Direct یا مرورگر خود باز کنید.",
+  "booth_open_in_app": "باز کردن در اپ",
+  "booth_open_in_browser": "مرورگر",
+  "booth_inapp_save_tip": "نکته: برای ذخیره عکس، روی تصویر بالا نگه دارید یا در اپلیکیشن Disk Direct باز کنید.",
+  "booth_inapp_longpress_toast": "متن کپی شد — برای ذخیره روی عکس نگه دارید یا در Disk Direct باز کنید."
 }

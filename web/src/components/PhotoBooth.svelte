@@ -1,19 +1,32 @@
 <script>
-  import { createEventDispatcher, onMount } from "svelte";
+  import { createEventDispatcher, onMount, onDestroy } from "svelte";
   import { fade, fly } from "svelte/transition";
   import { _, locale, setLocale, SUPPORTED_LANGUAGES } from "../lib/i18n/index.js";
   import { aiNodeStore, aiOnmychatHeaders } from "../lib/ai-node.js";
   import { getAcquisitionHeaderValue } from "../lib/acquisition.js";
   import { HttpDrive } from "../lib/http-drive.js";
   import { resolvePublicNodeLinkId } from "../lib/webrtc-drive.js";
+  import { pushSubViewHistory, dismissSubViewHistory } from "../lib/media-albums.js";
+  import {
+    sharePhoto,
+    savePhoto,
+    detectInAppBrowser,
+    buildOpenInDirectAppUrl,
+    buildOpenInExternalBrowserUrl,
+  } from "../lib/social-share.js";
 
   export let httpDrive = null;
   export let omdKey = "";
   export let isDarkTheme = true;
   export let showStudioSwitch = true;
+  export let canClose = false;
   export let initialPresetId = "";
 
   const dispatch = createEventDispatcher();
+  let subViewToken = "";
+  let isSharing = false;
+  let inAppInfo = detectInAppBrowser();
+  let showInAppShareTip = false;
 
   const FALLBACK_PRESETS = [
     {
@@ -288,7 +301,29 @@
 
   onMount(() => {
     loadPresetsFromBackend();
+    if (canClose) {
+      subViewToken = pushSubViewHistory("photobooth", () => {
+        subViewToken = "";
+        dispatch("close");
+      });
+    }
   });
+
+  onDestroy(() => {
+    if (subViewToken) {
+      dismissSubViewHistory(subViewToken, { popHistory: false });
+      subViewToken = "";
+    }
+  });
+
+  function closeBooth() {
+    if (subViewToken) {
+      const tok = subViewToken;
+      subViewToken = "";
+      dismissSubViewHistory(tok, { popHistory: true });
+    }
+    dispatch("close");
+  }
 
   async function compressSelfieFile(file) {
     if (!file) return;
@@ -467,127 +502,116 @@
     return titlePart ? `${titlePart} — ${base} #ImagineDirect` : `${base} #ImagineDirect`;
   }
 
-  async function getResultFileAndBlob() {
-    const resp = await fetch(resultImageUrl);
-    const blob = await resp.blob();
-    const filename = `direct-booth-${selectedPreset?.id || "photo"}.png`;
-    const file = new File([blob], filename, { type: blob.type || "image/png" });
-    return { blob, file, filename };
+  function getResultFilename() {
+    return `direct-booth-${selectedPreset?.id || "photo"}.png`;
   }
 
-  async function tryCopyImageToClipboard(blob) {
+  async function downloadResult() {
+    if (!resultImageUrl || isSharing) return;
+    isSharing = true;
     try {
-      if (navigator.clipboard && typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
-        const pngBlob = blob.type === "image/png" ? blob : new Blob([blob], { type: "image/png" });
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  async function tryCopyTextToClipboard(text) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  function triggerDownloadOnly() {
-    if (!resultImageUrl) return;
-    const a = document.createElement("a");
-    a.href = resultImageUrl;
-    a.download = `direct-booth-${selectedPreset?.id || "photo"}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  }
-
-  function downloadResult() {
-    if (!resultImageUrl) return;
-    triggerDownloadOnly();
-    showToast($_("booth_saved_toast", {}, "Photo downloaded!"));
-  }
-
-  async function tryNativeFileShare(caption) {
-    try {
-      const { file } = await getResultFileAndBlob();
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: `${resultTitle || "Direct Photobooth"} · imagine.direct`,
-          text: caption,
-          files: [file],
-        });
-        return "shared";
+      const res = await savePhoto({
+        imageUrl: resultImageUrl,
+        filename: getResultFilename(),
+      });
+      if (res?.status === "saved-gallery") {
+        showToast($_("booth_saved_gallery_toast", {}, "Saved to Photos!"));
+      } else if (res?.status === "inapp-hint") {
+        showInAppShareTip = true;
+        showToast($_("booth_inapp_longpress_toast", {}, "Press & hold the photo above to save it, or open in Disk Direct app."));
+      } else {
+        showToast($_("booth_saved_toast", {}, "Photo downloaded!"));
       }
     } catch (err) {
-      if (err?.name === "AbortError") return "aborted";
+      errorBanner = err?.message || $_("booth_save_failed", {}, "Could not save photo. Please try again.");
+    } finally {
+      isSharing = false;
     }
-    return "unsupported";
   }
 
   async function shareResult() {
-    if (!resultImageUrl) return;
-    const status = await tryNativeFileShare(buildShareCaption());
-    if (status === "shared" || status === "aborted") return;
-    downloadResult();
+    if (!resultImageUrl || isSharing) return;
+    isSharing = true;
+    try {
+      const res = await sharePhoto({
+        imageUrl: resultImageUrl,
+        filename: getResultFilename(),
+        title: `${resultTitle || "Direct Photobooth"} · imagine.direct`,
+        text: buildShareCaption(),
+        shareUrl: "https://booth.imagine.direct",
+      });
+      if (res?.status === "inapp-hint") {
+        showInAppShareTip = true;
+        showToast($_("booth_inapp_longpress_toast", {}, "Press & hold the photo above to save it, or open in Disk Direct app."));
+      } else if (res?.status === "downloaded-fallback") {
+        showToast($_("booth_saved_toast", {}, "Photo downloaded!"));
+      }
+    } catch (err) {
+      errorBanner = err?.message || $_("booth_save_failed", {}, "Could not share photo. Please try again.");
+    } finally {
+      isSharing = false;
+    }
   }
 
   async function shareToSocial(platform) {
-    if (!resultImageUrl) return;
-    const caption = buildShareCaption();
-    const shareUrl = "https://booth.imagine.direct";
+    if (!resultImageUrl || isSharing) return;
+    isSharing = true;
+    try {
+      const res = await sharePhoto({
+        imageUrl: resultImageUrl,
+        filename: getResultFilename(),
+        title: `${resultTitle || "Direct Photobooth"} · imagine.direct`,
+        text: buildShareCaption(),
+        shareUrl: "https://booth.imagine.direct",
+        platform,
+      });
 
-    // On mobile browsers supporting Web Share with files, let user pick Instagram / FB / X directly with the image attached
-    const isMobileUa = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-    if (platform === "instagram" || isMobileUa) {
-      const nativeStatus = await tryNativeFileShare(caption);
-      if (nativeStatus === "shared" || nativeStatus === "aborted") return;
-    }
+      if (res?.status === "shared") {
+        if (res.captionCopied) {
+          showToast($_("booth_share_caption_copied", {}, "Caption copied — paste it into your post!"));
+        }
+        return;
+      }
+      if (res?.status === "aborted") return;
 
-    if (platform === "x") {
-      let copied = false;
-      try {
-        const { blob } = await getResultFileAndBlob();
-        copied = await tryCopyImageToClipboard(blob);
-      } catch (_) {}
-      if (!copied) triggerDownloadOnly();
-      const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(caption)}&url=${encodeURIComponent(shareUrl)}`;
-      window.open(intentUrl, "_blank", "noopener,noreferrer");
-      showToast(
-        copied
-          ? $_("booth_share_x_copied", {}, "Image copied — press Ctrl+V in your X post!")
-          : $_("booth_share_x_saved", {}, "Photo saved — attach it to your X post!")
-      );
-      return;
-    }
+      if (res?.status === "inapp-hint") {
+        showInAppShareTip = true;
+        showToast($_("booth_inapp_longpress_toast", {}, "Press & hold the photo above to save it, or open in Disk Direct app."));
+        return;
+      }
 
-    if (platform === "facebook") {
-      let copied = false;
-      try {
-        const { blob } = await getResultFileAndBlob();
-        copied = await tryCopyImageToClipboard(blob);
-      } catch (_) {}
-      if (!copied) triggerDownloadOnly();
-      const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(caption)}`;
-      window.open(fbUrl, "_blank", "noopener,noreferrer");
-      showToast(
-        copied
-          ? $_("booth_share_fb_copied", {}, "Image copied — paste or attach it in Facebook!")
-          : $_("booth_share_fb_saved", {}, "Photo saved — attach it to your Facebook post!")
-      );
-      return;
+      if (res?.status === "web-intent") {
+        if (platform === "x") {
+          showToast(
+            res.copied
+              ? $_("booth_share_x_copied", {}, "Image copied — press Ctrl+V in your X post!")
+              : $_("booth_share_x_saved", {}, "Photo saved — attach it to your X post!")
+          );
+        } else if (platform === "facebook") {
+          showToast(
+            res.copied
+              ? $_("booth_share_fb_copied", {}, "Image copied — paste or attach it in Facebook!")
+              : $_("booth_share_fb_saved", {}, "Photo saved — attach it to your Facebook post!")
+          );
+        } else if (platform === "instagram") {
+          showToast($_("booth_share_ig_ready", {}, "Photo saved & caption copied — upload it to Instagram!"));
+        }
+      }
+    } catch (err) {
+      errorBanner = err?.message || $_("booth_save_failed", {}, "Could not share photo. Please try again.");
+    } finally {
+      isSharing = false;
     }
+  }
 
-    if (platform === "instagram") {
-      triggerDownloadOnly();
-      await tryCopyTextToClipboard(`${caption} ${shareUrl}`);
-      window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
-      showToast($_("booth_share_ig_ready", {}, "Photo saved & caption copied — upload it to Instagram!"));
-    }
+  function openInNativeApp() {
+    const url = buildOpenInDirectAppUrl(selectedPresetId);
+    window.location.href = url;
+  }
+
+  function openInSystemBrowser() {
+    const url = buildOpenInExternalBrowserUrl(selectedPresetId);
+    window.location.href = url;
   }
 
   function openFullStudio() {
@@ -603,11 +627,26 @@
 
 <div class="booth-shell {isDarkTheme ? 'dark-theme' : 'light-theme'}">
   <header class="booth-header">
-    <div class="booth-brand">
-      <span class="booth-logo-mark" aria-hidden="true">✨</span>
-      <div class="booth-brand-text">
-        <h1>{$_("booth_title", {}, "Direct Photobooth")}</h1>
-        <span class="booth-brand-sub">imagine.direct</span>
+    <div class="booth-header-left">
+      {#if canClose}
+        <button
+          type="button"
+          class="booth-back-btn"
+          on:click={closeBooth}
+          title={$_("booth_back", {}, "Back")}
+          aria-label={$_("booth_back", {}, "Back")}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+      {/if}
+      <div class="booth-brand">
+        <span class="booth-logo-mark" aria-hidden="true">✨</span>
+        <div class="booth-brand-text">
+          <h1>{$_("booth_title", {}, "Direct Photobooth")}</h1>
+          <span class="booth-brand-sub">imagine.direct</span>
+        </div>
       </div>
     </div>
 
@@ -666,7 +705,7 @@
         {isDarkTheme ? "☀️" : "🌙"}
       </button>
       {#if showStudioSwitch}
-        <button type="button" class="booth-studio-pill" on:click={openFullStudio}>
+        <button type="button" class="booth-studio-pill" class:compact-hide={canClose} on:click={openFullStudio}>
           {$_("booth_open_studio", {}, "Full Studio")} →
         </button>
       {/if}
@@ -674,6 +713,25 @@
   </header>
 
   <main class="booth-main">
+    {#if inAppInfo.isInApp}
+      <div class="booth-inapp-banner" role="region" aria-label={$_("booth_open_in_app", {}, "Open in Disk Direct")}>
+        <div class="booth-inapp-copy">
+          <strong>{$_("booth_inapp_title", {}, "Opened inside an in-app browser")}</strong>
+          <span>{$_("booth_inapp_desc", {}, "Open in Disk Direct app or your browser for 1-tap photo saving & sharing.")}</span>
+        </div>
+        <div class="booth-inapp-actions">
+          <button type="button" class="booth-btn-primary small" on:click={openInNativeApp}>
+            {$_("booth_open_in_app", {}, "Open in App")}
+          </button>
+          {#if inAppInfo.isAndroid}
+            <button type="button" class="booth-btn-secondary small" on:click={openInSystemBrowser}>
+              {$_("booth_open_in_browser", {}, "Browser")}
+            </button>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
     <div class="booth-privacy-bar">
       <span aria-hidden="true">🛡️</span>
       <span>{$_("booth_privacy_note", {}, "Zero storage · Your selfie is deleted immediately after rendering.")}</span>
@@ -770,6 +828,12 @@
               </button>
             </div>
           </div>
+
+          {#if inAppInfo.isInApp || showInAppShareTip}
+            <div class="booth-inapp-tip">
+              <span>💡 {$_("booth_inapp_save_tip", {}, "Tip: press & hold the image above to save it to your phone, or open Photobooth in the Disk Direct app for instant sharing.")}</span>
+            </div>
+          {/if}
 
           <div class="booth-result-actions">
             <button type="button" class="booth-btn-primary" on:click={shareResult}>
@@ -1028,6 +1092,13 @@
 </div>
 
 <style>
+  .booth-shell,
+  .booth-shell *,
+  .booth-shell *::before,
+  .booth-shell *::after {
+    box-sizing: border-box;
+  }
+
   .booth-shell {
     --b-bg: #11141d;
     --b-surface: #1a1f2c;
@@ -1042,11 +1113,13 @@
 
     min-height: 100dvh;
     width: 100%;
+    max-width: 100%;
     background: var(--b-bg);
     color: var(--b-text);
     display: flex;
     flex-direction: column;
     font-family: inherit;
+    overflow-x: hidden;
     overflow-y: auto;
   }
 
@@ -1067,20 +1140,51 @@
     position: sticky;
     top: 0;
     z-index: 20;
+    width: 100%;
+    max-width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 18px;
+    gap: 10px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
     background: color-mix(in srgb, var(--b-surface) 88%, transparent);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--b-border);
+  }
+
+  .booth-header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .booth-back-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-text);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    padding: 0;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .booth-back-btn:hover {
+    border-color: var(--b-accent-strong);
   }
 
   .booth-brand {
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
   .booth-logo-mark {
@@ -1092,6 +1196,12 @@
     place-items: center;
     font-size: 18px;
     box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+    flex-shrink: 0;
+  }
+
+  .booth-brand-text {
+    min-width: 0;
+    overflow: hidden;
   }
 
   .booth-brand-text h1 {
@@ -1099,18 +1209,26 @@
     font-size: 16px;
     font-weight: 700;
     line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .booth-brand-sub {
+    display: block;
     font-size: 11px;
     color: var(--b-muted);
     letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .booth-header-actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
   }
 
   .booth-quota-pill {
@@ -1252,11 +1370,63 @@
   .booth-main {
     width: 100%;
     max-width: 860px;
+    min-width: 0;
     margin: 0 auto;
-    padding: 16px 16px 40px;
+    padding: 16px 16px calc(40px + env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .booth-inapp-banner {
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--b-accent-strong) 14%, var(--b-surface));
+    border: 1px solid color-mix(in srgb, var(--b-accent-strong) 40%, var(--b-border));
+  }
+
+  .booth-inapp-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .booth-inapp-copy strong {
+    font-size: 13px;
+    color: var(--b-text);
+  }
+
+  .booth-inapp-copy span {
+    font-size: 12px;
+    color: var(--b-muted);
+    line-height: 1.35;
+  }
+
+  .booth-inapp-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .booth-inapp-tip {
+    margin-bottom: 12px;
+    padding: 9px 12px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--b-accent-strong) 12%, var(--b-surface-2));
+    border: 1px solid color-mix(in srgb, var(--b-accent-strong) 32%, var(--b-border));
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--b-text);
   }
 
   .booth-privacy-bar {
@@ -1303,6 +1473,9 @@
   .booth-step-card,
   .booth-result-card,
   .booth-studio-banner {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     background: var(--b-surface);
     border: 1px solid var(--b-border);
     border-radius: 18px;
@@ -1315,6 +1488,12 @@
     align-items: flex-start;
     gap: 12px;
     margin-bottom: 14px;
+    min-width: 0;
+  }
+
+  .booth-step-header > div {
+    min-width: 0;
+    flex: 1;
   }
 
   .booth-step-num {
@@ -1411,6 +1590,7 @@
 
   .booth-selfie-btns {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 4px;
   }
@@ -1418,9 +1598,16 @@
   .booth-cat-row {
     display: flex;
     gap: 6px;
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding-bottom: 10px;
     margin-bottom: 4px;
+  }
+
+  .booth-cat-row::-webkit-scrollbar {
+    display: none;
   }
 
   .booth-cat-chip {
@@ -1578,12 +1765,16 @@
   }
 
   .booth-idea-chip {
+    max-width: 100%;
     border: 1px solid var(--b-border);
     background: var(--b-surface);
     color: var(--b-muted);
-    border-radius: 999px;
-    padding: 4px 10px;
+    border-radius: 12px;
+    padding: 5px 10px;
     font-size: 11.5px;
+    text-align: left;
+    white-space: normal;
+    line-height: 1.3;
     cursor: pointer;
     transition: border-color 0.15s ease, color 0.15s ease;
   }
@@ -1747,6 +1938,8 @@
     max-height: 68vh;
     object-fit: contain;
     display: block;
+    -webkit-touch-callout: default;
+    user-select: auto;
   }
 
   .booth-compare-pill {
@@ -1810,11 +2003,12 @@
   }
 
   .booth-social-btn {
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
-    padding: 10px 12px;
+    padding: 10px 10px;
     border-radius: 12px;
     border: 1px solid var(--b-border);
     background: var(--b-surface-2);
@@ -1868,8 +2062,35 @@
 
   @media (max-width: 560px) {
     .booth-header {
-      padding: 10px 12px;
-      gap: 8px;
+      padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+      gap: 6px;
+    }
+    .booth-header-left {
+      gap: 6px;
+    }
+    .booth-brand {
+      gap: 7px;
+    }
+    .booth-logo-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      font-size: 15px;
+    }
+    .booth-back-btn,
+    .booth-icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+    }
+    .booth-lang-btn {
+      height: 32px;
+      padding: 0 7px;
+      gap: 4px;
+      font-size: 11.5px;
+    }
+    .booth-header-actions {
+      gap: 5px;
     }
     .booth-brand-text h1 {
       font-size: 14px;
@@ -1880,6 +2101,43 @@
     .booth-studio-pill {
       padding: 5px 9px;
       font-size: 11px;
+    }
+    .booth-main {
+      padding: 12px 10px calc(32px + env(safe-area-inset-bottom, 0px));
+      gap: 12px;
+    }
+    .booth-step-card,
+    .booth-result-card,
+    .booth-studio-banner {
+      padding: 13px;
+      border-radius: 15px;
+    }
+    .booth-dropzone {
+      padding: 14px 12px;
+    }
+    .booth-upload-actions {
+      width: 100%;
+    }
+    .booth-upload-actions button {
+      flex: 1 1 130px;
+    }
+    .booth-result-actions {
+      flex-direction: column;
+    }
+    .booth-result-actions button {
+      width: 100%;
+    }
+  }
+
+  @media (max-width: 440px) {
+    .booth-brand-sub {
+      display: none;
+    }
+    .booth-studio-pill.compact-hide {
+      display: none;
+    }
+    .booth-scene-art {
+      min-height: 125px;
     }
   }
 
@@ -1960,9 +2218,11 @@
 
   .booth-toast {
     position: fixed;
-    bottom: 24px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%);
+    max-width: calc(100vw - 24px);
+    text-align: center;
     padding: 10px 18px;
     border-radius: 999px;
     background: #111827;

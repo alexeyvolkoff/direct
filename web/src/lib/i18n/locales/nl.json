@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "Afbeelding gekopieerd — plak of voeg toe op Facebook!",
   "booth_share_fb_saved": "Foto opgeslagen — voeg deze toe aan je Facebook-bericht!",
   "booth_share_ig_ready": "Foto opgeslagen & tekst gekopieerd — upload naar Instagram!",
-  "booth_nav_label": "Fotohokje"
+  "booth_nav_label": "Fotohokje",
+  "booth_back": "Terug",
+  "booth_saved_gallery_toast": "Opgeslagen in Foto's!",
+  "booth_share_caption_copied": "Bijschrift gekopieerd — plak het in je bericht!",
+  "booth_save_failed": "Fotoactie mislukt. Probeer het opnieuw.",
+  "booth_inapp_title": "Geopend in in-app browser",
+  "booth_inapp_desc": "Open in de Disk Direct-app of je browser om met één tik op te slaan en te delen.",
+  "booth_open_in_app": "Open in app",
+  "booth_open_in_browser": "Browser",
+  "booth_inapp_save_tip": "Tip: houd de foto hierboven ingedrukt om op te slaan, of open in de Disk Direct-app.",
+  "booth_inapp_longpress_toast": "Bijschrift gekopieerd — houd de foto ingedrukt om op te slaan of open in Disk Direct."
 }

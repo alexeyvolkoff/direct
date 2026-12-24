@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "图片已复制 — 请在 Facebook 粘贴或上传！",
   "booth_share_fb_saved": "照片已保存 — 请在 Facebook 发帖时附上图片！",
   "booth_share_ig_ready": "照片已保存且文案已复制 — 立即上传到 Instagram！",
-  "booth_nav_label": "AI 照相馆"
+  "booth_nav_label": "AI 照相馆",
+  "booth_back": "返回",
+  "booth_saved_gallery_toast": "已保存到相册！",
+  "booth_share_caption_copied": "文案已复制 — 请粘贴到帖子中！",
+  "booth_save_failed": "无法完成照片操作，请重试。",
+  "booth_inapp_title": "已在应用内浏览器打开",
+  "booth_inapp_desc": "在 Disk Direct 应用或系统浏览器中打开，即可一键保存与分享照片。",
+  "booth_open_in_app": "在应用中打开",
+  "booth_open_in_browser": "浏览器",
+  "booth_inapp_save_tip": "提示：长按上方图片即可保存到手机，或在 Disk Direct 应用中打开以一键分享。",
+  "booth_inapp_longpress_toast": "文案已复制 — 长按上方照片保存，或在 Disk Direct 应用中打开。"
 }

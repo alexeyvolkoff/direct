@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "Imagen copiada — ¡pégala o adjúntala en Facebook!",
   "booth_share_fb_saved": "Foto guardada — ¡adjúntala en tu publicación de Facebook!",
   "booth_share_ig_ready": "Foto guardada y texto copiado — ¡súbela a Instagram!",
-  "booth_nav_label": "Fotomatón"
+  "booth_nav_label": "Fotomatón",
+  "booth_back": "Atrás",
+  "booth_saved_gallery_toast": "¡Guardado en Fotos!",
+  "booth_share_caption_copied": "Texto copiado — ¡pégalo en tu publicación!",
+  "booth_save_failed": "No se pudo completar la acción. Inténtalo de nuevo.",
+  "booth_inapp_title": "Abierto en el navegador integrado",
+  "booth_inapp_desc": "Ábrelo en la app Disk Direct o en tu navegador para guardar y compartir en un toque.",
+  "booth_open_in_app": "Abrir en la app",
+  "booth_open_in_browser": "Navegador",
+  "booth_inapp_save_tip": "Consejo: mantén pulsada la imagen de arriba para guardarla o abre Photobooth en la app Disk Direct.",
+  "booth_inapp_longpress_toast": "Texto copiado — mantén pulsada la foto para guardarla o ábrela en Disk Direct."
 }

@@ -7852,8 +7852,21 @@ async function blobToBase64(blob) {
           httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
           omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
           {isDarkTheme}
+          canClose={typeof window === "undefined" || !window.location.hostname.toLowerCase().startsWith("booth.")}
           initialPresetId={boothInitialPresetId}
           on:toggle-theme={(e) => { isDarkTheme = e.detail.dark; }}
+          on:close={() => {
+            const target = (previousApp && previousApp !== "booth")
+              ? previousApp
+              : (isAiDomainMode(appMode) ? "chat" : "filemanager");
+            currentApp = target;
+            if (target === "chat") {
+              chatAppMounted = true;
+              updateUrlHash("#/chat", true);
+            } else {
+              updateUrlHash("#/", true);
+            }
+          }}
           on:open-studio={() => {
             if (typeof window !== "undefined" && window.location.hostname.toLowerCase().startsWith("booth.")) {
               window.location.href = "https://imagine.direct/?launch=1";
@@ -12707,7 +12720,10 @@ async function blobToBase64(blob) {
   .booth-fullscreen-layer {
     position: fixed;
     inset: 0;
+    width: 100%;
+    max-width: 100%;
     z-index: 40;
+    overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }

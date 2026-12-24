@@ -56,6 +56,7 @@ public class MainActivity extends BridgeActivity {
         enableModernEdgeToEdge();
         registerPlugin(NativeStoragePlugin.class);
         registerPlugin(NativeGoogleAuthPlugin.class);
+        registerPlugin(SocialSharePlugin.class);
         super.onCreate(savedInstanceState);
 
         if (getSupportActionBar() != null) {

@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "Bild kopiert — füge es in Facebook ein oder hänge es an!",
   "booth_share_fb_saved": "Foto gespeichert — hänge es an deinen Facebook-Post an!",
   "booth_share_ig_ready": "Foto gespeichert & Text kopiert — lade es auf Instagram hoch!",
-  "booth_nav_label": "Fotobox"
+  "booth_nav_label": "Fotobox",
+  "booth_back": "Zurück",
+  "booth_saved_gallery_toast": "In Fotos gespeichert!",
+  "booth_share_caption_copied": "Text kopiert — einfach in deinen Beitrag einfügen!",
+  "booth_save_failed": "Fotoaktion fehlgeschlagen. Bitte erneut versuchen.",
+  "booth_inapp_title": "Im In-App-Browser geöffnet",
+  "booth_inapp_desc": "Öffne die Disk Direct App oder deinen Browser zum Speichern und Teilen mit einem Tipp.",
+  "booth_open_in_app": "In App öffnen",
+  "booth_open_in_browser": "Browser",
+  "booth_inapp_save_tip": "Tipp: Halte das Bild oben gedrückt, um es zu speichern, oder öffne Photobooth in der Disk Direct App.",
+  "booth_inapp_longpress_toast": "Text kopiert — halte das Foto gedrückt zum Speichern oder öffne es in der Disk Direct App."
 }

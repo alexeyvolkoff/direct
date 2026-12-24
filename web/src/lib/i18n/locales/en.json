@@ -2297,5 +2297,15 @@
   "booth_share_fb_copied": "Image copied — paste or attach it in Facebook!",
   "booth_share_fb_saved": "Photo saved — attach it to your Facebook post!",
   "booth_share_ig_ready": "Photo saved & caption copied — upload it to Instagram!",
-  "booth_nav_label": "Photobooth"
+  "booth_nav_label": "Photobooth",
+  "booth_back": "Back",
+  "booth_saved_gallery_toast": "Saved to Photos!",
+  "booth_share_caption_copied": "Caption copied — paste it into your post!",
+  "booth_save_failed": "Could not complete photo action. Please try again.",
+  "booth_inapp_title": "Opened inside an in-app browser",
+  "booth_inapp_desc": "Open in Disk Direct app or your browser for 1-tap photo saving & sharing.",
+  "booth_open_in_app": "Open in App",
+  "booth_open_in_browser": "Browser",
+  "booth_inapp_save_tip": "Tip: press & hold the image above to save it to your phone, or open Photobooth in the Disk Direct app for instant sharing.",
+  "booth_inapp_longpress_toast": "Caption copied — press & hold the photo above to save it, or open in Disk Direct app."
 }

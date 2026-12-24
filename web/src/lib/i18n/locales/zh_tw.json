@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "圖片已複製 — 請在 Facebook 貼上或附上圖片！",
   "booth_share_fb_saved": "照片已儲存 — 請在 Facebook 貼文附上圖片！",
   "booth_share_ig_ready": "照片已儲存並複製文案 — 立即上傳至 Instagram！",
-  "booth_nav_label": "AI 拍貼機"
+  "booth_nav_label": "AI 拍貼機",
+  "booth_back": "返回",
+  "booth_saved_gallery_toast": "已儲存至相簿！",
+  "booth_share_caption_copied": "文案已複製 — 請貼上到貼文中！",
+  "booth_save_failed": "無法完成照片操作，請重試。",
+  "booth_inapp_title": "已在應用程式內瀏覽器開啟",
+  "booth_inapp_desc": "在 Disk Direct 應用程式或系統瀏覽器中開啟，即可一鍵儲存與分享照片。",
+  "booth_open_in_app": "在應用程式中開啟",
+  "booth_open_in_browser": "瀏覽器",
+  "booth_inapp_save_tip": "提示：長按上方圖片即可儲存至手機，或在 Disk Direct 應用程式中開啟以一鍵分享。",
+  "booth_inapp_longpress_toast": "文案已複製 — 長按上方照片儲存，或在 Disk Direct 應用程式中開啟。"
 }

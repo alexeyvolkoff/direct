@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "Obrázok skopírovaný — vložte alebo pripojte ho na Facebook!",
   "booth_share_fb_saved": "Fotka uložená — pripojte ju k príspevku na Facebooku!",
   "booth_share_ig_ready": "Fotka uložená a popis skopírovaný — nahrajte ju na Instagram!",
-  "booth_nav_label": "Fotobúdka"
+  "booth_nav_label": "Fotobúdka",
+  "booth_back": "Späť",
+  "booth_saved_gallery_toast": "Uložené do Fotiek!",
+  "booth_share_caption_copied": "Popis skopírovaný — vložte ho do príspevku!",
+  "booth_save_failed": "Akciu s fotografiou sa nepodarilo dokončiť. Skúste to znova.",
+  "booth_inapp_title": "Otvorené vo vstavanom prehliadači",
+  "booth_inapp_desc": "Otvorte v aplikácii Disk Direct alebo v prehliadači pre uloženie a zdieľanie jedným klepnutím.",
+  "booth_open_in_app": "Otvoriť v aplikácii",
+  "booth_open_in_browser": "Prehliadač",
+  "booth_inapp_save_tip": "Tip: podržte prst na obrázku vyššie pre uloženie alebo otvorte v aplikácii Disk Direct.",
+  "booth_inapp_longpress_toast": "Popis skopírovaný — podržte fotku pre uloženie alebo otvorte v Disk Direct."
 }

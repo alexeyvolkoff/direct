@@ -2291,5 +2291,15 @@
   "booth_share_fb_copied": "Imagem copiada — cole ou anexe no Facebook!",
   "booth_share_fb_saved": "Foto salva — anexe-a à sua postagem no Facebook!",
   "booth_share_ig_ready": "Foto salva e legenda copiada — envie para o Instagram!",
-  "booth_nav_label": "Cabine de Fotos"
+  "booth_nav_label": "Cabine de Fotos",
+  "booth_back": "Voltar",
+  "booth_saved_gallery_toast": "Salvo em Fotos!",
+  "booth_share_caption_copied": "Legenda copiada — cole na sua publicação!",
+  "booth_save_failed": "Não foi possível concluir a ação. Tente novamente.",
+  "booth_inapp_title": "Aberto no navegador interno",
+  "booth_inapp_desc": "Abra no app Disk Direct ou no seu navegador para salvar e compartilhar em 1 toque.",
+  "booth_open_in_app": "Abrir no app",
+  "booth_open_in_browser": "Navegador",
+  "booth_inapp_save_tip": "Dica: toque e segure a imagem acima para salvar no celular ou abra no app Disk Direct.",
+  "booth_inapp_longpress_toast": "Legenda copiada — toque e segure a foto para salvar ou abra no app Disk Direct."
 }
