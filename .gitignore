@@ -143,6 +143,7 @@ ai/moderation_reports.jsonl.*
 docs/html/
 docs/site/_site/
 docs/site/.jekyll-cache/
+docs/site/Gemfile.lock
 *.user
 *.suo
 *.ncb
