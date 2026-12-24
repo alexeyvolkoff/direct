@@ -125,7 +125,7 @@
       gradient: "linear-gradient(135deg, #0f172a 0%, #3730a3 50%, #0ea5e9 100%)",
       accent: "#38bdf8",
       title: "Your Idea",
-      subtitle: "Describe any scene you imagine — we enrich & render it in BF16",
+      subtitle: "Describe any scene you imagine — we polish & render it in studio quality",
     },
   ];
 
@@ -542,7 +542,7 @@
           <div class="booth-result-meta">
             <h2>{resultTitle}</h2>
             {#if resultSeconds > 0}
-              <span class="booth-meta-time">{resultSeconds}s · BF16</span>
+              <span class="booth-meta-time">{resultSeconds}s</span>
             {/if}
           </div>
 
@@ -646,7 +646,7 @@
           <span class="booth-step-num">2</span>
           <div>
             <h2>{$_("booth_step2_title", {}, "Choose your scene")}</h2>
-            <p>{$_("booth_step2_sub", {}, "Tap any viral preset — full BF16 realism in ~35 seconds.")}</p>
+            <p>{$_("booth_step2_sub", {}, "Tap any preset — studio-quality photorealism in ~35 seconds.")}</p>
           </div>
         </div>
 
