@@ -1,8 +1,11 @@
 #include "p2ptunnel.h"
+#include "signalingv2client.h"
 
 #ifdef P2P_ENABLED
 
 #include <QDebug>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaObject>
 #include <QString>
 #include <QThread>
@@ -38,6 +41,32 @@ void P2PTunnel::setTurnServer(const QString &url, const QString &user, const QSt
     m_turnUrl = url;
     m_turnUser = user;
     m_turnPass = pass;
+}
+
+void P2PTunnel::setDtlsBindingIdentity(const QString &linkId, const QByteArray &ed25519Seed32)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_bindLinkId = linkId.trimmed();
+    m_bindSeed32 = (ed25519Seed32.size() == 32) ? ed25519Seed32 : QByteArray();
+}
+
+QString P2PTunnel::extractDtlsFingerprint(const std::string &sdp)
+{
+    if (sdp.empty())
+        return QString();
+    const QString text = QString::fromUtf8(sdp.data(), static_cast<int>(sdp.size()));
+    const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &rawLine : lines) {
+        const QString line = rawLine.trimmed();
+        if (line.startsWith(QStringLiteral("a=fingerprint:"), Qt::CaseInsensitive)) {
+            const QString rest = line.mid(14).trimmed();
+            const QStringList parts = rest.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            if (parts.size() >= 2) {
+                return QStringLiteral("%1 %2").arg(parts.at(0).toLower(), parts.at(1).toUpper());
+            }
+        }
+    }
+    return QString();
 }
 
 bool P2PTunnel::start()
@@ -240,6 +269,8 @@ void P2PTunnel::setupCallbacks(const std::shared_ptr<rtc::DataChannel> &dc)
     dc->onOpen([this]() {
         std::shared_ptr<rtc::PeerConnection> pc;
         std::shared_ptr<rtc::DataChannel> chan;
+        QString bindLinkId;
+        QByteArray bindSeed;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_started)
@@ -247,8 +278,12 @@ void P2PTunnel::setupCallbacks(const std::shared_ptr<rtc::DataChannel> &dc)
             m_open = true;
             pc = m_pc;
             chan = m_dc;
+            bindLinkId = m_bindLinkId;
+            bindSeed = m_bindSeed32;
         }
         QString pairInfo;
+        QString nodeFp;
+        QString peerFp;
         if (pc)
         {
             try {
@@ -259,6 +294,14 @@ void P2PTunnel::setupCallbacks(const std::shared_ptr<rtc::DataChannel> &dc)
                     pairInfo = QStringLiteral("%1 <-> %2").arg(formatCandPairStr(lStr), formatCandPairStr(rStr));
                 }
             } catch (...) {}
+            if (!bindLinkId.isEmpty() && bindSeed.size() == 32) {
+                try {
+                    if (auto ldesc = pc->localDescription())
+                        nodeFp = extractDtlsFingerprint(std::string(*ldesc));
+                    if (auto rdesc = pc->remoteDescription())
+                        peerFp = extractDtlsFingerprint(std::string(*rdesc));
+                } catch (...) {}
+            }
         }
         startKeepalive();
         // Signal readiness so the offerer can start sending RPCs. Without
@@ -269,6 +312,28 @@ void P2PTunnel::setupCallbacks(const std::shared_ptr<rtc::DataChannel> &dc)
             try {
                 std::lock_guard<std::mutex> sendLock(m_sendMutex);
                 chan->send(std::string("__ready__"));
+                // Emit signed DTLS fingerprint channel binding frame so the browser can
+                // cryptographically verify that the signaling server did not MITM the SDP.
+                if (!bindLinkId.isEmpty() && bindSeed.size() == 32 && !nodeFp.isEmpty() && !peerFp.isEmpty()) {
+                    const QByteArray pubRaw = SignalingV2Client::deriveEd25519PublicKey(bindSeed);
+                    const QByteArray payload = QStringLiteral("direct-dtls-bind-v1\n%1\n%2\n%3")
+                                                   .arg(bindLinkId, nodeFp, peerFp)
+                                                   .toUtf8();
+                    const QByteArray sigRaw = SignalingV2Client::signEd25519(bindSeed, payload);
+                    if (pubRaw.size() == 32 && sigRaw.size() == 64) {
+                        QJsonObject bindObj;
+                        bindObj[QStringLiteral("type")] = QStringLiteral("dtls_bind");
+                        bindObj[QStringLiteral("v")] = 1;
+                        bindObj[QStringLiteral("linkId")] = bindLinkId;
+                        bindObj[QStringLiteral("alg")] = QStringLiteral("ed25519");
+                        bindObj[QStringLiteral("pubKey")] = SignalingV2Client::toBase64Url(pubRaw);
+                        bindObj[QStringLiteral("nodeFp")] = nodeFp;
+                        bindObj[QStringLiteral("peerFp")] = peerFp;
+                        bindObj[QStringLiteral("sig")] = SignalingV2Client::toBase64Url(sigRaw);
+                        const QByteArray bindJson = QJsonDocument(bindObj).toJson(QJsonDocument::Compact);
+                        chan->send(std::string(bindJson.constData(), static_cast<size_t>(bindJson.size())));
+                    }
+                }
             } catch (...) {}
         }
         emit opened(pairInfo);

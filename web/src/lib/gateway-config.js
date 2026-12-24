@@ -1,6 +1,7 @@
 import { writable } from "svelte/store";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { APP_MODE_CHAT, APP_MODE_IMAGINE, isAiDomainMode, resolveAppMode } from "./app-mode.js";
+import { pinNodePubKey } from "./dtls-binding.js";
 
 export const DEFAULT_GATEWAY_ORIGIN = "https://disk.direct";
 const ACTIVE_GATEWAY_STORAGE_KEY = "omd_active_gateway_v1";
@@ -35,6 +36,17 @@ export const DEFAULT_GATEWAY = Object.freeze({
   relayWsUrl: "wss://disk.direct:8765/gun",
   hubUrl: "https://disk.direct:8765",
   turnHost: "disk.direct",
+  signalingUrls: Object.freeze([]),
+  iceConfigUrl: "",
+  features: Object.freeze({
+    signalingV2: false,
+    dynamicIce: false,
+    rooms: false,
+    nearby: true,
+    dtlsChannelBinding: true,
+    edgeShareOg: false,
+    didVault: false,
+  }),
   oauthBridgeOrigin: "https://disk.direct",
   docsUrl: "https://docs.disk.direct",
   tosUrl: "https://disk.direct/tos",
@@ -142,9 +154,33 @@ export function buildManifestForOrigin(origin, rawManifest = null) {
   const rawLogoAlign = String(rawManifest?.skin?.logoAlign || "center").trim().toLowerCase();
   const logoAlign = ["left", "center", "right"].includes(rawLogoAlign) ? rawLogoAlign : "center";
 
+  const rawSignalingUrls = Array.isArray(rawManifest?.signalingUrls) ? rawManifest.signalingUrls : [];
+  const signalingUrls = rawSignalingUrls
+    .map((u) => sanitizeUrl(u, cleanOrigin, ""))
+    .filter((u) => u && (u.startsWith("wss://") || u.startsWith("ws://")));
+  const rawFeatures = rawManifest?.features && typeof rawManifest.features === "object" ? rawManifest.features : {};
+  const features = {
+    signalingV2: Boolean(rawFeatures.signalingV2 && signalingUrls.length > 0),
+    dynamicIce: Boolean(rawFeatures.dynamicIce),
+    rooms: Boolean(rawFeatures.rooms),
+    nearby: rawFeatures.nearby !== false,
+    dtlsChannelBinding: rawFeatures.dtlsChannelBinding !== false,
+    edgeShareOg: Boolean(rawFeatures.edgeShareOg),
+    didVault: Boolean(rawFeatures.didVault),
+  };
+  const iceConfigUrl = sanitizeUrl(
+    rawManifest?.iceConfigUrl,
+    cleanOrigin,
+    features.dynamicIce ? `${cleanOrigin}/api/ice-config` : ""
+  );
+
   if (cleanOrigin === DEFAULT_GATEWAY_ORIGIN && (!rawManifest || rawManifest.id === "disk.direct")) {
     return {
       ...DEFAULT_GATEWAY,
+      schema: Number(rawManifest?.schema || 1),
+      signalingUrls,
+      iceConfigUrl,
+      features,
       mcpPresets: sanitizeMcpPresets(rawManifest?.mcpPresets, cleanOrigin),
       skin: {
         ...DEFAULT_GATEWAY.skin,
@@ -203,12 +239,15 @@ export function buildManifestForOrigin(origin, rawManifest = null) {
   }
 
   return {
-    schema: 1,
+    schema: Number(rawManifest?.schema || 1),
     id: String(rawManifest?.id || host).slice(0, 80),
     brandName: String(rawManifest?.brandName || defaultBrand).slice(0, 64),
     shortName: String(rawManifest?.shortName || rawManifest?.brandName || defaultBrand).slice(0, 32),
     origin: cleanOrigin,
     host,
+    signalingUrls,
+    iceConfigUrl,
+    features,
     relayWsUrl: sanitizeUrl(rawManifest?.relayWsUrl, cleanOrigin, `${wsProto}//${host}:8765/gun`),
     hubUrl: sanitizeUrl(rawManifest?.hubUrl, cleanOrigin, `${httpProto}//${host}:8765`),
     turnHost: String(rawManifest?.turnHost || host).replace(/[^a-zA-Z0-9.-]/g, "") || host,
@@ -295,6 +334,51 @@ export function getGatewayHubUrl() {
 
 export function getGatewayTurnHost() {
   return getActiveGateway().turnHost || "disk.direct";
+}
+
+export function getGatewaySignalingUrls() {
+  const gw = getActiveGateway();
+  return Array.isArray(gw?.signalingUrls) ? gw.signalingUrls : [];
+}
+
+export function getGatewayIceConfigUrl() {
+  return getActiveGateway()?.iceConfigUrl || "";
+}
+
+export function isSignalingV2Enabled() {
+  const gw = getActiveGateway();
+  return Boolean(gw?.features?.signalingV2 && Array.isArray(gw?.signalingUrls) && gw.signalingUrls.length > 0);
+}
+
+export function isDynamicIceEnabled() {
+  return Boolean(getActiveGateway()?.features?.dynamicIce);
+}
+
+export function isDtlsBindingEnabled() {
+  return getActiveGateway()?.features?.dtlsChannelBinding !== false;
+}
+
+/**
+ * Parses a custom gateway pairing deep-link or URL query, e.g.:
+ *   direct://connect?server=https://my-hub.workers.dev&node=<linkId>&pubKey=<ed25519b64url>
+ *   https://disk.direct/?server=https://my-hub.example.com
+ */
+export function parseGatewayDeepLink(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return null;
+  try {
+    const normalized = rawUrl.trim().replace(/^direct:\/\//i, "https://direct.local/");
+    const u = new URL(normalized);
+    const serverRaw = u.searchParams.get("server") || u.searchParams.get("gateway") || "";
+    const serverOrigin = normalizeGatewayInputUrl(serverRaw);
+    if (!serverOrigin) return null;
+    return {
+      serverOrigin,
+      nodeLinkId: String(u.searchParams.get("node") || u.searchParams.get("linkId") || "").trim(),
+      nodePubKey: String(u.searchParams.get("pubKey") || u.searchParams.get("pk") || "").trim(),
+    };
+  } catch (_) {
+    return null;
+  }
 }
 
 export function getGatewayOauthBridgeOrigin() {
@@ -659,6 +743,30 @@ export function activateGateway(manifest) {
     window.dispatchEvent(new CustomEvent("omd-gateway-changed", { detail: normalized }));
   }
   return normalized;
+}
+
+/**
+ * Applies a gateway pairing deep-link (`direct://connect?server=<url>&node=<id>&pubKey=<pk>`).
+ * Fetches `/.well-known/direct-gateway.json` from the target server, activates it,
+ * and pre-pins the node's Ed25519 public key for strict DTLS channel binding.
+ */
+export async function applyGatewayDeepLink(rawUrl) {
+  const parsed = parseGatewayDeepLink(rawUrl);
+  if (!parsed) return null;
+  if (parsed.nodeLinkId && parsed.nodePubKey) {
+    pinNodePubKey(parsed.nodeLinkId, parsed.nodePubKey, { alg: "ed25519", source: "deeplink" });
+  }
+  let manifest = null;
+  try {
+    const resp = await fetch(`${parsed.serverOrigin}/.well-known/direct-gateway.json`, {
+      method: "GET",
+      cache: "no-cache",
+      headers: { Accept: "application/json" },
+    });
+    if (resp.ok) manifest = await resp.json();
+  } catch (_) {}
+  const active = activateGateway(manifest ? { ...manifest, origin: parsed.serverOrigin } : { origin: parsed.serverOrigin });
+  return { gateway: active, nodeLinkId: parsed.nodeLinkId, nodePubKey: parsed.nodePubKey };
 }
 
 export function resetGatewayToDefault() {

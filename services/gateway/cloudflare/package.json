@@ -1,0 +1,15 @@
+{
+  "name": "@direct/gateway-cloudflare",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Workers + Hibernatable WebSocket Durable Object adapter for Direct Gateway v2",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

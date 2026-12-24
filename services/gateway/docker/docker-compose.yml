@@ -1,0 +1,39 @@
+# Self-hosted Direct Gateway v2 stack (Gateway + optional coturn + optional Caddy HTTPS)
+# Usage:
+#   cp .env.example .env && edit .env
+#   docker compose up -d
+
+services:
+  direct-gateway:
+    build:
+      context: ../../..
+      dockerfile: services/gateway/docker/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${GATEWAY_BIND_PORT:-8080}:8080"
+    volumes:
+      - gateway_data:/data
+
+  # Optional: self-hosted TURN server with ephemeral HMAC-SHA1 credentials
+  # Start with: docker compose --profile turn up -d
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    profiles: ["turn"]
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - "-n"
+      - "--log-file=stdout"
+      - "--fingerprint"
+      - "--use-auth-secret"
+      - "--static-auth-secret=${TURN_SECRET}"
+      - "--realm=${TURN_HOST}"
+      - "--listening-port=${TURN_PORT:-3478}"
+      - "--min-port=49160"
+      - "--max-port=50000"
+      - "--stale-nonce=600"
+
+volumes:
+  gateway_data:

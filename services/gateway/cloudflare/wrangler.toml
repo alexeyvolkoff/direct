@@ -1,0 +1,34 @@
+name = "direct-gateway"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+[observability]
+enabled = true
+
+# Optional: serve the Direct PWA static bundle (web/dist) directly from this Worker
+# so you get signaling + SPA + /shared/:token OG previews on a single custom domain.
+# Alternatively, deploy web/dist to Cloudflare Pages and point GATEWAY_ORIGIN there.
+# [assets]
+# directory = "../../../web/dist"
+# binding = "ASSETS"
+# not_found_handling = "single-page-application"
+
+[[durable_objects.bindings]]
+name = "SIGNALING_HUB"
+class_name = "DirectSignalingHub"
+
+# Uses Cloudflare SQLite-backed Durable Objects (compatible with Workers Free & Paid plans)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DirectSignalingHub"]
+
+[vars]
+GATEWAY_ID = "direct-cf-gateway"
+BRAND_NAME = "Direct Personal Cloud"
+SHORT_NAME = "Direct"
+CORS_ORIGINS = "*"
+EDGE_SHARE_OG = "true"
+DID_VAULT_ENABLED = "true"
+# Optional: set TURN_HOST + TURN_SECRET (for coturn) OR configure Cloudflare Calls TURN
+# secrets via `wrangler secret put CLOUDFLARE_TURN_TOKEN_ID` and `CLOUDFLARE_TURN_API_TOKEN`.
+STUN_URLS = "stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302"

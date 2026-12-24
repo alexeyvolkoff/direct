@@ -48,8 +48,10 @@
 #include "sslhelper.h"
 #include "timelogger.h"
 #include <QEventLoop>
+#include <QJsonValue>
 
 class P2PTunnel;
+class SignalingV2Client;
 
 
 
@@ -185,6 +187,15 @@ private:
     QUrl m_restApiUrl;     
     QHash<QString, QTcpSocket*> m_tunnels;
     QHash<QString, P2PTunnel*> m_p2pTunnels;
+#ifdef P2P_ENABLED
+    SignalingV2Client *m_signalingV2 = nullptr;
+    QHash<QString, QString> m_v2TunnelPeers; // tunnelId -> remoteLinkId (Gateway v2)
+    QByteArray m_ed25519Seed;
+    QByteArray ensureEd25519Seed();
+    void startSignalingV2();
+    void stopSignalingV2();
+    void handleV2Signal(const QString &type, const QString &from, const QString &tunnelId, const QJsonValue &payload);
+#endif
     QHash<P2PTunnel*, P2PSession> m_p2pSessions;
     QMutex m_p2pMutex;
     // Refcount of pool threads currently using a tunnel + tunnels being torn down.

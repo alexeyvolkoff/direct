@@ -1,0 +1,17 @@
+{
+  "name": "@direct/gateway",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Direct Gateway v2 — self-hosted WebRTC signaling, discovery, ICE credentials, and SPA host (Node.js 22+)",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

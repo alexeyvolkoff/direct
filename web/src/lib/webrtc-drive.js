@@ -2,8 +2,10 @@ import { getGatewayBase, ensureChannelToken } from "./omd-key.js";
 import { getSharedGatewayChannel } from "./gateway-channel.js";
 import { getOrCreateLocalLinkId } from "./local-client.js";
 import { getViewerSettings } from "./viewer-settings.js";
-import { getGatewayTurnHost } from "./gateway-config.js";
+import { getGatewayTurnHost, isSignalingV2Enabled } from "./gateway-config.js";
 import { fetchIceServers } from "./ice-config.js";
+import { getSharedSignalingV2 } from "./signaling-v2.js";
+import { verifyDtlsBinding } from "./dtls-binding.js";
 import { hasSensitiveTag, hasSensitiveReadmeContent } from "./content-mode.js";
 
 
@@ -226,6 +228,11 @@ export class WebRTCDataChannelDrive {
             if (gatewayChan) gatewayChan.offTunnelOpen(this._wsSignalHandler);
             this._wsSignalHandler = null;
         }
+        if (this._v2SignalHandler) {
+            try { getSharedSignalingV2().offSignal(this._v2SignalHandler); } catch (_) {}
+            this._v2SignalHandler = null;
+        }
+        this.dtlsVerified = false;
         this.isConnected = false;
         this._isConnecting = false;
         for (const [id, { reject }] of this.pendingRequests.entries()) {
@@ -764,6 +771,44 @@ export class WebRTCDataChannelDrive {
                     this.msgBuffer = this.msgBuffer.substring(endIdx);
                     try {
                         const response = JSON.parse(jsonStr);
+                        // End-to-end DTLS fingerprint channel binding verification (prevents signaling MITM)
+                        if (response && response.type === "dtls_bind") {
+                            verifyDtlsBinding({
+                                frame: response,
+                                expectedLinkId: this.targetLinkId,
+                                localSdp: this.pc?.localDescription?.sdp || "",
+                                remoteSdp: this.pc?.remoteDescription?.sdp || "",
+                                expectedPubKey: this.expectedNodePubKey || "",
+                            }).then((res) => {
+                                if (res.valid) {
+                                    this.dtlsVerified = true;
+                                    this.nodePubKey = res.pubKey;
+                                    this.nodePubKeyHash = res.pubKeyHash;
+                                    console.log(
+                                        `[WebRTC] DTLS channel binding verified (${res.pinStatus}) for ${this.targetLinkId} [${res.pubKeyHash}]`
+                                    );
+                                } else {
+                                    console.error(
+                                        `[WebRTC] SECURITY ALERT: DTLS channel binding FAILED for ${this.targetLinkId}: ${res.reason}`,
+                                        res.details || ""
+                                    );
+                                    this.dtlsVerified = false;
+                                    this.dtlsSecurityError = res.reason;
+                                    this.autoReconnectEnabled = false;
+                                    this._notifyStatus("security_error");
+                                    for (const [, req] of this.pendingRequests.entries()) {
+                                        try {
+                                            req.reject(new Error(`DTLS channel binding failed: ${res.reason}`));
+                                        } catch (_) {}
+                                    }
+                                    this.pendingRequests.clear();
+                                    this.disconnect(true);
+                                }
+                            }).catch((err) => {
+                                console.warn("[WebRTC] DTLS binding verification error:", err);
+                            });
+                            continue;
+                        }
                         if (response.id && this.pendingRequests.has(response.id)) {
                             const { resolve, reject } = this.pendingRequests.get(response.id);
                             this.pendingRequests.delete(response.id);
@@ -803,47 +848,79 @@ export class WebRTCDataChannelDrive {
             }
         };
 
-        // Direct QWebChannel WebSocket push delivery (zero-latency)
-        const gatewayChan = getSharedGatewayChannel();
-        if (this._wsSignalHandler) {
-            gatewayChan.offTunnelOpen(this._wsSignalHandler);
-            this._wsSignalHandler = null;
-        }
-
-        this._wsSignalHandler = async (sig) => {
-            const sigTunnelId = sig?.tunnelID || sig?.ID;
-            if (!sig || sigTunnelId !== this.tunnelId) return;
-            console.log("[WebRTC] Received direct WebSocket push signal:", sig.kind, "for tunnel:", this.tunnelId, sig);
-            await this.handleSignalingResponse(sig.kind, sig.payload);
-        };
-        gatewayChan.onTunnelOpen(this._wsSignalHandler);
-
-        // Ensure gateway WebSocket is connected and subscribed before sending offer
-        try { await gatewayChan.connect(); } catch (_) {}
-
-
-        // Fallback polling timer (picks up any early answer/candidates queued before WebSocket finished registering)
-        if (this._pollTimer) {
-            clearInterval(this._pollTimer);
-            this._pollTimer = null;
-        }
-        this._pollTimer = setInterval(async () => {
-            if (this.isConnected || !this.pc) {
-                if (this._pollTimer) {
-                    clearInterval(this._pollTimer);
-                    this._pollTimer = null;
-                }
-                return;
+        const useV2 = isSignalingV2Enabled();
+        if (useV2) {
+            const sigV2 = getSharedSignalingV2();
+            const localId = typeof window !== "undefined" ? getOrCreateLocalLinkId() : "";
+            sigV2.configure({ linkId: localId, role: "web" });
+            if (this._v2SignalHandler) {
+                sigV2.offSignal(this._v2SignalHandler);
+                this._v2SignalHandler = null;
             }
-            try {
-                const res = await this.sendSignaling("poll", "");
-                if (res && res.signals && Array.isArray(res.signals)) {
-                    for (const sig of res.signals) {
-                        await this.handleSignalingResponse(sig.kind, sig.payload);
-                    }
+            this._v2SignalHandler = async (msg) => {
+                if (!msg || msg.tunnelId !== this.tunnelId) return;
+                if (msg.type === "peer_offline") {
+                    console.log("[WebRTC] Gateway v2 reports peer offline:", this.targetLinkId);
+                    this.disconnect();
+                    this._notifyStatus("disconnected");
+                    return;
                 }
-            } catch (_) {}
-        }, 1000);
+                if (msg.type === "close") {
+                    await this.handleSignalingResponse("tunnel-closed", "");
+                    return;
+                }
+                let rawPayload = "";
+                if (msg.type === "answer") {
+                    rawPayload = typeof msg.payload === "string" ? msg.payload : (msg.payload?.sdp || "");
+                } else if (msg.type === "candidate") {
+                    rawPayload = typeof msg.payload === "string" ? msg.payload : (msg.payload?.candidate || "");
+                }
+                await this.handleSignalingResponse(msg.type, btoa(rawPayload || ""));
+            };
+            sigV2.onSignal(this._v2SignalHandler);
+            try { await sigV2.connect(); } catch (_) {}
+        } else {
+            // Direct QWebChannel WebSocket push delivery (zero-latency)
+            const gatewayChan = getSharedGatewayChannel();
+            if (this._wsSignalHandler) {
+                gatewayChan.offTunnelOpen(this._wsSignalHandler);
+                this._wsSignalHandler = null;
+            }
+
+            this._wsSignalHandler = async (sig) => {
+                const sigTunnelId = sig?.tunnelID || sig?.ID;
+                if (!sig || sigTunnelId !== this.tunnelId) return;
+                console.log("[WebRTC] Received direct WebSocket push signal:", sig.kind, "for tunnel:", this.tunnelId, sig);
+                await this.handleSignalingResponse(sig.kind, sig.payload);
+            };
+            gatewayChan.onTunnelOpen(this._wsSignalHandler);
+
+            // Ensure gateway WebSocket is connected and subscribed before sending offer
+            try { await gatewayChan.connect(); } catch (_) {}
+
+            // Fallback polling timer (picks up any early answer/candidates queued before WebSocket finished registering)
+            if (this._pollTimer) {
+                clearInterval(this._pollTimer);
+                this._pollTimer = null;
+            }
+            this._pollTimer = setInterval(async () => {
+                if (this.isConnected || !this.pc) {
+                    if (this._pollTimer) {
+                        clearInterval(this._pollTimer);
+                        this._pollTimer = null;
+                    }
+                    return;
+                }
+                try {
+                    const res = await this.sendSignaling("poll", "");
+                    if (res && res.signals && Array.isArray(res.signals)) {
+                        for (const sig of res.signals) {
+                            await this.handleSignalingResponse(sig.kind, sig.payload);
+                        }
+                    }
+                } catch (_) {}
+            }, 1000);
+        }
 
         // One-shot handshake deadline timer (10 seconds)
         this._handshakeTimer = setTimeout(() => {
@@ -890,6 +967,24 @@ export class WebRTCDataChannelDrive {
     }
 
     async sendSignaling(kind, payload) {
+        if (isSignalingV2Enabled()) {
+            const sigV2 = getSharedSignalingV2();
+            const ok = await sigV2.connect().catch(() => false);
+            if (!ok) return { status: "error", error: "signaling_v2_disconnected" };
+            let v2Payload = null;
+            if (kind === "offer" || kind === "answer") {
+                v2Payload = {
+                    sdp: payload || "",
+                    type: kind,
+                    ...(this.port ? { port: this.port } : {}),
+                    ...(this.service ? { service: this.service } : {}),
+                };
+            } else if (kind === "candidate") {
+                v2Payload = { candidate: payload || "" };
+            }
+            const sent = sigV2.sendSignal(kind, this.targetLinkId, this.tunnelId, v2Payload);
+            return sent ? { status: "ok" } : { status: "error", error: "send_failed" };
+        }
         const payloadB64 = btoa(payload || "");
         try {
             const url = this.signalingUrl || "/api/signaling";

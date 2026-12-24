@@ -30,8 +30,10 @@ exists($$LDATACHANNEL_ROOT/include/rtc/rtc.hpp) {
         else: LDATACHANNEL_BUILD = $$LDATACHANNEL_ROOT/build
     }
 
-    SOURCES += $$PWD/../OnMyDiskLink/p2ptunnel.cpp
-    HEADERS += $$PWD/../OnMyDiskLink/p2ptunnel.h
+    SOURCES += $$PWD/../OnMyDiskLink/p2ptunnel.cpp \
+               $$PWD/../OnMyDiskLink/signalingv2client.cpp
+    HEADERS += $$PWD/../OnMyDiskLink/p2ptunnel.h \
+               $$PWD/../OnMyDiskLink/signalingv2client.h
 
     unix {
         LIBS += -L$$LDATACHANNEL_BUILD

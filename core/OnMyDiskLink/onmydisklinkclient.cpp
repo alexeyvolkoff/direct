@@ -32,6 +32,7 @@
 #include "tunnelcrypto.h"
 #ifdef P2P_ENABLED
 #include "p2ptunnel.h"
+#include "signalingv2client.h"
 #endif
 #ifdef EMBEDDED
 #include "omdupdater.h"
@@ -375,6 +376,16 @@ void OnMyDiskLinkClient::connectToCloud()
 {
     if (m_linkStatus != Connected)
     {
+#ifdef P2P_ENABLED
+        startSignalingV2();
+        const bool v2Only = (qEnvironmentVariableIntValue("OMD_SIGNALING_V2_ONLY") == 1) ||
+                            (m_settings && m_settings->value("P2P/SignalingV2Only", false).toBool());
+        if (v2Only && m_signalingV2)
+        {
+            m_linkStatus = Connecting;
+            return;
+        }
+#endif
 
         if (!QSslSocket::supportsSsl())
         {
@@ -464,6 +475,15 @@ void OnMyDiskLinkClient::disconnectFromCloud()
     LinkSocket *s = nullptr;
     {
         QMutexLocker locker(&m_connectionStateMutex);
+#ifdef P2P_ENABLED
+        if (!serviceSocket && m_signalingV2)
+        {
+            stopSignalingV2();
+            m_linkStatus = Disconnected;
+            emit linkDisconnected();
+            return;
+        }
+#endif
         if (!serviceSocket)
             return;
         qWarning() << "[LinkClient] disconnectFromCloud called, aborting serviceSocket";
@@ -1159,6 +1179,14 @@ QString ID = message.getData()["ID"].toString();
         qInfo() << "Opening P2P FS DataChannel tunnel" << ID;
         P2PTunnel *p2p = new P2PTunnel(P2PTunnel::Role::Answerer, this);
         applyTurnServer(p2p);
+        {
+            const QString effLinkId = !m_linkId.isEmpty() ? m_linkId
+                                    : (!m_omdSettings.linkId().isEmpty() ? m_omdSettings.linkId() : m_deviceId);
+            const QByteArray bindSeed = ensureEd25519Seed();
+            if (!effLinkId.isEmpty() && bindSeed.size() == 32) {
+                p2p->setDtlsBindingIdentity(effLinkId, bindSeed);
+            }
+        }
         m_p2pTunnels.insert(ID, p2p);
         connect(p2p, &P2PTunnel::signalReady, this, [this, ID](const QString &kind, const QByteArray &payload) {
             sendTunnelSignalingFor(ID, kind, payload);
@@ -1765,6 +1793,27 @@ void OnMyDiskLinkClient::handleTunnelDataRequest(const LinkMessage &message)
 void OnMyDiskLinkClient::sendTunnelSignalingFor(const QString &ID, const QString &kind, const QByteArray &payload)
 {
 #ifdef P2P_ENABLED
+    if (m_signalingV2 && m_v2TunnelPeers.contains(ID))
+    {
+        const QString remotePeer = m_v2TunnelPeers.value(ID);
+        QJsonValue v2Payload(QJsonValue::Null);
+        if (kind == QLatin1String("offer") || kind == QLatin1String("answer")) {
+            QJsonObject obj;
+            obj[QStringLiteral("sdp")] = QString::fromUtf8(payload);
+            obj[QStringLiteral("type")] = kind;
+            v2Payload = obj;
+        } else if (kind == QLatin1String("candidate")) {
+            QJsonObject obj;
+            obj[QStringLiteral("candidate")] = QString::fromUtf8(payload);
+            v2Payload = obj;
+        } else if (!payload.isEmpty()) {
+            QJsonObject obj;
+            obj[QStringLiteral("raw")] = QString::fromUtf8(payload);
+            v2Payload = obj;
+        }
+        m_signalingV2->sendSignal(kind, remotePeer, ID, v2Payload);
+        return;
+    }
     if (!serviceSocket)
         return;
     LinkMessage sig;
@@ -1780,6 +1829,167 @@ void OnMyDiskLinkClient::sendTunnelSignalingFor(const QString &ID, const QString
     Q_UNUSED(payload)
 #endif
 }
+
+#ifdef P2P_ENABLED
+QByteArray OnMyDiskLinkClient::ensureEd25519Seed()
+{
+    if (m_ed25519Seed.size() == 32)
+        return m_ed25519Seed;
+    if (m_settings) {
+        const QString saved = m_settings->value(QStringLiteral("P2P/SignalingV2Seed")).toString().trimmed();
+        if (!saved.isEmpty()) {
+            const QByteArray decoded = QByteArray::fromBase64(saved.toLatin1(), QByteArray::Base64UrlEncoding);
+            if (decoded.size() == 32) {
+                m_ed25519Seed = decoded;
+                return m_ed25519Seed;
+            }
+        }
+    }
+    m_ed25519Seed = SignalingV2Client::generateEd25519Seed();
+    if (m_settings && m_ed25519Seed.size() == 32) {
+        m_settings->setValue(QStringLiteral("P2P/SignalingV2Seed"), SignalingV2Client::toBase64Url(m_ed25519Seed));
+        m_settings->sync();
+    }
+    return m_ed25519Seed;
+}
+
+void OnMyDiskLinkClient::startSignalingV2()
+{
+    QString rawUrls = QString::fromUtf8(qgetenv("OMD_SIGNALING_V2_URLS")).trimmed();
+    if (rawUrls.isEmpty() && m_settings) {
+        rawUrls = m_settings->value(QStringLiteral("P2P/SignalingV2Urls")).toString().trimmed();
+    }
+    if (rawUrls.isEmpty())
+        return;
+
+    QStringList urls;
+    for (const QString &part : rawUrls.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const QString u = part.trimmed();
+        if (!u.isEmpty()) urls.append(u);
+    }
+    if (urls.isEmpty())
+        return;
+
+    const QByteArray seed = ensureEd25519Seed();
+    const QString effectiveLinkId = !m_linkId.isEmpty() ? m_linkId
+                                  : (!m_omdSettings.linkId().isEmpty() ? m_omdSettings.linkId() : m_deviceId);
+
+    if (!m_signalingV2) {
+        m_signalingV2 = new SignalingV2Client(this);
+        connect(m_signalingV2, &SignalingV2Client::signalReceived,
+                this, &OnMyDiskLinkClient::handleV2Signal);
+        connect(m_signalingV2, &SignalingV2Client::registered, this, [this](const QString &regLinkId, const QString &gwId) {
+            qInfo() << "[LinkClient] Gateway v2 registered:" << regLinkId << "on" << gwId;
+            if (m_linkId.isEmpty() && !regLinkId.isEmpty())
+                m_linkId = regLinkId;
+            refreshTurnCredentials(false);
+            const bool v2Only = (qEnvironmentVariableIntValue("OMD_SIGNALING_V2_ONLY") == 1) ||
+                                (m_settings && m_settings->value("P2P/SignalingV2Only", false).toBool());
+            if (v2Only && m_linkStatus != Connected) {
+                m_linkStatus = Connected;
+                emit linkConnected();
+            }
+        });
+        connect(m_signalingV2, &SignalingV2Client::disconnected, this, [this](const QString &reason) {
+            qWarning() << "[LinkClient] Gateway v2 disconnected:" << reason;
+            const bool v2Only = (qEnvironmentVariableIntValue("OMD_SIGNALING_V2_ONLY") == 1) ||
+                                (m_settings && m_settings->value("P2P/SignalingV2Only", false).toBool());
+            if (v2Only && m_linkStatus == Connected) {
+                m_linkStatus = Connecting;
+            }
+        });
+    }
+
+    QJsonObject meta;
+    meta[QStringLiteral("name")] = m_hostRoot ? m_hostRoot->hostName() : QHostInfo::localHostName();
+    meta[QStringLiteral("kind")] = QStringLiteral("node");
+    meta[QStringLiteral("version")] = QStringLiteral(APP_VERSION);
+
+    m_signalingV2->setUrls(urls);
+    m_signalingV2->setIdentity(effectiveLinkId, seed);
+    m_signalingV2->setMeta(meta);
+    m_signalingV2->setDiscoverable(true);
+    if (!m_signalingV2->isRegistered()) {
+        m_signalingV2->start();
+    }
+}
+
+void OnMyDiskLinkClient::stopSignalingV2()
+{
+    if (m_signalingV2) {
+        m_signalingV2->stop();
+    }
+    m_v2TunnelPeers.clear();
+}
+
+void OnMyDiskLinkClient::handleV2Signal(const QString &type,
+                                        const QString &from,
+                                        const QString &tunnelId,
+                                        const QJsonValue &payload)
+{
+    if (tunnelId.isEmpty())
+        return;
+
+    if (type == QLatin1String("close")) {
+        m_v2TunnelPeers.remove(tunnelId);
+        if (QTcpSocket *tcpSocket = m_tunnels.take(tunnelId)) {
+            tcpSocket->disconnectFromHost();
+            tcpSocket->deleteLater();
+        }
+        cleanupP2PTunnel(tunnelId);
+        return;
+    }
+
+    if (type == QLatin1String("open") || type == QLatin1String("offer")) {
+        if (!m_p2pTunnels.contains(tunnelId)) {
+            const QJsonObject obj = payload.toObject();
+            const quint16 port = static_cast<quint16>(obj.value(QStringLiteral("port")).toInt(0));
+            const QString service = obj.value(QStringLiteral("service")).toString();
+
+            m_v2TunnelPeers.insert(tunnelId, from);
+
+            LinkMessage openMsg;
+            openMsg.setMessageType(LinkMessage::TunnelOpen);
+            openMsg.setResultCode(LinkMessage::Request);
+            openMsg.insertDataValue(QStringLiteral("ID"), tunnelId);
+            openMsg.insertDataValue(QStringLiteral("port"), port);
+            if (!service.isEmpty())
+                openMsg.insertDataValue(QStringLiteral("service"), service);
+            openMsg.insertDataValue(QStringLiteral("X-OMD-Caller-User"), from);
+            openMsg.insertDataValue(QStringLiteral("X-OMD-Caller-Role"), QStringLiteral("guest"));
+            handleTunnelOpenRequest(openMsg);
+        }
+
+        if (type == QLatin1String("offer")) {
+            P2PTunnel *p2p = m_p2pTunnels.value(tunnelId, nullptr);
+            if (p2p) {
+                const QString sdp = payload.isObject()
+                                        ? payload.toObject().value(QStringLiteral("sdp")).toString()
+                                        : payload.toString();
+                if (!sdp.isEmpty()) {
+                    p2p->handleSignaling(QStringLiteral("offer"), sdp.toUtf8());
+                }
+            }
+        }
+        return;
+    }
+
+    P2PTunnel *p2p = m_p2pTunnels.value(tunnelId, nullptr);
+    if (!p2p)
+        return;
+
+    if (type == QLatin1String("candidate")) {
+        const QString cand = payload.isObject()
+                                 ? payload.toObject().value(QStringLiteral("candidate")).toString()
+                                 : payload.toString();
+        if (!cand.isEmpty()) {
+            p2p->handleSignaling(QStringLiteral("candidate"), cand.toUtf8());
+        }
+    } else if (type == QLatin1String("done")) {
+        p2p->handleSignaling(QStringLiteral("done"), QByteArray());
+    }
+}
+#endif
 
 #if defined(Q_OS_LINUX) && defined(P2P_ENABLED)
 // Resolve the configured FileNode system user: fills homeDir (falling back to
@@ -3558,6 +3768,13 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
 
 void OnMyDiskLinkClient::sendTunnelCloseFor(const QString &ID)
 {
+#ifdef P2P_ENABLED
+    if (m_signalingV2 && m_v2TunnelPeers.contains(ID))
+    {
+        m_signalingV2->sendSignal(QStringLiteral("close"), m_v2TunnelPeers.value(ID), ID, QJsonValue::Null);
+        return;
+    }
+#endif
     if (!serviceSocket)
         return;
     LinkMessage close;
@@ -3575,6 +3792,7 @@ void OnMyDiskLinkClient::cleanupP2PTunnel(const QString &ID)
     m_tunnelTargetOwner.remove(ID);
     m_tunnelHttpStream.remove(ID);
 #ifdef P2P_ENABLED
+    m_v2TunnelPeers.remove(ID);
     P2PTunnel *p2p = nullptr;
     bool finalizeNow = false;
     {
