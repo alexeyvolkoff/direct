@@ -5158,7 +5158,7 @@ void HttpHandler::handleGet(bool asHead)
         {
             m_resp->addHeader("Set-Cookie", "omd_entered=1; Path=/; Max-Age=31536000; SameSite=Lax");
         }
-        else if ((isChat || isImagine) && !isPublicLink && (urlPath == "/" || urlPath.isEmpty()) && isLandingQuery)
+        else if ((isChat || isImagine) && !host.toLower().startsWith(QStringLiteral("booth.")) && !isPublicLink && (urlPath == "/" || urlPath.isEmpty()) && isLandingQuery)
         {
             QHash<QString, QString> cookies = m_req->parseCookies();
             QByteArray rawCookieHeader = m_req->headers().value("cookie");

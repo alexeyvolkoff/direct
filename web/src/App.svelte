@@ -7814,7 +7814,26 @@ async function blobToBase64(blob) {
 
 <main class="omd-app">
   <div class="content">
-    {#if authorized && loginMode !== 'recovery'}
+    {#if currentApp === 'booth'}
+      <div class="booth-fullscreen-layer">
+        <PhotoBooth
+          httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
+          omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
+          {isDarkTheme}
+          on:toggle-theme={(e) => { isDarkTheme = e.detail.dark; }}
+          on:open-studio={() => {
+            if (typeof window !== "undefined" && window.location.hostname.toLowerCase().startsWith("booth.")) {
+              window.location.href = "https://imagine.direct/?launch=1";
+              return;
+            }
+            chatActiveView = "creations";
+            currentApp = "chat";
+            chatAppMounted = true;
+            updateUrlHash("#/chat/creations", true);
+          }}
+        />
+      </div>
+    {:else if authorized && loginMode !== 'recovery'}
       <div class="filemanager-container" style="display: {!isSharedRoute && currentApp === 'filemanager' ? 'block' : 'none'}">
         <div style="display: none;">
           <Willow />
@@ -8062,23 +8081,6 @@ async function blobToBase64(blob) {
             on:register={(e) => { regUser = e.detail.user; regPass = e.detail.pass; regPassConfirm = e.detail.pass; regEmail = e.detail.email; regAvatar = e.detail.image || ""; registerAccount(); }}
             on:openQrScanner={() => { showQrScannerModal = true; }}
             on:restart-onboarding={() => { restartOnboardingFlow(); }}
-          />
-        </div>
-      {/if}
-
-      {#if currentApp === 'booth'}
-        <div class="booth-fullscreen-layer">
-          <PhotoBooth
-            httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
-            omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
-            {isDarkTheme}
-            on:toggle-theme={(e) => { isDarkTheme = e.detail.dark; }}
-            on:open-studio={() => {
-              chatActiveView = "creations";
-              currentApp = "chat";
-              chatAppMounted = true;
-              updateUrlHash("#/chat/creations", true);
-            }}
           />
         </div>
       {/if}

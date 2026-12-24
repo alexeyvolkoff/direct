@@ -4,6 +4,8 @@
   import { _ } from "../lib/i18n/index.js";
   import { aiNodeStore, aiOnmychatHeaders } from "../lib/ai-node.js";
   import { getAcquisitionHeaderValue } from "../lib/acquisition.js";
+  import { HttpDrive } from "../lib/http-drive.js";
+  import { resolvePublicNodeLinkId } from "../lib/webrtc-drive.js";
 
   export let httpDrive = null;
   export let omdKey = "";
@@ -141,10 +143,39 @@
     }, 3200);
   }
 
-  function getApiFetch() {
+  let _fallbackDrive = null;
+  let _lastLoadedDrive = null;
+
+  $: if (httpDrive && httpDrive !== _lastLoadedDrive) {
+    _lastLoadedDrive = httpDrive;
+    loadPresetsFromBackend();
+  }
+
+  async function resolveApiFetch() {
     if (httpDrive && typeof httpDrive.fetch === "function") {
       return (p, opts) => httpDrive.fetch(p, opts);
     }
+    if (typeof window !== "undefined" && typeof window.__omdGetHttpDrive === "function") {
+      const drv = window.__omdGetHttpDrive();
+      if (drv && typeof drv.fetch === "function") {
+        return (p, opts) => drv.fetch(p, opts);
+      }
+    }
+    if (_fallbackDrive && typeof _fallbackDrive.fetch === "function") {
+      return (p, opts) => _fallbackDrive.fetch(p, opts);
+    }
+    try {
+      const pubId = await resolvePublicNodeLinkId();
+      if (pubId) {
+        _fallbackDrive = new HttpDrive({
+          targetLinkId: pubId,
+          port: 4000,
+          isPrivateMode: false,
+          authToken: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
+        });
+        return (p, opts) => _fallbackDrive.fetch(p, opts);
+      }
+    } catch (_) {}
     return (p, opts) => fetch(p, opts);
   }
 
@@ -168,7 +199,7 @@
 
   async function loadPresetsFromBackend() {
     try {
-      const fetchFn = getApiFetch();
+      const fetchFn = await resolveApiFetch();
       const resp = await fetchFn("/booth/presets", {
         method: "GET",
         headers: buildHeaders(),
@@ -270,7 +301,7 @@
     }, 1400);
 
     try {
-      const fetchFn = getApiFetch();
+      const fetchFn = await resolveApiFetch();
       const resp = await fetchFn("/booth/generate", {
         method: "POST",
         headers: buildHeaders(),
