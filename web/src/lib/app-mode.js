@@ -11,6 +11,7 @@ import { Capacitor } from "@capacitor/core";
 export const APP_MODE_CHAT = "chat";
 export const APP_MODE_FILES = "files";
 export const APP_MODE_IMAGINE = "imagine";
+export const APP_MODE_BOOTH = "booth";
 
 export const APP_MODE_STORAGE_KEY = "omd_main_app";
 const OVERRIDE_STORAGE_KEY = "omd_app_mode_override";
@@ -18,9 +19,10 @@ const OVERRIDE_STORAGE_KEY = "omd_app_mode_override";
 const CHAT_ALIASES = new Set(["chat", "chats", "onmychat", "ai", "chat-app"]);
 const FILES_ALIASES = new Set(["files", "file", "filemanager", "onmydisk", "disk", "files-app"]);
 const IMAGINE_ALIASES = new Set(["imagine", "studio", "creations", "imagine-app"]);
+const BOOTH_ALIASES = new Set(["booth", "photobooth", "photo-booth", "selfie"]);
 
 export function isAiDomainMode(mode) {
-  return mode === APP_MODE_CHAT || mode === APP_MODE_IMAGINE;
+  return mode === APP_MODE_CHAT || mode === APP_MODE_IMAGINE || mode === APP_MODE_BOOTH;
 }
 
 let cachedResult = null;
@@ -29,6 +31,7 @@ export function normalizeAppMode(value) {
   if (typeof value !== "string") return "";
   const raw = value.trim().toLowerCase();
   if (!raw || raw.includes("{") || raw.includes("}")) return "";
+  if (BOOTH_ALIASES.has(raw)) return APP_MODE_BOOTH;
   if (IMAGINE_ALIASES.has(raw)) return APP_MODE_IMAGINE;
   if (CHAT_ALIASES.has(raw)) return APP_MODE_CHAT;
   if (FILES_ALIASES.has(raw)) return APP_MODE_FILES;
@@ -116,11 +119,33 @@ function modeFromBuild() {
   return modeFromValue(value, "build");
 }
 
+function modeFromPublicQuery() {
+  if (typeof window === "undefined") return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const modeParam = (params.get("mode") || "").trim().toLowerCase();
+    if (BOOTH_ALIASES.has(modeParam)) {
+      return { mode: APP_MODE_BOOTH, source: "query" };
+    }
+    const hash = String(window.location.hash || "").toLowerCase();
+    if (hash === "#/booth" || hash.startsWith("#/booth?")) {
+      return { mode: APP_MODE_BOOTH, source: "hash" };
+    }
+  } catch (_) {}
+  return null;
+}
+
 function modeFromHostname() {
   if (typeof window === "undefined") return null;
   const host = String(window.location.hostname || "").toLowerCase();
   if (!host) return null;
 
+  if (
+    host === "booth.imagine.direct" ||
+    host.startsWith("booth.")
+  ) {
+    return { mode: APP_MODE_BOOTH, source: "hostname" };
+  }
   if (
     host === "imagine.direct" ||
     host.endsWith(".imagine.direct") ||
@@ -178,19 +203,21 @@ export function resolveAppModeInfo() {
     }
   }
 
+  const queryMode = modeFromPublicQuery();
   const hostMode = modeFromHostname();
   const serverMode = modeFromServer();
   const isSharedPath = typeof window !== "undefined" && (
     String(window.location?.pathname || "").startsWith("/shared") ||
     String(window.location?.hash || "").startsWith("#/shared")
   );
-  // Dedicated chat/studio hostnames (ai-agent.direct, aiassistant.direct, imagine.direct, chat.*, ai.*, imagine.*)
-  // must never be downgraded to "files" by a gateway binary compiled before the domain was added.
-  const effectiveServerMode = (isAiDomainMode(hostMode?.mode) && !isSharedPath && serverMode?.mode === APP_MODE_FILES)
+  // Dedicated chat/studio/booth hostnames must never be downgraded to "files" by an older gateway binary.
+  const effectiveServerMode = ((isAiDomainMode(hostMode?.mode) || queryMode) && !isSharedPath && serverMode?.mode === APP_MODE_FILES)
     ? null
     : serverMode;
 
   cachedResult = cachedResult
+    || queryMode
+    || (hostMode?.mode === APP_MODE_BOOTH ? hostMode : null)
     || effectiveServerMode
     || modeFromNativePreference()
     || modeFromBuild()
@@ -232,9 +259,21 @@ export function canSwitchMainApp() {
   return Capacitor.isNativePlatform() && getAppModeSource() !== "url";
 }
 
+export function isBoothDomain() {
+  if (typeof window === "undefined") return false;
+  const host = String(window.location?.hostname || "").toLowerCase();
+  if (host === "booth.imagine.direct" || host.startsWith("booth.")) return true;
+  try {
+    const modeParam = (new URLSearchParams(window.location.search).get("mode") || "").trim().toLowerCase();
+    if (BOOTH_ALIASES.has(modeParam)) return true;
+  } catch (_) {}
+  return false;
+}
+
 export function isImagineDomain() {
   if (typeof window === "undefined") return false;
   const host = String(window.location?.hostname || "").toLowerCase();
+  if (host === "booth.imagine.direct" || host.startsWith("booth.")) return false;
   return (
     host === "imagine.direct" ||
     host.endsWith(".imagine.direct") ||
@@ -258,6 +297,7 @@ export function isOnMyChatDomain() {
 }
 
 export function getDomainBrandTitle() {
+  if (isBoothDomain() || cachedResult?.mode === APP_MODE_BOOTH) return "Direct Photobooth";
   if (isImagineDomain() || cachedResult?.mode === APP_MODE_IMAGINE) return "Imagine Direct";
   if (isOnMyChatDomain() || cachedResult?.mode === APP_MODE_CHAT) return "AI Agent Direct";
   if (typeof window !== "undefined") {

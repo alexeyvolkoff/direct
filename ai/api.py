@@ -5632,6 +5632,167 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class PhotoBoothGenerateInput(BaseModel):
+    preset_id: str
+    selfie_data: str
+    omd_key: Optional[str] = None
+    watermark: Optional[bool] = True
+    stream: Optional[bool] = True
+    seed: Optional[int] = None
+
+
+def _booth_client_key(request: Request, omd_key: Optional[str] = None) -> str:
+    caller_did = (request.headers.get("X-OMD-Caller-DID") or "").strip()
+    if caller_did:
+        return f"did:{caller_did[:64]}"
+    if omd_key and str(omd_key).strip():
+        return f"key:{str(omd_key).strip()[:64]}"
+    xff = (request.headers.get("X-Forwarded-For") or request.headers.get("CF-Connecting-IP") or "").split(",")[0].strip()
+    host = xff or (request.client.host if request.client else "anon")
+    return f"ip:{host}"
+
+
+@app.get("/booth/presets")
+async def booth_presets_endpoint(request: Request, omd_key: Optional[str] = None):
+    import booth_service
+    ctx = get_ctx(omd_key)
+    is_privileged = bool(trusted_owner_access(request) or trusted_private_access(request, ctx))
+    quota = booth_service.get_booth_quota_status(_booth_client_key(request, omd_key), bypass=is_privileged)
+    return {
+        "ok": True,
+        "presets": booth_service.get_public_booth_presets(),
+        "quota": quota,
+    }
+
+
+@app.post("/booth/generate")
+async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInput):
+    import booth_service
+
+    media_disabled, media_reason = await core_service.is_strata_media_disabled_async()
+    if media_disabled:
+        raise HTTPException(status_code=409, detail=media_reason)
+
+    preset = booth_service.get_booth_preset_by_id(data.preset_id)
+    if not preset:
+        raise HTTPException(status_code=400, detail="Unknown photobooth scene preset")
+
+    ctx = get_ctx(data.omd_key)
+    ctx.private_mode = trusted_private_access(request, ctx)
+    ctx.trusted_owner = trusted_owner_access(request)
+    is_privileged = bool(ctx.trusted_owner or ctx.private_mode)
+    client_key = _booth_client_key(request, data.omd_key)
+
+    allowed, quota = booth_service.consume_booth_quota(client_key, bypass=is_privileged)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily free limit reached ({quota['limit']}/day). Sign in or open Imagine Direct Studio to keep creating!",
+        )
+
+    try:
+        _, clean_selfie_data_url = booth_service.sanitize_and_resize_selfie(data.selfie_data, max_dim=1024)
+    except ValueError as ve:
+        booth_service.refund_booth_quota(client_key, bypass=is_privileged)
+        raise HTTPException(status_code=400, detail=str(ve))
+
+    async def _run_booth_core() -> dict:
+        t_start = time.time()
+        tracked_refs: set[str] = set()
+        tok = core_service._BOOTH_TEMP_REFS_VAR.set(tracked_refs)
+        try:
+            res = await core_service.generate_krea2_image(
+                ctx=ctx,
+                prompt=str(preset["prompt"]),
+                sliders={
+                    "base_model": "krea2",
+                    "style": "photorealistic",
+                    "ref_boost": float(preset.get("ref_boost") or 1.0),
+                },
+                reference_image=clean_selfie_data_url,
+                reference_images=[clean_selfie_data_url],
+                width=int(preset.get("width") or 896),
+                height=int(preset.get("height") or 1152),
+                steps=8,
+                cfg=1.0,
+                seed=data.seed,
+                upload_storage=False,
+                save_local=False,
+                custom_title=str(preset.get("title") or "Direct Photobooth"),
+                custom_description=str(preset.get("subtitle") or ""),
+            )
+            img_data = res[3]
+            if not img_data:
+                raise RuntimeError("Empty image returned by generator")
+
+            await core_service.emit_generation_progress("finishing")
+            final_bytes = (
+                booth_service.apply_booth_watermark(img_data, label="imagine.direct")
+                if (data.watermark is not False)
+                else img_data
+            )
+            b64_out = base64.b64encode(final_bytes).decode("ascii")
+            return {
+                "ok": True,
+                "preset_id": preset["id"],
+                "title": preset.get("title") or preset["id"],
+                "image_data_url": f"data:image/png;base64,{b64_out}",
+                "total_time": round(time.time() - t_start, 2),
+                "quota": booth_service.get_booth_quota_status(client_key, bypass=is_privileged),
+            }
+        except Exception:
+            booth_service.refund_booth_quota(client_key, bypass=is_privileged)
+            raise
+        finally:
+            core_service._BOOTH_TEMP_REFS_VAR.reset(tok)
+            for ref_name in list(tracked_refs):
+                booth_service.purge_comfy_input_file(
+                    ref_name,
+                    comfy_output_dir=getattr(core_service, "COMFY_OUTPUT_DIR", ""),
+                    ref_cache=getattr(core_service, "_COMFY_REF_IMAGE_BYTES", None),
+                )
+
+    if not data.stream:
+        return await _run_booth_core()
+
+    async def _booth_ndjson():
+        prog_q: asyncio.Queue = asyncio.Queue()
+
+        def _on_progress(stage: str, **info):
+            prog_q.put_nowait({"type": "progress", "stage": stage, **info})
+
+        token_var = core_service.generation_progress_var.set(_on_progress)
+        task = asyncio.create_task(_run_booth_core())
+        core_service.generation_progress_var.reset(token_var)
+        task.add_done_callback(lambda _: prog_q.put_nowait(None))
+
+        yield (json.dumps({"type": "progress", "stage": "preparing", "step": 0}) + "\n").encode("utf-8")
+        try:
+            while True:
+                try:
+                    ev = await asyncio.wait_for(prog_q.get(), timeout=8.0)
+                    if ev is None:
+                        while not prog_q.empty():
+                            tail = prog_q.get_nowait()
+                            if tail is not None:
+                                yield (json.dumps(tail) + "\n").encode("utf-8")
+                        break
+                    yield (json.dumps(ev) + "\n").encode("utf-8")
+                except asyncio.TimeoutError:
+                    if task.done():
+                        break
+                    yield (json.dumps({"type": "ping"}) + "\n").encode("utf-8")
+            result_dict = await task
+            yield (json.dumps({"type": "result", "data": result_dict}) + "\n").encode("utf-8")
+        except HTTPException as he:
+            yield (json.dumps({"type": "error", "detail": str(he.detail)}) + "\n").encode("utf-8")
+        except Exception as exc:
+            logging.error(f"Error in streamed /booth/generate: {exc}")
+            yield (json.dumps({"type": "error", "detail": str(exc)}) + "\n").encode("utf-8")
+
+    return StreamingResponse(_booth_ndjson(), media_type="application/x-ndjson")
+
+
 _ACTIVE_VIDEO_RENDERS = 0
 
 

@@ -4504,9 +4504,16 @@ def delete_persona_from_disk(persona_id: str, ctx: UserContext | None = None) ->
 _COMFY_REF_IMAGE_BYTES: dict[str, bytes] = {}
 
 
+_BOOTH_TEMP_REFS_VAR: contextvars.ContextVar[set[str] | None] = contextvars.ContextVar("_booth_temp_refs", default=None)
+
+
 def _cache_reference_image_bytes(name: str, data: bytes) -> None:
     if not name or not data:
         return
+    tracked = _BOOTH_TEMP_REFS_VAR.get()
+    if tracked is not None:
+        tracked.add(name)
+        tracked.add(os.path.basename(name))
     _COMFY_REF_IMAGE_BYTES[name] = data
     while len(_COMFY_REF_IMAGE_BYTES) > 24:
         oldest = next(iter(_COMFY_REF_IMAGE_BYTES))

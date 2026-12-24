@@ -1,0 +1,1282 @@
+<script>
+  import { createEventDispatcher, onMount } from "svelte";
+  import { fade, fly } from "svelte/transition";
+  import { _ } from "../lib/i18n/index.js";
+  import { aiNodeStore, aiOnmychatHeaders } from "../lib/ai-node.js";
+  import { getAcquisitionHeaderValue } from "../lib/acquisition.js";
+
+  export let httpDrive = null;
+  export let omdKey = "";
+  export let isDarkTheme = true;
+  export let showStudioSwitch = true;
+
+  const dispatch = createEventDispatcher();
+
+  const FALLBACK_PRESETS = [
+    {
+      id: "white_wolf",
+      category: "wild",
+      emoji: "🐺",
+      badge: "Trending",
+      gradient: "linear-gradient(135deg, #1e3a5f 0%, #4b79a1 50%, #c9d6df 100%)",
+      accent: "#60a5fa",
+      title: "Snowy White Wolf",
+      subtitle: "Arctic pine forest at golden winter dusk",
+    },
+    {
+      id: "black_panther",
+      category: "wild",
+      emoji: "🐆",
+      badge: "Viral",
+      gradient: "linear-gradient(135deg, #0f2027 0%, #203a43 55%, #2c5364 100%)",
+      accent: "#34d399",
+      title: "Black Panther",
+      subtitle: "Misty emerald jungle twilight portrait",
+    },
+    {
+      id: "paris_twilight",
+      category: "travel",
+      emoji: "🗼",
+      badge: "Classic",
+      gradient: "linear-gradient(135deg, #2b1d4a 0%, #7b4397 50%, #dc9c6b 100%)",
+      accent: "#f59e0b",
+      title: "Parisian Twilight",
+      subtitle: "Eiffel Tower lights from a chic balcony",
+    },
+    {
+      id: "alpine_chalet",
+      category: "winter",
+      emoji: "🏔️",
+      badge: "Cozy",
+      gradient: "linear-gradient(135deg, #3c2a21 0%, #8b5a2b 50%, #d4a373 100%)",
+      accent: "#fb923c",
+      title: "Alpine Winter Chalet",
+      subtitle: "Snowy peaks & warm chalet glow",
+    },
+    {
+      id: "monaco_supercar",
+      category: "luxury",
+      emoji: "🏎️",
+      badge: "Luxury",
+      gradient: "linear-gradient(135deg, #18181b 0%, #3f3f46 50%, #b45309 100%)",
+      accent: "#fbbf24",
+      title: "Monaco Night Supercar",
+      subtitle: "Monte Carlo lights & matte hypercar",
+    },
+    {
+      id: "aurora_iceland",
+      category: "travel",
+      emoji: "🌌",
+      badge: "Epic",
+      gradient: "linear-gradient(135deg, #09203f 0%, #1d5b79 50%, #2af598 100%)",
+      accent: "#2dd4bf",
+      title: "Iceland Northern Lights",
+      subtitle: "Emerald aurora over crystal ice beach",
+    },
+    {
+      id: "tokyo_neon",
+      category: "urban",
+      emoji: "🌧️",
+      badge: "Neon",
+      gradient: "linear-gradient(135deg, #1a103c 0%, #6d28d9 50%, #ec4899 100%)",
+      accent: "#f472b6",
+      title: "Tokyo Neon Rain",
+      subtitle: "Clear umbrella & glowing Shinjuku reflections",
+    },
+    {
+      id: "magazine_cover",
+      category: "studio",
+      emoji: "📸",
+      badge: "Studio",
+      gradient: "linear-gradient(135deg, #1f1c2c 0%, #4a4560 55%, #928dab 100%)",
+      accent: "#a78bfa",
+      title: "Editorial Studio Portrait",
+      subtitle: "Timeless high-fashion studio lighting",
+    },
+  ];
+
+  let presets = FALLBACK_PRESETS;
+  let activeCategory = "all";
+  let selectedPresetId = "white_wolf";
+  let selfieDataUrl = "";
+  let selfieFileName = "";
+  let isDragOver = false;
+
+  let isGenerating = false;
+  let progressStage = "";
+  let progressPercent = 0;
+  let resultImageUrl = "";
+  let resultTitle = "";
+  let resultSeconds = 0;
+  let showOriginalCompare = false;
+
+  let quota = { unlimited: false, remaining: 3, limit: 3, used: 0 };
+  let errorBanner = "";
+  let toastMessage = "";
+  let toastTimer = null;
+
+  let cameraInputEl;
+  let galleryInputEl;
+
+  $: categories = ["all", ...Array.from(new Set(presets.map((p) => p.category).filter(Boolean)))];
+  $: filteredPresets = activeCategory === "all"
+    ? presets
+    : presets.filter((p) => p.category === activeCategory);
+  $: selectedPreset = presets.find((p) => p.id === selectedPresetId) || presets[0];
+  $: canGenerate = Boolean(selfieDataUrl && selectedPreset && !isGenerating && (quota.unlimited || quota.remaining > 0));
+
+  function showToast(msg) {
+    toastMessage = msg;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastMessage = "";
+    }, 3200);
+  }
+
+  function getApiFetch() {
+    if (httpDrive && typeof httpDrive.fetch === "function") {
+      return (p, opts) => httpDrive.fetch(p, opts);
+    }
+    return (p, opts) => fetch(p, opts);
+  }
+
+  function buildHeaders() {
+    const h = {
+      "Content-Type": "application/json",
+      "X-Client": "direct-booth",
+    };
+    const tok = omdKey || (typeof window !== "undefined" && (window.__omdKey || window.identity?.token)) || "";
+    if (tok) {
+      h["Token"] = tok;
+      h["X-OMD-Token"] = tok;
+    }
+    const did = (httpDrive && httpDrive.didPub) || (typeof window !== "undefined" && (window.identity?.mainPub || window.identity?.pair?.pub)) || "";
+    if (did) h["X-OMD-Caller-DID"] = did;
+    const acq = getAcquisitionHeaderValue();
+    if (acq) h["X-OMD-Acquisition"] = acq;
+    Object.assign(h, aiOnmychatHeaders($aiNodeStore));
+    return h;
+  }
+
+  async function loadPresetsFromBackend() {
+    try {
+      const fetchFn = getApiFetch();
+      const resp = await fetchFn("/booth/presets", {
+        method: "GET",
+        headers: buildHeaders(),
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (Array.isArray(data.presets) && data.presets.length > 0) {
+        presets = data.presets;
+        if (!presets.some((p) => p.id === selectedPresetId)) {
+          selectedPresetId = presets[0].id;
+        }
+      }
+      if (data.quota && typeof data.quota === "object") {
+        quota = { ...quota, ...data.quota };
+      }
+    } catch (_) {
+      // Fallback presets stay active cleanly
+    }
+  }
+
+  onMount(() => {
+    loadPresetsFromBackend();
+  });
+
+  async function compressSelfieFile(file) {
+    if (!file) return;
+    if (!file.type || !file.type.startsWith("image/")) {
+      errorBanner = $_("booth_error_invalid_image", {}, "Please choose an image file (JPG, PNG, or WebP).");
+      return;
+    }
+    errorBanner = "";
+    try {
+      const bitmapUrl = URL.createObjectURL(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Could not decode image"));
+        el.src = bitmapUrl;
+      });
+      URL.revokeObjectURL(bitmapUrl);
+
+      const maxDim = 1024;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (Math.max(w, h) > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.max(64, Math.round(w * scale));
+        h = Math.max(64, Math.round(h * scale));
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      selfieDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      selfieFileName = file.name || "selfie.jpg";
+      resultImageUrl = "";
+    } catch (err) {
+      errorBanner = err?.message || $_("booth_error_invalid_image", {}, "Could not read photo.");
+    }
+  }
+
+  function handleFileInput(e) {
+    const file = e?.target?.files?.[0];
+    if (file) compressSelfieFile(file);
+    if (e?.target) e.target.value = "";
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    isDragOver = false;
+    const file = e?.dataTransfer?.files?.[0];
+    if (file) compressSelfieFile(file);
+  }
+
+  function stageLabel(stage) {
+    if (stage === "preparing" || stage === "warming") {
+      return $_("booth_stage_preparing", {}, "Preparing your portrait securely...");
+    }
+    if (stage === "finishing" || stage === "saving") {
+      return $_("booth_stage_finishing", {}, "Polishing lighting & details...");
+    }
+    return $_("booth_stage_generating", {}, "Rendering your scene (~35s)...");
+  }
+
+  async function generatePhoto() {
+    if (!canGenerate) return;
+    isGenerating = true;
+    errorBanner = "";
+    resultImageUrl = "";
+    showOriginalCompare = false;
+    progressStage = "preparing";
+    progressPercent = 12;
+
+    const fakeTick = setInterval(() => {
+      if (progressPercent < 88) {
+        progressPercent = Math.min(88, progressPercent + 3);
+      }
+    }, 1400);
+
+    try {
+      const fetchFn = getApiFetch();
+      const resp = await fetchFn("/booth/generate", {
+        method: "POST",
+        headers: buildHeaders(),
+        body: JSON.stringify({
+          preset_id: selectedPreset.id,
+          selfie_data: selfieDataUrl,
+          omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
+          watermark: true,
+          stream: true,
+        }),
+      });
+
+      if (!resp.ok) {
+        let detail = `HTTP ${resp.status}`;
+        try {
+          const errJson = await resp.json();
+          if (errJson?.detail) detail = String(errJson.detail);
+        } catch (_) {}
+        throw new Error(detail);
+      }
+
+      const contentType = resp.headers.get("content-type") || "";
+      if (contentType.includes("application/x-ndjson") && resp.body) {
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        let finalData = null;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf("\n")) !== -1) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            let ev;
+            try { ev = JSON.parse(line); } catch { continue; }
+            if (ev.type === "progress") {
+              progressStage = ev.stage || "generating";
+              if (progressStage === "generating") progressPercent = Math.max(progressPercent, 35);
+              if (progressStage === "finishing") progressPercent = Math.max(progressPercent, 90);
+              if (typeof ev.step === "number" && typeof ev.total_steps === "number" && ev.total_steps > 0) {
+                progressPercent = Math.max(progressPercent, Math.round(25 + (ev.step / ev.total_steps) * 65));
+              }
+            } else if (ev.type === "result" && ev.data) {
+              finalData = ev.data;
+            } else if (ev.type === "error") {
+              throw new Error(ev.detail || "Generation failed");
+            }
+          }
+        }
+        if (!finalData?.image_data_url) {
+          throw new Error($_("booth_error_empty", {}, "No image returned. Please try again."));
+        }
+        resultImageUrl = finalData.image_data_url;
+        resultTitle = finalData.title || selectedPreset.title;
+        resultSeconds = finalData.total_time || 0;
+        if (finalData.quota) quota = { ...quota, ...finalData.quota };
+        progressPercent = 100;
+      } else {
+        const data = await resp.json();
+        if (!data?.image_data_url) {
+          throw new Error(data?.detail || $_("booth_error_empty", {}, "No image returned."));
+        }
+        resultImageUrl = data.image_data_url;
+        resultTitle = data.title || selectedPreset.title;
+        resultSeconds = data.total_time || 0;
+        if (data.quota) quota = { ...quota, ...data.quota };
+        progressPercent = 100;
+      }
+    } catch (err) {
+      errorBanner = err?.message || $_("booth_error_generic", {}, "Could not generate photo. Please try again.");
+    } finally {
+      clearInterval(fakeTick);
+      isGenerating = false;
+    }
+  }
+
+  function downloadResult() {
+    if (!resultImageUrl) return;
+    const a = document.createElement("a");
+    a.href = resultImageUrl;
+    a.download = `direct-booth-${selectedPreset?.id || "photo"}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    showToast($_("booth_saved_toast", {}, "Photo downloaded!"));
+  }
+
+  async function shareResult() {
+    if (!resultImageUrl) return;
+    try {
+      const resp = await fetch(resultImageUrl);
+      const blob = await resp.blob();
+      const file = new File([blob], `direct-booth-${selectedPreset?.id || "photo"}.png`, { type: "image/png" });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `${resultTitle || "Direct Photobooth"} · imagine.direct`,
+          text: $_("booth_share_text", {}, "Made in seconds with Direct Photobooth (imagine.direct)"),
+          files: [file],
+        });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+    }
+    downloadResult();
+  }
+
+  function openFullStudio() {
+    dispatch("open-studio");
+  }
+
+  function toggleTheme() {
+    dispatch("toggle-theme", { dark: !isDarkTheme });
+  }
+</script>
+
+<div class="booth-shell {isDarkTheme ? 'dark-theme' : 'light-theme'}">
+  <header class="booth-header">
+    <div class="booth-brand">
+      <span class="booth-logo-mark" aria-hidden="true">✨</span>
+      <div class="booth-brand-text">
+        <h1>{$_("booth_title", {}, "Direct Photobooth")}</h1>
+        <span class="booth-brand-sub">imagine.direct</span>
+      </div>
+    </div>
+
+    <div class="booth-header-actions">
+      {#if !quota.unlimited}
+        <span class="booth-quota-pill" class:exhausted={quota.remaining <= 0}>
+          {$_("booth_quota_left", { count: quota.remaining, limit: quota.limit }, `${quota.remaining}/${quota.limit} free today`)}
+        </span>
+      {/if}
+      <button
+        type="button"
+        class="booth-icon-btn"
+        on:click={toggleTheme}
+        title={isDarkTheme ? $_("light_theme", {}, "Light theme") : $_("dark_theme", {}, "Dark theme")}
+        aria-label={isDarkTheme ? $_("light_theme", {}, "Light theme") : $_("dark_theme", {}, "Dark theme")}
+      >
+        {isDarkTheme ? "☀️" : "🌙"}
+      </button>
+      {#if showStudioSwitch}
+        <button type="button" class="booth-studio-pill" on:click={openFullStudio}>
+          {$_("booth_open_studio", {}, "Full Studio")} →
+        </button>
+      {/if}
+    </div>
+  </header>
+
+  <main class="booth-main">
+    <div class="booth-privacy-bar">
+      <span aria-hidden="true">🛡️</span>
+      <span>{$_("booth_privacy_note", {}, "Zero storage · Your selfie is deleted immediately after rendering.")}</span>
+    </div>
+
+    {#if errorBanner}
+      <div class="booth-alert" role="alert" transition:fade={{ duration: 150 }}>
+        <span>{errorBanner}</span>
+        <button type="button" class="booth-alert-close" on:click={() => { errorBanner = ""; }} aria-label={$_("close", {}, "Close")}>×</button>
+      </div>
+    {/if}
+
+    {#if resultImageUrl}
+      <section class="booth-result-card" in:fly={{ y: 14, duration: 220 }}>
+        <div class="booth-result-media">
+          <img
+            src={showOriginalCompare ? selfieDataUrl : resultImageUrl}
+            alt={resultTitle}
+            class="booth-result-img"
+          />
+          <button
+            type="button"
+            class="booth-compare-pill"
+            on:pointerdown={() => { showOriginalCompare = true; }}
+            on:pointerup={() => { showOriginalCompare = false; }}
+            on:pointerleave={() => { showOriginalCompare = false; }}
+          >
+            {showOriginalCompare ? $_("booth_original", {}, "Original") : $_("booth_hold_compare", {}, "Hold to compare")}
+          </button>
+        </div>
+
+        <div class="booth-result-footer">
+          <div class="booth-result-meta">
+            <h2>{resultTitle}</h2>
+            {#if resultSeconds > 0}
+              <span class="booth-meta-time">{resultSeconds}s · BF16</span>
+            {/if}
+          </div>
+
+          <div class="booth-result-actions">
+            <button type="button" class="booth-btn-primary" on:click={shareResult}>
+              {$_("booth_share", {}, "Share Photo")}
+            </button>
+            <button type="button" class="booth-btn-secondary" on:click={downloadResult}>
+              {$_("booth_download", {}, "Download")}
+            </button>
+            <button
+              type="button"
+              class="booth-btn-ghost"
+              on:click={() => { resultImageUrl = ""; }}
+            >
+              {$_("booth_try_another", {}, "Try Another Scene")}
+            </button>
+          </div>
+        </div>
+      </section>
+    {:else}
+      <!-- Step 1: Selfie Capture -->
+      <section class="booth-step-card">
+        <div class="booth-step-header">
+          <span class="booth-step-num">1</span>
+          <div>
+            <h2>{$_("booth_step1_title", {}, "Take or upload a selfie")}</h2>
+            <p>{$_("booth_step1_sub", {}, "Front-facing photo with clear lighting gives the sharpest likeness.")}</p>
+          </div>
+        </div>
+
+        <input
+          bind:this={cameraInputEl}
+          type="file"
+          accept="image/*"
+          capture="user"
+          class="booth-hidden-input"
+          on:change={handleFileInput}
+        />
+        <input
+          bind:this={galleryInputEl}
+          type="file"
+          accept="image/*"
+          class="booth-hidden-input"
+          on:change={handleFileInput}
+        />
+
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="booth-dropzone"
+          class:has-selfie={Boolean(selfieDataUrl)}
+          class:drag-over={isDragOver}
+          on:dragover|preventDefault={() => { isDragOver = true; }}
+          on:dragleave={() => { isDragOver = false; }}
+          on:drop={handleDrop}
+        >
+          {#if selfieDataUrl}
+            <div class="booth-selfie-preview-row">
+              <img src={selfieDataUrl} alt={$_("booth_your_selfie", {}, "Your selfie")} class="booth-selfie-thumb" />
+              <div class="booth-selfie-info">
+                <strong>{$_("booth_selfie_ready", {}, "Selfie ready!")}</strong>
+                <span>{selfieFileName}</span>
+                <div class="booth-selfie-btns">
+                  <button type="button" class="booth-btn-secondary small" on:click={() => cameraInputEl?.click()}>
+                    📷 {$_("booth_retake", {}, "Retake")}
+                  </button>
+                  <button type="button" class="booth-btn-ghost small" on:click={() => galleryInputEl?.click()}>
+                    {$_("booth_change_photo", {}, "Change")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          {:else}
+            <div class="booth-upload-empty">
+              <div class="booth-upload-actions">
+                <button type="button" class="booth-btn-primary" on:click={() => cameraInputEl?.click()}>
+                  📷 {$_("booth_take_selfie", {}, "Take Selfie")}
+                </button>
+                <button type="button" class="booth-btn-secondary" on:click={() => galleryInputEl?.click()}>
+                  🖼️ {$_("booth_upload_photo", {}, "Choose Photo")}
+                </button>
+              </div>
+              <span class="booth-drop-hint">{$_("booth_drop_hint", {}, "or drag & drop a photo here")}</span>
+            </div>
+          {/if}
+        </div>
+      </section>
+
+      <!-- Step 2: Scene Presets -->
+      <section class="booth-step-card">
+        <div class="booth-step-header">
+          <span class="booth-step-num">2</span>
+          <div>
+            <h2>{$_("booth_step2_title", {}, "Choose your scene")}</h2>
+            <p>{$_("booth_step2_sub", {}, "Tap any viral preset — full BF16 realism in ~35 seconds.")}</p>
+          </div>
+        </div>
+
+        <div class="booth-cat-row" role="tablist">
+          {#each categories as cat}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === cat}
+              class="booth-cat-chip"
+              class:active={activeCategory === cat}
+              on:click={() => { activeCategory = cat; }}
+            >
+              {cat === "all" ? $_("booth_cat_all", {}, "All") : cat}
+            </button>
+          {/each}
+        </div>
+
+        <div class="booth-scene-grid">
+          {#each filteredPresets as preset (preset.id)}
+            <button
+              type="button"
+              class="booth-scene-card"
+              class:selected={selectedPresetId === preset.id}
+              style="--card-grad: {preset.gradient}; --card-accent: {preset.accent || '#7c83f7'};"
+              on:click={() => { selectedPresetId = preset.id; }}
+            >
+              <div class="booth-scene-art">
+                <span class="booth-scene-emoji" aria-hidden="true">{preset.emoji}</span>
+                {#if preset.badge}
+                  <span class="booth-scene-badge">{preset.badge}</span>
+                {/if}
+                {#if selectedPresetId === preset.id}
+                  <span class="booth-scene-check" aria-hidden="true">✓</span>
+                {/if}
+              </div>
+              <div class="booth-scene-text">
+                <strong>{preset.title}</strong>
+                <span>{preset.subtitle}</span>
+              </div>
+            </button>
+          {/each}
+        </div>
+      </section>
+
+      <!-- Step 3: Render CTA / Progress -->
+      <section class="booth-cta-bar">
+        {#if isGenerating}
+          <div class="booth-progress-box">
+            <div class="booth-progress-top">
+              <span class="booth-spinner" aria-hidden="true"></span>
+              <span>{stageLabel(progressStage)}</span>
+              <strong>{progressPercent}%</strong>
+            </div>
+            <div class="booth-progress-track">
+              <div class="booth-progress-fill" style="width: {progressPercent}%"></div>
+            </div>
+          </div>
+        {:else}
+          <button
+            type="button"
+            class="booth-btn-primary booth-generate-btn"
+            disabled={!canGenerate}
+            on:click={generatePhoto}
+          >
+            ✨ {$_("booth_generate_btn", {}, "Create My Photo")}
+          </button>
+          {#if !selfieDataUrl}
+            <span class="booth-cta-hint">{$_("booth_need_selfie_hint", {}, "Add a selfie in Step 1 to unlock rendering.")}</span>
+          {:else if !quota.unlimited && quota.remaining <= 0}
+            <span class="booth-cta-hint">{$_("booth_quota_exhausted_hint", {}, "Free daily limit reached — open Imagine Direct Studio to continue.")}</span>
+          {/if}
+        {/if}
+      </section>
+    {/if}
+
+    <!-- Conversion Footer CTA -->
+    <section class="booth-studio-banner">
+      <div>
+        <strong>{$_("booth_studio_cta_title", {}, "Want custom prompts, 5s video reels & private GPU?")}</strong>
+        <p>{$_("booth_studio_cta_sub", {}, "Open the full Imagine Direct Studio — local-first, uncensored creative power.")}</p>
+      </div>
+      <button type="button" class="booth-btn-secondary" on:click={openFullStudio}>
+        {$_("booth_open_studio", {}, "Full Studio")} →
+      </button>
+    </section>
+  </main>
+
+  {#if toastMessage}
+    <div class="booth-toast" transition:fade={{ duration: 150 }}>{toastMessage}</div>
+  {/if}
+</div>
+
+<style>
+  .booth-shell {
+    --b-bg: #11141d;
+    --b-surface: #1a1f2c;
+    --b-surface-2: #222838;
+    --b-border: #2e364a;
+    --b-text: #eef1f8;
+    --b-muted: #9aa4be;
+    --b-accent: #7b86c4;
+    --b-accent-strong: #6366f1;
+    --b-accent-hover: #818cf8;
+    --b-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+
+    min-height: 100dvh;
+    width: 100%;
+    background: var(--b-bg);
+    color: var(--b-text);
+    display: flex;
+    flex-direction: column;
+    font-family: inherit;
+    overflow-y: auto;
+  }
+
+  .booth-shell.light-theme {
+    --b-bg: #f5f7fb;
+    --b-surface: #ffffff;
+    --b-surface-2: #edf1f8;
+    --b-border: #d8dfec;
+    --b-text: #161b29;
+    --b-muted: #5b657e;
+    --b-accent: #46508a;
+    --b-accent-strong: #4f46e5;
+    --b-accent-hover: #4338ca;
+    --b-shadow: 0 10px 28px rgba(22, 27, 41, 0.08);
+  }
+
+  .booth-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    background: color-mix(in srgb, var(--b-surface) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--b-border);
+  }
+
+  .booth-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .booth-logo-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, var(--b-accent-strong), #ec4899);
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+  }
+
+  .booth-brand-text h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .booth-brand-sub {
+    font-size: 11px;
+    color: var(--b-muted);
+    letter-spacing: 0.02em;
+  }
+
+  .booth-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .booth-quota-pill {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--b-surface-2);
+    border: 1px solid var(--b-border);
+    color: var(--b-text);
+    white-space: nowrap;
+  }
+
+  .booth-quota-pill.exhausted {
+    border-color: #ef4444;
+    color: #ef4444;
+  }
+
+  .booth-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-text);
+    cursor: pointer;
+    font-size: 15px;
+    display: grid;
+    place-items: center;
+  }
+
+  .booth-studio-pill {
+    border: 1px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-text);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .booth-studio-pill:hover {
+    border-color: var(--b-accent-strong);
+  }
+
+  .booth-main {
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 16px 16px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .booth-privacy-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--b-accent-strong) 10%, var(--b-surface));
+    border: 1px solid color-mix(in srgb, var(--b-accent-strong) 25%, var(--b-border));
+    font-size: 12.5px;
+    color: var(--b-muted);
+    text-align: center;
+  }
+
+  .booth-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+    font-size: 13px;
+  }
+
+  .light-theme .booth-alert {
+    color: #b91c1c;
+    background: #fef2f2;
+  }
+
+  .booth-alert-close {
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: 18px;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  .booth-step-card,
+  .booth-result-card,
+  .booth-studio-banner {
+    background: var(--b-surface);
+    border: 1px solid var(--b-border);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: var(--b-shadow);
+  }
+
+  .booth-step-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .booth-step-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--b-accent-strong);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .booth-step-header h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .booth-step-header p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--b-muted);
+  }
+
+  .booth-hidden-input {
+    display: none;
+  }
+
+  .booth-dropzone {
+    border: 1.5px dashed var(--b-border);
+    border-radius: 14px;
+    padding: 18px;
+    background: var(--b-surface-2);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .booth-dropzone.drag-over {
+    border-color: var(--b-accent-strong);
+    background: color-mix(in srgb, var(--b-accent-strong) 12%, var(--b-surface-2));
+  }
+
+  .booth-upload-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+  }
+
+  .booth-upload-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .booth-drop-hint {
+    font-size: 12px;
+    color: var(--b-muted);
+  }
+
+  .booth-selfie-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .booth-selfie-thumb {
+    width: 76px;
+    height: 76px;
+    border-radius: 14px;
+    object-fit: cover;
+    border: 2px solid var(--b-accent-strong);
+    flex-shrink: 0;
+  }
+
+  .booth-selfie-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .booth-selfie-info span {
+    font-size: 12px;
+    color: var(--b-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .booth-selfie-btns {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .booth-cat-row {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 10px;
+    margin-bottom: 4px;
+  }
+
+  .booth-cat-chip {
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: capitalize;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .booth-cat-chip.active {
+    background: var(--b-accent-strong);
+    border-color: var(--b-accent-strong);
+    color: #ffffff;
+  }
+
+  .booth-scene-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  @media (min-width: 680px) {
+    .booth-scene-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .booth-scene-card {
+    text-align: left;
+    padding: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 2px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-text);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  .booth-scene-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--card-accent);
+  }
+
+  .booth-scene-card.selected {
+    border-color: var(--card-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--card-accent) 28%, transparent);
+  }
+
+  .booth-scene-art {
+    position: relative;
+    height: 86px;
+    background: var(--card-grad);
+    display: grid;
+    place-items: center;
+  }
+
+  .booth-scene-emoji {
+    font-size: 34px;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  }
+
+  .booth-scene-badge {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    backdrop-filter: blur(6px);
+  }
+
+  .booth-scene-check {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #111827;
+    font-size: 13px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+  }
+
+  .booth-scene-text {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .booth-scene-text strong {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .booth-scene-text span {
+    font-size: 11px;
+    color: var(--b-muted);
+    line-height: 1.3;
+  }
+
+  .booth-cta-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .booth-generate-btn {
+    width: 100%;
+    max-width: 420px;
+    padding: 14px 24px;
+    font-size: 16px;
+  }
+
+  .booth-cta-hint {
+    font-size: 12px;
+    color: var(--b-muted);
+    text-align: center;
+  }
+
+  .booth-progress-box {
+    width: 100%;
+    background: var(--b-surface);
+    border: 1px solid var(--b-border);
+    border-radius: 14px;
+    padding: 16px;
+  }
+
+  .booth-progress-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+
+  .booth-progress-top strong {
+    margin-left: auto;
+  }
+
+  .booth-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2.5px solid var(--b-border);
+    border-top-color: var(--b-accent-strong);
+    border-radius: 50%;
+    animation: booth-spin 0.8s linear infinite;
+  }
+
+  @keyframes booth-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .booth-progress-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--b-surface-2);
+    overflow: hidden;
+  }
+
+  .booth-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--b-accent-strong), #ec4899);
+    border-radius: 999px;
+    transition: width 0.35s ease;
+  }
+
+  .booth-result-card {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .booth-result-media {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0b0d14;
+    display: flex;
+    justify-content: center;
+  }
+
+  .booth-result-img {
+    width: 100%;
+    max-height: 68vh;
+    object-fit: contain;
+    display: block;
+  }
+
+  .booth-compare-pill {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(15, 18, 28, 0.72);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    user-select: none;
+  }
+
+  .booth-result-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .booth-result-meta h2 {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .booth-meta-time {
+    font-size: 12px;
+    color: var(--b-muted);
+  }
+
+  .booth-result-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .booth-btn-primary,
+  .booth-btn-secondary,
+  .booth-btn-ghost {
+    border-radius: 12px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: opacity 0.15s ease, transform 0.12s ease, background 0.15s ease;
+  }
+
+  .booth-btn-primary.small,
+  .booth-btn-secondary.small,
+  .booth-btn-ghost.small {
+    padding: 6px 12px;
+    font-size: 12px;
+    border-radius: 9px;
+  }
+
+  .booth-btn-primary {
+    background: linear-gradient(135deg, var(--b-accent-strong), #7c3aed);
+    color: #ffffff;
+  }
+
+  .booth-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .booth-btn-primary:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+
+  .booth-btn-secondary {
+    background: var(--b-surface-2);
+    border-color: var(--b-border);
+    color: var(--b-text);
+  }
+
+  .booth-btn-secondary:hover {
+    border-color: var(--b-accent-strong);
+  }
+
+  .booth-btn-ghost {
+    background: transparent;
+    border-color: var(--b-border);
+    color: var(--b-muted);
+  }
+
+  .booth-btn-ghost:hover {
+    color: var(--b-text);
+    border-color: var(--b-muted);
+  }
+
+  .booth-studio-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    background: color-mix(in srgb, var(--b-accent-strong) 8%, var(--b-surface));
+  }
+
+  .booth-studio-banner strong {
+    display: block;
+    font-size: 14px;
+  }
+
+  .booth-studio-banner p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--b-muted);
+  }
+
+  .booth-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: #111827;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    z-index: 60;
+  }
+</style>

@@ -45,6 +45,7 @@
   } from "./lib/app-proxy.js";
   import { resolveAppIconDataUri } from "./lib/app-icons.js";
   import ChatApplet from "./components/ChatApplet.svelte";
+  import PhotoBooth from "./components/PhotoBooth.svelte";
   import SingleView from "./components/SingleView.svelte";
   import MarkdownViewer from "./components/MarkdownViewer.svelte";
   import PairModal from "./components/PairModal.svelte";
@@ -65,10 +66,11 @@
     getGatewayRelayWsUrl,
     getGatewayOauthBridgeOrigin,
     applyGatewaySkinToDom,
+    applyGatewayDeepLink,
   } from "./lib/gateway-config.js";
   import { resolveShare, loadSharedByMe, subscribeSharedByMe, loadSharedToMe, subscribeSharedToMe, addSharedToMe, removeSharedToMe, revokeShare } from "./lib/sharing.js";
   import { publicOrigin, sharedLinkUrl, sanitizeShareUrl } from "./lib/public-origin.js";
-  import { resolveAppMode, APP_MODE_CHAT, APP_MODE_IMAGINE, isAiDomainMode, getDomainBrandTitle } from "./lib/app-mode.js";
+  import { resolveAppMode, APP_MODE_CHAT, APP_MODE_IMAGINE, APP_MODE_BOOTH, isAiDomainMode, getDomainBrandTitle } from "./lib/app-mode.js";
   import { fetchNearbyDevices } from "./lib/local-discovery.js";
   import { checkForOtaUpdate } from "./lib/ota-updater.js";
   import { cameraSyncManager } from "./lib/camera-sync.js";
@@ -273,7 +275,7 @@
 
   const initialAppMode = resolveAppMode();
   let appMode = initialAppMode;
-  let mainApp = isAiDomainMode(appMode) ? "chat" : "filemanager";
+  let mainApp = appMode === APP_MODE_BOOTH ? "booth" : (isAiDomainMode(appMode) ? "chat" : "filemanager");
   let currentApp = mainApp;
   let previousApp = mainApp;
   let filesOverlay = false;
@@ -764,9 +766,17 @@
         return;
       }
 
+      if (hashPath === "/booth" || hashPath.startsWith("/booth?")) {
+        if (showAddDevicePanel) showAddDevicePanel = false;
+        currentApp = "booth";
+        return;
+      }
+
       if (hashPath === "/" || hashPath === "") {
         if (showAddDevicePanel) showAddDevicePanel = false;
-        if (appMode === APP_MODE_IMAGINE) {
+        if (appMode === APP_MODE_BOOTH) {
+          currentApp = "booth";
+        } else if (appMode === APP_MODE_IMAGINE) {
           // In imagine mode #/ opens Studio as the root surface.
           chatActiveView = "creations";
           if (currentApp !== "chat") currentApp = "chat";
@@ -1580,6 +1590,35 @@
         pushIncomingNotification(payload || {}, { showToast: true });
       }
     );
+
+    // Cold-start & native Capacitor deep-link routing:
+    //   - direct://booth or https://booth.imagine.direct or ?mode=booth -> Direct Photobooth
+    //   - direct://connect?server=<url>&node=<id>&pubKey=<pk> -> custom gateway + Ed25519 key pin
+    const handleIncomingAppUrl = async (rawUrl) => {
+      if (!rawUrl || typeof rawUrl !== "string") return;
+      const lower = rawUrl.toLowerCase();
+      if (
+        lower.startsWith("direct://booth") ||
+        lower.includes("booth.imagine.direct") ||
+        /[?&]mode=booth(?:&|#|$)/.test(lower) ||
+        lower.includes("#/booth")
+      ) {
+        currentApp = "booth";
+      }
+      if (/[?&](?:server|gateway)=/.test(lower)) {
+        try {
+          await applyGatewayDeepLink(rawUrl);
+        } catch (_) {}
+      }
+    };
+    handleIncomingAppUrl(window.location.href);
+    if (Capacitor.isNativePlatform() && Capacitor.Plugins?.App?.addListener) {
+      try {
+        Capacitor.Plugins.App.addListener("appUrlOpen", (ev) => {
+          if (ev?.url) handleIncomingAppUrl(ev.url);
+        });
+      } catch (_) {}
+    }
 
     // Cold-start deep link from tapping a Rich Push Notification or its action button
     try {
@@ -8027,6 +8066,23 @@ async function blobToBase64(blob) {
         </div>
       {/if}
 
+      {#if currentApp === 'booth'}
+        <div class="booth-fullscreen-layer">
+          <PhotoBooth
+            httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
+            omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
+            {isDarkTheme}
+            on:toggle-theme={(e) => { isDarkTheme = e.detail.dark; }}
+            on:open-studio={() => {
+              chatActiveView = "creations";
+              currentApp = "chat";
+              chatAppMounted = true;
+              updateUrlHash("#/chat/creations", true);
+            }}
+          />
+        </div>
+      {/if}
+
       {#if chatAppMounted}
         <div class="sub-app-container" style:display={currentApp === 'chat' ? 'flex' : 'none'}>
           <ChatApplet
@@ -12606,5 +12662,13 @@ async function blobToBase64(blob) {
   :global(.onboard-overlay:not(.dark) select.select-styled),
   :global(.onboard-overlay:not(.dark) .select-styled) {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235B5270' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+  }
+
+  .booth-fullscreen-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 </style>
