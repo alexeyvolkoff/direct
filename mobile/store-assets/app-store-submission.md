@@ -71,8 +71,7 @@ Self-hosting guides & node installation for Linux, Windows, macOS, Docker, and O
 
 ### What's New in This Version
 ```text
-1. Voice mode in chats
-2. UI and performance improvements
+Photobooth app - selfie transformer applet added
 ```
 
 ---
@@ -130,8 +129,7 @@ Disk Direct превращает ваши собственные устройс�
 
 ### What's New in This Version (RU)
 ```text
-1. Голосовой режим в чатах
-2. Улучшения интерфейса и производительности
+Добавлен апплет Фотобудка — трансформация селфи
 ```
 
 ---

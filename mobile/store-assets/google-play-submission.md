@@ -133,12 +133,10 @@ Disk Direct is a personal P2P cloud storage and file synchronization client. Its
 ### Release notes (`Production`)
 ```xml
 <en-US>
-1. Voice mode in chats
-2. UI and performance improvements
+Photobooth app - selfie transformer applet added
 </en-US>
 <ru-RU>
-1. Голосовой режим в чатах
-2. Улучшения интерфейса и производительности
+Добавлен апплет Фотобудка — трансформация селфи
 </ru-RU>
 ```
 
