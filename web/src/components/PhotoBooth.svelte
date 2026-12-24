@@ -21,6 +21,7 @@
       category: "surprise",
       emoji: "?",
       badge: "Surprise",
+      preview_url: "/img/booth/mystery_companion.webp",
       gradient: "linear-gradient(135deg, #311068 0%, #7c3aed 48%, #ec4899 100%)",
       accent: "#e879f9",
       title: "Mystery Companion",
@@ -120,6 +121,7 @@
       category: "custom",
       emoji: "✨",
       badge: "Custom",
+      preview_url: "/img/booth/custom_idea.webp",
       gradient: "linear-gradient(135deg, #0f172a 0%, #3730a3 50%, #0ea5e9 100%)",
       accent: "#38bdf8",
       title: "Your Idea",
@@ -1189,11 +1191,15 @@
   }
 
   .booth-scene-emoji {
+    position: relative;
+    z-index: 0;
     font-size: 38px;
     filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
   }
 
   .booth-mystery-q {
+    position: relative;
+    z-index: 0;
     font-size: 72px;
     font-weight: 900;
     line-height: 1;
