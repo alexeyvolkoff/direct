@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Odkryj mojego towarzysza",
   "booth_idea_chip_1": "Piję espresso na Marsie z puszystym corgi",
   "booth_idea_chip_2": "Jazda czerwoną Vespą przez Rzym o zachodzie słońca",
-  "booth_idea_chip_3": "Astronauta w słonecznej kryształowej stacji kosmicznej"
+  "booth_idea_chip_3": "Astronauta w słonecznej kryształowej stacji kosmicznej",
+  "booth_save": "Zapisz",
+  "booth_share_to": "Udostępnij w",
+  "booth_language": "Język",
+  "booth_share_x_copied": "Obraz skopiowany — naciśnij Ctrl+V w poście na X!",
+  "booth_share_x_saved": "Zdjęcie zapisane — dołącz je do posta na X!",
+  "booth_share_fb_copied": "Obraz skopiowany — wklej lub dołącz na Facebooku!",
+  "booth_share_fb_saved": "Zdjęcie zapisane — dołącz je do posta na Facebooku!",
+  "booth_share_ig_ready": "Zdjęcie zapisane i opis skopiowany — wrzuć na Instagram!"
 }

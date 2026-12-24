@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Odhaliť môjho spoločníka",
   "booth_idea_chip_1": "Pitie espressa na Marse s huňatým korgim",
   "booth_idea_chip_2": "Jazda na červenej vintage Vespe Rímom pri západe slnka",
-  "booth_idea_chip_3": "Astronaut v slnečnej krištáľovej vesmírnej stanici"
+  "booth_idea_chip_3": "Astronaut v slnečnej krištáľovej vesmírnej stanici",
+  "booth_save": "Uložiť",
+  "booth_share_to": "Zdieľať na",
+  "booth_language": "Jazyk",
+  "booth_share_x_copied": "Obrázok skopírovaný — stlačte Ctrl+V v príspevku na X!",
+  "booth_share_x_saved": "Fotka uložená — pripojte ju k príspevku na X!",
+  "booth_share_fb_copied": "Obrázok skopírovaný — vložte alebo pripojte ho na Facebook!",
+  "booth_share_fb_saved": "Fotka uložená — pripojte ju k príspevku na Facebooku!",
+  "booth_share_ig_ready": "Fotka uložená a popis skopírovaný — nahrajte ju na Instagram!"
 }

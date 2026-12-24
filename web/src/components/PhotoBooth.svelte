@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher, onMount } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { _ } from "../lib/i18n/index.js";
+  import { _, locale, setLocale, SUPPORTED_LANGUAGES } from "../lib/i18n/index.js";
   import { aiNodeStore, aiOnmychatHeaders } from "../lib/ai-node.js";
   import { getAcquisitionHeaderValue } from "../lib/acquisition.js";
   import { HttpDrive } from "../lib/http-drive.js";
@@ -151,6 +151,27 @@
   let errorBanner = "";
   let toastMessage = "";
   let toastTimer = null;
+  let langMenuOpen = false;
+  let langDropdownEl;
+
+  $: activeLangObj = SUPPORTED_LANGUAGES.find((l) => l.code === $locale) || SUPPORTED_LANGUAGES[0];
+
+  function selectLanguage(code) {
+    setLocale(code);
+    langMenuOpen = false;
+  }
+
+  function handleWindowClick(e) {
+    if (langMenuOpen && langDropdownEl && !langDropdownEl.contains(e.target)) {
+      langMenuOpen = false;
+    }
+  }
+
+  function handleWindowKeydown(e) {
+    if (e.key === "Escape" && langMenuOpen) {
+      langMenuOpen = false;
+    }
+  }
 
   let cameraInputEl;
   let galleryInputEl;
@@ -428,7 +449,44 @@
     }
   }
 
-  function downloadResult() {
+  function buildShareCaption() {
+    const base = $_("booth_share_text", {}, "Made in seconds with Direct Photobooth (imagine.direct)");
+    const titlePart = resultCompanion
+      ? `${resultCompanion.emoji || ""} ${resultCompanion.name}`.trim()
+      : (resultTitle || "");
+    return titlePart ? `${titlePart} — ${base} #ImagineDirect` : `${base} #ImagineDirect`;
+  }
+
+  async function getResultFileAndBlob() {
+    const resp = await fetch(resultImageUrl);
+    const blob = await resp.blob();
+    const filename = `direct-booth-${selectedPreset?.id || "photo"}.png`;
+    const file = new File([blob], filename, { type: blob.type || "image/png" });
+    return { blob, file, filename };
+  }
+
+  async function tryCopyImageToClipboard(blob) {
+    try {
+      if (navigator.clipboard && typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+        const pngBlob = blob.type === "image/png" ? blob : new Blob([blob], { type: "image/png" });
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function tryCopyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function triggerDownloadOnly() {
     if (!resultImageUrl) return;
     const a = document.createElement("a");
     a.href = resultImageUrl;
@@ -436,27 +494,90 @@
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+  }
+
+  function downloadResult() {
+    if (!resultImageUrl) return;
+    triggerDownloadOnly();
     showToast($_("booth_saved_toast", {}, "Photo downloaded!"));
+  }
+
+  async function tryNativeFileShare(caption) {
+    try {
+      const { file } = await getResultFileAndBlob();
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `${resultTitle || "Direct Photobooth"} · imagine.direct`,
+          text: caption,
+          files: [file],
+        });
+        return "shared";
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") return "aborted";
+    }
+    return "unsupported";
   }
 
   async function shareResult() {
     if (!resultImageUrl) return;
-    try {
-      const resp = await fetch(resultImageUrl);
-      const blob = await resp.blob();
-      const file = new File([blob], `direct-booth-${selectedPreset?.id || "photo"}.png`, { type: "image/png" });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: `${resultTitle || "Direct Photobooth"} · imagine.direct`,
-          text: $_("booth_share_text", {}, "Made in seconds with Direct Photobooth (imagine.direct)"),
-          files: [file],
-        });
-        return;
-      }
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-    }
+    const status = await tryNativeFileShare(buildShareCaption());
+    if (status === "shared" || status === "aborted") return;
     downloadResult();
+  }
+
+  async function shareToSocial(platform) {
+    if (!resultImageUrl) return;
+    const caption = buildShareCaption();
+    const shareUrl = "https://booth.imagine.direct";
+
+    // On mobile browsers supporting Web Share with files, let user pick Instagram / FB / X directly with the image attached
+    const isMobileUa = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    if (platform === "instagram" || isMobileUa) {
+      const nativeStatus = await tryNativeFileShare(caption);
+      if (nativeStatus === "shared" || nativeStatus === "aborted") return;
+    }
+
+    if (platform === "x") {
+      let copied = false;
+      try {
+        const { blob } = await getResultFileAndBlob();
+        copied = await tryCopyImageToClipboard(blob);
+      } catch (_) {}
+      if (!copied) triggerDownloadOnly();
+      const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(caption)}&url=${encodeURIComponent(shareUrl)}`;
+      window.open(intentUrl, "_blank", "noopener,noreferrer");
+      showToast(
+        copied
+          ? $_("booth_share_x_copied", {}, "Image copied — press Ctrl+V in your X post!")
+          : $_("booth_share_x_saved", {}, "Photo saved — attach it to your X post!")
+      );
+      return;
+    }
+
+    if (platform === "facebook") {
+      let copied = false;
+      try {
+        const { blob } = await getResultFileAndBlob();
+        copied = await tryCopyImageToClipboard(blob);
+      } catch (_) {}
+      if (!copied) triggerDownloadOnly();
+      const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(caption)}`;
+      window.open(fbUrl, "_blank", "noopener,noreferrer");
+      showToast(
+        copied
+          ? $_("booth_share_fb_copied", {}, "Image copied — paste or attach it in Facebook!")
+          : $_("booth_share_fb_saved", {}, "Photo saved — attach it to your Facebook post!")
+      );
+      return;
+    }
+
+    if (platform === "instagram") {
+      triggerDownloadOnly();
+      await tryCopyTextToClipboard(`${caption} ${shareUrl}`);
+      window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
+      showToast($_("booth_share_ig_ready", {}, "Photo saved & caption copied — upload it to Instagram!"));
+    }
   }
 
   function openFullStudio() {
@@ -467,6 +588,8 @@
     dispatch("toggle-theme", { dark: !isDarkTheme });
   }
 </script>
+
+<svelte:window on:click={handleWindowClick} on:keydown={handleWindowKeydown} />
 
 <div class="booth-shell {isDarkTheme ? 'dark-theme' : 'light-theme'}">
   <header class="booth-header">
@@ -484,6 +607,45 @@
           {$_("booth_quota_left", { count: quota.remaining, limit: quota.limit }, `${quota.remaining}/${quota.limit} free today`)}
         </span>
       {/if}
+      <div class="booth-lang-wrap" bind:this={langDropdownEl}>
+        <button
+          type="button"
+          class="booth-lang-btn"
+          aria-haspopup="listbox"
+          aria-expanded={langMenuOpen}
+          aria-label={$_("booth_language", {}, "Language")}
+          title={$_("booth_language", {}, "Language")}
+          on:click|stopPropagation={() => { langMenuOpen = !langMenuOpen; }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M2 12h20"></path>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+          </svg>
+          <span>{activeLangObj.shortCode}</span>
+          <span class="booth-lang-caret" aria-hidden="true">▾</span>
+        </button>
+        {#if langMenuOpen}
+          <div class="booth-lang-menu" role="listbox" aria-label={$_("booth_language", {}, "Language")} transition:fade={{ duration: 120 }}>
+            {#each SUPPORTED_LANGUAGES as langItem (langItem.code)}
+              <button
+                type="button"
+                role="option"
+                aria-selected={$locale === langItem.code}
+                class="booth-lang-option"
+                class:active={$locale === langItem.code}
+                on:click={() => selectLanguage(langItem.code)}
+              >
+                <span class="booth-lang-code">{langItem.shortCode}</span>
+                <span class="booth-lang-name">{langItem.nativeName}</span>
+                {#if $locale === langItem.code}
+                  <span class="booth-lang-check" aria-hidden="true">✓</span>
+                {/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
       <button
         type="button"
         class="booth-icon-btn"
@@ -546,12 +708,62 @@
             {/if}
           </div>
 
+          <div class="booth-share-strip">
+            <span class="booth-share-label">{$_("booth_share_to", {}, "Share to")}:</span>
+            <div class="booth-social-row">
+              <button
+                type="button"
+                class="booth-social-btn social-fb"
+                on:click={() => shareToSocial("facebook")}
+                title="Facebook"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z" />
+                </svg>
+                <span>Facebook</span>
+              </button>
+              <button
+                type="button"
+                class="booth-social-btn social-ig"
+                on:click={() => shareToSocial("instagram")}
+                title="Instagram"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                </svg>
+                <span>Instagram</span>
+              </button>
+              <button
+                type="button"
+                class="booth-social-btn social-x"
+                on:click={() => shareToSocial("x")}
+                title="X"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+                <span>X</span>
+              </button>
+              <button
+                type="button"
+                class="booth-social-btn social-save"
+                on:click={downloadResult}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span>{$_("booth_save", {}, "Save")}</span>
+              </button>
+            </div>
+          </div>
+
           <div class="booth-result-actions">
             <button type="button" class="booth-btn-primary" on:click={shareResult}>
               {$_("booth_share", {}, "Share Photo")}
-            </button>
-            <button type="button" class="booth-btn-secondary" on:click={downloadResult}>
-              {$_("booth_download", {}, "Download")}
             </button>
             {#if resultCompanion && (quota.unlimited || quota.remaining > 0)}
               <button
@@ -918,6 +1130,97 @@
     font-size: 15px;
     display: grid;
     place-items: center;
+  }
+
+  .booth-lang-wrap {
+    position: relative;
+  }
+
+  .booth-lang-btn {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-text);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: border-color 0.15s ease;
+  }
+
+  .booth-lang-btn:hover {
+    border-color: var(--b-accent-strong);
+  }
+
+  .booth-lang-caret {
+    font-size: 10px;
+    opacity: 0.72;
+  }
+
+  .booth-lang-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 210px;
+    max-height: 320px;
+    overflow-y: auto;
+    background: var(--b-surface);
+    border: 1px solid var(--b-border);
+    border-radius: 12px;
+    box-shadow: var(--b-shadow);
+    padding: 5px;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .booth-lang-option {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--b-text);
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 12.5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .booth-lang-option:hover {
+    background: var(--b-surface-2);
+  }
+
+  .booth-lang-option.active {
+    background: color-mix(in srgb, var(--b-accent-strong) 18%, var(--b-surface-2));
+    font-weight: 700;
+  }
+
+  .booth-lang-code {
+    width: 24px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--b-muted);
+    flex-shrink: 0;
+  }
+
+  .booth-lang-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .booth-lang-check {
+    color: var(--b-accent-strong);
+    font-weight: 800;
   }
 
   .booth-studio-pill {
@@ -1469,10 +1772,105 @@
     color: var(--b-muted);
   }
 
+  .booth-share-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .booth-share-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--b-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .booth-social-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  @media (min-width: 560px) {
+    .booth-social-row {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .booth-social-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-text);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+  }
+
+  .booth-social-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+  }
+
+  .booth-social-btn.social-fb {
+    background: #1877f2;
+    border-color: #1877f2;
+    color: #ffffff;
+  }
+
+  .booth-social-btn.social-ig {
+    background: linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%);
+    border-color: transparent;
+    color: #ffffff;
+  }
+
+  .booth-social-btn.social-x {
+    background: #0f1419;
+    border-color: #2f3336;
+    color: #ffffff;
+  }
+
+  .light-theme .booth-social-btn.social-x {
+    background: #111827;
+    border-color: #111827;
+    color: #ffffff;
+  }
+
+  .booth-social-btn.social-save {
+    background: var(--b-surface-2);
+    border-color: var(--b-accent-strong);
+    color: var(--b-text);
+  }
+
   .booth-result-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+  }
+
+  @media (max-width: 560px) {
+    .booth-header {
+      padding: 10px 12px;
+      gap: 8px;
+    }
+    .booth-brand-text h1 {
+      font-size: 14px;
+    }
+    .booth-quota-pill {
+      display: none;
+    }
+    .booth-studio-pill {
+      padding: 5px 9px;
+      font-size: 11px;
+    }
   }
 
   .booth-btn-primary,

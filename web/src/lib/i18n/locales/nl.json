@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Onthul mijn metgezel",
   "booth_idea_chip_1": "Espresso drinken op Mars met een pluizige corgi",
   "booth_idea_chip_2": "Op een rode vintage Vespa door Rome bij zonsondergang",
-  "booth_idea_chip_3": "Astronaut zwevend in een zonnig kristallen ruimtestation"
+  "booth_idea_chip_3": "Astronaut zwevend in een zonnig kristallen ruimtestation",
+  "booth_save": "Opslaan",
+  "booth_share_to": "Delen op",
+  "booth_language": "Taal",
+  "booth_share_x_copied": "Afbeelding gekopieerd — druk op Ctrl+V in je X-bericht!",
+  "booth_share_x_saved": "Foto opgeslagen — voeg deze toe aan je X-bericht!",
+  "booth_share_fb_copied": "Afbeelding gekopieerd — plak of voeg toe op Facebook!",
+  "booth_share_fb_saved": "Foto opgeslagen — voeg deze toe aan je Facebook-bericht!",
+  "booth_share_ig_ready": "Foto opgeslagen & tekst gekopieerd — upload naar Instagram!"
 }

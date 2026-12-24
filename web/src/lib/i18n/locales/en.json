@@ -2288,5 +2288,13 @@
   "booth_generate_mystery": "Reveal My Mystery Companion",
   "booth_idea_chip_1": "Drinking espresso on Mars with a fluffy corgi",
   "booth_idea_chip_2": "Riding a vintage red Vespa through sunset Rome",
-  "booth_idea_chip_3": "Astronaut floating inside a sunlit crystal space station"
+  "booth_idea_chip_3": "Astronaut floating inside a sunlit crystal space station",
+  "booth_save": "Save",
+  "booth_share_to": "Share to",
+  "booth_language": "Language",
+  "booth_share_x_copied": "Image copied — press Ctrl+V in your X post!",
+  "booth_share_x_saved": "Photo saved — attach it to your X post!",
+  "booth_share_fb_copied": "Image copied — paste or attach it in Facebook!",
+  "booth_share_fb_saved": "Photo saved — attach it to your Facebook post!",
+  "booth_share_ig_ready": "Photo saved & caption copied — upload it to Instagram!"
 }

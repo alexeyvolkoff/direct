@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Razkrij mojega sopotnika",
   "booth_idea_chip_1": "Pitje espressa na Marsu s puhastim korgijem",
   "booth_idea_chip_2": "Vožnja z rdečo vintage Vespo po Rimu ob sončnem zahodu",
-  "booth_idea_chip_3": "Astronavt v obsijani kristalni vesoljski postaji"
+  "booth_idea_chip_3": "Astronavt v obsijani kristalni vesoljski postaji",
+  "booth_save": "Shrani",
+  "booth_share_to": "Deli na",
+  "booth_language": "Jezik",
+  "booth_share_x_copied": "Slika kopirana — pritisnite Ctrl+V v objavi na X!",
+  "booth_share_x_saved": "Fotografija shranjena — pripnite jo k objavi na X!",
+  "booth_share_fb_copied": "Slika kopirana — prilepite ali pripnite jo na Facebook!",
+  "booth_share_fb_saved": "Fotografija shranjena — pripnite jo k objavi na Facebooku!",
+  "booth_share_ig_ready": "Fotografija shranjena in napis kopiran — naložite na Instagram!"
 }

@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Scopri il mio compagno",
   "booth_idea_chip_1": "Bevendo espresso su Marte con un corgi soffice",
   "booth_idea_chip_2": "In Vespa rossa vintage per Roma al tramonto",
-  "booth_idea_chip_3": "Astronauta in una stazione spaziale di cristallo soleggiata"
+  "booth_idea_chip_3": "Astronauta in una stazione spaziale di cristallo soleggiata",
+  "booth_save": "Salva",
+  "booth_share_to": "Condividi su",
+  "booth_language": "Lingua",
+  "booth_share_x_copied": "Immagine copiata — premi Ctrl+V nel tuo post su X!",
+  "booth_share_x_saved": "Foto salvata — allegala al tuo post su X!",
+  "booth_share_fb_copied": "Immagine copiata — incollala o allegala su Facebook!",
+  "booth_share_fb_saved": "Foto salvata — allegala al tuo post su Facebook!",
+  "booth_share_ig_ready": "Foto salvata e didascalia copiata — caricala su Instagram!"
 }

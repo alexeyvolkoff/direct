@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Yol Arkadaşımı Keşfet",
   "booth_idea_chip_1": "Mars'ta pofuduk bir corgi ile espresso içmek",
   "booth_idea_chip_2": "Gün batımında Roma'da kırmızı vintage Vespa sürmek",
-  "booth_idea_chip_3": "Güneşli kristal bir uzay istasyonunda süzülen astronot"
+  "booth_idea_chip_3": "Güneşli kristal bir uzay istasyonunda süzülen astronot",
+  "booth_save": "Kaydet",
+  "booth_share_to": "Şurada paylaş",
+  "booth_language": "Dil",
+  "booth_share_x_copied": "Görsel kopyalandı — X gönderinize Ctrl+V ile yapıştırın!",
+  "booth_share_x_saved": "Fotoğraf kaydedildi — X gönderinize ekleyin!",
+  "booth_share_fb_copied": "Görsel kopyalandı — Facebook gönderinize yapıştırın veya ekleyin!",
+  "booth_share_fb_saved": "Fotoğraf kaydedildi — Facebook gönderinize ekleyin!",
+  "booth_share_ig_ready": "Fotoğraf kaydedildi ve açıklama kopyalandı — Instagram'a yükleyin!"
 }

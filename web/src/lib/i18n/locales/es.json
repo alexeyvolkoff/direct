@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Descubrir mi compañero",
   "booth_idea_chip_1": "Tomando espresso en Marte con un corgi esponjoso",
   "booth_idea_chip_2": "En una Vespa roja vintage por Roma al atardecer",
-  "booth_idea_chip_3": "Astronauta flotando en una estación espacial de cristal"
+  "booth_idea_chip_3": "Astronauta flotando en una estación espacial de cristal",
+  "booth_save": "Guardar",
+  "booth_share_to": "Compartir en",
+  "booth_language": "Idioma",
+  "booth_share_x_copied": "Imagen copiada — ¡pulsa Ctrl+V en tu publicación de X!",
+  "booth_share_x_saved": "Foto guardada — ¡adjúntala en tu publicación de X!",
+  "booth_share_fb_copied": "Imagen copiada — ¡pégala o adjúntala en Facebook!",
+  "booth_share_fb_saved": "Foto guardada — ¡adjúntala en tu publicación de Facebook!",
+  "booth_share_ig_ready": "Foto guardada y texto copiado — ¡súbela a Instagram!"
 }

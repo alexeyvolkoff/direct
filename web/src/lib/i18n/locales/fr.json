@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Révéler mon compagnon",
   "booth_idea_chip_1": "Boire un espresso sur Mars avec un corgi tout doux",
   "booth_idea_chip_2": "En Vespa rouge vintage dans Rome au coucher du soleil",
-  "booth_idea_chip_3": "Astronaute flottant dans une station spatiale en cristal"
+  "booth_idea_chip_3": "Astronaute flottant dans une station spatiale en cristal",
+  "booth_save": "Enregistrer",
+  "booth_share_to": "Partager sur",
+  "booth_language": "Langue",
+  "booth_share_x_copied": "Image copiée — appuyez sur Ctrl+V dans votre post X !",
+  "booth_share_x_saved": "Photo enregistrée — joignez-la à votre post X !",
+  "booth_share_fb_copied": "Image copiée — collez-la ou joignez-la sur Facebook !",
+  "booth_share_fb_saved": "Photo enregistrée — joignez-la à votre post Facebook !",
+  "booth_share_ig_ready": "Photo enregistrée & légende copiée — publiez-la sur Instagram !"
 }

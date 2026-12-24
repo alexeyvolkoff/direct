@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "揭曉我的神秘搭檔",
   "booth_idea_chip_1": "在火星上和毛茸茸的柯基一起喝濃縮咖啡",
   "booth_idea_chip_2": "夕陽下騎著復古紅色偉士牌穿梭羅馬街頭",
-  "booth_idea_chip_3": "太空人漂浮在陽光灑滿的水晶太空站內"
+  "booth_idea_chip_3": "太空人漂浮在陽光灑滿的水晶太空站內",
+  "booth_save": "儲存",
+  "booth_share_to": "分享至",
+  "booth_language": "語言",
+  "booth_share_x_copied": "圖片已複製 — 在 X 貼文按 Ctrl+V 即可貼上！",
+  "booth_share_x_saved": "照片已儲存 — 請在 X 貼文附上圖片！",
+  "booth_share_fb_copied": "圖片已複製 — 請在 Facebook 貼上或附上圖片！",
+  "booth_share_fb_saved": "照片已儲存 — 請在 Facebook 貼文附上圖片！",
+  "booth_share_ig_ready": "照片已儲存並複製文案 — 立即上傳至 Instagram！"
 }

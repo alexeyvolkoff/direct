@@ -2282,5 +2282,13 @@
   "booth_generate_mystery": "Meinen Begleiter enthüllen",
   "booth_idea_chip_1": "Espresso auf dem Mars mit einem flauschigen Corgi",
   "booth_idea_chip_2": "Mit einer roten Vespa durch Rom bei Sonnenuntergang",
-  "booth_idea_chip_3": "Astronaut in einer sonnendurchfluteten Kristall-Raumstation"
+  "booth_idea_chip_3": "Astronaut in einer sonnendurchfluteten Kristall-Raumstation",
+  "booth_save": "Speichern",
+  "booth_share_to": "Teilen auf",
+  "booth_language": "Sprache",
+  "booth_share_x_copied": "Bild kopiert — füge es mit Strg+V in deinen X-Post ein!",
+  "booth_share_x_saved": "Foto gespeichert — hänge es an deinen X-Post an!",
+  "booth_share_fb_copied": "Bild kopiert — füge es in Facebook ein oder hänge es an!",
+  "booth_share_fb_saved": "Foto gespeichert — hänge es an deinen Facebook-Post an!",
+  "booth_share_ig_ready": "Foto gespeichert & Text kopiert — lade es auf Instagram hoch!"
 }
