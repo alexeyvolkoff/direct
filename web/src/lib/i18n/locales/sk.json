@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "Otvorte plné Imagine Direct Studio — lokálne a bez cenzúry.",
   "booth_error_invalid_image": "Vyberte obrázok (JPG, PNG alebo WebP).",
   "booth_error_empty": "Nebola vrátená žiadna fotka. Skúste znova.",
-  "booth_error_generic": "Nepodarilo sa vytvoriť fotku. Skúste znova."
+  "booth_error_generic": "Nepodarilo sa vytvoriť fotku. Skúste znova.",
+  "booth_mystery_title": "Tajomný spoločník",
+  "booth_mystery_sub": "Divé zviera, mimozemšťan, Yeti, Santa alebo hrdina — koho dostaneš?",
+  "booth_custom_title": "Tvoj nápad",
+  "booth_custom_sub": "Opíš akúkoľvek scénu — obohatíme ju a vyrenderujeme v BF16",
+  "booth_custom_label": "Opíšte svoj nápad na fotku (v akomkoľvek jazyku)",
+  "booth_custom_placeholder": "napr. Pitie espressa na Marse so zlatým retríverom pri západe slnka...",
+  "booth_need_prompt_hint": "Napíšte krátky nápad vyššie pre spustenie.",
+  "booth_reveal_prefix": "Prekvapenie odhalené",
+  "booth_roll_again": "Ďalšie prekvapenie",
+  "booth_generate_mystery": "Odhaliť môjho spoločníka",
+  "booth_idea_chip_1": "Pitie espressa na Marse s huňatým korgim",
+  "booth_idea_chip_2": "Jazda na červenej vintage Vespe Rímom pri západe slnka",
+  "booth_idea_chip_3": "Astronaut v slnečnej krištáľovej vesmírnej stanici"
 }

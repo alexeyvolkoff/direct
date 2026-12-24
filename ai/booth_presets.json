@@ -1,7 +1,21 @@
 {
-  "version": 1,
+  "version": 2,
   "daily_guest_limit": 3,
   "presets": [
+    {
+      "id": "mystery_companion",
+      "kind": "mystery",
+      "category": "surprise",
+      "emoji": "?",
+      "badge": "Surprise",
+      "gradient": "linear-gradient(135deg, #311068 0%, #7c3aed 48%, #ec4899 100%)",
+      "accent": "#e879f9",
+      "title": "Mystery Companion",
+      "subtitle": "Wild animal, alien, Yeti, Santa or fantasy hero — who will you get?",
+      "width": 896,
+      "height": 1152,
+      "ref_boost": 1.0
+    },
     {
       "id": "white_wolf",
       "category": "wild",
@@ -121,6 +135,145 @@
       "height": 1152,
       "ref_boost": 1.0,
       "prompt": "Museum-grade timeless high-fashion studio editorial portrait of the exact person from the reference photo against a warm textured charcoal-taupe studio canvas backdrop, wearing impeccably tailored minimalist black couture attire, sculpted Rembrandt studio key lighting with soft golden rim highlight catching cheekbones and hair, poised confident expression, extraordinary natural skin pore texture and catchlights in eyes, exact facial likeness, Hasselblad 100mm medium-format photography, no text, no logos"
+    },
+    {
+      "id": "custom_idea",
+      "kind": "custom",
+      "category": "custom",
+      "emoji": "✨",
+      "badge": "Custom",
+      "gradient": "linear-gradient(135deg, #0f172a 0%, #3730a3 50%, #0ea5e9 100%)",
+      "accent": "#38bdf8",
+      "title": "Your Idea",
+      "subtitle": "Describe any scene you imagine — we enrich & render it in BF16",
+      "width": 896,
+      "height": 1152,
+      "ref_boost": 0.98
+    }
+  ],
+  "mystery_companions": [
+    {
+      "id": "wolf_night_selfie",
+      "emoji": "🐺",
+      "name": "Arctic White Wolf",
+      "prompt": "Candid nighttime smartphone selfie of the exact person from the reference photo smiling calmly on a snow-covered forest road lit by a warm vintage streetlamp as a massive, photorealistic fluffy Arctic white wolf leans right into the frame beside their shoulder looking curiously at the lens, gentle falling snow illuminated by camera flash, cozy winter parka, ultra-authentic candid selfie realism, sharp facial likeness, no text"
+    },
+    {
+      "id": "black_panther_selfie",
+      "emoji": "🐆",
+      "name": "Black Panther",
+      "prompt": "Candid twilight selfie-style editorial portrait of the exact person from the reference photo smiling effortlessly beside a sleek glossy black panther with luminous emerald eyes peering into the camera in a misty moonlit tropical rainforest, wearing stylish dark safari jacket, lush wet monstera leaves, razor-sharp facial likeness and glossy fur realism, no text"
+    },
+    {
+      "id": "little_green_alien",
+      "emoji": "👽",
+      "name": "Friendly Little Green Alien",
+      "prompt": "Playful photorealistic candid night smartphone selfie of the exact person from the reference photo laughing with a friendly, charismatic little green extraterrestrial alien with big glossy black eyes and tiny peace-sign fingers standing shoulder-to-shoulder outside a glowing neon 1950s Roswell desert diner at night, a softly glowing silver flying saucer hovering above desert mesas in the starry background, cinematic neon rim light, crisp realistic skin textures on both, exact facial likeness, no text"
+    },
+    {
+      "id": "yeti_bigfoot",
+      "emoji": "🏔️",
+      "name": "Friendly Alpine Yeti",
+      "prompt": "Hilarious photorealistic candid daytime smartphone selfie of the exact person from the reference photo wearing winter ski gear grinning brightly beside a giant, fluffy, friendly white snow Yeti (Bigfoot) wearing vintage ski goggles and flashing a big cheerful grin on a sunlit snowy mountain ridge, crisp blue alpine sky and snowy peaks behind, realistic fur blowing in the mountain breeze, sharp facial likeness, no text"
+    },
+    {
+      "id": "santa_claus",
+      "emoji": "🎅",
+      "name": "Jolly Santa Claus",
+      "prompt": "Warm magical photorealistic candid smartphone selfie of the exact person from the reference photo laughing beside a genuine rosy-cheeked jolly Santa Claus in a richly detailed red velvet fur-trimmed coat with twinkling warm fairy lights, snowy spruce trees, and a glowing wooden sleigh in soft winter night bokeh behind them, gentle snowflakes catching warm golden light, exact facial likeness, joyful holiday atmosphere, no text"
+    },
+    {
+      "id": "onsen_capybara",
+      "emoji": "🍊",
+      "name": "Zen Onsen Capybara",
+      "prompt": "Charming photorealistic candid portrait of the exact person from the reference photo smiling warmly beside an ultra-chill fluffy capybara balancing a bright orange yuzu citrus fruit on its head at the wooden edge of a steaming outdoor Japanese hot spring surrounded by snowy maple branches and glowing paper lanterns at dusk, cozy winter sweater, natural steam mist, crisp facial likeness, no text"
+    },
+    {
+      "id": "baby_dragon",
+      "emoji": "🐉",
+      "name": "Baby Emerald Dragon",
+      "prompt": "Breathtaking photorealistic fantasy-meets-reality candid portrait of the exact person from the reference photo smiling with wonder as a hyper-detailed playful baby emerald-and-gold scaly dragon with delicate translucent wings perches proudly on their shoulder on a misty Scottish highland cliff at golden sunrise, tiny wisps of glowing amber sparks rising from its nostrils, cinematic realism, sharp facial likeness, no text"
+    },
+    {
+      "id": "red_panda",
+      "emoji": "🦊",
+      "name": "Fluffy Red Panda",
+      "prompt": "Adorable photorealistic sunlit candid smartphone selfie of the exact person from the reference photo grinning brightly as a fluffy cinnamon-orange red panda leans over a weathered wooden railing right beside their cheek inside a sunlit misty bamboo grove in Kyoto, soft golden morning sunbeams filtering through emerald leaves, crisp fur and natural skin texture, exact facial likeness, no text"
+    },
+    {
+      "id": "retro_chrome_robot",
+      "emoji": "🤖",
+      "name": "1950s Chrome Robot",
+      "prompt": "Stylish photorealistic retro-futuristic candid selfie of the exact person from the reference photo posing playfully with a gleaming polished-chrome 1950s atomic-age robot with glowing teal vacuum-tube eyes holding a chrome milkshake glass inside a neon-lit vintage American diner at twilight, glossy specular reflections, crisp candid photography, exact facial likeness, no text"
+    },
+    {
+      "id": "snowy_owl_library",
+      "emoji": "🦉",
+      "name": "Giant Snowy Owl",
+      "prompt": "Magical photorealistic editorial portrait of the exact person from the reference photo standing inside a towering candlelit ancient wooden library with floating golden dust motes as a majestic giant snowy white owl with fierce golden eyes perches calmly on a leather-bound lectern right beside them, cozy wool coat, warm amber lantern light, sharp facial likeness, no text"
+    },
+    {
+      "id": "polar_bear_cub",
+      "emoji": "🐻‍❄️",
+      "name": "Polar Bear Cub",
+      "prompt": "Breathtaking photorealistic night portrait of the exact person from the reference photo wearing a warm dark expedition parka smiling gently beside an adorable curious fluffy white polar bear cub on glistening Arctic snow under sweeping ribbons of emerald-green Northern Lights across a starry sky, soft warm headlamp glow, exact facial likeness, no text"
+    },
+    {
+      "id": "miami_tiger",
+      "emoji": "🐯",
+      "name": "Sunset Shades Tiger",
+      "prompt": "Ultra-cool photorealistic golden-hour candid portrait of the exact person from the reference photo posing effortlessly beside a magnificent Bengal tiger casually rocking retro gold aviator sunglasses on a palm-lined Miami Art Deco rooftop terrace at vibrant magenta-gold sunset, crisp palm silhouettes, sharp editorial realism, exact facial likeness, no text"
+    },
+    {
+      "id": "starry_wizard",
+      "emoji": "🧙",
+      "name": "Astral Observatory Wizard",
+      "prompt": "Whimsical photorealistic candid portrait of the exact person from the reference photo laughing beside a charismatic silver-bearded medieval wizard in an embroidered indigo cloak conjuring a swirling miniature galaxy of glowing golden sparks between his hands inside a candlelit stone astronomical observatory tower, rich painterly light, exact facial likeness, no text"
+    },
+    {
+      "id": "geralt_tavern",
+      "emoji": "⚔️",
+      "name": "Geralt of Rivia",
+      "lora": "geralt_w3_photoreal_krea2_v1.safetensors",
+      "lora_strength": 0.78,
+      "trigger": "geraltw3",
+      "prompt": "geraltw3, photorealistic candid tavern selfie of the exact person from the reference photo smiling playfully while raising a wooden tankard next to Geralt of Rivia, the scarred white-haired Witcher with intense amber eyes and dark studded leather armor, inside a warm candlelit medieval stone tavern with flickering hearth fire behind them, authentic cinematic realism, exact facial likeness of both, no text"
+    },
+    {
+      "id": "yennefer_terrace",
+      "emoji": "🔮",
+      "name": "Yennefer of Vengerberg",
+      "lora": "yennefer_w3_photoreal_krea2_v1.safetensors",
+      "lora_strength": 0.78,
+      "trigger": "yenneferw3",
+      "prompt": "yenneferw3, photorealistic twilight portrait of the exact person from the reference photo standing beside Yennefer of Vengerberg, a striking raven-haired sorceress with violet eyes wearing a black velvet and silver-trimmed gothic cloak and obsidian star choker, on a mist-wrapped stone castle balcony glowing with subtle violet arcane sparks under a starry night sky, exact facial likeness of both, no text"
+    },
+    {
+      "id": "ciri_kaer_morhen",
+      "emoji": "🗡️",
+      "name": "Ciri of Cintra",
+      "lora": "ciri_w3_photoreal_krea2_v1.safetensors",
+      "lora_strength": 0.78,
+      "trigger": "ciriw3",
+      "prompt": "ciriw3, photorealistic winter editorial portrait of the exact person from the reference photo smiling alongside Ciri of Cintra, an ashen-haired young warrior woman with emerald eyes and cheek scar wearing a fur-collared leather tunic, standing in a snow-dusted mountain fortress courtyard at crisp golden sunset, dramatic alpine backdrop, exact facial likeness of both, no text"
+    },
+    {
+      "id": "triss_novigrad",
+      "emoji": "🔥",
+      "name": "Triss Merigold",
+      "lora": "triss_w3_photoreal_krea2_v1.safetensors",
+      "lora_strength": 0.78,
+      "trigger": "trissw3",
+      "prompt": "trissw3, warm sunlit photorealistic portrait of the exact person from the reference photo laughing beside Triss Merigold, a warm-smiling chestnut-red-haired sorceress in an ornate emerald-and-gold Renaissance jacket, standing in a blooming sunlit medieval European courtyard garden with warm golden afternoon light, exact facial likeness of both, no text"
+    },
+    {
+      "id": "lucia_vice_city",
+      "emoji": "🌴",
+      "name": "Lucia (Vice City)",
+      "lora": "lucia_gta6_photoreal_krea2_v1.safetensors",
+      "lora_strength": 0.78,
+      "trigger": "luciagta",
+      "prompt": "luciagta, vibrant golden-hour candid street selfie of the exact person from the reference photo grinning alongside Lucia, a charismatic Latina woman with dark hair in sleek casual Miami street style, leaning near a classic pastel convertible along palm-lined Ocean Drive at neon pink-and-gold sunset, warm tropical bokeh, crisp photographic realism, exact facial likeness of both, no text"
     }
   ]
 }

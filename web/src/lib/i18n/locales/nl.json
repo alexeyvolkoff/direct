@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "Open Imagine Direct Studio — lokaal en ongecensureerd.",
   "booth_error_invalid_image": "Kies een afbeeldingsbestand (JPG, PNG of WebP).",
   "booth_error_empty": "Geen afbeelding ontvangen. Probeer opnieuw.",
-  "booth_error_generic": "Foto genereren mislukt. Probeer opnieuw."
+  "booth_error_generic": "Foto genereren mislukt. Probeer opnieuw.",
+  "booth_mystery_title": "Mysterieuze Metgezel",
+  "booth_mystery_sub": "Wild dier, alien, Yeti, Kerstman of fantasyheld — wie krijg jij?",
+  "booth_custom_title": "Jouw Idee",
+  "booth_custom_sub": "Beschrijf elke scène — wij verrijken & renderen in BF16",
+  "booth_custom_label": "Beschrijf je foto-idee (elke taal)",
+  "booth_custom_placeholder": "bijv. Espresso drinken op Mars met een golden retriever bij zonsondergang...",
+  "booth_need_prompt_hint": "Schrijf hierboven een kort idee om te beginnen.",
+  "booth_reveal_prefix": "Verrassing onthuld",
+  "booth_roll_again": "Nog een verrassing",
+  "booth_generate_mystery": "Onthul mijn metgezel",
+  "booth_idea_chip_1": "Espresso drinken op Mars met een pluizige corgi",
+  "booth_idea_chip_2": "Op een rode vintage Vespa door Rome bij zonsondergang",
+  "booth_idea_chip_3": "Astronaut zwevend in een zonnig kristallen ruimtestation"
 }

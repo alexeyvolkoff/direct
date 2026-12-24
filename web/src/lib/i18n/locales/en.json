@@ -2275,5 +2275,18 @@
   "booth_studio_cta_sub": "Open the full Imagine Direct Studio — local-first, uncensored creative power.",
   "booth_error_invalid_image": "Please choose an image file (JPG, PNG, or WebP).",
   "booth_error_empty": "No image returned. Please try again.",
-  "booth_error_generic": "Could not generate photo. Please try again."
+  "booth_error_generic": "Could not generate photo. Please try again.",
+  "booth_mystery_title": "Mystery Companion",
+  "booth_mystery_sub": "Wild animal, alien, Yeti, Santa or fantasy hero — who will you get?",
+  "booth_custom_title": "Your Idea",
+  "booth_custom_sub": "Describe any scene you imagine — we enrich & render it in BF16",
+  "booth_custom_label": "Describe your photo idea (any language)",
+  "booth_custom_placeholder": "e.g. Drinking espresso on Mars with a golden retriever, sunset lighting...",
+  "booth_need_prompt_hint": "Write a short scene idea above to start rendering.",
+  "booth_reveal_prefix": "Surprise reveal",
+  "booth_roll_again": "Roll Another Surprise",
+  "booth_generate_mystery": "Reveal My Mystery Companion",
+  "booth_idea_chip_1": "Drinking espresso on Mars with a fluffy corgi",
+  "booth_idea_chip_2": "Riding a vintage red Vespa through sunset Rome",
+  "booth_idea_chip_3": "Astronaut floating inside a sunlit crystal space station"
 }

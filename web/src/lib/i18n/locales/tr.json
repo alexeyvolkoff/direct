@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "Tam Imagine Direct Studio'yu açın — yerel ve sansürsüz.",
   "booth_error_invalid_image": "Lütfen bir görsel dosyası seçin (JPG, PNG veya WebP).",
   "booth_error_empty": "Görsel döndürülmedi. Lütfen tekrar deneyin.",
-  "booth_error_generic": "Fotoğraf oluşturulamadı. Lütfen tekrar deneyin."
+  "booth_error_generic": "Fotoğraf oluşturulamadı. Lütfen tekrar deneyin.",
+  "booth_mystery_title": "Gizemli Yol Arkadaşı",
+  "booth_mystery_sub": "Vahşi hayvan, uzaylı, Yeti, Noel Baba veya kahraman — sana kim çıkacak?",
+  "booth_custom_title": "Senin Fikrin",
+  "booth_custom_sub": "Hayalindeki sahneyi yaz — zenginleştirip BF16 ile oluşturalım",
+  "booth_custom_label": "Fotoğraf fikrini yaz (istediğin dilde)",
+  "booth_custom_placeholder": "örn. Gün batımında Mars'ta bir golden retriever ile espresso içerken...",
+  "booth_need_prompt_hint": "Başlamak için yukarıya kısa bir sahne fikri yaz.",
+  "booth_reveal_prefix": "Sürpriz açıldı",
+  "booth_roll_again": "Yeni Sürpriz Çek",
+  "booth_generate_mystery": "Yol Arkadaşımı Keşfet",
+  "booth_idea_chip_1": "Mars'ta pofuduk bir corgi ile espresso içmek",
+  "booth_idea_chip_2": "Gün batımında Roma'da kırmızı vintage Vespa sürmek",
+  "booth_idea_chip_3": "Güneşli kristal bir uzay istasyonunda süzülen astronot"
 }

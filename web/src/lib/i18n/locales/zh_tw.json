@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "開啟完整 Imagine Direct Studio — 本地優先，自由創作。",
   "booth_error_invalid_image": "請選擇圖片檔案（JPG、PNG 或 WebP）。",
   "booth_error_empty": "未回傳圖片，請重試。",
-  "booth_error_generic": "無法生成照片，請重試。"
+  "booth_error_generic": "無法生成照片，請重試。",
+  "booth_mystery_title": "神秘搭檔",
+  "booth_mystery_sub": "雪狼、外星人、雪怪、聖誕老人或奇幻英雄 — 你會抽到誰？",
+  "booth_custom_title": "你的點子",
+  "booth_custom_sub": "輸入任何畫面靈感 — 自動潤飾並以原生 BF16 算繪",
+  "booth_custom_label": "描述你的照片創意（支援任何語言）",
+  "booth_custom_placeholder": "例如：日落時分在火星上和一隻黃金獵犬一起喝濃縮咖啡...",
+  "booth_need_prompt_hint": "請在上方輸入簡短創意即可開始生成。",
+  "booth_reveal_prefix": "驚喜揭曉",
+  "booth_roll_again": "再抽一次驚喜",
+  "booth_generate_mystery": "揭曉我的神秘搭檔",
+  "booth_idea_chip_1": "在火星上和毛茸茸的柯基一起喝濃縮咖啡",
+  "booth_idea_chip_2": "夕陽下騎著復古紅色偉士牌穿梭羅馬街頭",
+  "booth_idea_chip_3": "太空人漂浮在陽光灑滿的水晶太空站內"
 }

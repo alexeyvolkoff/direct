@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "Otvorite puni Imagine Direct Studio — lokalno i bez cenzure.",
   "booth_error_invalid_image": "Odaberite slikovnu datoteku (JPG, PNG ili WebP).",
   "booth_error_empty": "Slika nije vraćena. Pokušajte ponovno.",
-  "booth_error_generic": "Nije moguće generirati sliku. Pokušajte ponovno."
+  "booth_error_generic": "Nije moguće generirati sliku. Pokušajte ponovno.",
+  "booth_mystery_title": "Tajanstveni suputnik",
+  "booth_mystery_sub": "Divlja životinja, izvanzemaljac, Jeti, Djed Mraz ili junak — koga ćeš dobiti?",
+  "booth_custom_title": "Tvoja ideja",
+  "booth_custom_sub": "Opiši bilo koju scenu — obogatit ćemo je i renderirati u BF16",
+  "booth_custom_label": "Opišite svoju ideju (na bilo kojem jeziku)",
+  "booth_custom_placeholder": "npr. Pijenje espressa na Marsu sa zlatnim retriverom u zalazak sunca...",
+  "booth_need_prompt_hint": "Napišite kratku ideju iznad za početak.",
+  "booth_reveal_prefix": "Iznenađenje otkriveno",
+  "booth_roll_again": "Još jedno iznenađenje",
+  "booth_generate_mystery": "Otkrij mog suputnika",
+  "booth_idea_chip_1": "Pijenje espressa na Marsu s pahuljastim korgijem",
+  "booth_idea_chip_2": "Vožnja crvenom vintage Vespom kroz Rim u zalazak sunca",
+  "booth_idea_chip_3": "Astronaut u osunčanoj kristalnoj svemirskoj stanici"
 }

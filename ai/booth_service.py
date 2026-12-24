@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import os
+import random
 import threading
 from typing import Any
 
@@ -50,6 +51,7 @@ def get_public_booth_presets() -> list[dict[str, Any]]:
             continue
         out.append({
             "id": str(p["id"]),
+            "kind": str(p.get("kind") or "scene"),
             "category": str(p.get("category") or "trending"),
             "emoji": str(p.get("emoji") or "✨"),
             "badge": str(p.get("badge") or ""),
@@ -62,6 +64,79 @@ def get_public_booth_presets() -> list[dict[str, Any]]:
             "height": int(p.get("height") or 1152),
         })
     return out
+
+
+def get_mystery_companions() -> list[dict[str, Any]]:
+    cfg = load_booth_config()
+    return [c for c in (cfg.get("mystery_companions") or []) if isinstance(c, dict) and c.get("id") and c.get("prompt")]
+
+
+def pick_mystery_companion(
+    exclude_id: str | None = None,
+    available_loras: set[str] | None = None,
+    rng: random.Random | None = None,
+) -> dict[str, Any]:
+    """Randomly pick a surprise companion, avoiding immediate repeats and missing LoRAs."""
+    pool = get_mystery_companions()
+    if not pool:
+        raise ValueError("Mystery companion pool is empty")
+
+    # Filter out LoRA-backed companions only when we know the LoRA isn't installed
+    if available_loras is not None:
+        filtered = [c for c in pool if not c.get("lora") or str(c.get("lora")) in available_loras]
+        if filtered:
+            pool = filtered
+
+    ex = str(exclude_id or "").strip().lower()
+    if ex and len(pool) > 1:
+        no_repeat = [c for c in pool if str(c.get("id") or "").strip().lower() != ex]
+        if no_repeat:
+            pool = no_repeat
+
+    chooser = rng if rng is not None else random
+    return dict(chooser.choice(pool))
+
+
+def build_enriched_custom_prompt_fallback(user_idea: str) -> str:
+    """Deterministic photorealistic Krea 2 Identity Edit enrichment fallback."""
+    clean = " ".join(str(user_idea or "").strip().split())[:360]
+    if not clean:
+        raise ValueError("Please describe your idea first")
+    return (
+        f"Photorealistic medium-format editorial photograph of the exact person from the reference photo, "
+        f"{clean}, keeping the person's exact facial likeness, natural expression, and authentic skin texture, "
+        f"cinematic natural lighting, rich environmental depth and crisp 85mm f/1.4 optical detail, "
+        f"100% SFW tasteful composition, no text, no watermark"
+    )
+
+
+async def enrich_custom_booth_prompt(ctx: Any, user_idea: str, core_service_mod: Any = None) -> str:
+    """Enrich a short user idea (in any language) into a vivid English Krea 2 Identity Edit prompt."""
+    clean = " ".join(str(user_idea or "").strip().split())[:360]
+    if not clean:
+        raise ValueError("Please describe your idea first")
+    if core_service_mod is not None and hasattr(core_service_mod, "generate_image_prompt"):
+        instruction = (
+            "You are a photo director for an AI Photobooth. Translate the user's idea to English if needed "
+            "and rewrite it into ONE vivid, photorealistic, strictly SFW medium-format photograph prompt (55-85 words) "
+            "featuring 'the exact person from the reference photo'. Preserve the user's core concept faithfully, "
+            "add natural lighting, wardrobe, atmosphere, and 85mm f/1.4 camera realism. Output ONLY the final prompt text, "
+            "no markdown, no quotes, no preamble."
+        )
+        try:
+            import asyncio
+            enriched = await asyncio.wait_for(
+                core_service_mod.generate_image_prompt(ctx, instruction, clean, chat="booth"),
+                timeout=12.0,
+            )
+            enriched = " ".join(str(enriched or "").strip().strip('"').strip("'").split())
+            if len(enriched) >= 30:
+                if "reference photo" not in enriched.lower():
+                    enriched = f"Photorealistic editorial portrait of the exact person from the reference photo, {enriched}"
+                return enriched[:900]
+        except Exception as e:
+            logging.info(f"[Photobooth] LLM prompt enrichment skipped (using instant template): {e}")
+    return build_enriched_custom_prompt_fallback(clean)
 
 
 def get_booth_preset_by_id(preset_id: str) -> dict[str, Any] | None:

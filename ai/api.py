@@ -5635,6 +5635,8 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
 class PhotoBoothGenerateInput(BaseModel):
     preset_id: str
     selfie_data: str
+    custom_prompt: Optional[str] = None
+    last_companion_id: Optional[str] = None
     omd_key: Optional[str] = None
     watermark: Optional[bool] = True
     stream: Optional[bool] = True
@@ -5661,6 +5663,7 @@ async def booth_presets_endpoint(request: Request, omd_key: Optional[str] = None
     return {
         "ok": True,
         "presets": booth_service.get_public_booth_presets(),
+        "companion_count": len(booth_service.get_mystery_companions()),
         "quota": quota,
     }
 
@@ -5677,11 +5680,25 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
     if not preset:
         raise HTTPException(status_code=400, detail="Unknown photobooth scene preset")
 
+    preset_kind = str(preset.get("kind") or "scene").strip().lower()
+    raw_custom_idea = str(data.custom_prompt or "").strip()
+    if preset_kind == "custom":
+        if not raw_custom_idea:
+            raise HTTPException(status_code=400, detail="Please describe your idea first.")
+        if len(raw_custom_idea) > 400:
+            raise HTTPException(status_code=400, detail="Prompt is too long (maximum 400 characters).")
+
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request)
     is_privileged = bool(ctx.trusted_owner or ctx.private_mode)
     client_key = _booth_client_key(request, data.omd_key)
+
+    # Always enforce SFW safety on custom user ideas in Photobooth (even before spending quota)
+    if preset_kind == "custom":
+        safety = await core_service.check_prompt_safety(ctx, raw_custom_idea)
+        if safety != "SAFE":
+            raise HTTPException(status_code=403, detail=safety)
 
     allowed, quota = booth_service.consume_booth_quota(client_key, bypass=is_privileged)
     if not allowed:
@@ -5701,14 +5718,54 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
         tracked_refs: set[str] = set()
         tok = core_service._BOOTH_TEMP_REFS_VAR.set(tracked_refs)
         try:
+            final_prompt = str(preset.get("prompt") or "")
+            result_title = str(preset.get("title") or preset["id"])
+            result_desc = str(preset.get("subtitle") or "")
+            chosen_companion = None
+            persona_lora = None
+            sliders: dict = {
+                "base_model": "krea2",
+                "style": "photorealistic",
+                "ref_boost": float(preset.get("ref_boost") or 1.0),
+            }
+
+            if preset_kind == "mystery":
+                # Detect installed local LoRAs so character LoRAs only roll when present
+                lora_dir = os.path.join(os.path.dirname(getattr(core_service, "COMFY_OUTPUT_DIR", "") or ""), "models", "loras")
+                alt_lora_dir = "/home/alexey/ai-disk/models/comfyui_models/loras"
+                avail_loras: set[str] | None = None
+                for d in (lora_dir, alt_lora_dir):
+                    if d and os.path.isdir(d):
+                        try:
+                            avail_loras = set(os.listdir(d))
+                            break
+                        except Exception:
+                            pass
+                chosen_companion = booth_service.pick_mystery_companion(
+                    exclude_id=data.last_companion_id,
+                    available_loras=avail_loras,
+                )
+                final_prompt = str(chosen_companion["prompt"])
+                result_title = f"{chosen_companion.get('emoji', '✨')} {chosen_companion.get('name', 'Surprise Companion')}"
+                result_desc = "Mystery Companion"
+                if chosen_companion.get("lora"):
+                    persona_lora = str(chosen_companion["lora"])
+                    sliders["lora_strength"] = float(chosen_companion.get("lora_strength") or 0.78)
+            elif preset_kind == "custom":
+                await core_service.emit_generation_progress("preparing")
+                final_prompt = await booth_service.enrich_custom_booth_prompt(ctx, raw_custom_idea, core_service)
+                # Double-check safety after LLM enrichment too
+                safety_post = await core_service.check_prompt_safety(ctx, final_prompt)
+                if safety_post != "SAFE":
+                    raise HTTPException(status_code=403, detail=safety_post)
+                result_title = raw_custom_idea[:60] + ("..." if len(raw_custom_idea) > 60 else "")
+                result_desc = "Custom Idea"
+
             res = await core_service.generate_krea2_image(
                 ctx=ctx,
-                prompt=str(preset["prompt"]),
-                sliders={
-                    "base_model": "krea2",
-                    "style": "photorealistic",
-                    "ref_boost": float(preset.get("ref_boost") or 1.0),
-                },
+                prompt=final_prompt,
+                persona_lora=persona_lora,
+                sliders=sliders,
                 reference_image=clean_selfie_data_url,
                 reference_images=[clean_selfie_data_url],
                 width=int(preset.get("width") or 896),
@@ -5718,8 +5775,8 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
                 seed=data.seed,
                 upload_storage=False,
                 save_local=False,
-                custom_title=str(preset.get("title") or "Direct Photobooth"),
-                custom_description=str(preset.get("subtitle") or ""),
+                custom_title=result_title,
+                custom_description=result_desc,
             )
             img_data = res[3]
             if not img_data:
@@ -5732,14 +5789,22 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
                 else img_data
             )
             b64_out = base64.b64encode(final_bytes).decode("ascii")
-            return {
+            out_dict = {
                 "ok": True,
                 "preset_id": preset["id"],
-                "title": preset.get("title") or preset["id"],
+                "kind": preset_kind,
+                "title": result_title,
                 "image_data_url": f"data:image/png;base64,{b64_out}",
                 "total_time": round(time.time() - t_start, 2),
                 "quota": booth_service.get_booth_quota_status(client_key, bypass=is_privileged),
             }
+            if chosen_companion:
+                out_dict["companion"] = {
+                    "id": chosen_companion["id"],
+                    "emoji": chosen_companion.get("emoji", "✨"),
+                    "name": chosen_companion.get("name", ""),
+                }
+            return out_dict
         except Exception:
             booth_service.refund_booth_quota(client_key, bypass=is_privileged)
             raise

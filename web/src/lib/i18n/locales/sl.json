@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "Odprite polni Imagine Direct Studio — lokalno in brez cenzure.",
   "booth_error_invalid_image": "Izberite slikovno datoteko (JPG, PNG ali WebP).",
   "booth_error_empty": "Slika ni bila vrnjena. Poskusite znova.",
-  "booth_error_generic": "Fotografije ni bilo mogoče ustvariti. Poskusite znova."
+  "booth_error_generic": "Fotografije ni bilo mogoče ustvariti. Poskusite znova.",
+  "booth_mystery_title": "Skrivnostni sopotnik",
+  "booth_mystery_sub": "Divja žival, vesoljec, Jeti, Božiček ali junak — koga boš dobil?",
+  "booth_custom_title": "Tvoja ideja",
+  "booth_custom_sub": "Opiši poljuben prizor — obogatimo ga in izrišemo v BF16",
+  "booth_custom_label": "Opišite svojo idejo za fotografijo (v kateremkoli jeziku)",
+  "booth_custom_placeholder": "npr. Pitje espressa na Marsu z zlatim prinašalcem ob sončnem zahodu...",
+  "booth_need_prompt_hint": "Zgoraj napišite kratko idejo za začetek.",
+  "booth_reveal_prefix": "Presenečenje razkrito",
+  "booth_roll_again": "Novo presenečenje",
+  "booth_generate_mystery": "Razkrij mojega sopotnika",
+  "booth_idea_chip_1": "Pitje espressa na Marsu s puhastim korgijem",
+  "booth_idea_chip_2": "Vožnja z rdečo vintage Vespo po Rimu ob sončnem zahodu",
+  "booth_idea_chip_3": "Astronavt v obsijani kristalni vesoljski postaji"
 }

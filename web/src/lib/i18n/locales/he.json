@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "פתחו את Imagine Direct Studio המלא — מקומי וללא צנזורה.",
   "booth_error_invalid_image": "אנא בחרו קובץ תמונה (JPG, PNG או WebP).",
   "booth_error_empty": "לא התקבלה תמונה. נסו שוב.",
-  "booth_error_generic": "לא ניתן ליצור תמונה. נסו שוב."
+  "booth_error_generic": "לא ניתן ליצור תמונה. נסו שוב.",
+  "booth_mystery_title": "שותף מסתורי",
+  "booth_mystery_sub": "חיית בר, חייזר, יטי, סנטה או גיבור פנטזיה — מי ייצא לך?",
+  "booth_custom_title": "הרעיון שלך",
+  "booth_custom_sub": "תארו כל סצנה שתרצו — נעשיר ונרנדר אותה ב-BF16",
+  "booth_custom_label": "תארו את רעיון התמונה שלכם (בכל שפה)",
+  "booth_custom_placeholder": "למשל: שותה אספרסו על מאדים עם גולדן רטריבר בשקיעה...",
+  "booth_need_prompt_hint": "כתבו רעיון קצר למעלה כדי להתחיל.",
+  "booth_reveal_prefix": "ההפתעה נחשפה",
+  "booth_roll_again": "הפתעה נוספת",
+  "booth_generate_mystery": "חשוף את השותף המסתורי שלי",
+  "booth_idea_chip_1": "שותה אספרסו על מאדים עם קורגי פרוותי",
+  "booth_idea_chip_2": "רוכב על וספה אדומה קלאסית ברומא בשקיעה",
+  "booth_idea_chip_3": "אסטרונאוט מרחף בתחנת חלל קריסטלית שטופת שמש"
 }

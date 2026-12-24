@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "استودیوی کامل Imagine Direct را باز کنید — محلی و بدون سانسور.",
   "booth_error_invalid_image": "لطفاً یک فایل تصویر انتخاب کنید (JPG، PNG یا WebP).",
   "booth_error_empty": "تصویری دریافت نشد. دوباره تلاش کنید.",
-  "booth_error_generic": "ساخت عکس ناموفق بود. دوباره تلاش کنید."
+  "booth_error_generic": "ساخت عکس ناموفق بود. دوباره تلاش کنید.",
+  "booth_mystery_title": "همراه مرموز",
+  "booth_mystery_sub": "حیوان وحشی، موجود فضایی، یتی، بابانوئل یا قهرمان — کدام نصیبت می‌شود؟",
+  "booth_custom_title": "ایده خودت",
+  "booth_custom_sub": "هر صحنه‌ای را توصیف کن — ما آن را غنی کرده و با BF16 می‌سازیم",
+  "booth_custom_label": "ایده عکس خود را بنویسید (به هر زبانی)",
+  "booth_custom_placeholder": "مثلاً: نوشیدن اسپرسو روی مریخ کنار یک گلدن رتریور در غروب آفتاب...",
+  "booth_need_prompt_hint": "برای شروع یک ایده کوتاه در بالا بنویسید.",
+  "booth_reveal_prefix": "سورپرایز آشکار شد",
+  "booth_roll_again": "یک سورپرایز دیگر",
+  "booth_generate_mystery": "کشف همراه مرموز من",
+  "booth_idea_chip_1": "نوشیدن اسپرسو روی مریخ با یک کورگی پشمالو",
+  "booth_idea_chip_2": "سوار بر وسپای قرمز کلاسیک در غروب رم",
+  "booth_idea_chip_3": "فضانورد شناور در ایستگاه فضایی کریستالی آفتابی"
 }

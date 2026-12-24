@@ -16,6 +16,17 @@
 
   const FALLBACK_PRESETS = [
     {
+      id: "mystery_companion",
+      kind: "mystery",
+      category: "surprise",
+      emoji: "?",
+      badge: "Surprise",
+      gradient: "linear-gradient(135deg, #311068 0%, #7c3aed 48%, #ec4899 100%)",
+      accent: "#e879f9",
+      title: "Mystery Companion",
+      subtitle: "Wild animal, alien, Yeti, Santa or fantasy hero — who will you get?",
+    },
+    {
       id: "white_wolf",
       category: "wild",
       emoji: "🐺",
@@ -103,11 +114,25 @@
       title: "Editorial Studio Portrait",
       subtitle: "Timeless high-fashion studio lighting",
     },
+    {
+      id: "custom_idea",
+      kind: "custom",
+      category: "custom",
+      emoji: "✨",
+      badge: "Custom",
+      gradient: "linear-gradient(135deg, #0f172a 0%, #3730a3 50%, #0ea5e9 100%)",
+      accent: "#38bdf8",
+      title: "Your Idea",
+      subtitle: "Describe any scene you imagine — we enrich & render it in BF16",
+    },
   ];
 
   let presets = FALLBACK_PRESETS;
   let activeCategory = "all";
-  let selectedPresetId = "white_wolf";
+  let selectedPresetId = "mystery_companion";
+  let customPrompt = "";
+  let lastCompanionId = "";
+  let resultCompanion = null;
   let selfieDataUrl = "";
   let selfieFileName = "";
   let isDragOver = false;
@@ -133,7 +158,15 @@
     ? presets
     : presets.filter((p) => p.category === activeCategory);
   $: selectedPreset = presets.find((p) => p.id === selectedPresetId) || presets[0];
-  $: canGenerate = Boolean(selfieDataUrl && selectedPreset && !isGenerating && (quota.unlimited || quota.remaining > 0));
+  $: isMysterySelected = selectedPreset?.kind === "mystery" || selectedPreset?.id === "mystery_companion";
+  $: isCustomSelected = selectedPreset?.kind === "custom" || selectedPreset?.id === "custom_idea";
+  $: canGenerate = Boolean(
+    selfieDataUrl &&
+    selectedPreset &&
+    (!isCustomSelected || customPrompt.trim().length >= 3) &&
+    !isGenerating &&
+    (quota.unlimited || quota.remaining > 0)
+  );
 
   function showToast(msg) {
     toastMessage = msg;
@@ -290,6 +323,7 @@
     isGenerating = true;
     errorBanner = "";
     resultImageUrl = "";
+    resultCompanion = null;
     showOriginalCompare = false;
     progressStage = "preparing";
     progressPercent = 12;
@@ -308,6 +342,8 @@
         body: JSON.stringify({
           preset_id: selectedPreset.id,
           selfie_data: selfieDataUrl,
+          custom_prompt: isCustomSelected ? customPrompt.trim() : undefined,
+          last_companion_id: isMysterySelected && lastCompanionId ? lastCompanionId : undefined,
           omd_key: omdKey || (typeof window !== "undefined" && window.__omdKey) || "",
           watermark: true,
           stream: true,
@@ -361,6 +397,10 @@
         resultImageUrl = finalData.image_data_url;
         resultTitle = finalData.title || selectedPreset.title;
         resultSeconds = finalData.total_time || 0;
+        if (finalData.companion) {
+          resultCompanion = finalData.companion;
+          lastCompanionId = finalData.companion.id || "";
+        }
         if (finalData.quota) quota = { ...quota, ...finalData.quota };
         progressPercent = 100;
       } else {
@@ -371,6 +411,10 @@
         resultImageUrl = data.image_data_url;
         resultTitle = data.title || selectedPreset.title;
         resultSeconds = data.total_time || 0;
+        if (data.companion) {
+          resultCompanion = data.companion;
+          lastCompanionId = data.companion.id || "";
+        }
         if (data.quota) quota = { ...quota, ...data.quota };
         progressPercent = 100;
       }
@@ -488,6 +532,11 @@
         </div>
 
         <div class="booth-result-footer">
+          {#if resultCompanion}
+            <div class="booth-reveal-banner">
+              <span>🎉 {$_("booth_reveal_prefix", {}, "Surprise reveal")}: <strong>{resultCompanion.emoji} {resultCompanion.name}</strong></span>
+            </div>
+          {/if}
           <div class="booth-result-meta">
             <h2>{resultTitle}</h2>
             {#if resultSeconds > 0}
@@ -502,10 +551,19 @@
             <button type="button" class="booth-btn-secondary" on:click={downloadResult}>
               {$_("booth_download", {}, "Download")}
             </button>
+            {#if resultCompanion && (quota.unlimited || quota.remaining > 0)}
+              <button
+                type="button"
+                class="booth-btn-secondary"
+                on:click={() => { selectedPresetId = "mystery_companion"; generatePhoto(); }}
+              >
+                🎲 {$_("booth_roll_again", {}, "Roll Another Surprise")}
+              </button>
+            {/if}
             <button
               type="button"
               class="booth-btn-ghost"
-              on:click={() => { resultImageUrl = ""; }}
+              on:click={() => { resultImageUrl = ""; resultCompanion = null; }}
             >
               {$_("booth_try_another", {}, "Try Another Scene")}
             </button>
@@ -614,7 +672,7 @@
               style="--card-grad: {preset.gradient}; --card-accent: {preset.accent || '#7c83f7'};"
               on:click={() => { selectedPresetId = preset.id; }}
             >
-              <div class="booth-scene-art">
+              <div class="booth-scene-art" class:mystery-art={preset.kind === "mystery" || preset.id === "mystery_companion"} class:custom-art={preset.kind === "custom" || preset.id === "custom_idea"}>
                 {#if preset.preview_url}
                   <img
                     src={preset.preview_url}
@@ -624,7 +682,11 @@
                     on:error={(e) => { e.currentTarget.style.display = "none"; }}
                   />
                 {/if}
-                <span class="booth-scene-emoji" aria-hidden="true">{preset.emoji}</span>
+                {#if preset.kind === "mystery" || preset.id === "mystery_companion"}
+                  <span class="booth-mystery-q" aria-hidden="true">?</span>
+                {:else}
+                  <span class="booth-scene-emoji" aria-hidden="true">{preset.emoji}</span>
+                {/if}
                 {#if preset.badge}
                   <span class="booth-scene-badge">{preset.badge}</span>
                 {/if}
@@ -633,12 +695,58 @@
                 {/if}
               </div>
               <div class="booth-scene-text">
-                <strong>{preset.title}</strong>
-                <span>{preset.subtitle}</span>
+                <strong>
+                  {#if preset.id === "mystery_companion"}
+                    {$_("booth_mystery_title", {}, preset.title)}
+                  {:else if preset.id === "custom_idea"}
+                    {$_("booth_custom_title", {}, preset.title)}
+                  {:else}
+                    {preset.title}
+                  {/if}
+                </strong>
+                <span>
+                  {#if preset.id === "mystery_companion"}
+                    {$_("booth_mystery_sub", {}, preset.subtitle)}
+                  {:else if preset.id === "custom_idea"}
+                    {$_("booth_custom_sub", {}, preset.subtitle)}
+                  {:else}
+                    {preset.subtitle}
+                  {/if}
+                </span>
               </div>
             </button>
           {/each}
         </div>
+
+        {#if isCustomSelected}
+          <div class="booth-custom-box" transition:fly={{ y: 8, duration: 180 }}>
+            <label for="booth-custom-prompt" class="booth-custom-label">
+              ✨ {$_("booth_custom_label", {}, "Describe your photo idea (any language)")}
+            </label>
+            <textarea
+              id="booth-custom-prompt"
+              class="booth-custom-textarea"
+              rows="3"
+              maxlength="320"
+              bind:value={customPrompt}
+              placeholder={$_("booth_custom_placeholder", {}, "e.g. Drinking espresso on Mars with a golden retriever, sunset lighting...")}
+            ></textarea>
+            <div class="booth-custom-meta">
+              <div class="booth-idea-chips">
+                <button type="button" class="booth-idea-chip" on:click={() => { customPrompt = $_("booth_idea_chip_1", {}, "Drinking espresso on Mars with a fluffy corgi"); }}>
+                  {$_("booth_idea_chip_1", {}, "Drinking espresso on Mars with a fluffy corgi")}
+                </button>
+                <button type="button" class="booth-idea-chip" on:click={() => { customPrompt = $_("booth_idea_chip_2", {}, "Riding a vintage red Vespa through sunset Rome"); }}>
+                  {$_("booth_idea_chip_2", {}, "Riding a vintage red Vespa through sunset Rome")}
+                </button>
+                <button type="button" class="booth-idea-chip" on:click={() => { customPrompt = $_("booth_idea_chip_3", {}, "Astronaut floating inside a sunlit crystal space station"); }}>
+                  {$_("booth_idea_chip_3", {}, "Astronaut floating inside a sunlit crystal space station")}
+                </button>
+              </div>
+              <span class="booth-char-count">{customPrompt.length}/320</span>
+            </div>
+          </div>
+        {/if}
       </section>
 
       <!-- Step 3: Render CTA / Progress -->
@@ -661,10 +769,16 @@
             disabled={!canGenerate}
             on:click={generatePhoto}
           >
-            ✨ {$_("booth_generate_btn", {}, "Create My Photo")}
+            {#if isMysterySelected}
+              🎲 {$_("booth_generate_mystery", {}, "Reveal My Mystery Companion")}
+            {:else}
+              ✨ {$_("booth_generate_btn", {}, "Create My Photo")}
+            {/if}
           </button>
           {#if !selfieDataUrl}
             <span class="booth-cta-hint">{$_("booth_need_selfie_hint", {}, "Add a selfie in Step 1 to unlock rendering.")}</span>
+          {:else if isCustomSelected && customPrompt.trim().length < 3}
+            <span class="booth-cta-hint">{$_("booth_need_prompt_hint", {}, "Write a short scene idea above to start rendering.")}</span>
           {:else if !quota.unlimited && quota.remaining <= 0}
             <span class="booth-cta-hint">{$_("booth_quota_exhausted_hint", {}, "Free daily limit reached — open Imagine Direct Studio to continue.")}</span>
           {/if}
@@ -1075,8 +1189,105 @@
   }
 
   .booth-scene-emoji {
-    font-size: 34px;
+    font-size: 38px;
     filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  }
+
+  .booth-mystery-q {
+    font-size: 72px;
+    font-weight: 900;
+    line-height: 1;
+    color: #ffffff;
+    text-shadow: 0 0 24px rgba(232, 121, 249, 0.85), 0 6px 18px rgba(0, 0, 0, 0.45);
+    animation: booth-pulse-q 2.6s ease-in-out infinite;
+  }
+
+  @keyframes booth-pulse-q {
+    0%, 100% { transform: scale(1) rotate(-3deg); }
+    50% { transform: scale(1.09) rotate(3deg); }
+  }
+
+  .booth-custom-box {
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--b-surface-2);
+    border: 1.5px solid var(--b-accent-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .booth-custom-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--b-text);
+  }
+
+  .booth-custom-textarea {
+    width: 100%;
+    resize: vertical;
+    min-height: 74px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--b-border);
+    background: var(--b-surface);
+    color: var(--b-text);
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    box-sizing: border-box;
+  }
+
+  .booth-custom-textarea:focus {
+    outline: none;
+    border-color: var(--b-accent-strong);
+  }
+
+  .booth-custom-meta {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .booth-idea-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .booth-idea-chip {
+    border: 1px solid var(--b-border);
+    background: var(--b-surface);
+    color: var(--b-muted);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .booth-idea-chip:hover {
+    border-color: var(--b-accent-strong);
+    color: var(--b-text);
+  }
+
+  .booth-char-count {
+    font-size: 11px;
+    color: var(--b-muted);
+    margin-left: auto;
+  }
+
+  .booth-reveal-banner {
+    padding: 8px 14px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.22), rgba(236, 72, 153, 0.22));
+    border: 1px solid rgba(232, 121, 249, 0.45);
+    font-size: 13.5px;
+    color: var(--b-text);
   }
 
   .booth-scene-badge {

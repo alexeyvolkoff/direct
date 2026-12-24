@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "Abra o Imagine Direct Studio completo — local-first e livre.",
   "booth_error_invalid_image": "Escolha um arquivo de imagem (JPG, PNG ou WebP).",
   "booth_error_empty": "Nenhuma imagem retornada. Tente novamente.",
-  "booth_error_generic": "Não foi possível gerar a foto. Tente novamente."
+  "booth_error_generic": "Não foi possível gerar a foto. Tente novamente.",
+  "booth_mystery_title": "Companheiro Misterioso",
+  "booth_mystery_sub": "Animal selvagem, alienígena, Yeti, Papai Noel ou herói — quem vai sair?",
+  "booth_custom_title": "Sua Ideia",
+  "booth_custom_sub": "Descreva qualquer cena — enriquecemos e renderizamos em BF16",
+  "booth_custom_label": "Descreva sua ideia de foto (qualquer idioma)",
+  "booth_custom_placeholder": "ex. Tomando espresso em Marte com um golden retriever ao pôr do sol...",
+  "booth_need_prompt_hint": "Escreva uma breve ideia acima para começar.",
+  "booth_reveal_prefix": "Surpresa revelada",
+  "booth_roll_again": "Outra surpresa",
+  "booth_generate_mystery": "Revelar meu companheiro",
+  "booth_idea_chip_1": "Tomando espresso em Marte com um corgi fofinho",
+  "booth_idea_chip_2": "Andando de Vespa vermelha vintage por Roma ao pôr do sol",
+  "booth_idea_chip_3": "Astronauta flutuando em uma estação espacial de cristal"
 }

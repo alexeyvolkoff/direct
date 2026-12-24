@@ -91,3 +91,23 @@ def test_purge_comfy_input_file_removes_disk_and_cache(tmp_path):
     assert removed is True
     assert not f.exists()
     assert "booth_tmp_123.png" not in cache
+
+
+def test_mystery_companion_pool_excludes_muses_and_avoids_repeats():
+    companions = booth_service.get_mystery_companions()
+    assert len(companions) >= 15
+    # Must NEVER include muses like Mila
+    for c in companions:
+        assert "mila" not in str(c.get("id", "")).lower()
+        assert "mila" not in str(c.get("lora", "")).lower()
+    c1 = booth_service.pick_mystery_companion(available_loras=set())
+    assert not c1.get("lora")
+    c2 = booth_service.pick_mystery_companion(exclude_id=c1["id"], available_loras=set())
+    assert c2["id"] != c1["id"]
+
+
+def test_custom_prompt_enrichment_fallback():
+    enriched = booth_service.build_enriched_custom_prompt_fallback("drinking espresso on Mars with a corgi")
+    assert "reference photo" in enriched.lower()
+    assert "espresso on mars with a corgi" in enriched.lower()
+    assert "sfw" in enriched.lower()

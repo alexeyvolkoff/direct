@@ -2269,5 +2269,18 @@
   "booth_studio_cta_sub": "Öffne das vollständige Imagine Direct Studio — lokal & frei.",
   "booth_error_invalid_image": "Bitte wähle eine Bilddatei (JPG, PNG oder WebP).",
   "booth_error_empty": "Kein Bild erhalten. Bitte erneut versuchen.",
-  "booth_error_generic": "Foto konnte nicht erstellt werden. Bitte erneut versuchen."
+  "booth_error_generic": "Foto konnte nicht erstellt werden. Bitte erneut versuchen.",
+  "booth_mystery_title": "Überraschungs-Begleiter",
+  "booth_mystery_sub": "Wildtier, Alien, Yeti, Weihnachtsmann oder Fantasy-Held — wen bekommst du?",
+  "booth_custom_title": "Deine Idee",
+  "booth_custom_sub": "Beschreibe jede Szene — wir verfeinern & rendern sie in BF16",
+  "booth_custom_label": "Beschreibe deine Foto-Idee (beliebige Sprache)",
+  "booth_custom_placeholder": "z.B. Espresso auf dem Mars mit einem Golden Retriever bei Sonnenuntergang...",
+  "booth_need_prompt_hint": "Schreibe oben eine kurze Idee zum Starten.",
+  "booth_reveal_prefix": "Überraschung",
+  "booth_roll_again": "Noch eine Überraschung",
+  "booth_generate_mystery": "Meinen Begleiter enthüllen",
+  "booth_idea_chip_1": "Espresso auf dem Mars mit einem flauschigen Corgi",
+  "booth_idea_chip_2": "Mit einer roten Vespa durch Rom bei Sonnenuntergang",
+  "booth_idea_chip_3": "Astronaut in einer sonnendurchfluteten Kristall-Raumstation"
 }
