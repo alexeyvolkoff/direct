@@ -277,6 +277,7 @@
   let appMode = initialAppMode;
   let mainApp = appMode === APP_MODE_BOOTH ? "booth" : (isAiDomainMode(appMode) ? "chat" : "filemanager");
   let currentApp = mainApp;
+  let boothInitialPresetId = "";
   let previousApp = mainApp;
   let filesOverlay = false;
   let chatAppMounted = false;
@@ -1210,21 +1211,60 @@
     };
     window.addEventListener("omd-gateway-changed", onGatewayChanged);
 
-    // Handle native/web deep links: direct://gateway?url=... or ?gateway=...
-    const onNativeDeepLink = (ev) => {
-      const rawUrl = ev?.detail?.url || "";
+    // Handle native/web deep links:
+    //   - direct://booth | diskdirect://booth | onmydisk://booth | https://booth.imagine.direct | ?mode=booth -> Direct Photobooth
+    //   - direct://gateway?url=... | ?gateway=... -> gateway switcher
+    //   - direct://connect?server=<url>&node=<id>&pubKey=<pk> -> custom gateway + Ed25519 key pin
+    const routeIncomingDeepLink = async (rawUrl) => {
+      if (!rawUrl || typeof rawUrl !== "string") return;
+      const lower = rawUrl.toLowerCase();
+      if (
+        lower.startsWith("direct://booth") ||
+        lower.startsWith("diskdirect://booth") ||
+        lower.startsWith("onmydisk://booth") ||
+        lower.includes("booth.imagine.direct") ||
+        /[?&]mode=booth(?:&|#|$)/.test(lower) ||
+        lower.includes("#/booth")
+      ) {
+        try {
+          const parsed = new URL(rawUrl.replace(/^(?:direct|diskdirect|onmydisk):\/\//i, "https://app.local/"));
+          const presetParam = (parsed.searchParams.get("preset") || "").trim();
+          if (presetParam && /^[a-z0-9_-]{2,48}$/i.test(presetParam)) {
+            boothInitialPresetId = presetParam;
+          }
+        } catch (_) {}
+        currentApp = "booth";
+      }
       const gwUrl = extractGatewayFromRawUrl(rawUrl);
       if (gwUrl) {
         openGatewaySwitchWithUrl(gwUrl);
       }
+      if (/[?&]server=/.test(lower)) {
+        try {
+          await applyGatewayDeepLink(rawUrl);
+        } catch (_) {}
+      }
+    };
+
+    const onNativeDeepLink = (ev) => {
+      const rawUrl = ev?.detail?.url || "";
+      if (rawUrl) routeIncomingDeepLink(rawUrl);
     };
     window.addEventListener("omd-deeplink", onNativeDeepLink);
+    try {
+      const nativePending = typeof window !== "undefined" && window.OmdNative && typeof window.OmdNative.consumePendingDeepLink === "function"
+        ? window.OmdNative.consumePendingDeepLink()
+        : "";
+      if (nativePending) {
+        routeIncomingDeepLink(nativePending);
+      }
+    } catch (_) {}
     if (window.__pendingDeepLinkUrl) {
       const pending = window.__pendingDeepLinkUrl;
       window.__pendingDeepLinkUrl = "";
-      const gwUrl = extractGatewayFromRawUrl(pending);
-      if (gwUrl) openGatewaySwitchWithUrl(gwUrl);
+      routeIncomingDeepLink(pending);
     }
+    routeIncomingDeepLink(window.location.href);
     try {
       const initParams = new URLSearchParams(window.location.search);
       const initGwParam = initParams.get("gateway");
@@ -1465,6 +1505,12 @@
       updateUrlHash('#/settings/' + sec);
     };
     window.__omdOpenApplet = (view = 'chat') => {
+      if (view === 'booth') {
+        if (currentApp !== 'booth') previousApp = currentApp;
+        currentApp = 'booth';
+        updateUrlHash('#/booth', true);
+        return;
+      }
       openChatsApp(view);
     };
     window.__omdLogout = () => { logoutIdentity(); };
@@ -1479,6 +1525,12 @@
 
     window.addEventListener("omd-open-applet", (e) => {
       const view = (e && e.detail && e.detail.view) || "chat";
+      if (view === "booth") {
+        if (currentApp !== "booth") previousApp = currentApp;
+        currentApp = "booth";
+        updateUrlHash("#/booth", true);
+        return;
+      }
       openChatsApp(view);
     });
 
@@ -1591,31 +1643,11 @@
       }
     );
 
-    // Cold-start & native Capacitor deep-link routing:
-    //   - direct://booth or https://booth.imagine.direct or ?mode=booth -> Direct Photobooth
-    //   - direct://connect?server=<url>&node=<id>&pubKey=<pk> -> custom gateway + Ed25519 key pin
-    const handleIncomingAppUrl = async (rawUrl) => {
-      if (!rawUrl || typeof rawUrl !== "string") return;
-      const lower = rawUrl.toLowerCase();
-      if (
-        lower.startsWith("direct://booth") ||
-        lower.includes("booth.imagine.direct") ||
-        /[?&]mode=booth(?:&|#|$)/.test(lower) ||
-        lower.includes("#/booth")
-      ) {
-        currentApp = "booth";
-      }
-      if (/[?&](?:server|gateway)=/.test(lower)) {
-        try {
-          await applyGatewayDeepLink(rawUrl);
-        } catch (_) {}
-      }
-    };
-    handleIncomingAppUrl(window.location.href);
+    // Capacitor App plugin fallback listener (when @capacitor/app is installed)
     if (Capacitor.isNativePlatform() && Capacitor.Plugins?.App?.addListener) {
       try {
         Capacitor.Plugins.App.addListener("appUrlOpen", (ev) => {
-          if (ev?.url) handleIncomingAppUrl(ev.url);
+          if (ev?.url) routeIncomingDeepLink(ev.url);
         });
       } catch (_) {}
     }
@@ -7820,6 +7852,7 @@ async function blobToBase64(blob) {
           httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
           omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
           {isDarkTheme}
+          initialPresetId={boothInitialPresetId}
           on:toggle-theme={(e) => { isDarkTheme = e.detail.dark; }}
           on:open-studio={() => {
             if (typeof window !== "undefined" && window.location.hostname.toLowerCase().startsWith("booth.")) {
@@ -8101,6 +8134,11 @@ async function blobToBase64(blob) {
             isMainApp={isAiDomainMode(appMode)}
             on:close={closeChatsApp}
             on:open-files={() => openFilesApp()}
+            on:open-booth={() => {
+              if (currentApp !== "booth") previousApp = currentApp;
+              currentApp = "booth";
+              updateUrlHash("#/booth", true);
+            }}
             on:open-settings={(e) => {
               previousApp = "chat";
               if (e && e.detail && e.detail.section) settingsSection = e.detail.section;

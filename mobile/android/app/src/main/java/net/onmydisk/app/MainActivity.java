@@ -41,6 +41,7 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "MainActivity";
     private JSONArray pendingShareFiles = null;
+    private volatile String pendingDeepLinkUrl = null;
 
 
     private View customView = null;
@@ -288,6 +289,7 @@ public class MainActivity extends BridgeActivity {
             }
         } else if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
             final String deepLinkUrl = intent.getData().toString();
+            pendingDeepLinkUrl = deepLinkUrl;
             runOnUiThread(() -> {
                 try {
                     if (getBridge() != null && getBridge().getWebView() != null) {
@@ -585,6 +587,13 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             runOnUiThread(() -> showInAppWebSheet(url, title));
+        }
+
+        @android.webkit.JavascriptInterface
+        public String consumePendingDeepLink() {
+            String url = pendingDeepLinkUrl;
+            pendingDeepLinkUrl = null;
+            return url != null ? url : "";
         }
     }
 

@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.onmydisk.app",
+      "sha256_cert_fingerprints": [
+        "60:50:0C:DC:DC:B7:33:0B:2E:14:11:37:E9:8A:8F:FF:D9:66:03:CC:0B:F9:6F:F5:BF:B5:60:83:74:E5:59:C5"
+      ]
+    }
+  }
+]

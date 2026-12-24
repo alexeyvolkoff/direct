@@ -2290,5 +2290,6 @@
   "booth_share_x_saved": "照片已保存 — 请在 X 发帖时附上图片！",
   "booth_share_fb_copied": "图片已复制 — 请在 Facebook 粘贴或上传！",
   "booth_share_fb_saved": "照片已保存 — 请在 Facebook 发帖时附上图片！",
-  "booth_share_ig_ready": "照片已保存且文案已复制 — 立即上传到 Instagram！"
+  "booth_share_ig_ready": "照片已保存且文案已复制 — 立即上传到 Instagram！",
+  "booth_nav_label": "AI 照相馆"
 }

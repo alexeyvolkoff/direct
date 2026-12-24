@@ -159,7 +159,7 @@
 			if (window.__omdOpenApplet) {
 				window.__omdOpenApplet(view);
 			} else {
-				const hash = view === "creations" ? "#/creations" : view === "memory" ? "#/knowledge" : view === "media" ? "#/media" : "#/chat";
+				const hash = view === "booth" ? "#/booth" : view === "creations" ? "#/creations" : view === "memory" ? "#/knowledge" : view === "media" ? "#/media" : "#/chat";
 				window.location.hash = hash;
 				window.dispatchEvent(new CustomEvent("omd-open-applet", { detail: { view } }));
 			}
@@ -245,6 +245,22 @@
 								<path d="M5 18H3" />
 							</svg>
 							<span>{translate("generated", {}, "Creations")}</span>
+						</button>
+
+						<button
+							type="button"
+							class="wx-more-popup-item"
+							role="menuitem"
+							onclick={() => {
+								moreMenuOpen = false;
+								openApplet("booth");
+							}}
+						>
+							<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+								<circle cx="12" cy="13" r="3" />
+							</svg>
+							<span>{translate("booth_nav_label", {}, "Photobooth")}</span>
 						</button>
 
 						<button

@@ -11,6 +11,7 @@
   export let omdKey = "";
   export let isDarkTheme = true;
   export let showStudioSwitch = true;
+  export let initialPresetId = "";
 
   const dispatch = createEventDispatcher();
 
@@ -131,7 +132,16 @@
 
   let presets = FALLBACK_PRESETS;
   let activeCategory = "all";
-  let selectedPresetId = "mystery_companion";
+  let selectedPresetId = initialPresetId || "mystery_companion";
+  let _lastAppliedInitialPreset = initialPresetId;
+
+  $: if (initialPresetId && initialPresetId !== _lastAppliedInitialPreset) {
+    _lastAppliedInitialPreset = initialPresetId;
+    if (presets.some((p) => p.id === initialPresetId)) {
+      selectedPresetId = initialPresetId;
+      activeCategory = "all";
+    }
+  }
   let customPrompt = "";
   let lastCompanionId = "";
   let resultCompanion = null;
