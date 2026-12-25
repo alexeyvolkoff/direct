@@ -26,6 +26,7 @@
 3. Never try to rebuild or restart Docker containers on localhost.
 4. Never try to restart or investigate nginx proxy on localhost. 
 5. AI backend restarts when you push, do not ask me to restart it.
+6. **Browser tool — UI testing only**: Используй браузер (`browser` subagent / Chrome DevTools) **только** для тестирования собственного веб-интерфейса. Не открывай браузер для проверки внешних сайтов, аккаунтов или задач, решаемых через API/CLI/логи.
 
 ## SYSTEM COMPATIBILITY (Ubuntu 24.04)
 - Use standard bash syntax.

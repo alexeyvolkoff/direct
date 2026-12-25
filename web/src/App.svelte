@@ -467,6 +467,39 @@
   let pairModalTargetFolder = "";
   let pendingClaimDevice = null;
   let showQrScannerModal = false;
+  let tofuPinNotice = null;
+  const TOFU_NOTICE_SEEN_KEY = "omd_tofu_notice_seen_v1";
+
+  function readSeenTofuNotices() {
+    try {
+      const raw = localStorage.getItem(TOFU_NOTICE_SEEN_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function markTofuNoticeSeen(linkId) {
+    if (!linkId) return;
+    try {
+      const seen = readSeenTofuNotices();
+      seen[String(linkId)] = Date.now();
+      localStorage.setItem(TOFU_NOTICE_SEEN_KEY, JSON.stringify(seen));
+    } catch {}
+  }
+
+  function dismissTofuPinNotice() {
+    if (tofuPinNotice?.linkId) {
+      markTofuNoticeSeen(tofuPinNotice.linkId);
+    }
+    tofuPinNotice = null;
+  }
+
+  function repairTofuNodeByQr() {
+    dismissTofuPinNotice();
+    showQrScannerModal = true;
+  }
   let hasCameraSupport = false;
 
   let showOnboardingModal = false;
@@ -1251,6 +1284,21 @@
       if (rawUrl) routeIncomingDeepLink(rawUrl);
     };
     window.addEventListener("omd-deeplink", onNativeDeepLink);
+
+    const onDtlsTofuPinned = (ev) => {
+      const detail = ev?.detail || {};
+      const linkId = String(detail.linkId || "").trim();
+      const pubKeyHash = String(detail.pubKeyHash || "").trim();
+      if (!linkId || !pubKeyHash) return;
+      // Only prompt for user-paired nodes, not anonymous public AI demo servers
+      if (publicAiDevice?.linkId && linkId === publicAiDevice.linkId) return;
+      const seen = readSeenTofuNotices();
+      if (seen[linkId]) return;
+      const dev = deviceRegistry?.get?.(linkId) || filesData.find((f) => f.isDevice && f.linkId === linkId);
+      const nodeName = String(dev?.name || detail.nodeName || linkId).trim();
+      tofuPinNotice = { linkId, pubKeyHash, nodeName };
+    };
+    window.addEventListener("omd:dtls-tofu-pinned", onDtlsTofuPinned);
     try {
       const nativePending = typeof window !== "undefined" && window.OmdNative && typeof window.OmdNative.consumePendingDeepLink === "function"
         ? window.OmdNative.consumePendingDeepLink()
@@ -9121,6 +9169,37 @@ async function blobToBase64(blob) {
   on:close={() => { pendingGatewayDeepLinkUrl = ""; }}
 />
 
+{#if tofuPinNotice}
+  <div class="omd-tofu-notice" role="status" aria-live="polite">
+    <div class="omd-tofu-notice-header">
+      <span class="omd-tofu-notice-icon" aria-hidden="true">🛡️</span>
+      <strong class="omd-tofu-notice-title">
+        {$_("tofu_pin_notice_title", {}, "Node key pinned on first use (TOFU)")}
+      </strong>
+      <button
+        type="button"
+        class="omd-tofu-notice-close"
+        aria-label={$_("close", {}, "Close")}
+        on:click={dismissTofuPinNotice}
+      >✕</button>
+    </div>
+    <p class="omd-tofu-notice-body">
+      {$_("tofu_pin_notice_body", {
+        node: tofuPinNotice.nodeName,
+        hash: tofuPinNotice.pubKeyHash
+      }, `Accepted Ed25519 key ${tofuPinNotice.pubKeyHash} for ${tofuPinNotice.nodeName}. Future key mismatches will abort automatically. Re-pair by QR anytime to verify out-of-band.`)}
+    </p>
+    <div class="omd-tofu-notice-actions">
+      <button type="button" class="omd-tofu-btn-primary" on:click={repairTofuNodeByQr}>
+        {$_("tofu_pin_repair_qr", {}, "Re-pair by QR")}
+      </button>
+      <button type="button" class="omd-tofu-btn-secondary" on:click={dismissTofuPinNotice}>
+        {$_("tofu_pin_dismiss", {}, "Got it")}
+      </button>
+    </div>
+  </div>
+{/if}
+
 <UpdateNotification {isDarkTheme} />
 
 <style>
@@ -9148,6 +9227,111 @@ async function blobToBase64(blob) {
     color: var(--text-primary, #F8F7FC);
     border: 1px solid var(--accent-border, rgba(192, 132, 252, 0.4));
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  }
+
+  .omd-tofu-notice {
+    position: fixed;
+    bottom: 24px;
+    left: 24px;
+    z-index: 999998;
+    width: min(400px, calc(100vw - 32px));
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--bg-secondary, #ffffff);
+    color: var(--text-primary, #181326);
+    border: 1px solid var(--border-color, #DDD6EB);
+    box-shadow: 0 12px 30px -6px rgba(24, 19, 38, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    animation: toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  :global(html.omd-dark) .omd-tofu-notice {
+    background: var(--bg-elevated, #1D1829);
+    color: var(--text-primary, #F8F7FC);
+    border: 1px solid var(--accent-border, rgba(192, 132, 252, 0.4));
+    box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.55);
+  }
+
+  .omd-tofu-notice-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .omd-tofu-notice-icon {
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  .omd-tofu-notice-title {
+    flex: 1;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  .omd-tofu-notice-close {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary, #6b7280);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+
+  .omd-tofu-notice-close:hover {
+    color: var(--text-primary);
+  }
+
+  .omd-tofu-notice-body {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-secondary, #525266);
+    word-break: break-word;
+  }
+
+  :global(html.omd-dark) .omd-tofu-notice-body {
+    color: var(--text-secondary, #b8b3c8);
+  }
+
+  .omd-tofu-notice-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .omd-tofu-btn-primary {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent-color, #6366f1);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .omd-tofu-btn-primary:hover {
+    filter: brightness(1.08);
+  }
+
+  .omd-tofu-btn-secondary {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, #DDD6EB);
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  :global(html.omd-dark) .omd-tofu-btn-secondary {
+    border-color: rgba(255, 255, 255, 0.16);
   }
 
   @keyframes toastSlideIn {

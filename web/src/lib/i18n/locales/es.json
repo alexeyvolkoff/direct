@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Abrir en la app",
   "booth_open_in_browser": "Navegador",
   "booth_inapp_save_tip": "Consejo: mantén pulsada la imagen de arriba para guardarla o abre Photobooth en la app Disk Direct.",
-  "booth_inapp_longpress_toast": "Texto copiado — mantén pulsada la foto para guardarla o ábrela en Disk Direct."
+  "booth_inapp_longpress_toast": "Texto copiado — mantén pulsada la foto para guardarla o ábrela en Disk Direct.",
+  "tofu_pin_notice_title": "Clave del nodo fijada en el primer uso (TOFU)",
+  "tofu_pin_notice_body": "Se aceptó la clave Ed25519 {hash} para {node}. Cualquier discrepancia futura cancelará la conexión automáticamente. Vuelve a vincular por QR para verificar fuera de banda.",
+  "tofu_pin_repair_qr": "Revincular por QR",
+  "tofu_pin_dismiss": "Entendido",
+  "booth_camera_perm_denied": "El permiso de cámara está bloqueado en tu navegador. Permite la cámara en los ajustes del sitio (ej. Firefox -> Permisos del sitio -> Cámara) o usa la cámara del sistema / galería abajo.",
+  "booth_camera_unavailable": "No se pudo iniciar la cámara en vivo. Puedes usar la cámara del sistema o elegir una foto de tu galería abajo.",
+  "booth_camera_system_fallback": "Cámara del sistema",
+  "booth_camera_starting": "Iniciando cámara...",
+  "booth_camera_flip": "Voltear",
+  "booth_camera_snap": "Tomar foto",
+  "booth_camera_gallery_short": "Galería"
 }

@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Ouvrir dans l'app",
   "booth_open_in_browser": "Navigateur",
   "booth_inapp_save_tip": "Astuce : appuyez longuement sur l'image ci-dessus pour l'enregistrer, ou ouvrez dans l'app Disk Direct.",
-  "booth_inapp_longpress_toast": "Légende copiée — appuyez longuement sur la photo pour l'enregistrer ou ouvrez Disk Direct."
+  "booth_inapp_longpress_toast": "Légende copiée — appuyez longuement sur la photo pour l'enregistrer ou ouvrez Disk Direct.",
+  "tofu_pin_notice_title": "Clé du nœud épinglée à la première connexion (TOFU)",
+  "tofu_pin_notice_body": "Clé Ed25519 {hash} acceptée pour {node}. Toute discordance future interrompra la connexion. Réassociez par QR à tout moment pour vérifier hors bande.",
+  "tofu_pin_repair_qr": "Réassocier par QR",
+  "tofu_pin_dismiss": "Compris",
+  "booth_camera_perm_denied": "L'accès à la caméra est bloqué dans votre navigateur. Autorisez la caméra dans les paramètres du site (ex. Firefox -> Paramètres du site -> Caméra) ou utilisez l'appareil photo système / la galerie ci-dessous.",
+  "booth_camera_unavailable": "Impossible de démarrer la caméra en direct. Vous pouvez utiliser l'appareil photo système ou choisir une photo dans votre galerie ci-dessous.",
+  "booth_camera_system_fallback": "Caméra système",
+  "booth_camera_starting": "Démarrage de la caméra...",
+  "booth_camera_flip": "Inverser",
+  "booth_camera_snap": "Prendre la photo",
+  "booth_camera_gallery_short": "Galerie"
 }

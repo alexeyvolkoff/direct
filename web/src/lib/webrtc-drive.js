@@ -787,6 +787,17 @@ export class WebRTCDataChannelDrive {
                                     console.log(
                                         `[WebRTC] DTLS channel binding verified (${res.pinStatus}) for ${this.targetLinkId} [${res.pubKeyHash}]`
                                     );
+                                    if (res.pinStatus === "tofu_pinned" && typeof window !== "undefined") {
+                                        try {
+                                            window.dispatchEvent(new CustomEvent("omd:dtls-tofu-pinned", {
+                                                detail: {
+                                                    linkId: this.targetLinkId,
+                                                    pubKeyHash: res.pubKeyHash,
+                                                    nodeName: this.rootName || this.targetLinkId,
+                                                },
+                                            }));
+                                        } catch (_) {}
+                                    }
                                 } else {
                                     console.error(
                                         `[WebRTC] SECURITY ALERT: DTLS channel binding FAILED for ${this.targetLinkId}: ${res.reason}`,

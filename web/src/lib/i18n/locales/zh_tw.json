@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "在應用程式中開啟",
   "booth_open_in_browser": "瀏覽器",
   "booth_inapp_save_tip": "提示：長按上方圖片即可儲存至手機，或在 Disk Direct 應用程式中開啟以一鍵分享。",
-  "booth_inapp_longpress_toast": "文案已複製 — 長按上方照片儲存，或在 Disk Direct 應用程式中開啟。"
+  "booth_inapp_longpress_toast": "文案已複製 — 長按上方照片儲存，或在 Disk Direct 應用程式中開啟。",
+  "tofu_pin_notice_title": "首次連線已固定節點金鑰 (TOFU)",
+  "tofu_pin_notice_body": "已接受節點 {node} 的 Ed25519 金鑰 {hash}。日後若金鑰不符將自動中斷連線。隨時可透過 QR 碼重新配對以進行帶外驗證。",
+  "tofu_pin_repair_qr": "透過 QR 碼重新配對",
+  "tofu_pin_dismiss": "知道了",
+  "booth_camera_perm_denied": "瀏覽器已封鎖相機權限。請在網站設定中允許相機存取（例如 Firefox -> 網站設定 -> 相機），或使用下方的系統相機 / 相簿。",
+  "booth_camera_unavailable": "無法直接啟動即時相機。您可使用下方的系統相機，或從相簿選擇照片。",
+  "booth_camera_system_fallback": "系統相機",
+  "booth_camera_starting": "正在啟動相機...",
+  "booth_camera_flip": "切換鏡頭",
+  "booth_camera_snap": "拍照",
+  "booth_camera_gallery_short": "相簿"
 }

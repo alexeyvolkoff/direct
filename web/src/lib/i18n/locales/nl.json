@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Open in app",
   "booth_open_in_browser": "Browser",
   "booth_inapp_save_tip": "Tip: houd de foto hierboven ingedrukt om op te slaan, of open in de Disk Direct-app.",
-  "booth_inapp_longpress_toast": "Bijschrift gekopieerd — houd de foto ingedrukt om op te slaan of open in Disk Direct."
+  "booth_inapp_longpress_toast": "Bijschrift gekopieerd — houd de foto ingedrukt om op te slaan of open in Disk Direct.",
+  "tofu_pin_notice_title": "Nodesleutel vastgezet bij eerste gebruik (TOFU)",
+  "tofu_pin_notice_body": "Ed25519-sleutel {hash} geaccepteerd voor {node}. Toekomstige afwijkingen verbreken de verbinding automatisch. Koppel opnieuw via QR om buiten de band te verifiëren.",
+  "tofu_pin_repair_qr": "Opnieuw koppelen via QR",
+  "tofu_pin_dismiss": "Begrepen",
+  "booth_camera_perm_denied": "Cameratoegang is geblokkeerd in je browser. Sta de camera toe in site-instellingen (bijv. Firefox -> Site-instellingen -> Camera) of gebruik Systeemcamera / Galerij hieronder.",
+  "booth_camera_unavailable": "Live camera kon niet direct starten. Gebruik de systeemcamera of kies hieronder een foto uit je galerij.",
+  "booth_camera_system_fallback": "Systeemcamera",
+  "booth_camera_starting": "Camera starten...",
+  "booth_camera_flip": "Wisselen",
+  "booth_camera_snap": "Foto maken",
+  "booth_camera_gallery_short": "Galerij"
 }

@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "פתח באפליקציה",
   "booth_open_in_browser": "דפדפן",
   "booth_inapp_save_tip": "טיפ: לחצו לחיצה ארוכה על התמונה למעלה לשמירה, או פתחו באפליקציית Disk Direct.",
-  "booth_inapp_longpress_toast": "הכיתוב הועתק — לחצו לחיצה ארוכה על התמונה לשמירה או פתחו ב-Disk Direct."
+  "booth_inapp_longpress_toast": "הכיתוב הועתק — לחצו לחיצה ארוכה על התמונה לשמירה או פתחו ב-Disk Direct.",
+  "tofu_pin_notice_title": "מפתח הצומת קובע בשימוש ראשון (TOFU)",
+  "tofu_pin_notice_body": "המפתח Ed25519 {hash} התקבל עבור {node}. אי-התאמה עתידית תנתק אוטומטית. ניתן לצמד מחדש באמצעות QR בכל עת לאימות חיצוני.",
+  "tofu_pin_repair_qr": "צימוד מחדש ב-QR",
+  "tofu_pin_dismiss": "הבנתי",
+  "booth_camera_perm_denied": "הרשאת המצלמה חסומה בדפדפן. אפשר גישה למצלמה בהגדרות האתר (למשל Firefox -> הגדרות אתר -> מצלמה) או השתמש במצלמת המערכת / בגלריה למטה.",
+  "booth_camera_unavailable": "לא ניתן להפעיל את המצלמה ישירות. ניתן להשתמש במצלמת המערכת או לבחור תמונה מהגלריה למטה.",
+  "booth_camera_system_fallback": "מצלמת מערכת",
+  "booth_camera_starting": "מפעיל מצלמה...",
+  "booth_camera_flip": "החלף מצלמה",
+  "booth_camera_snap": "צלם תמונה",
+  "booth_camera_gallery_short": "גלריה"
 }

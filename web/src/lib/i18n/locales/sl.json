@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Odpri v aplikaciji",
   "booth_open_in_browser": "Brskalnik",
   "booth_inapp_save_tip": "Nasvet: pritisnite in pridržite zgornjo sliko za shranjevanje ali odprite v aplikaciji Disk Direct.",
-  "booth_inapp_longpress_toast": "Opis kopiran — pridržite sliko za shranjevanje ali odprite v aplikaciji Disk Direct."
+  "booth_inapp_longpress_toast": "Opis kopiran — pridržite sliko za shranjevanje ali odprite v aplikaciji Disk Direct.",
+  "tofu_pin_notice_title": "Ključ vozlišča pripet ob prvi uporabi (TOFU)",
+  "tofu_pin_notice_body": "Sprejet je ključ Ed25519 {hash} za {node}. Prihodnja neskladja bodo povezavo samodejno prekinila. Kadar koli znova seznanite s QR kodo za preverjanje.",
+  "tofu_pin_repair_qr": "Znova seznani s QR",
+  "tofu_pin_dismiss": "Razumem",
+  "booth_camera_perm_denied": "Dostop do kamere je v brskalniku blokiran. Dovolite kamero v nastavitvah mesta (npr. Firefox -> Nastavitve mesta -> Kamera) ali spodaj uporabite sistemsko kamero / galerijo.",
+  "booth_camera_unavailable": "Kamere v živo ni bilo mogoče zagnati. Spodaj lahko uporabite sistemsko kamero ali izberete fotografijo iz galerije.",
+  "booth_camera_system_fallback": "Sistemska kamera",
+  "booth_camera_starting": "Zaganjanje kamere...",
+  "booth_camera_flip": "Preklopi",
+  "booth_camera_snap": "Posnemi sliko",
+  "booth_camera_gallery_short": "Galerija"
 }

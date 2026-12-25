@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Apri nell'app",
   "booth_open_in_browser": "Browser",
   "booth_inapp_save_tip": "Suggerimento: tieni premuta l'immagine sopra per salvarla o apri Photobooth nell'app Disk Direct.",
-  "booth_inapp_longpress_toast": "Testo copiato — tieni premuta la foto per salvarla o apri l'app Disk Direct."
+  "booth_inapp_longpress_toast": "Testo copiato — tieni premuta la foto per salvarla o apri l'app Disk Direct.",
+  "tofu_pin_notice_title": "Chiave del nodo fissata al primo utilizzo (TOFU)",
+  "tofu_pin_notice_body": "Accettata la chiave Ed25519 {hash} per {node}. Eventuali discrepanze future interromperanno automaticamente la connessione. Riabbina tramite QR per verificare fuori banda.",
+  "tofu_pin_repair_qr": "Riabbina via QR",
+  "tofu_pin_dismiss": "Ho capito",
+  "booth_camera_perm_denied": "L'accesso alla fotocamera è bloccato nel browser. Consenti la fotocamera nelle impostazioni del sito (es. Firefox -> Impostazioni sito -> Fotocamera) oppure usa Fotocamera di sistema / Galleria sotto.",
+  "booth_camera_unavailable": "Impossibile avviare la fotocamera in diretta. Puoi usare la fotocamera di sistema o scegliere una foto dalla galleria qui sotto.",
+  "booth_camera_system_fallback": "Fotocamera di sistema",
+  "booth_camera_starting": "Avvio fotocamera...",
+  "booth_camera_flip": "Cambia",
+  "booth_camera_snap": "Scatta foto",
+  "booth_camera_gallery_short": "Galleria"
 }

@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Otvoriť v aplikácii",
   "booth_open_in_browser": "Prehliadač",
   "booth_inapp_save_tip": "Tip: podržte prst na obrázku vyššie pre uloženie alebo otvorte v aplikácii Disk Direct.",
-  "booth_inapp_longpress_toast": "Popis skopírovaný — podržte fotku pre uloženie alebo otvorte v Disk Direct."
+  "booth_inapp_longpress_toast": "Popis skopírovaný — podržte fotku pre uloženie alebo otvorte v Disk Direct.",
+  "tofu_pin_notice_title": "Kľúč uzla pripnutý pri prvom použití (TOFU)",
+  "tofu_pin_notice_body": "Prijatý kľúč Ed25519 {hash} pre {node}. Budúce nezhody automaticky prerušia pripojenie. Znova spárujte cez QR na overenie mimo pásma.",
+  "tofu_pin_repair_qr": "Znova spárovať cez QR",
+  "tofu_pin_dismiss": "Rozumiem",
+  "booth_camera_perm_denied": "Prístup ku kamere je v prehliadači blokovaný. Povoľte kameru v nastaveniach stránky (napr. Firefox -> Nastavenia stránky -> Kamera) alebo použite systémovú kameru / galériu nižšie.",
+  "booth_camera_unavailable": "Nepodarilo sa spustiť živú kameru. Nižšie môžete použiť systémovú kameru alebo vybrať fotografiu z galérie.",
+  "booth_camera_system_fallback": "Systémová kamera",
+  "booth_camera_starting": "Spúšťanie kamery...",
+  "booth_camera_flip": "Prepnúť",
+  "booth_camera_snap": "Odfotiť",
+  "booth_camera_gallery_short": "Galéria"
 }

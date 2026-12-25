@@ -191,13 +191,170 @@
   }
 
   function handleWindowKeydown(e) {
-    if (e.key === "Escape" && langMenuOpen) {
-      langMenuOpen = false;
+    if (e.key === "Escape") {
+      if (showCameraModal) {
+        closeCameraModal();
+        return;
+      }
+      if (langMenuOpen) {
+        langMenuOpen = false;
+      }
     }
   }
 
   let cameraInputEl;
   let galleryInputEl;
+
+  // In-app Live Selfie Camera modal (fixes Mobile Firefox & desktop browsers where
+  // <input type="file" capture="user"> is ignored or falls back to gallery-only)
+  let showCameraModal = false;
+  let cameraVideoEl;
+  let cameraStream = null;
+  let cameraFacingMode = "user";
+  let cameraLoading = false;
+  let cameraError = "";
+  let cameraPermissionDenied = false;
+
+  function stopCameraStream() {
+    if (cameraStream) {
+      try {
+        cameraStream.getTracks().forEach((t) => t.stop());
+      } catch (_) {}
+      cameraStream = null;
+    }
+    if (cameraVideoEl) {
+      try {
+        cameraVideoEl.srcObject = null;
+      } catch (_) {}
+    }
+  }
+
+  function closeCameraModal() {
+    stopCameraStream();
+    showCameraModal = false;
+    cameraLoading = false;
+    cameraError = "";
+    cameraPermissionDenied = false;
+  }
+
+  async function startCameraStream(facing = cameraFacingMode) {
+    stopCameraStream();
+    cameraLoading = true;
+    cameraError = "";
+    cameraPermissionDenied = false;
+    try {
+      const md = typeof navigator !== "undefined" ? navigator.mediaDevices : null;
+      if (!md || typeof md.getUserMedia !== "function") {
+        throw new Error("UNSUPPORTED");
+      }
+      let stream = null;
+      try {
+        stream = await md.getUserMedia({
+          video: {
+            facingMode: { ideal: facing },
+            width: { ideal: 1280 },
+            height: { ideal: 1280 },
+          },
+          audio: false,
+        });
+      } catch (firstErr) {
+        // Retry with minimal constraint if facingMode/resolution is rejected by driver
+        const ename = String(firstErr?.name || "");
+        if (ename === "NotAllowedError" || ename === "PermissionDeniedError" || ename === "SecurityError") {
+          throw firstErr;
+        }
+        stream = await md.getUserMedia({ video: true, audio: false });
+      }
+      if (!showCameraModal) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      cameraStream = stream;
+      // Wait a tick for <video> to bind
+      await new Promise((r) => setTimeout(r, 30));
+      if (cameraVideoEl) {
+        cameraVideoEl.srcObject = stream;
+        try {
+          await cameraVideoEl.play();
+        } catch (_) {}
+      }
+    } catch (err) {
+      const ename = String(err?.name || "");
+      if (ename === "NotAllowedError" || ename === "PermissionDeniedError" || ename === "SecurityError") {
+        cameraPermissionDenied = true;
+        cameraError = $_(
+          "booth_camera_perm_denied",
+          {},
+          "Camera permission is blocked in your browser. Allow camera access in site settings (e.g. Firefox → Site Settings → Camera) or use System Camera / Gallery below."
+        );
+      } else {
+        cameraError = $_(
+          "booth_camera_unavailable",
+          {},
+          "Couldn't start the live camera directly. You can use the system camera or pick a photo from your gallery below."
+        );
+      }
+    } finally {
+      cameraLoading = false;
+    }
+  }
+
+  async function openSelfieCamera() {
+    const hasGetUserMedia =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") &&
+      (typeof window === "undefined" || window.isSecureContext !== false);
+
+    if (!hasGetUserMedia) {
+      cameraInputEl?.click();
+      return;
+    }
+    cameraFacingMode = "user";
+    showCameraModal = true;
+    await startCameraStream("user");
+  }
+
+  async function toggleCameraFacing() {
+    const next = cameraFacingMode === "user" ? "environment" : "user";
+    cameraFacingMode = next;
+    await startCameraStream(next);
+  }
+
+  function captureSelfieFromVideo() {
+    if (!cameraVideoEl || !cameraVideoEl.videoWidth || !cameraVideoEl.videoHeight) return;
+    const maxDim = 1024;
+    let w = cameraVideoEl.videoWidth;
+    let h = cameraVideoEl.videoHeight;
+    if (Math.max(w, h) > maxDim) {
+      const scale = maxDim / Math.max(w, h);
+      w = Math.max(64, Math.round(w * scale));
+      h = Math.max(64, Math.round(h * scale));
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (cameraFacingMode === "user") {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(cameraVideoEl, 0, 0, w, h);
+    selfieDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    selfieFileName = "selfie-camera.jpg";
+    resultImageUrl = "";
+    errorBanner = "";
+    closeCameraModal();
+  }
+
+  function fallbackToSystemCamera() {
+    closeCameraModal();
+    cameraInputEl?.click();
+  }
+
+  function fallbackToGallery() {
+    closeCameraModal();
+    galleryInputEl?.click();
+  }
 
   $: categories = ["all", ...Array.from(new Set(presets.map((p) => p.category).filter(Boolean)))];
   $: filteredPresets = activeCategory === "all"
@@ -310,6 +467,7 @@
   });
 
   onDestroy(() => {
+    stopCameraStream();
     if (subViewToken) {
       dismissSubViewHistory(subViewToken, { popHistory: false });
       subViewToken = "";
@@ -901,7 +1059,7 @@
                 <strong>{$_("booth_selfie_ready", {}, "Selfie ready!")}</strong>
                 <span>{selfieFileName}</span>
                 <div class="booth-selfie-btns">
-                  <button type="button" class="booth-btn-secondary small" on:click={() => cameraInputEl?.click()}>
+                  <button type="button" class="booth-btn-secondary small" on:click={openSelfieCamera}>
                     📷 {$_("booth_retake", {}, "Retake")}
                   </button>
                   <button type="button" class="booth-btn-ghost small" on:click={() => galleryInputEl?.click()}>
@@ -913,7 +1071,7 @@
           {:else}
             <div class="booth-upload-empty">
               <div class="booth-upload-actions">
-                <button type="button" class="booth-btn-primary" on:click={() => cameraInputEl?.click()}>
+                <button type="button" class="booth-btn-primary" on:click={openSelfieCamera}>
                   📷 {$_("booth_take_selfie", {}, "Take Selfie")}
                 </button>
                 <button type="button" class="booth-btn-secondary" on:click={() => galleryInputEl?.click()}>
@@ -1085,6 +1243,88 @@
       </button>
     </section>
   </main>
+
+  {#if showCameraModal}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <div class="booth-cam-backdrop" transition:fade={{ duration: 150 }} on:click|self={closeCameraModal}>
+      <div class="booth-cam-modal" role="dialog" aria-modal="true" aria-label={$_("booth_take_selfie", {}, "Take Selfie")}>
+        <div class="booth-cam-header">
+          <strong>📷 {$_("booth_take_selfie", {}, "Take Selfie")}</strong>
+          <button
+            type="button"
+            class="booth-cam-close"
+            aria-label={$_("close", {}, "Close")}
+            on:click={closeCameraModal}
+          >✕</button>
+        </div>
+
+        <div class="booth-cam-stage">
+          {#if cameraError}
+            <div class="booth-cam-error">
+              <span class="booth-cam-error-icon" aria-hidden="true">{cameraPermissionDenied ? "🔒" : "📷"}</span>
+              <p>{cameraError}</p>
+              <div class="booth-cam-fallback-row">
+                <button type="button" class="booth-btn-primary small" on:click={fallbackToSystemCamera}>
+                  {$_("booth_camera_system_fallback", {}, "System Camera")}
+                </button>
+                <button type="button" class="booth-btn-secondary small" on:click={fallbackToGallery}>
+                  🖼️ {$_("booth_upload_photo", {}, "Choose Photo")}
+                </button>
+              </div>
+            </div>
+          {:else}
+            <!-- svelte-ignore a11y_media_has_caption -->
+            <video
+              bind:this={cameraVideoEl}
+              class="booth-cam-video"
+              class:mirrored={cameraFacingMode === "user"}
+              autoplay
+              playsinline
+              muted
+            ></video>
+            {#if cameraLoading}
+              <div class="booth-cam-loading">
+                <span class="booth-spinner" aria-hidden="true"></span>
+                <span>{$_("booth_camera_starting", {}, "Starting camera...")}</span>
+              </div>
+            {/if}
+          {/if}
+        </div>
+
+        {#if !cameraError}
+          <div class="booth-cam-controls">
+            <button
+              type="button"
+              class="booth-btn-ghost small"
+              on:click={toggleCameraFacing}
+              disabled={cameraLoading}
+              title={$_("booth_camera_flip", {}, "Flip Camera")}
+            >
+              🔄 {$_("booth_camera_flip", {}, "Flip")}
+            </button>
+
+            <button
+              type="button"
+              class="booth-cam-shutter"
+              on:click={captureSelfieFromVideo}
+              disabled={cameraLoading || !cameraStream}
+              aria-label={$_("booth_camera_snap", {}, "Capture Photo")}
+            >
+              <span class="booth-cam-shutter-inner"></span>
+            </button>
+
+            <button
+              type="button"
+              class="booth-btn-ghost small"
+              on:click={fallbackToGallery}
+            >
+              🖼️ {$_("booth_camera_gallery_short", {}, "Gallery")}
+            </button>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
 
   {#if toastMessage}
     <div class="booth-toast" transition:fade={{ duration: 150 }}>{toastMessage}</div>
@@ -1522,7 +1762,17 @@
   }
 
   .booth-hidden-input {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .booth-dropzone {
@@ -2231,5 +2481,158 @@
     font-weight: 600;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     z-index: 60;
+  }
+
+  .booth-cam-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(8, 10, 18, 0.76);
+    backdrop-filter: blur(8px);
+    display: grid;
+    place-items: center;
+    padding: 16px;
+  }
+
+  .booth-cam-modal {
+    width: min(460px, 100%);
+    max-height: calc(100dvh - 32px);
+    background: var(--b-surface);
+    color: var(--b-text);
+    border: 1px solid var(--b-border);
+    border-radius: 18px;
+    box-shadow: var(--b-shadow);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .booth-cam-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--b-border);
+    font-size: 15px;
+  }
+
+  .booth-cam-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid var(--b-border);
+    background: var(--b-surface-2);
+    color: var(--b-text);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+  }
+
+  .booth-cam-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    max-height: 62dvh;
+    background: #090b12;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .booth-cam-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .booth-cam-video.mirrored {
+    transform: scaleX(-1);
+  }
+
+  .booth-cam-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #eef1f8;
+    font-size: 13.5px;
+    background: rgba(9, 11, 18, 0.55);
+  }
+
+  .booth-cam-error {
+    padding: 24px 20px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: #eef1f8;
+  }
+
+  .booth-cam-error-icon {
+    font-size: 32px;
+  }
+
+  .booth-cam-error p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #cbd5e1;
+    max-width: 340px;
+  }
+
+  .booth-cam-fallback-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .booth-cam-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px calc(14px + env(safe-area-inset-bottom, 0px));
+    background: var(--b-surface);
+    border-top: 1px solid var(--b-border);
+    gap: 12px;
+  }
+
+  .booth-cam-shutter {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 3px solid var(--b-accent-strong);
+    background: transparent;
+    padding: 4px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform 0.12s ease;
+  }
+
+  .booth-cam-shutter:active:not(:disabled) {
+    transform: scale(0.93);
+  }
+
+  .booth-cam-shutter:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .booth-cam-shutter-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--b-accent-strong);
+    display: block;
   }
 </style>

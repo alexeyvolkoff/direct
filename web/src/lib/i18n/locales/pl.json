@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Otwórz w aplikacji",
   "booth_open_in_browser": "Przeglądarka",
   "booth_inapp_save_tip": "Wskazówka: przytrzymaj zdjęcie powyżej, aby je zapisać, lub otwórz w aplikacji Disk Direct.",
-  "booth_inapp_longpress_toast": "Opis skopiowany — przytrzymaj zdjęcie, aby je zapisać, lub otwórz w Disk Direct."
+  "booth_inapp_longpress_toast": "Opis skopiowany — przytrzymaj zdjęcie, aby je zapisać, lub otwórz w Disk Direct.",
+  "tofu_pin_notice_title": "Klucz węzła przypięty przy pierwszym użyciu (TOFU)",
+  "tofu_pin_notice_body": "Zaakceptowano klucz Ed25519 {hash} dla {node}. Przyszłe niezgodności automatycznie przerwą połączenie. Sparuj ponownie przez QR, aby zweryfikować poza pasmem.",
+  "tofu_pin_repair_qr": "Sparuj ponownie przez QR",
+  "tofu_pin_dismiss": "Rozumiem",
+  "booth_camera_perm_denied": "Dostęp do aparatu jest zablokowany w przeglądarce. Zezwól na aparat w ustawieniach witryny (np. Firefox -> Ustawienia witryny -> Aparat) lub użyj aparatu systemowego / galerii poniżej.",
+  "booth_camera_unavailable": "Nie udało się uruchomić podglądu aparatu. Możesz użyć aparatu systemowego lub wybrać zdjęcie z galerii poniżej.",
+  "booth_camera_system_fallback": "Aparat systemowy",
+  "booth_camera_starting": "Uruchamianie aparatu...",
+  "booth_camera_flip": "Obróć",
+  "booth_camera_snap": "Zrób zdjęcie",
+  "booth_camera_gallery_short": "Galeria"
 }

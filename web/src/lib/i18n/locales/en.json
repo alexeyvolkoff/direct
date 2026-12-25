@@ -2307,5 +2307,16 @@
   "booth_open_in_app": "Open in App",
   "booth_open_in_browser": "Browser",
   "booth_inapp_save_tip": "Tip: press & hold the image above to save it to your phone, or open Photobooth in the Disk Direct app for instant sharing.",
-  "booth_inapp_longpress_toast": "Caption copied — press & hold the photo above to save it, or open in Disk Direct app."
+  "booth_inapp_longpress_toast": "Caption copied — press & hold the photo above to save it, or open in Disk Direct app.",
+  "tofu_pin_notice_title": "Node key pinned on first use (TOFU)",
+  "tofu_pin_notice_body": "Accepted Ed25519 key {hash} for {node}. Future key mismatches will abort automatically. Re-pair by QR anytime to verify out-of-band.",
+  "tofu_pin_repair_qr": "Re-pair by QR",
+  "tofu_pin_dismiss": "Got it",
+  "booth_camera_perm_denied": "Camera permission is blocked in your browser. Allow camera access in site settings (e.g. Firefox -> Site Settings -> Camera) or use System Camera / Gallery below.",
+  "booth_camera_unavailable": "Couldn't start the live camera directly. You can use the system camera or pick a photo from your gallery below.",
+  "booth_camera_system_fallback": "System Camera",
+  "booth_camera_starting": "Starting camera...",
+  "booth_camera_flip": "Flip",
+  "booth_camera_snap": "Capture Photo",
+  "booth_camera_gallery_short": "Gallery"
 }

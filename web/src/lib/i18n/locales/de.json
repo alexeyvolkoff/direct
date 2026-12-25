@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "In App öffnen",
   "booth_open_in_browser": "Browser",
   "booth_inapp_save_tip": "Tipp: Halte das Bild oben gedrückt, um es zu speichern, oder öffne Photobooth in der Disk Direct App.",
-  "booth_inapp_longpress_toast": "Text kopiert — halte das Foto gedrückt zum Speichern oder öffne es in der Disk Direct App."
+  "booth_inapp_longpress_toast": "Text kopiert — halte das Foto gedrückt zum Speichern oder öffne es in der Disk Direct App.",
+  "tofu_pin_notice_title": "Node-Schlüssel bei Erstverbindung fixiert (TOFU)",
+  "tofu_pin_notice_body": "Ed25519-Schlüssel {hash} für {node} akzeptiert. Zukünftige Abweichungen brechen die Verbindung automatisch ab. Zur Out-of-Band-Prüfung jederzeit per QR neu koppeln.",
+  "tofu_pin_repair_qr": "Per QR neu koppeln",
+  "tofu_pin_dismiss": "Verstanden",
+  "booth_camera_perm_denied": "Kamerazugriff ist im Browser blockiert. Erlaube die Kamera in den Website-Einstellungen (z. B. Firefox -> Website-Berechtigungen -> Kamera) oder nutze Systemkamera / Galerie unten.",
+  "booth_camera_unavailable": "Die Live-Kamera konnte nicht direkt gestartet werden. Nutze unten die Systemkamera oder wähle ein Foto aus der Galerie.",
+  "booth_camera_system_fallback": "Systemkamera",
+  "booth_camera_starting": "Kamera wird gestartet...",
+  "booth_camera_flip": "Wechseln",
+  "booth_camera_snap": "Foto aufnehmen",
+  "booth_camera_gallery_short": "Galerie"
 }

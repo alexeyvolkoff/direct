@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Abrir no app",
   "booth_open_in_browser": "Navegador",
   "booth_inapp_save_tip": "Dica: toque e segure a imagem acima para salvar no celular ou abra no app Disk Direct.",
-  "booth_inapp_longpress_toast": "Legenda copiada — toque e segure a foto para salvar ou abra no app Disk Direct."
+  "booth_inapp_longpress_toast": "Legenda copiada — toque e segure a foto para salvar ou abra no app Disk Direct.",
+  "tofu_pin_notice_title": "Chave do nó fixada no primeiro uso (TOFU)",
+  "tofu_pin_notice_body": "Chave Ed25519 {hash} aceita para {node}. Divergências futuras interromperão a conexão automaticamente. Pareie novamente por QR para verificar fora de banda.",
+  "tofu_pin_repair_qr": "Parear novamente por QR",
+  "tofu_pin_dismiss": "Entendi",
+  "booth_camera_perm_denied": "A permissão da câmera está bloqueada no navegador. Libere a câmera nas configurações do site (ex. Firefox -> Configurações do site -> Câmera) ou use a Câmera do sistema / Galeria abaixo.",
+  "booth_camera_unavailable": "Não foi possível abrir a câmera ao vivo. Você pode usar a câmera do sistema ou escolher uma foto da galeria abaixo.",
+  "booth_camera_system_fallback": "Câmera do sistema",
+  "booth_camera_starting": "Iniciando câmera...",
+  "booth_camera_flip": "Alternar",
+  "booth_camera_snap": "Capturar foto",
+  "booth_camera_gallery_short": "Galeria"
 }

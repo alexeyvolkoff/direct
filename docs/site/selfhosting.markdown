@@ -142,7 +142,7 @@ A critical question for any self-hosted or serverless WebRTC signaling hub is:
 
 ### Key Pinning & Upgrade Policy
 * **New Pairings (Zero-Trust from Packet 1):** Pairing via QR code or a `direct://connect` deep link carries the node's `pubKey` out-of-band, pre-pinning it before the first WebRTC handshake ever occurs.
-* **Previously Paired Legacy Devices:** Devices paired before the channel-binding release seamlessly record the node's Ed25519 public key via **TOFU (Trust On First Use)** on their next connection (`source: "tofu"`), enforce strict pinning on every subsequent session, and can be re-paired via QR at any time to upgrade to out-of-band strict pre-pinning (`source: "pinned"`).
+* **Previously Paired Legacy Devices:** Devices paired before the channel-binding release record the node's Ed25519 public key via **TOFU (Trust On First Use)** on their next connection (`source: "tofu"`), display a **one-time security notice** showing the accepted key's short fingerprint (`pubKeyHash`) alongside a direct **"Re-pair by QR"** button so the user explicitly knows a key was accepted, enforce strict pinning on every subsequent session, and can be re-paired via QR at any time to upgrade to out-of-band strict pre-pinning (`source: "pinned"`).
 
 ---
 

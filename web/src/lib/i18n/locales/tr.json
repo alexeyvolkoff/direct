@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Uygulamada Aç",
   "booth_open_in_browser": "Tarayıcı",
   "booth_inapp_save_tip": "İpucu: Kaydetmek için yukarıdaki fotoğrafa basılı tutun veya Disk Direct uygulamasında açın.",
-  "booth_inapp_longpress_toast": "Açıklama kopyalandı — kaydetmek için fotoğrafa basılı tutun veya Disk Direct'te açın."
+  "booth_inapp_longpress_toast": "Açıklama kopyalandı — kaydetmek için fotoğrafa basılı tutun veya Disk Direct'te açın.",
+  "tofu_pin_notice_title": "Düğüm anahtarı ilk kullanımda sabitlendi (TOFU)",
+  "tofu_pin_notice_body": "{node} için Ed25519 anahtarı {hash} kabul edildi. Gelecekteki uyuşmazlıklar bağlantıyı otomatik keser. Bant dışı doğrulama için istediğiniz zaman QR ile yeniden eşleştirin.",
+  "tofu_pin_repair_qr": "QR ile yeniden eşleştir",
+  "tofu_pin_dismiss": "Anladım",
+  "booth_camera_perm_denied": "Tarayıcınızda kamera izni engellenmiş. Site ayarlarından kameraya izin verin (ör. Firefox -> Site Ayarları -> Kamera) veya aşağıdan Sistem Kamerası / Galeri kullanın.",
+  "booth_camera_unavailable": "Canlı kamera doğrudan başlatılamadı. Aşağıdan sistem kamerasını kullanabilir veya galerinizden fotoğraf seçebilirsiniz.",
+  "booth_camera_system_fallback": "Sistem Kamerası",
+  "booth_camera_starting": "Kamera başlatılıyor...",
+  "booth_camera_flip": "Çevir",
+  "booth_camera_snap": "Fotoğraf Çek",
+  "booth_camera_gallery_short": "Galeri"
 }

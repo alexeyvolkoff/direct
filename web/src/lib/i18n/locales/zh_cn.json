@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "在应用中打开",
   "booth_open_in_browser": "浏览器",
   "booth_inapp_save_tip": "提示：长按上方图片即可保存到手机，或在 Disk Direct 应用中打开以一键分享。",
-  "booth_inapp_longpress_toast": "文案已复制 — 长按上方照片保存，或在 Disk Direct 应用中打开。"
+  "booth_inapp_longpress_toast": "文案已复制 — 长按上方照片保存，或在 Disk Direct 应用中打开。",
+  "tofu_pin_notice_title": "首次连接已固定节点密钥 (TOFU)",
+  "tofu_pin_notice_body": "已接受节点 {node} 的 Ed25519 密钥 {hash}。后续若密钥不匹配将自动中断连接。可随时通过扫码重新配对以进行带外验证。",
+  "tofu_pin_repair_qr": "通过二维码重新配对",
+  "tofu_pin_dismiss": "知道了",
+  "booth_camera_perm_denied": "浏览器已阻止相机权限。请在站点设置中允许相机访问（如 Firefox -> 站点设置 -> 相机），或使用下方的系统相机 / 相册。",
+  "booth_camera_unavailable": "无法直接启动实时相机。您可以使用下方的系统相机或从相册选择照片。",
+  "booth_camera_system_fallback": "系统相机",
+  "booth_camera_starting": "正在启动相机...",
+  "booth_camera_flip": "切换镜头",
+  "booth_camera_snap": "拍照",
+  "booth_camera_gallery_short": "相册"
 }

@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "باز کردن در اپ",
   "booth_open_in_browser": "مرورگر",
   "booth_inapp_save_tip": "نکته: برای ذخیره عکس، روی تصویر بالا نگه دارید یا در اپلیکیشن Disk Direct باز کنید.",
-  "booth_inapp_longpress_toast": "متن کپی شد — برای ذخیره روی عکس نگه دارید یا در Disk Direct باز کنید."
+  "booth_inapp_longpress_toast": "متن کپی شد — برای ذخیره روی عکس نگه دارید یا در Disk Direct باز کنید.",
+  "tofu_pin_notice_title": "کلید گره در اولین اتصال ثبت شد (TOFU)",
+  "tofu_pin_notice_body": "کلید Ed25519 {hash} برای {node} پذیرفته شد. هرگونه مغایرت بعدی اتصال را خودکار قطع می‌کند. برای تأیید خارج از باند، هر زمان خواستید با QR دوباره جفت کنید.",
+  "tofu_pin_repair_qr": "جفت‌سازی مجدد با QR",
+  "tofu_pin_dismiss": "متوجه شدم",
+  "booth_camera_perm_denied": "دسترسی دوربین در مرورگر مسدود شده است. دوربین را در تنظیمات سایت فعال کنید (مثلاً Firefox -> تنظیمات سایت -> دوربین) یا از دوربین سیستم / گالری زیر استفاده کنید.",
+  "booth_camera_unavailable": "راه‌اندازی مستقیم دوربین ممکن نشد. می‌توانید از دوربین سیستم استفاده کنید یا از گالری زیر عکس انتخاب نمایید.",
+  "booth_camera_system_fallback": "دوربین سیستم",
+  "booth_camera_starting": "در حال راه‌اندازی دوربین...",
+  "booth_camera_flip": "تغییر دوربین",
+  "booth_camera_snap": "گرفتن عکس",
+  "booth_camera_gallery_short": "گالری"
 }

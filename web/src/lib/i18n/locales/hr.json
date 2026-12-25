@@ -2301,5 +2301,16 @@
   "booth_open_in_app": "Otvori u aplikaciji",
   "booth_open_in_browser": "Preglednik",
   "booth_inapp_save_tip": "Savjet: pritisnite i držite sliku iznad za spremanje ili otvorite u aplikaciji Disk Direct.",
-  "booth_inapp_longpress_toast": "Opis kopiran — držite sliku za spremanje ili otvorite u aplikaciji Disk Direct."
+  "booth_inapp_longpress_toast": "Opis kopiran — držite sliku za spremanje ili otvorite u aplikaciji Disk Direct.",
+  "tofu_pin_notice_title": "Ključ čvora prikvačen pri prvoj upotrebi (TOFU)",
+  "tofu_pin_notice_body": "Prihvaćen je Ed25519 ključ {hash} za {node}. Buduća neslaganja automatski će prekinuti vezu. Ponovno uparite QR kodom za izvanpojasnu provjeru.",
+  "tofu_pin_repair_qr": "Ponovno upari QR-om",
+  "tofu_pin_dismiss": "Razumijem",
+  "booth_camera_perm_denied": "Pristup kameri je blokiran u pregledniku. Dopustite kameru u postavkama stranice (npr. Firefox -> Postavke stranice -> Kamera) ili koristite sustavnu kameru / galeriju ispod.",
+  "booth_camera_unavailable": "Nije moguće pokrenuti kameru uživo. Možete koristiti sustavnu kameru ili odabrati fotografiju iz galerije ispod.",
+  "booth_camera_system_fallback": "Sustavna kamera",
+  "booth_camera_starting": "Pokretanje kamere...",
+  "booth_camera_flip": "Okreni",
+  "booth_camera_snap": "Snimi fotografiju",
+  "booth_camera_gallery_short": "Galerija"
 }
