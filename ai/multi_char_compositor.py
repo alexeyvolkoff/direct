@@ -868,19 +868,21 @@ def prepare_half_canvas_regen_pass(
     target_face_bbox: Sequence[int],
     *,
     blur_radius: int = 48,
-    mask_feather: int = 18,
+    mask_feather: int = 28,
     min_gap_px: int = 48,
+    y_bot_mult: float = 0.90,
 ) -> Optional[Tuple[bytes, Image.Image, bytes, int]]:
     """
-    Prepares Neighbor-Blind Half-Canvas Whole-Person Regeneration inputs for a 2-character
-    side-by-side duo:
-      1. Computes a clean vertical `split_x` strictly in the gap between `frozen_face_bbox`
-         and `target_face_bbox` (supports target on EITHER the right or the left).
-      2. Builds a softly feathered full-height vertical mask covering the ENTIRE target half
-         (skull, jaw, hair, neck, shoulders, wardrobe, and background) — eliminating
-         face-ellipse pasting and skull-mismatch artifacts.
+    Prepares Neighbor-Blind Prop-Safe Whole-Head + Hair + Shoulders Regeneration inputs
+    for a 2-character side-by-side duo:
+      1. Computes a clean split boundary with generous crown clearance strictly in the
+         horizontal gap between `frozen_face_bbox` and `target_face_bbox` (supports target
+         on EITHER the right or the left).
+      2. Builds a softly feathered rounded mask covering the ENTIRE target head, full hair
+         crown, jawline, neck, and upper shoulders — stopping cleanly above foreground props
+         (cups, mugs, glasses, tables) at `ty2 + tbh * y_bot_mult` so props are never sliced!
       3. Gaussian-blurs ONLY the frozen character's face (`blur_radius`) in the encoded input
-         so DiT global self-attention preserves room lighting & horizon continuity while
+         so DiT global self-attention preserves room lighting & color continuity while
          remaining completely blind to the frozen character's facial features.
 
     Returns `(blurred_input_png_bytes, half_mask_l, half_mask_png_bytes, split_x)`,
@@ -889,8 +891,13 @@ def prepare_half_canvas_regen_pass(
     w, h = base_pil.size
     fx1, fy1, fx2, fy2 = [int(v) for v in frozen_face_bbox]
     tx1, ty1, tx2, ty2 = [int(v) for v in target_face_bbox]
+    tbw = max(16, tx2 - tx1)
+    tbh = max(16, ty2 - ty1)
     fcx = (fx1 + fx2) / 2.0
     tcx = (tx1 + tx2) / 2.0
+
+    bot_y = min(h, int(round(ty2 + tbh * float(y_bot_mult))))
+    r = max(48, int(round(tbw * 0.45)))
 
     target_on_right = tcx >= fcx
     if target_on_right:
@@ -898,18 +905,18 @@ def prepare_half_canvas_regen_pass(
         if gap < min_gap_px:
             return None
         gap_mid = int(round((fx2 + tx1) / 2.0))
-        split_x = max(fx2 + 24, min(gap_mid, tx1 - 24))
-        rect = [split_x, 0, w, h]
+        split_x = max(fx2 + 18, min(gap_mid - 12, tx1 - 24))
+        rect = [split_x, -r, w + r, bot_y]
     else:
         gap = fx1 - tx2
         if gap < min_gap_px:
             return None
         gap_mid = int(round((tx2 + fx1) / 2.0))
-        split_x = max(tx2 + 24, min(gap_mid, fx1 - 24))
-        rect = [0, 0, split_x, h]
+        split_x = min(fx1 - 18, max(gap_mid + 12, tx2 + 24))
+        rect = [-r, -r, split_x, bot_y]
 
     half_mask_l = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(half_mask_l).rectangle(rect, fill=255)
+    ImageDraw.Draw(half_mask_l).rounded_rectangle(rect, radius=r, fill=255)
     half_mask_l = half_mask_l.filter(ImageFilter.GaussianBlur(radius=int(mask_feather)))
 
     # Blur ONLY the frozen character's face on the unmasked side

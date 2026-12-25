@@ -360,9 +360,10 @@ def test_prepare_half_canvas_regen_pass_splits_cleanly_and_blurs_only_frozen_fac
     blur_png, mask_l, mask_png, split_x = res
     assert 584 <= split_x <= 736
     assert mask_l.size == (1280, 1024)
-    # Left half is frozen (0), right half is masked for full regeneration (255)
+    # Left half is frozen (0), right upper head/shoulders is masked (255), lower foreground props stay frozen (0)
     assert mask_l.getpixel((450, 250)) == 0
     assert mask_l.getpixel((850, 250)) == 255
+    assert mask_l.getpixel((850, 900)) == 0
     # Verify frozen face was softened while far right stays untouched
     with Image.open(io.BytesIO(blur_png)) as blur_im:
         assert blur_im.getpixel((850, 250)) == (200, 160, 140)
