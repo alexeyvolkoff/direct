@@ -2312,5 +2312,10 @@
   "booth_camera_starting": "در حال راه‌اندازی دوربین...",
   "booth_camera_flip": "تغییر دوربین",
   "booth_camera_snap": "گرفتن عکس",
-  "booth_camera_gallery_short": "گالری"
+  "booth_camera_gallery_short": "گالری",
+  "studio_byo_teaser_badge": "Krea 2 و MiniMax-H3",
+  "studio_byo_teaser_text": "شما در حالت Express SDXL هستید. با اتصال گره هوش مصنوعی خودتان یا اجاره GPU در Vast.ai، قابلیت Krea 2 و ویدیوی MiniMax-H3 را باز کنید.",
+  "studio_byo_own_node": "گره AI خودتان",
+  "studio_byo_vast_gpu": "اجاره در Vast.ai",
+  "studio_byo_connect_node": "اتصال LinkID"
 }

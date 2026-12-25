@@ -5586,20 +5586,43 @@ async def generate_sdxl_studio_image(
 
     active_lora_strengths: dict[str, float] = {}
 
-    def _activate_sdxl_lora(token_str: str, custom_weight=None):
+    def _canonical_sdxl_lora_file(fname: str) -> str:
+        return os.path.basename(str(fname or "").strip()).lower()
+
+    def _find_active_lora_by_file_or_alias(fname: str, cand_id: str = "") -> Optional[str]:
+        target_fn = _canonical_sdxl_lora_file(fname)
+        target_alias = (
+            horde_image_mapper.LORA_ALIAS_MAP.get(target_fn)
+            or horde_image_mapper.LORA_ALIAS_MAP.get(str(cand_id or "").lower().strip())
+        )
+        for existing_key in active_lora_strengths:
+            existing_node = lora_nodes.get(existing_key) or {}
+            existing_fn = _canonical_sdxl_lora_file(existing_node.get("lora") or "")
+            if target_fn and existing_fn and target_fn == existing_fn:
+                return existing_key
+            if target_alias:
+                existing_alias = (
+                    horde_image_mapper.LORA_ALIAS_MAP.get(existing_fn)
+                    or horde_image_mapper.LORA_ALIAS_MAP.get(str(existing_node.get("name") or "").lower().strip())
+                )
+                if existing_alias and existing_alias == target_alias:
+                    return existing_key
+        return None
+
+    def _activate_sdxl_lora(token_str: str, custom_weight=None) -> bool:
         cand = str(token_str or "").lower().strip("<> ")
         if not cand:
-            return
+            return False
         lkey = (
             lora_map.get(cand)
             or lora_map.get(re.sub(r"[^a-z0-9]+", "_", cand).strip("_"))
             or lora_map.get(cand.replace(" ", ""))
         )
         if not lkey or lkey not in lora_nodes:
-            return
+            return False
         node_entry = lora_nodes[lkey]
         if str(node_entry.get("mode") or "work").lower() == "fun" and not is_uncensored:
-            return
+            return True
         default_str = float(node_entry.get("strength", 1.0))
         if custom_weight is not None:
             try:
@@ -5609,21 +5632,31 @@ async def generate_sdxl_studio_image(
         else:
             w = default_str
         if w > 0:
-            active_lora_strengths[lkey] = w
+            dup_key = _find_active_lora_by_file_or_alias(node_entry.get("lora") or "", cand)
+            target_key = dup_key or lkey
+            if target_key in active_lora_strengths and custom_weight is None:
+                # Keep existing strength when same LoRA is referenced again without an explicit override
+                return True
+            active_lora_strengths[target_key] = w
+        return True
 
     unresolved_civitai_candidates: list[tuple[str, Any]] = []
+    seen_unresolved_cands: set[str] = set()
 
     def _activate_or_queue_civitai(token_str: str, custom_weight=None):
-        before_count = len(active_lora_strengths)
-        _activate_sdxl_lora(token_str, custom_weight)
-        if len(active_lora_strengths) == before_count and token_str:
+        matched = _activate_sdxl_lora(token_str, custom_weight)
+        if not matched and token_str:
             cand_low = str(token_str).lower().strip("<> ")
             if (
-                cand_low.startswith("civitai_")
-                or cand_low.startswith("sdxl_")
-                or cand_low in horde_image_mapper.LORA_ALIAS_MAP
-                or cand_low.isdigit()
+                cand_low not in seen_unresolved_cands
+                and (
+                    cand_low.startswith("civitai_")
+                    or cand_low.startswith("sdxl_")
+                    or cand_low in horde_image_mapper.LORA_ALIAS_MAP
+                    or cand_low.isdigit()
+                )
             ):
+                seen_unresolved_cands.add(cand_low)
                 unresolved_civitai_candidates.append((cand_low, custom_weight))
 
     for s_id in selected_styles:
@@ -5656,6 +5689,17 @@ async def generate_sdxl_studio_image(
             civitai_token=user_civ_token,
         )
         if resolved_civ and resolved_civ.get("filename"):
+            dup_key = _find_active_lora_by_file_or_alias(resolved_civ["filename"], cand_id)
+            if dup_key:
+                if cand_w is not None:
+                    try:
+                        active_lora_strengths[dup_key] = round(max(0.1, min(1.6, float(cand_w))), 2)
+                    except Exception:
+                        pass
+                logging.info(
+                    f"[SDXL Studio] Deduplicated CivitAI LoRA {cand_id} ({resolved_civ['filename']}) -> already active as {dup_key}"
+                )
+                continue
             dyn_idx += 1
             dyn_key = f"lora_civitai_{dyn_idx}"
             try:

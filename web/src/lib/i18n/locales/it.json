@@ -2312,5 +2312,10 @@
   "booth_camera_starting": "Avvio fotocamera...",
   "booth_camera_flip": "Cambia",
   "booth_camera_snap": "Scatta foto",
-  "booth_camera_gallery_short": "Galleria"
+  "booth_camera_gallery_short": "Galleria",
+  "studio_byo_teaser_badge": "Krea 2 e MiniMax-H3",
+  "studio_byo_teaser_text": "Sei in modalità Express SDXL. Sblocca Krea 2 e i video MiniMax-H3 collegando il tuo nodo IA o noleggiando una GPU su Vast.ai.",
+  "studio_byo_own_node": "Nodo IA proprio",
+  "studio_byo_vast_gpu": "Noleggia su Vast.ai",
+  "studio_byo_connect_node": "Collega LinkID"
 }

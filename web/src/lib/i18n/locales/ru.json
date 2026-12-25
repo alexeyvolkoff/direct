@@ -2318,5 +2318,10 @@
   "booth_camera_starting": "Запуск камеры...",
   "booth_camera_flip": "Перевернуть",
   "booth_camera_snap": "Сделать снимок",
-  "booth_camera_gallery_short": "Галерея"
+  "booth_camera_gallery_short": "Галерея",
+  "studio_byo_teaser_badge": "Krea 2 и MiniMax-H3",
+  "studio_byo_teaser_text": "Сейчас работает Express SDXL. Откройте Krea 2 и видео MiniMax-H3, подключив собственную ИИ-ноду или арендовав GPU на Vast.ai.",
+  "studio_byo_own_node": "Своя ИИ-нода",
+  "studio_byo_vast_gpu": "Аренда на Vast.ai",
+  "studio_byo_connect_node": "Ввести LinkID"
 }

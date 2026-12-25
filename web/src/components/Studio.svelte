@@ -84,6 +84,21 @@
   export let kreaSupported = true;
 
   const isMobileClientApp = isNativeMobile();
+  let dismissedByoGpuTeaser = false;
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      dismissedByoGpuTeaser = sessionStorage.getItem("omd_studio_byo_teaser_dismissed") === "1";
+    }
+  } catch (_) {}
+
+  function dismissByoGpuTeaser() {
+    dismissedByoGpuTeaser = true;
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.setItem("omd_studio_byo_teaser_dismissed", "1");
+      }
+    } catch (_) {}
+  }
 
   // Studio capability state (gated silently by DID flag + /krea/status)
   let studioTier = "standard";
@@ -9964,6 +9979,53 @@
 
   <!-- Sticky Bottom Generation Composer with Sliders -->
   <footer class="studio-composer" use:trackComposerHeight>
+    {#if !isMobileClientApp && !canShowStudioTab && !activeRenderNodeId && !dismissedByoGpuTeaser}
+      <div class="studio-byo-teaser" transition:fade={{ duration: 150 }}>
+        <div class="studio-byo-teaser-copy">
+          <span class="studio-byo-badge">✨ {$_("studio_byo_teaser_badge", {}, "Krea 2 & MiniMax-H3")}</span>
+          <span class="studio-byo-text">
+            {$_("studio_byo_teaser_text", {}, "You're in Express SDXL mode. Unlock Krea 2 & MiniMax-H3 Video by connecting your own AI Node or renting a GPU on Vast.ai.")}
+          </span>
+        </div>
+        <div class="studio-byo-actions">
+          <a
+            href="https://docs.disk.direct/ainode/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="studio-byo-btn primary"
+          >
+            🖥️ {$_("studio_byo_own_node", {}, "Own AI Node")}
+          </a>
+          <a
+            href="https://docs.disk.direct/vast-gpu/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="studio-byo-btn"
+          >
+            ⚡ {$_("studio_byo_vast_gpu", {}, "Rent on Vast.ai")}
+          </a>
+          <button
+            type="button"
+            class="studio-byo-btn ghost"
+            on:click={(e) => {
+              e.stopPropagation();
+              showRenderNodePopup = true;
+              renderNodeInput = activeRenderNodeId || renderNodeInput;
+            }}
+          >
+            🔗 {$_("studio_byo_connect_node", {}, "Connect LinkID")}
+          </button>
+          <button
+            type="button"
+            class="studio-notice-close"
+            aria-label={$_("close", {}, "Close")}
+            on:click={dismissByoGpuTeaser}
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+    {/if}
     {#if autopilotToastMsg}
       <div class="studio-notice-banner" style="background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.35);" transition:fade={{ duration: 120 }}>
         <div class="studio-notice-text" style="color: #6ee7b7;">{autopilotToastMsg}</div>
@@ -10172,11 +10234,13 @@
               {#if renderNodeError && (!renderNodeInfo || renderNodeInfo.online)}
                 <div class="rn-error-msg">{renderNodeError}</div>
               {/if}
-              <div class="rn-template-link">
-                <a href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935" target="_blank" rel="noopener noreferrer">
-                  ↗ {$_("krea_render_node_launch_vast", {}, "Launch GPU node on Vast.ai")}
-                </a>
-              </div>
+              {#if !isMobileClientApp}
+                <div class="rn-template-link">
+                  <a href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935" target="_blank" rel="noopener noreferrer">
+                    ↗ {$_("krea_render_node_launch_vast", {}, "Launch GPU node on Vast.ai")}
+                  </a>
+                </div>
+              {/if}
             </div>
           {/if}
         </div>
@@ -21634,6 +21698,120 @@
     background: #f5f3ff;
     border-color: #c4b5fd;
     color: #3b0764;
+  }
+
+  .studio-byo-teaser {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(236, 72, 153, 0.10));
+    border: 1px solid rgba(129, 140, 248, 0.36);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .krea-studio-root.light-theme .studio-byo-teaser {
+    background: linear-gradient(135deg, #eef2ff, #fdf2f8);
+    border-color: #c7d2fe;
+    color: #1e1b4b;
+  }
+
+  .studio-byo-teaser-copy {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  .studio-byo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(99, 102, 241, 0.25);
+    border: 1px solid rgba(129, 140, 248, 0.45);
+    color: #e0e7ff;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .krea-studio-root.light-theme .studio-byo-badge {
+    background: #e0e7ff;
+    border-color: #a5b4fc;
+    color: #3730a3;
+  }
+
+  .studio-byo-text {
+    color: inherit;
+    opacity: 0.94;
+  }
+
+  .studio-byo-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .studio-byo-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .studio-byo-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(129, 140, 248, 0.6);
+  }
+
+  .studio-byo-btn.primary {
+    background: #6366f1;
+    border-color: #6366f1;
+    color: #ffffff;
+  }
+
+  .studio-byo-btn.primary:hover {
+    background: #4f46e5;
+  }
+
+  .studio-byo-btn.ghost {
+    background: transparent;
+  }
+
+  .krea-studio-root.light-theme .studio-byo-btn {
+    background: #ffffff;
+    border-color: #c7d2fe;
+    color: #312e81;
+  }
+
+  .krea-studio-root.light-theme .studio-byo-btn.primary {
+    background: #4f46e5;
+    border-color: #4f46e5;
+    color: #ffffff;
+  }
+
+  .krea-studio-root.light-theme .studio-byo-btn.ghost {
+    background: transparent;
   }
 
   .studio-notice-text {

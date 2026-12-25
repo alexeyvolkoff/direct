@@ -2312,5 +2312,10 @@
   "booth_camera_starting": "Kamera başlatılıyor...",
   "booth_camera_flip": "Çevir",
   "booth_camera_snap": "Fotoğraf Çek",
-  "booth_camera_gallery_short": "Galeri"
+  "booth_camera_gallery_short": "Galeri",
+  "studio_byo_teaser_badge": "Krea 2 & MiniMax-H3",
+  "studio_byo_teaser_text": "Express SDXL modundasınız. Kendi AI düğümünüzü bağlayarak veya Vast.ai'de GPU kiralayarak Krea 2 ve MiniMax-H3 Video'yu açın.",
+  "studio_byo_own_node": "Kendi AI Düğümün",
+  "studio_byo_vast_gpu": "Vast.ai'de Kirala",
+  "studio_byo_connect_node": "LinkID Bağla"
 }

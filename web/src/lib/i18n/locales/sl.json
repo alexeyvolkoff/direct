@@ -2312,5 +2312,10 @@
   "booth_camera_starting": "Zaganjanje kamere...",
   "booth_camera_flip": "Preklopi",
   "booth_camera_snap": "Posnemi sliko",
-  "booth_camera_gallery_short": "Galerija"
+  "booth_camera_gallery_short": "Galerija",
+  "studio_byo_teaser_badge": "Krea 2 in MiniMax-H3",
+  "studio_byo_teaser_text": "Uporabljate način Express SDXL. Odklenite Krea 2 in video MiniMax-H3 s povezavo lastnega AI-vozlišča ali najemom GPU na Vast.ai.",
+  "studio_byo_own_node": "Lastno AI-vozlišče",
+  "studio_byo_vast_gpu": "Najem na Vast.ai",
+  "studio_byo_connect_node": "Poveži LinkID"
 }

@@ -2312,5 +2312,10 @@
   "booth_camera_starting": "Spúšťanie kamery...",
   "booth_camera_flip": "Prepnúť",
   "booth_camera_snap": "Odfotiť",
-  "booth_camera_gallery_short": "Galéria"
+  "booth_camera_gallery_short": "Galéria",
+  "studio_byo_teaser_badge": "Krea 2 a MiniMax-H3",
+  "studio_byo_teaser_text": "Ste v režime Express SDXL. Odomknite Krea 2 a video MiniMax-H3 pripojením vlastného AI uzla alebo prenájmom GPU na Vast.ai.",
+  "studio_byo_own_node": "Vlastný AI uzol",
+  "studio_byo_vast_gpu": "Prenájom na Vast.ai",
+  "studio_byo_connect_node": "Pripojiť LinkID"
 }
