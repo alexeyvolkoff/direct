@@ -808,6 +808,135 @@ def composite_cropped_face_pass(
     return out
 
 
+def _strip_inactive_triggers(text: str, inactive_chars: Sequence[Dict[str, Any]]) -> str:
+    """Removes primary trigger tokens of inactive characters so they don't pollute another character's pass."""
+    cleaned = str(text or "").strip()
+    for ch in inactive_chars:
+        lead = _extract_primary_trigger_token(str(ch.get("trigger") or ""))
+        if lead:
+            cleaned = re.sub(rf"(?i)\b{re.escape(lead)}\b\s*,?\s*", "", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return re.sub(r"\s*,\s*,+", ", ", cleaned).strip(" ,")
+
+
+def build_stage1_anchor_prompt(
+    full_prompt: str,
+    anchor_char: Dict[str, Any],
+    all_chars: Sequence[Dict[str, Any]],
+) -> str:
+    """
+    Prepares the Pass-1 prompt for 2-character Neighbor-Blind Half-Canvas mode:
+    keeps `anchor_char`'s trigger token intact (so Pass 1 renders 100% native Character A)
+    while stripping only the OTHER characters' trigger tokens.
+    """
+    others = [
+        ch for ch in all_chars
+        if ch is not anchor_char and ch.get("lora") != anchor_char.get("lora")
+    ]
+    return _strip_inactive_triggers(full_prompt, others)
+
+
+def build_half_canvas_target_prompt(
+    target_char: Dict[str, Any],
+    full_prompt: str,
+    target_clause: str,
+    all_chars: Sequence[Dict[str, Any]],
+) -> str:
+    """
+    Prepares the Pass-2 prompt for 2-character Neighbor-Blind Half-Canvas mode:
+    keeps the full scene context & lighting while ensuring `target_char`'s trigger token
+    is present and all OTHER characters' trigger tokens are stripped.
+    """
+    others = [
+        ch for ch in all_chars
+        if ch is not target_char and ch.get("lora") != target_char.get("lora")
+    ]
+    cleaned = _strip_inactive_triggers(full_prompt, others)
+    trig = _extract_primary_trigger_token(str(target_char.get("trigger") or ""))
+    if trig and not re.search(rf"(?i)\b{re.escape(trig)}\b", cleaned):
+        prefix = str(target_char.get("trigger") or trig).strip(" ,.")
+        if target_clause:
+            cleaned = f"{prefix}, {target_clause.strip(' ,.')}, {cleaned}"
+        else:
+            cleaned = f"{prefix}, {cleaned}"
+    return cleaned
+
+
+def prepare_half_canvas_regen_pass(
+    base_pil: Image.Image,
+    frozen_face_bbox: Sequence[int],
+    target_face_bbox: Sequence[int],
+    *,
+    blur_radius: int = 48,
+    mask_feather: int = 18,
+    min_gap_px: int = 48,
+) -> Optional[Tuple[bytes, Image.Image, bytes, int]]:
+    """
+    Prepares Neighbor-Blind Half-Canvas Whole-Person Regeneration inputs for a 2-character
+    side-by-side duo:
+      1. Computes a clean vertical `split_x` strictly in the gap between `frozen_face_bbox`
+         and `target_face_bbox` (supports target on EITHER the right or the left).
+      2. Builds a softly feathered full-height vertical mask covering the ENTIRE target half
+         (skull, jaw, hair, neck, shoulders, wardrobe, and background) — eliminating
+         face-ellipse pasting and skull-mismatch artifacts.
+      3. Gaussian-blurs ONLY the frozen character's face (`blur_radius`) in the encoded input
+         so DiT global self-attention preserves room lighting & horizon continuity while
+         remaining completely blind to the frozen character's facial features.
+
+    Returns `(blurred_input_png_bytes, half_mask_l, half_mask_png_bytes, split_x)`,
+    or `None` if the two faces do not have enough horizontal separation for a clean split.
+    """
+    w, h = base_pil.size
+    fx1, fy1, fx2, fy2 = [int(v) for v in frozen_face_bbox]
+    tx1, ty1, tx2, ty2 = [int(v) for v in target_face_bbox]
+    fcx = (fx1 + fx2) / 2.0
+    tcx = (tx1 + tx2) / 2.0
+
+    target_on_right = tcx >= fcx
+    if target_on_right:
+        gap = tx1 - fx2
+        if gap < min_gap_px:
+            return None
+        gap_mid = int(round((fx2 + tx1) / 2.0))
+        split_x = max(fx2 + 24, min(gap_mid, tx1 - 24))
+        rect = [split_x, 0, w, h]
+    else:
+        gap = fx1 - tx2
+        if gap < min_gap_px:
+            return None
+        gap_mid = int(round((tx2 + fx1) / 2.0))
+        split_x = max(tx2 + 24, min(gap_mid, fx1 - 24))
+        rect = [0, 0, split_x, h]
+
+    half_mask_l = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(half_mask_l).rectangle(rect, fill=255)
+    half_mask_l = half_mask_l.filter(ImageFilter.GaussianBlur(radius=int(mask_feather)))
+
+    # Blur ONLY the frozen character's face on the unmasked side
+    blur_pil = base_pil.convert("RGB").copy()
+    blurred_full = blur_pil.filter(ImageFilter.GaussianBlur(radius=int(blur_radius)))
+    fbw = max(16, fx2 - fx1)
+    fbh = max(16, fy2 - fy1)
+    fmask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(fmask).ellipse(
+        (
+            max(0, int(fx1 - fbw * 0.22)),
+            max(0, int(fy1 - fbh * 0.22)),
+            min(w, int(fx2 + fbw * 0.22)),
+            min(h, int(fy2 + fbh * 0.22)),
+        ),
+        fill=255,
+    )
+    fmask = fmask.filter(ImageFilter.GaussianBlur(radius=16))
+    blur_pil.paste(blurred_full, (0, 0), fmask)
+
+    bbuf = io.BytesIO()
+    blur_pil.save(bbuf, format="PNG")
+    mbuf = io.BytesIO()
+    half_mask_l.convert("RGB").save(mbuf, format="PNG")
+    return bbuf.getvalue(), half_mask_l, mbuf.getvalue(), split_x
+
+
 def embed_multi_char_png_metadata(
     final_pil: Image.Image,
     *,

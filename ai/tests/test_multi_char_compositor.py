@@ -343,3 +343,47 @@ def test_prepare_and_composite_cropped_face_pass_blurs_neighbor_and_preserves_ex
     assert out.getpixel((702, 290)) == canvas.getpixel((702, 290))
     # Center of target face must be bright red
     assert out.getpixel((450, 290))[0] >= 245
+
+
+def test_prepare_half_canvas_regen_pass_splits_cleanly_and_blurs_only_frozen_face():
+    canvas = Image.new("RGB", (1280, 1024), (25, 30, 38))
+    draw = ImageDraw.Draw(canvas)
+    left_face = [380, 160, 560, 390]
+    right_face = [760, 170, 940, 395]
+    # Draw high-contrast stripes on left face to confirm Gaussian blur softens it
+    for x in range(380, 560, 8):
+        draw.rectangle([x, 160, x + 4, 390], fill=(245, 245, 245))
+    draw.rectangle(right_face, fill=(200, 160, 140))
+
+    res = mcc.prepare_half_canvas_regen_pass(canvas, left_face, right_face)
+    assert res is not None
+    blur_png, mask_l, mask_png, split_x = res
+    assert 584 <= split_x <= 736
+    assert mask_l.size == (1280, 1024)
+    # Left half is frozen (0), right half is masked for full regeneration (255)
+    assert mask_l.getpixel((450, 250)) == 0
+    assert mask_l.getpixel((850, 250)) == 255
+    # Verify frozen face was softened while far right stays untouched
+    with Image.open(io.BytesIO(blur_png)) as blur_im:
+        assert blur_im.getpixel((850, 250)) == (200, 160, 140)
+        # Striped frozen face should average out instead of staying pure 245
+        assert blur_im.getpixel((460, 250))[0] < 210
+
+    # Also verify reverse direction (frozen on right, regen on left)
+    res_rev = mcc.prepare_half_canvas_regen_pass(canvas, right_face, left_face)
+    assert res_rev is not None
+    _, mask_l_rev, _, _ = res_rev
+    assert mask_l_rev.getpixel((450, 250)) == 255
+    assert mask_l_rev.getpixel((850, 250)) == 0
+
+
+def test_stage1_anchor_and_half_canvas_target_prompts_preserve_active_trigger_only():
+    mila = {"name": "Mila", "lora": "mila.safetensors", "trigger": "milamuse", "description": "blonde woman"}
+    lana = {"name": "Lana", "lora": "lana.safetensors", "trigger": "lanamuse", "description": "brunette woman"}
+    prompt = "milamuse on the left and lanamuse on the right in a candlelit lounge"
+    p1 = mcc.build_stage1_anchor_prompt(prompt, mila, [mila, lana])
+    assert "milamuse" in p1.lower()
+    assert "lanamuse" not in p1.lower()
+    p2 = mcc.build_half_canvas_target_prompt(lana, prompt, "lanamuse on the right", [mila, lana])
+    assert "lanamuse" in p2.lower()
+    assert "milamuse" not in p2.lower()

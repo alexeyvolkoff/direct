@@ -8646,11 +8646,22 @@ async def generate_krea2_image(
         except Exception:
             iso_denoise = 0.68
 
-        stage1_pos = _mcc.build_stage1_base_prompt(positive_text, char_lora_items)
+        # For 2-character duos, render Pass 1 with Character A's native LoRA so Character A
+        # is 100% pixel-exact & organic head-to-toe, then use Neighbor-Blind Half-Canvas
+        # Whole-Person Regeneration for Character B (falls back cleanly to cropped isolation
+        # if faces overlap vertically or when 3+ characters are present).
+        duo_anchor_char = char_lora_items[0] if len(char_lora_items) == 2 else None
+        if duo_anchor_char is not None:
+            stage1_pos = _mcc.build_stage1_anchor_prompt(positive_text, duo_anchor_char, char_lora_items)
+            stage1_loras = list(style_lora_chain) + [(duo_anchor_char["lora"], duo_anchor_char["strength"])]
+        else:
+            stage1_pos = _mcc.build_stage1_base_prompt(positive_text, char_lora_items)
+            stage1_loras = list(style_lora_chain)
+
         logging.info(
             f"[Krea2 MultiChar] Zero-bleed isolation ACTIVE for {len(char_lora_items)} characters "
-            f"({[c['name'] for c in char_lora_items]}), style_loras={[s[0] for s in style_lora_chain]}, "
-            f"denoise={iso_denoise}, size={width}x{height}"
+            f"({[c['name'] for c in char_lora_items]}), anchor={duo_anchor_char['name'] if duo_anchor_char else 'none'}, "
+            f"style_loras={[s[0] for s in style_lora_chain]}, denoise={iso_denoise}, size={width}x{height}"
         )
         await emit_generation_progress(
             "generating",
@@ -8661,7 +8672,7 @@ async def generate_krea2_image(
             pass_total=len(char_lora_items),
         )
         base_wf = _build_krea_isolation_wf(
-            stage_loras=style_lora_chain,
+            stage_loras=stage1_loras,
             stage_pos=stage1_pos,
             stage_neg=base_neg_for_krea,
             stage_seed=seed,
@@ -8708,10 +8719,109 @@ async def generate_krea2_image(
 
         applied_char_loras: list[tuple[str, float]] = []
         assignments_summary: list[dict] = []
+        used_half_canvas = False
 
-        if assignments:
+        if assignments and duo_anchor_char is not None and len(assignments) == 2:
+            # Identify which matched face belongs to anchor (already rendered natively in Pass 1!)
+            # and which belongs to Character B (to be regenerated whole-person via Half-Canvas!)
+            anchor_pair = next(
+                ((fd, ch, cl) for fd, ch, cl in assignments if ch.get("lora") == duo_anchor_char.get("lora")),
+                None,
+            )
+            target_pair = next(
+                ((fd, ch, cl) for fd, ch, cl in assignments if ch.get("lora") != duo_anchor_char.get("lora")),
+                None,
+            )
+            if anchor_pair and target_pair:
+                anchor_fd, anchor_ch, _ = anchor_pair
+                target_fd, target_ch, target_clause = target_pair
+                hc_inputs = _mcc.prepare_half_canvas_regen_pass(
+                    working_pil,
+                    anchor_fd["bbox"],
+                    target_fd["bbox"],
+                )
+                if hc_inputs is not None:
+                    blur_png_bytes, half_mask_l, half_mask_png_bytes, split_x = hc_inputs
+                    logging.info(
+                        f"[Krea2 MultiChar] Half-Canvas Whole-Person mode ACTIVE: "
+                        f"frozen={anchor_ch['name']} bbox={anchor_fd['bbox']}, "
+                        f"regen={target_ch['name']} bbox={target_fd['bbox']}, split_x={split_x}"
+                    )
+                    await emit_generation_progress(
+                        "generating",
+                        phase="multi_char_face",
+                        step=0,
+                        total_steps=int(steps),
+                        char_name=target_ch["name"],
+                        pass_index=2,
+                        pass_total=2,
+                    )
+                    up_blur_name = await upload_reference_image_to_comfy(
+                        blur_png_bytes,
+                        filename=f"krea_mc_hc_blur_{uuid.uuid4().hex[:8]}.png",
+                    )
+                    up_hmask_name = await upload_reference_image_to_comfy(
+                        half_mask_png_bytes,
+                        filename=f"krea_mc_hc_mask_{uuid.uuid4().hex[:8]}.png",
+                    )
+                    if up_blur_name and up_hmask_name:
+                        hc_pos = _mcc.build_half_canvas_target_prompt(
+                            target_ch,
+                            clean_user_prompt or positive_text,
+                            target_clause,
+                            char_lora_items,
+                        )
+                        hc_neg = _mcc.build_face_pass_negative(base_neg_for_krea, target_ch, hc_pos)
+                        hc_denoise = round(max(0.84, min(0.92, float(sliders.get("half_canvas_denoise", 0.88)))), 2)
+                        hc_wf = _build_krea_isolation_wf(
+                            stage_loras=style_lora_chain + [(target_ch["lora"], target_ch["strength"])],
+                            stage_pos=hc_pos,
+                            stage_neg=hc_neg,
+                            stage_seed=int(seed) + 41,
+                            inpaint_img_name=up_blur_name,
+                            inpaint_mask_name=up_hmask_name,
+                            stage_denoise=hc_denoise,
+                            suppress_saving=False,
+                            progress_extra={
+                                "phase": "multi_char_face",
+                                "char_name": target_ch["name"],
+                                "pass_index": 2,
+                                "pass_total": 2,
+                            },
+                        )
+                        try:
+                            hc_img_bytes, _ = await generate_image_workflow(hc_wf)
+                        except Exception as hc_err:
+                            logging.warning(f"[Krea2 MultiChar] Half-Canvas pass failed, falling back: {hc_err}")
+                            hc_img_bytes = None
+                        if hc_img_bytes:
+                            working_pil = _mcc.composite_inpainted_face(working_pil, hc_img_bytes, half_mask_l)
+                            applied_char_loras.append((anchor_ch["lora"], anchor_ch["strength"]))
+                            applied_char_loras.append((target_ch["lora"], target_ch["strength"]))
+                            for fd_i, ch_i, _ in assignments:
+                                assignments_summary.append({
+                                    "name": ch_i["name"],
+                                    "lora": ch_i["lora"],
+                                    "strength": ch_i["strength"],
+                                    "bbox": fd_i["bbox"],
+                                    "gender": fd_i.get("gender"),
+                                })
+                            used_half_canvas = True
+
+        if assignments and not used_half_canvas:
             all_assigned_bboxes = [fd["bbox"] for fd, _, _ in assignments if fd.get("bbox")]
             for pass_idx, (face_dict, char_info, local_clause) in enumerate(assignments, 1):
+                if duo_anchor_char is not None and char_info.get("lora") == duo_anchor_char.get("lora"):
+                    # Anchor already rendered natively in Pass 1 — preserve pixel-exact!
+                    applied_char_loras.append((char_info["lora"], char_info["strength"]))
+                    assignments_summary.append({
+                        "name": char_info["name"],
+                        "lora": char_info["lora"],
+                        "strength": char_info["strength"],
+                        "bbox": face_dict["bbox"],
+                        "gender": face_dict.get("gender"),
+                    })
+                    continue
                 is_last_pass = (pass_idx == len(assignments))
                 await emit_generation_progress(
                     "generating",
