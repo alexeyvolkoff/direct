@@ -373,15 +373,11 @@ def _is_owner_request(request: Request) -> bool:
     except Exception:
         pass
 
-    role = (request.headers.get("X-OMD-Caller-Role") or "").strip().lower()
-    if role == "owner":
-        return True
-    if role in ("guest", "shared"):
+    try:
+        import api as _api_mod
+        return bool(_api_mod.require_node_owner(request, None))
+    except Exception:
         return False
-    client_host = request.client.host if request.client else ""
-    if client_host in ("127.0.0.1", "::1", "localhost"):
-        return True
-    return False
 
 
 def _require_owner_or_404(request: Request) -> None:

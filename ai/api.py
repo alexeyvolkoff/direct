@@ -2243,7 +2243,7 @@ async def _build_ctx_from_request(request: Request):
         omd_key  = omd_key,
     )
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     return ctx
 
 
@@ -2413,8 +2413,18 @@ def trusted_private_access(request: Request, ctx: user_context.UserContext | Non
     pm = request.headers.get("X-OMD-Private-Mode")
     caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     did_paired = is_did_paired(caller_did) if caller_did else False
+    owner_validated = validated_node_owner(ctx)
     _log_fn = logging.debug if request.url.path == "/push/inbox" else logging.info
     _log_fn(f"[trusted_private_access] path={request.url.path} role={role!r} pm={pm!r} did={caller_did[:16] if caller_did else 'none'} paired={did_paired} ctx_user={getattr(ctx, 'user_id', None)!r}")
+
+    # 0. Hard security boundary: an unpaired guest DID or non-owner user_id (e.g. user_*, web_*)
+    # can NEVER escalate to node-owner private access, even if an upstream proxy/header
+    # sets X-OMD-Caller-Role: owner or X-OMD-Private-Mode: 1.
+    if caller_did and not did_paired and not owner_validated:
+        return False
+    ctx_uid = (getattr(ctx, "user_id", "") or "").strip() if ctx is not None else ""
+    if ctx_uid and ctx_uid not in ("anonymous", "system") and not did_paired and not owner_validated:
+        return False
 
     # 1. Если роль owner (от ноды) или DID спарен на самой ноде — прямой доступ владельца
     if role == "owner" or did_paired:
@@ -2434,7 +2444,7 @@ def trusted_private_access(request: Request, ctx: user_context.UserContext | Non
     if is_private_mode(request, ctx):
         return True
 
-    return validated_node_owner(ctx)
+    return owner_validated
 
 
 def require_node_owner(request: Request, ctx: user_context.UserContext | None) -> bool:
@@ -2444,7 +2454,11 @@ def require_node_owner(request: Request, ctx: user_context.UserContext | None) -
         return False
     caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     did_paired = is_did_paired(caller_did) if caller_did else False
-    if caller_did and not did_paired and not validated_node_owner(ctx):
+    owner_validated = validated_node_owner(ctx)
+    if caller_did and not did_paired and not owner_validated:
+        return False
+    ctx_uid = (getattr(ctx, "user_id", "") or "").strip() if ctx is not None else ""
+    if ctx_uid and ctx_uid not in ("anonymous", "system") and not did_paired and not owner_validated:
         return False
     if role == "owner" or did_paired:
         return True
@@ -2452,20 +2466,28 @@ def require_node_owner(request: Request, ctx: user_context.UserContext | None) -
     if client_host in ("127.0.0.1", "::1", "localhost"):
         if request.headers.get("x-client") == "svar" or request.headers.get("X-OMD-Private-Mode") == "1":
             return True
-    return validated_node_owner(ctx)
+    return owner_validated
 
 
-def trusted_owner_access(request: Request) -> bool:
+def trusted_owner_access(request: Request, ctx: user_context.UserContext | None = None) -> bool:
     """Вызывающий — ВЛАДЕЛЕЦ ноды по доверенным заголовкам туннеля
-    (role=owner, или DID, спаренный на самой ноде)."""
+    (role=owner, или DID, спаренный на самой ноде).
+    Никогда не доверяет role=owner для неспаренного DID или гостевого user_id."""
     role = trusted_caller_role(request)
-    if role == "owner":
-        return True
     if role in ("guest", "shared"):
         return False
     caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
-    if caller_did:
-        return is_did_paired(caller_did)
+    did_paired = is_did_paired(caller_did) if caller_did else False
+    owner_validated = validated_node_owner(ctx) if ctx is not None else False
+    if caller_did and not did_paired and not owner_validated:
+        return False
+    ctx_uid = (getattr(ctx, "user_id", "") or "").strip() if ctx is not None else ""
+    if ctx_uid and ctx_uid not in ("anonymous", "system") and not did_paired and not owner_validated:
+        return False
+    if did_paired or owner_validated:
+        return True
+    if role == "owner":
+        return True
     return False
 
 
@@ -3403,7 +3425,7 @@ async def get_horde_models():
 async def get_loras(request: Request, mode: str | None = Query(None), omd_key: str | None = Depends(get_omd_key)):
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     effective_mode = mode if (ctx.private_mode or ctx.trusted_owner) else "work"
     return core_service.get_available_loras(ctx, mode=effective_mode)
 
@@ -4276,7 +4298,7 @@ async def chat_endpoint(request: Request, data: ChatInput):
     agentic_tunnel.note_request(request, omd_key=data.omd_key, settings_payload=data.settings)
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     ctx.mcp_keys = data.mcp_keys or (data.settings.get("mcp_keys") if isinstance(data.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
     if data.settings:
         clean_settings = dict(data.settings)
@@ -4475,7 +4497,7 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
     chat = chat or "default"
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     ctx.device_push = device_push
     ctx.device_fs = device_fs
     ctx.mcp_keys = mcp_keys or (provided_settings.get("mcp_keys") if provided_settings else {}) or {}
@@ -5271,7 +5293,7 @@ async def recognize_endpoint(
     chat = chat or "default"
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if settings:
         try:
             provided_settings = json.loads(settings)
@@ -5346,7 +5368,7 @@ async def generate_character_image(request: Request, data: GenerateInput):
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -5406,7 +5428,7 @@ async def generate_general_image(request: Request, data: GenerateInput):
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -5456,7 +5478,7 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -5690,7 +5712,7 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
 
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     is_privileged = bool(ctx.trusted_owner or ctx.private_mode)
     client_key = _booth_client_key(request, data.omd_key)
 
@@ -5866,7 +5888,7 @@ async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerate
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -6072,7 +6094,7 @@ async def _run_civitai_lora_search(
 ) -> dict:
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if isinstance(settings, dict):
         ctx.settings.update({k: v for k, v in settings.items() if v is not None})
     req_settings_mcp = settings.get("mcp_keys") if isinstance(settings, dict) else None
@@ -6174,7 +6196,7 @@ async def prefetch_horde_civitai_loras_endpoint(
     eff_key = data.omd_key or header_omd_key
     ctx = get_ctx(eff_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if isinstance(data.settings, dict):
         ctx.settings.update({k: v for k, v in data.settings.items() if v is not None})
     req_settings_mcp = data.settings.get("mcp_keys") if isinstance(data.settings, dict) else None
@@ -6240,7 +6262,7 @@ async def generate_persona_endpoint(request: Request, data: PersonaGenerateInput
     import random, base64
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     req_settings_mcp = data.settings.get("mcp_keys") if isinstance(data.settings, dict) else None
     ctx.mcp_keys = data.mcp_keys or req_settings_mcp or (ctx.settings.get("mcp_keys") if isinstance(ctx.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
 
@@ -6690,7 +6712,7 @@ async def get_personas_endpoint(request: Request, omd_key: str | None = Depends(
     """Возвращает список доступных персон. Персоны с диска ноды видны только владельцу ноды."""
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     is_owner = _is_persona_disk_owner(request, ctx)
     disk_personas = core_service.load_personas_from_disk(ctx) if is_owner else []
 
@@ -6720,7 +6742,7 @@ async def save_persona_endpoint(request: Request, data: dict):
     omd_key = data.get("omd_key")
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
 
     is_owner = _is_persona_disk_owner(request, ctx)
 
@@ -6746,7 +6768,7 @@ async def delete_persona_endpoint(request: Request, persona_id: str, omd_key: st
         raise HTTPException(status_code=400, detail="Invalid persona_id")
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if not _is_persona_disk_owner(request, ctx):
         logging.info(f"[Personas] Rejecting delete on AI node: not owner (user='{ctx.user_id}')")
         return {"status": "ok", "deleted": False, "reason": "not_owner"}
@@ -6761,7 +6783,7 @@ async def get_persona_avatar_endpoint(request: Request, persona_id: str, omd_key
         raise HTTPException(status_code=400, detail="Invalid persona_id")
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if _is_persona_disk_owner(request, ctx):
         dirs = core_service.get_personas_dirs(ctx)
         for p_dir in dirs:
@@ -6941,7 +6963,7 @@ def _build_krea_ctx(request: Request, data=None):
     effective_key = (getattr(data, "omd_key", "") if data else "") or request.headers.get("Token", "") or request.query_params.get("omd_key", "")
     ctx = get_ctx(effective_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     explicit_settings = getattr(data, "settings", None) if data else None
     if explicit_settings:
         ctx.settings.update(explicit_settings)
@@ -7484,7 +7506,7 @@ async def story_compose_endpoint(request: Request, data: StoryComposeInput):
     """Composes an illustrated Markdown story (Readme.md) from photo/video facts on the active AI node."""
     ctx = get_ctx(data.omd_key or "")
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings and isinstance(data.settings, dict):
         ctx.settings.update(data.settings)
     _apply_request_ai_headers(request, ctx, data.settings)
@@ -7507,7 +7529,7 @@ async def krea_list_stories_endpoint(request: Request, omd_key: str | None = Dep
     """Lists saved story projects on the AI node (for Node Owner)."""
     ctx = get_ctx(omd_key or "")
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     is_owner = False
     try:
         is_owner = (
@@ -7532,7 +7554,7 @@ async def generate_character_image_prompt(request: Request, data: GenerateInput)
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -7553,7 +7575,7 @@ async def generate_general_image_prompt(request: Request, data: GenerateInput):
     data.chat = data.chat or "default"
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -7579,7 +7601,7 @@ async def generate_random_prompt_endpoint(
     effective_key = data.omd_key or omd_key or ""
     ctx = get_ctx(effective_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if data.settings:
         ctx.settings.update(data.settings)
     _apply_request_ai_headers(request, ctx, data.settings)
@@ -8153,7 +8175,7 @@ async def _is_voice_privileged_user(request: Request, omd_key: str | None = None
         return True
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     if ctx.private_mode or ctx.trusted_owner or validated_node_owner(ctx):
         return True
     try:
@@ -8493,7 +8515,7 @@ def _resolve_push_caller_owner(request: Request, omd_key: str = "") -> tuple[use
     eff_key = (omd_key or "").strip() or (_extract_omd_key(request) or "").strip()
     ctx = get_ctx(eff_key)
     ctx.private_mode = trusted_private_access(request, ctx)
-    ctx.trusted_owner = trusted_owner_access(request)
+    ctx.trusted_owner = trusted_owner_access(request, ctx)
     is_owner = False
     try:
         is_owner = bool(
