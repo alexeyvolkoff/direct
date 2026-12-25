@@ -9835,11 +9835,12 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
                         return {}
                     return (await r.json()).get(cls_name) or {}
 
-            unet_info, lora_info, clip_info, vae_info, i2v_info, save_info = await asyncio.gather(
+            unet_info, lora_info, clip_info, vae_info, crisp_vae_info, i2v_info, save_info = await asyncio.gather(
                 _fetch_info("UNETLoader"),
                 _fetch_info("LoraLoaderModelOnly"),
                 _fetch_info("CLIPLoader"),
                 _fetch_info("VAELoader"),
+                _fetch_info("MiniMaxH3CrispVAELoader"),
                 _fetch_info("MiniMaxH3ImageToVideo"),
                 _fetch_info("SaveVideo"),
             )
@@ -9862,6 +9863,7 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
     loras = _choices(lora_info, "lora_name")
     clips = _choices(clip_info, "clip_name")
     vaes = _choices(vae_info, "vae_name")
+    crisp_vaes = _choices(crisp_vae_info, "vae_name") if crisp_vae_info else []
 
     unet_bf16 = next(
         (u for u in unets if u.lower() == "minimax_h3_fl2va_pruned_bf16.safetensors"),
@@ -9890,6 +9892,15 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
     video_vae = next(
         (v for v in vaes if v.lower() == "minimax_h3_video_vae_fp16.safetensors"),
         next((v for v in vaes if "minimax_h3_video_vae" in v.lower()), ""),
+    )
+    # Prefer all-in-one MiniMax-H3 CrispVAE (encoder + crisp decoder) when ComfyUI-H3-CrispVAE is installed.
+    # Strictly require `_enc_` files so I2V / FL2V / Ref2V / Extend encoding works identically to stock H3 VAE.
+    crisp_video_vae = next(
+        (v for v in crisp_vaes if v.lower() == "minimax_h3_crispvae_enc_int8_convrot.safetensors"),
+        next(
+            (v for v in crisp_vaes if v.lower() == "minimax_h3_crispvae_enc_bf16.safetensors"),
+            next((v for v in crisp_vaes if "crispvae_enc" in v.lower() and "h3" in v.lower()), ""),
+        ),
     )
     audio_vae = next(
         (v for v in vaes if v.lower() == "minimax_h3_audio_vae_fp32.safetensors"),
@@ -9923,7 +9934,7 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         next((l for l in loras if "dr34ml4y" in l.lower() and "h3" in l.lower()), ""),
     )
 
-    if not (unet_bf16 and clip_h3 and video_vae and audio_vae and (lora_8step or lora_4step)):
+    if not (unet_bf16 and clip_h3 and (crisp_video_vae or video_vae) and audio_vae and (lora_8step or lora_4step)):
         _local_h3_strataring_assets_cache["assets"] = {}
         return None
 
@@ -9933,6 +9944,7 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         "unet_fun_hybrid": unet_fun_hybrid,
         "clip": clip_h3,
         "video_vae": video_vae,
+        "crisp_video_vae": crisp_video_vae,
         "audio_vae": audio_vae,
         "lora_8step": lora_8step,
         "lora_8step_mixed": lora_8step_mixed,
@@ -10194,12 +10206,20 @@ async def _generate_video_via_local_strataring_bf16(
             "device": "default",
         },
     }
-    wf["4"] = {
-        "class_type": "VAELoader",
-        "inputs": {
-            "vae_name": assets["video_vae"],
-        },
-    }
+    if assets.get("crisp_video_vae"):
+        wf["4"] = {
+            "class_type": "MiniMaxH3CrispVAELoader",
+            "inputs": {
+                "vae_name": assets["crisp_video_vae"],
+            },
+        }
+    else:
+        wf["4"] = {
+            "class_type": "VAELoader",
+            "inputs": {
+                "vae_name": assets["video_vae"],
+            },
+        }
     wf["5"] = {
         "class_type": "VAELoader",
         "inputs": {
@@ -10413,7 +10433,7 @@ async def _generate_video_via_local_strataring_bf16(
     logging.info(
         f"[MiniMax-H3 StrataRing] Launching {'Ref2VA' if use_ref2va else 'FL2VA'}{ext_tag} {width}x{height}, "
         f"{total_frames} frames (~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, sampler={sampler_name}, shift={shift_video}/{shift_audio}, "
-        f"unet={unet_name}, lora={turbo_lora or 'baked'}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
+        f"unet={unet_name}, vae={assets.get('crisp_video_vae') or assets.get('video_vae')}, lora={turbo_lora or 'baked'}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
     )
     t0 = time.time()
     try:
