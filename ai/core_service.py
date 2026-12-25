@@ -8772,7 +8772,7 @@ async def generate_krea2_image(
                             char_lora_items,
                         )
                         hc_neg = _mcc.build_face_pass_negative(base_neg_for_krea, target_ch, hc_pos)
-                        hc_denoise = round(max(0.84, min(0.92, float(sliders.get("half_canvas_denoise", 0.88)))), 2)
+                        hc_denoise = round(max(0.74, min(0.88, float(sliders.get("half_canvas_denoise", 0.79)))), 2)
                         hc_wf = _build_krea_isolation_wf(
                             stage_loras=style_lora_chain + [(target_ch["lora"], target_ch["strength"])],
                             stage_pos=hc_pos,
