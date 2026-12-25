@@ -25,7 +25,7 @@
   import { aiNodeStore, refreshPublicAiNode, setAiNodeChoice, acceptPublicAiAgreement, applyRemotePublicAiAck, publicAiAckPayload, AI_NODE_MODE_AUTO, AI_NODE_MODE_PUBLIC, AI_NODE_MODE_HORDE, AI_NODE_MODE_CUSTOM, AI_MODE_LOCAL, AI_MODE_HYBRID, AI_MODE_HORDE, AI_MODE_AGENTIC, isVirtualAiNodeChoice, setAiMode, setInferenceNode, addCustomAiNode, removeCustomAiNode, mergeCustomAiNodes, connectGuestAiNode } from "../lib/ai-node.js";
   import { get as getStoreValue } from "svelte/store";
   import { parseStoragePath, formatStoragePath, persistStoragePath, DEFAULT_STORAGE_PATH, getLocalDevice } from "../lib/storage-path.js";
-  import { DEFAULT_JUNE_SYSTEM_PROMPT, DEFAULT_JUNE_FUN_PROMPT, blobToDataUrl } from "../lib/assistant-defaults.js";
+  import { DEFAULT_JUNE_SYSTEM_PROMPT, DEFAULT_JUNE_FUN_PROMPT, blobToDataUrl, compressAvatarDataUrl } from "../lib/assistant-defaults.js";
   import {
     isNativeApp,
     isWebPushSupported,
@@ -1696,20 +1696,10 @@
         }
       }
 
-      // Persist defaults to GunDB / chat store if this is a fresh user
-      if (key && (assistantPersonality || assistantAvatarUrl)) {
-        try {
-          const store = getChatStore(key);
-          await store.updateAssistantSettings({
-            assistant_name: assistantName,
-            title: assistantTitle,
-            system_prompt: assistantPersonality,
-            fun_system_prompt: assistantFunPrompt,
-            assistant_appearance: assistantAppearance,
-            ...(assistantAvatarUrl ? { assistant_avatar: assistantAvatarUrl, avatar_source: "node" } : {})
-          });
-        } catch (_) {}
-      }
+      // NOTE: Do NOT write fallback June defaults back into GunDB here.
+      // Writing defaults on load can overwrite a user's saved persona when a new
+      // tab opens before GunDB relay finishes syncing. Defaults stay in-memory
+      // until the user explicitly saves or imports a character.
       if (!assistantUserName) {
         assistantUserName =
           identity?.profile?.name ||
@@ -1802,12 +1792,16 @@
         horde_api_key: hordeApiKey,
         horde_model: hordeModel,
         custom_ai_nodes: JSON.stringify($aiNodeStore?.customNodes || []),
+        user_customized: true,
       };
       if (assistantFirstMessage) {
         updatePayload.first_message = assistantFirstMessage;
       }
       if (assistantAvatarUrl && assistantAvatarUrl.startsWith("data:image/")) {
-        updatePayload.assistant_avatar = assistantAvatarUrl;
+        const compactAvatar = await compressAvatarDataUrl(assistantAvatarUrl, 256, 0.85);
+        assistantAvatarUrl = compactAvatar;
+        updatePayload.assistant_avatar = compactAvatar;
+        updatePayload.avatar_source = "custom";
       } else {
         updatePayload.assistant_avatar = "";
         updatePayload.avatar_source = "default";
@@ -2095,7 +2089,7 @@
         assistantFirstMessage = charFirstMes;
       }
       if (dataUrl) {
-        assistantAvatarUrl = dataUrl;
+        assistantAvatarUrl = await compressAvatarDataUrl(dataUrl, 256, 0.85);
       }
 
       await saveAssistantConfig();

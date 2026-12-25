@@ -1336,39 +1336,98 @@ export class ChatStore {
     }));
   }
 
+  _settingsTimestampMs(obj) {
+    if (!obj || typeof obj !== "object") return 0;
+    const raw = obj.updated || obj.updated_at || "";
+    const ts = Date.parse(raw);
+    return Number.isFinite(ts) ? ts : 0;
+  }
+
+  _preferLocalOverRemoteSettings(remote, local) {
+    if (!local || typeof local !== "object") return false;
+    if (!remote || typeof remote !== "object") return true;
+    const localCustom = Boolean(local.user_customized || (local.assistant_name && local.assistant_name !== "June"));
+    const remoteCustom = Boolean(remote.user_customized || (remote.assistant_name && remote.assistant_name !== "June"));
+    const localTs = this._settingsTimestampMs(local);
+    const remoteTs = this._settingsTimestampMs(remote);
+    if (localCustom && !remoteCustom && localTs >= remoteTs) {
+      return true;
+    }
+    if (localTs > 0 && remoteTs > 0 && localTs > remoteTs) {
+      return true;
+    }
+    return false;
+  }
+
+  async _pushEncryptedSettingsToGun(merged) {
+    if (!this.gun || !this.tokenHash || !merged) return;
+    try {
+      await this.ready;
+      const encrypted = await this.crypto.encrypt(merged);
+      const node = this.gun.get("settings_" + this.tokenHash).get("current");
+      return await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), 3000);
+        try {
+          node.put(encrypted, (ack) => {
+            clearTimeout(timer);
+            if (ack && ack.err) {
+              console.warn("[chat-store] _pushEncryptedSettingsToGun ack notice:", ack.err);
+              resolve(false);
+              return;
+            }
+            resolve(true);
+          });
+        } catch (err) {
+          clearTimeout(timer);
+          resolve(false);
+        }
+      });
+    } catch (_) {
+      return false;
+    }
+  }
+
   async getAssistantSettings() {
     await this.ready;
     const local = this._readSettingsLocal();
     const chain = this.gun.get("settings_" + this.tokenHash).get("current");
-    // GunDB-реплика (relay) может отвечать с задержкой при перезагрузке страницы.
-    // Если есть локальная копия из localStorage — пробуем GunDB с коротким таймаутом,
-    // а при задержке мгновенно отдаём локальную копию.
-    const timeoutMs = local ? 1200 : GUN_GET_TIMEOUT;
+    // GunDB relay may respond with slight latency on a fresh tab or reload.
+    // When local mirror exists, wait briefly for relay; otherwise wait longer for cold start.
+    const timeoutMs = local ? 1500 : GUN_GET_TIMEOUT;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const raw = await getWithTimeout(chain, timeoutMs);
         if (raw) {
           let clean = { ...raw };
           delete clean._;
+          let candidate = clean;
           if (clean.encrypted && clean.ciphertext) {
             try {
               const decrypted = await this.crypto.decrypt(clean);
               if (decrypted && typeof decrypted === "object") {
-                this._writeSettingsLocal(decrypted);
-                return decrypted;
+                candidate = decrypted;
               }
             } catch (e) {
               console.warn("[chat-store] decrypt settings failed:", e);
+              candidate = null;
             }
           }
-          this._writeSettingsLocal(clean);
-          return clean;
+          if (candidate && typeof candidate === "object") {
+            if (this._preferLocalOverRemoteSettings(candidate, local)) {
+              // Local mirror is newer (or user-customized vs stale remote defaults) — re-sync to relay
+              this._pushEncryptedSettingsToGun(local).catch(() => {});
+              return local;
+            }
+            this._writeSettingsLocal(candidate);
+            return candidate;
+          }
         }
       } catch (e) {
         console.warn("[chat-store] getAssistantSettings attempt failed:", e);
       }
       if (local && attempt === 0) {
-        // Локальная копия есть — отдаём немедленно, не задерживая рендеринг страницы
+        // Local mirror is available — return immediately and ensure relay has it
+        this._pushEncryptedSettingsToGun(local).catch(() => {});
         return local;
       }
     }
@@ -1383,20 +1442,47 @@ export class ChatStore {
       if (!val) return;
       let clean = { ...val };
       delete clean._;
+      let candidate = clean;
       if (clean.encrypted && clean.ciphertext) {
         try {
           const decrypted = await this.crypto.decrypt(clean);
           if (decrypted && typeof decrypted === "object") {
-            this._writeSettingsLocal(decrypted);
-            callback(decrypted);
+            candidate = decrypted;
+          } else {
             return;
           }
-        } catch (e) {}
+        } catch (e) {
+          return;
+        }
       }
-      callback(clean);
+      const local = this._readSettingsLocal();
+      if (this._preferLocalOverRemoteSettings(candidate, local)) {
+        return;
+      }
+      this._writeSettingsLocal(candidate);
+      callback(candidate);
     });
+
+    // Instant cross-tab synchronization via browser localStorage 'storage' event
+    const localKey = this._settingsLocalKey();
+    const onStorage = (ev) => {
+      if (!ev || ev.key !== localKey || !ev.newValue) return;
+      try {
+        const parsed = JSON.parse(ev.newValue);
+        if (parsed && typeof parsed === "object") {
+          callback(parsed);
+        }
+      } catch (_) {}
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", onStorage);
+    }
+
     return () => {
       try { chain.off(); } catch (e) {}
+      if (typeof window !== "undefined") {
+        window.removeEventListener("storage", onStorage);
+      }
     };
   }
 
@@ -1427,7 +1513,7 @@ export class ChatStore {
   async updateAssistantSettings(settings) {
     await this.ready;
     if (!this.gun || !this.tokenHash) throw new Error("GunDB store not initialized");
-    const existing = (await this.getAssistantSettings()) || {};
+    const existing = this._readSettingsLocal() || (await this.getAssistantSettings()) || {};
     delete existing._id;
     delete existing.encrypted;
     delete existing.ciphertext;
@@ -1440,26 +1526,11 @@ export class ChatStore {
     }
     merged.updated = new Date().toISOString();
 
-    // Write to local cache immediately so UI and caller never lose changes
+    // Write to local cache immediately so other tabs (via storage event) and reloads never lose changes
     this._writeSettingsLocal(merged);
 
-    const encrypted = await this.crypto.encrypt(merged);
-    const node = this.gun.get("settings_" + this.tokenHash).get("current");
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(merged), 1000);
-      try {
-        node.put(encrypted, (ack) => {
-          clearTimeout(timer);
-          if (ack && ack.err) {
-            console.warn("[chat-store] updateAssistantSettings put ack notice:", ack.err);
-          }
-          resolve(merged);
-        });
-      } catch (err) {
-        clearTimeout(timer);
-        resolve(merged);
-      }
-    });
+    await this._pushEncryptedSettingsToGun(merged);
+    return merged;
   }
 
   onPromptsChanged(cb) {

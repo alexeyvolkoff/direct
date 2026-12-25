@@ -118,6 +118,7 @@ mobile/ios/capacitor-cordova-ios-plugins/
 ai/venv/
 venv/
 ai/config.ini
+ai/support_tickets.json
 ai/user_data/
 ai/memory_index/
 /memory_index/

@@ -3425,6 +3425,9 @@
       const defaultPrompt = (info && info.system_prompt) || DEFAULT_JUNE_SYSTEM_PROMPT;
       const defaultFun = (info && info.fun_system_prompt) || DEFAULT_JUNE_FUN_PROMPT;
       if (!assistantSettingsData?.system_prompt) {
+        // Keep June defaults strictly in memory; never overwrite the encrypted DID
+        // graph on load so a fresh tab cannot clobber a customized persona while
+        // GunDB relay is still syncing.
         assistantSettingsData = {
           ...(assistantSettingsData || {}),
           system_prompt: defaultPrompt,
@@ -3432,14 +3435,6 @@
           assistant_name: assistantName,
           title: assistantTitle,
         };
-        if (chatStore && typeof chatStore.updateAssistantSettings === "function") {
-          chatStore.updateAssistantSettings({
-            system_prompt: defaultPrompt,
-            fun_system_prompt: defaultFun,
-            assistant_name: assistantName,
-            title: assistantTitle,
-          }).catch(() => {});
-        }
       }
 
       // Load avatar blob if not already set from custom base64
@@ -3474,9 +3469,6 @@
               ...(assistantSettingsData || {}),
               assistant_avatar: dataUrl,
             };
-            if (chatStore && typeof chatStore.updateAssistantSettings === "function") {
-              chatStore.updateAssistantSettings({ assistant_avatar: dataUrl, avatar_source: "node" }).catch(() => {});
-            }
           }
         }
       }

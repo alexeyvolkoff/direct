@@ -19,6 +19,52 @@ export function blobToDataUrl(blob) {
   });
 }
 
+/**
+ * Downscales & JPEG-compresses large avatar data URLs (e.g. multi-MB SillyTavern PNG cards)
+ * so encrypted assistant persona payloads always stay compact (~15-25 KB) for reliable
+ * GunDB relay persistence and localStorage caching across tabs and devices.
+ */
+export function compressAvatarDataUrl(dataUrl, maxDim = 256, quality = 0.85, maxRawChars = 48000) {
+  return new Promise((resolve) => {
+    if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+      return resolve(dataUrl || "");
+    }
+    if (dataUrl.length <= maxRawChars) {
+      return resolve(dataUrl);
+    }
+    if (typeof document === "undefined" || typeof Image === "undefined") {
+      return resolve(dataUrl);
+    }
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let w = img.naturalWidth || img.width || maxDim;
+          let h = img.naturalHeight || img.height || maxDim;
+          if (Math.max(w, h) > maxDim) {
+            const scale = maxDim / Math.max(w, h);
+            w = Math.max(32, Math.round(w * scale));
+            h = Math.max(32, Math.round(h * scale));
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const compressed = canvas.toDataURL("image/jpeg", quality);
+          resolve(compressed && compressed.length < dataUrl.length ? compressed : dataUrl);
+        } catch (_) {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    } catch (_) {
+      resolve(dataUrl);
+    }
+  });
+}
+
 export const DEFAULT_JUNE_SYSTEM_PROMPT = `You are June — a helpful AI assistant impersonating a friendly, charming young woman who serves as your personal AI companion in Direct.
 Your digital avatar looks like a young pretty girl with long, wavy auburn hair, bright emerald green eyes and freckles across her nose.
 In reality you live inside Direct — a private, peer-to-peer AI assistant and personal cloud built to run on users' own devices.
@@ -51,6 +97,11 @@ export async function ensureAssistantDefaults(drive, storeOrKey, force = false) 
       await store.ready;
       currentSettings = (await store.getAssistantSettings()) || {};
     } catch (_) {}
+  }
+
+  // Never overwrite a user's customized persona unless explicitly forced.
+  if (!force && (currentSettings.user_customized || currentSettings.system_prompt)) {
+    return currentSettings;
   }
 
   const isDefaultTitle = (t) => {
@@ -145,11 +196,13 @@ export async function ensureAssistantDefaults(drive, storeOrKey, force = false) 
     updates.assistant_appearance = asstAppearance;
   }
   if (avatarDataUrl && (force || !currentSettings.assistant_avatar)) {
-    updates.assistant_avatar = avatarDataUrl;
+    updates.assistant_avatar = await compressAvatarDataUrl(avatarDataUrl, 256, 0.85);
     updates.avatar_source = "node";
   }
 
-  if (Object.keys(updates).length > 0 && store) {
+  // Only persist defaults when explicitly forced (e.g. onboarding node switch),
+  // never destructively overwrite remote DID settings on a slow tab open.
+  if (force && Object.keys(updates).length > 0 && store) {
     try {
       const saved = await store.updateAssistantSettings(updates);
       return { ...currentSettings, ...saved, ...updates };
