@@ -111,3 +111,34 @@ def test_custom_prompt_enrichment_fallback():
     assert "reference photo" in enriched.lower()
     assert "espresso on mars with a corgi" in enriched.lower()
     assert "sfw" in enriched.lower()
+
+
+def test_custom_prompt_enrichment_passes_prompt_placeholder_and_rejects_chatter():
+    import asyncio
+
+    captured = {}
+
+    class FakeCore:
+        async def generate_image_prompt(self, ctx, instruction, prompt, chat="booth"):
+            # Mirror core_service.generate_image_prompt formatting behavior
+            formatted = instruction.format(prompt=prompt)
+            captured["formatted"] = formatted
+            return (
+                "Medium-format editorial portrait of the exact person from the reference photo "
+                "relaxing inside a sleek cream-leather luxury private jet cabin high above sunlit clouds, "
+                "warm cabin lighting, tailored travel attire, 50mm f/1.4 photorealism."
+            )
+
+    res = asyncio.run(booth_service.enrich_custom_booth_prompt(None, "Put me into the luxury private jet", FakeCore()))
+    assert "Put me into the luxury private jet" in captured["formatted"]
+    assert "luxury private jet cabin" in res.lower()
+    assert "reference photo" in res.lower()
+
+    class ChattyCore:
+        async def generate_image_prompt(self, ctx, instruction, prompt, chat="booth"):
+            return "Please provide the reference photo and your idea so I can generate the professional prompt for you."
+
+    res_fb = asyncio.run(booth_service.enrich_custom_booth_prompt(None, "Put me into the luxury private jet", ChattyCore()))
+    assert "please provide" not in res_fb.lower()
+    assert "put me into the luxury private jet" in res_fb.lower()
+    assert "completely new environment" in res_fb.lower()

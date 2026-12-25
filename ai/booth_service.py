@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 from typing import Any
 
@@ -97,15 +98,46 @@ def pick_mystery_companion(
     return dict(chooser.choice(pool))
 
 
+_META_CHATTER_RE = re.compile(
+    r"(?:please\s+provide|provide\s+the\s+reference|upload\s+(?:a|the|your)\s+(?:photo|image)|"
+    r"share\s+your\s+idea|tell\s+me\s+what\s+you|could\s+you\s+(?:provide|share|clarify)|"
+    r"i\s+(?:cannot|can't|am\s+unable\s+to)|as\s+an\s+ai|i'm\s+sorry|sorry,\s+i|"
+    r"ready\s+to\s+(?:generate|create)|waiting\s+for\s+your)",
+    re.IGNORECASE,
+)
+
+
+def _clean_and_validate_enriched_prompt(raw: str) -> str:
+    """Clean LLM output and reject meta-chatter / non-prompt replies."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    # Extract Image: / Prompt: line if the LLM returned Title/Image format
+    m_img = re.search(r"(?:^|\n)\s*(?:image|prompt)\s*:\s*(.+)", text, flags=re.IGNORECASE | re.DOTALL)
+    if m_img:
+        text = m_img.group(1).strip()
+    # Strip markdown fences or surrounding quotes
+    text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text).strip()
+    text = " ".join(text.strip().strip('"').strip("'").split())
+    if len(text) < 35:
+        return ""
+    if _META_CHATTER_RE.search(text):
+        return ""
+    if text.endswith("?") and len(text) < 180:
+        return ""
+    return text
+
+
 def build_enriched_custom_prompt_fallback(user_idea: str) -> str:
     """Deterministic photorealistic Krea 2 Identity Edit enrichment fallback."""
     clean = " ".join(str(user_idea or "").strip().split())[:360]
     if not clean:
         raise ValueError("Please describe your idea first")
     return (
-        f"Photorealistic medium-format editorial photograph of the exact person from the reference photo, "
-        f"{clean}, keeping the person's exact facial likeness, natural expression, and authentic skin texture, "
-        f"cinematic natural lighting, rich environmental depth and crisp 85mm f/1.4 optical detail, "
+        f"Photorealistic medium-format editorial photograph placing the exact person from the reference photo "
+        f"into a completely new environment: {clean}. Replace the original background, setting, wardrobe, and lighting "
+        f"entirely to match the new scene while keeping the person's exact facial likeness, natural expression, and "
+        f"authentic skin texture, rich atmospheric lighting and environmental depth, crisp 50mm f/1.4 optical realism, "
         f"100% SFW tasteful composition, no text, no watermark"
     )
 
@@ -116,27 +148,35 @@ async def enrich_custom_booth_prompt(ctx: Any, user_idea: str, core_service_mod:
     if not clean:
         raise ValueError("Please describe your idea first")
     if core_service_mod is not None and hasattr(core_service_mod, "generate_image_prompt"):
+        # IMPORTANT: core_service.generate_image_prompt formats `instruction` using `{prompt}`!
+        # Always include `{prompt}` here so the user's idea is never dropped.
         instruction = (
-            "You are a photo director for an AI Photobooth. Translate the user's idea to English if needed "
-            "and rewrite it into ONE vivid, photorealistic, strictly SFW medium-format photograph prompt (55-85 words) "
-            "featuring 'the exact person from the reference photo'. Preserve the user's core concept faithfully, "
-            "add natural lighting, wardrobe, atmosphere, and 85mm f/1.4 camera realism. Output ONLY the final prompt text, "
-            "no markdown, no quotes, no preamble."
+            "You are a photo director for an AI Photobooth. Translate the user's scene idea below to English if needed "
+            "and rewrite it into ONE vivid, photorealistic, strictly SFW medium-format photograph prompt (60-90 words) "
+            "featuring 'the exact person from the reference photo' placed completely inside the new scene. "
+            "Completely replace the original background, setting, pose, wardrobe, and lighting to vividly bring the "
+            "user's idea to life with rich environmental details, atmospheric lighting, and 50mm f/1.4 realism. "
+            "Never ask questions or request a photo. Output ONLY the final prompt text, no markdown, no quotes, no preamble.\n\n"
+            'User scene idea: "{prompt}"'
         )
         try:
             import asyncio
-            enriched = await asyncio.wait_for(
+            raw_enriched = await asyncio.wait_for(
                 core_service_mod.generate_image_prompt(ctx, instruction, clean, chat="booth"),
                 timeout=12.0,
             )
-            enriched = " ".join(str(enriched or "").strip().strip('"').strip("'").split())
-            if len(enriched) >= 30:
+            enriched = _clean_and_validate_enriched_prompt(raw_enriched)
+            if enriched:
                 if "reference photo" not in enriched.lower():
                     enriched = f"Photorealistic editorial portrait of the exact person from the reference photo, {enriched}"
+                logging.info(f"[Photobooth] Custom prompt enriched ({len(enriched)} chars): {enriched[:180]}")
                 return enriched[:900]
+            logging.warning(f"[Photobooth] Rejected non-prompt LLM response ({str(raw_enriched)[:120]!r}), using deterministic fallback")
         except Exception as e:
             logging.info(f"[Photobooth] LLM prompt enrichment skipped (using instant template): {e}")
-    return build_enriched_custom_prompt_fallback(clean)
+    fallback = build_enriched_custom_prompt_fallback(clean)
+    logging.info(f"[Photobooth] Using fallback custom prompt ({len(fallback)} chars): {fallback[:180]}")
+    return fallback
 
 
 def get_booth_preset_by_id(preset_id: str) -> dict[str, Any] | None:
