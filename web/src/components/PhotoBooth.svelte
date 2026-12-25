@@ -1078,7 +1078,7 @@
     <section class="booth-studio-banner">
       <div>
         <strong>{$_("booth_studio_cta_title", {}, "Want custom prompts, 5s video reels & private GPU?")}</strong>
-        <p>{$_("booth_studio_cta_sub", {}, "Open the full Imagine Direct Studio — local-first, uncensored creative power.")}</p>
+        <p>{$_("booth_studio_cta_sub", {}, "Open the full Imagine Direct Studio — private, local-first creative power.")}</p>
       </div>
       <button type="button" class="booth-btn-secondary" on:click={openFullStudio}>
         {$_("booth_open_studio", {}, "Full Studio")} →

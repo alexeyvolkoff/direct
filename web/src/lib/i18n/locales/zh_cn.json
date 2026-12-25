@@ -2266,7 +2266,7 @@
   "booth_saved_toast": "照片已下载！",
   "booth_share_text": "使用 Direct 照相亭数秒生成 (imagine.direct)",
   "booth_studio_cta_title": "想要自定义提示词、5秒短视频与专属 GPU？",
-  "booth_studio_cta_sub": "打开完整 Imagine Direct Studio — 本地优先，自由创作。",
+  "booth_studio_cta_sub": "打开完整的 Imagine Direct Studio — 私密、本地优先的创作力量。",
   "booth_error_invalid_image": "请选择图片文件（JPG、PNG 或 WebP）。",
   "booth_error_empty": "未返回图片，请重试。",
   "booth_error_generic": "生成照片失败，请重试。",

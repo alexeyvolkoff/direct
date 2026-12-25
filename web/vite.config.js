@@ -222,6 +222,16 @@ function templateParserPlugin() {
 }
 
 export default defineConfig({
+  resolve: process.env.VITE_DISABLE_OTA === '1'
+    ? {
+        alias: [
+          {
+            find: /^.*\/ota-updater\.js$/,
+            replacement: path.resolve(process.cwd(), 'src/lib/ota-updater-noop.js'),
+          },
+        ],
+      }
+    : undefined,
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(buildInfo.version),
     'import.meta.env.VITE_WEB_BUILD_ID': JSON.stringify(webBuildId),

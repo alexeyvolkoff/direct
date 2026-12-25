@@ -2266,7 +2266,7 @@
   "booth_saved_toast": "照片已下載！",
   "booth_share_text": "使用 Direct 拍貼亭幾秒生成 (imagine.direct)",
   "booth_studio_cta_title": "想要自訂提示詞、5秒短片與專屬 GPU？",
-  "booth_studio_cta_sub": "開啟完整 Imagine Direct Studio — 本地優先，自由創作。",
+  "booth_studio_cta_sub": "開啟完整的 Imagine Direct Studio — 私密、本地優先的創作力量。",
   "booth_error_invalid_image": "請選擇圖片檔案（JPG、PNG 或 WebP）。",
   "booth_error_empty": "未回傳圖片，請重試。",
   "booth_error_generic": "無法生成照片，請重試。",

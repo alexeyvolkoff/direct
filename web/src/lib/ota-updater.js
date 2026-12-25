@@ -93,7 +93,7 @@ function updateStores(version, extra = {}) {
 // and prevent automatic rollback.
 // ═══════════════════════════════════════════════════════════════════════
 if (typeof window !== 'undefined') {
-  if (Capacitor.isNativePlatform()) {
+  if (Capacitor.isNativePlatform() && !isIosNative()) {
     CapacitorUpdater.notifyAppReady()
       .then(async () => {
         console.log('[OTA] notifyAppReady called successfully during initialization');

@@ -2272,7 +2272,7 @@
   "booth_saved_toast": "Photo downloaded!",
   "booth_share_text": "Made in seconds with Direct Photobooth (imagine.direct)",
   "booth_studio_cta_title": "Want custom prompts, 5s video reels & private GPU?",
-  "booth_studio_cta_sub": "Open the full Imagine Direct Studio — local-first, uncensored creative power.",
+  "booth_studio_cta_sub": "Open the full Imagine Direct Studio — private, local-first creative power.",
   "booth_error_invalid_image": "Please choose an image file (JPG, PNG, or WebP).",
   "booth_error_empty": "No image returned. Please try again.",
   "booth_error_generic": "Could not generate photo. Please try again.",

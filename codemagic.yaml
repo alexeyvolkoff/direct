@@ -35,6 +35,8 @@ workflows:
           RAW_NUM="${BUILD_NUMBER:-${PROJECT_BUILD_NUMBER:-0}}"
           if [ "$RAW_NUM" -lt 6000 ] 2>/dev/null; then BUILD_NUM=$((6000 + RAW_NUM)); else BUILD_NUM="$RAW_NUM"; fi
           export VITE_APP_VERSION="3.1.${BUILD_NUM}"
+          # Strip OTA updater code from iOS JS bundle (Guideline 2.5.2 compliance)
+          export VITE_DISABLE_OTA=1
           # No pre-compressed .gz siblings: they bloat the bundle and Android
           # AAPT2 (same dist) rejects them as duplicate resources.
           COMPRESS_ASSETS=0 npm run build
@@ -43,6 +45,16 @@ workflows:
           cd mobile
           npm install
           npx cap sync ios
+          node -e '
+            const fs = require("fs");
+            const p = "ios/App/App/capacitor.config.json";
+            const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
+            if (cfg.plugins) delete cfg.plugins.CapacitorUpdater;
+            if (Array.isArray(cfg.packageClassList)) {
+              cfg.packageClassList = cfg.packageClassList.filter(c => !/Updater/i.test(c));
+            }
+            fs.writeFileSync(p, JSON.stringify(cfg, null, "\t") + "\n");
+          '
       - name: Configure iOS version & build number
         script: |
           RAW_NUM="${BUILD_NUMBER:-${PROJECT_BUILD_NUMBER:-1}}"

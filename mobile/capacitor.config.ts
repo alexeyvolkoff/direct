@@ -8,6 +8,14 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https'
   },
+  ios: {
+    // Strictly exclude @capgo/capacitor-updater from iOS builds to comply
+    // with App Store Review Guideline 2.5.2 (no remote code/bundle updates).
+    includePlugins: [
+      '@capacitor-community/apple-sign-in',
+      '@capacitor/push-notifications',
+    ],
+  },
   plugins: {
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'alert'],
