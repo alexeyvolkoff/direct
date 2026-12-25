@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "Ste v režime Express SDXL. Odomknite Krea 2 a video MiniMax-H3 pripojením vlastného AI uzla alebo prenájmom GPU na Vast.ai.",
   "studio_byo_own_node": "Vlastný AI uzol",
   "studio_byo_vast_gpu": "Prenájom na Vast.ai",
-  "studio_byo_connect_node": "Pripojiť LinkID"
+  "studio_byo_connect_node": "Pripojiť LinkID",
+  "booth_regenerate": "Vygenerovať znova"
 }

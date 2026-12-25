@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "Express SDXL modundasınız. Kendi AI düğümünüzü bağlayarak veya Vast.ai'de GPU kiralayarak Krea 2 ve MiniMax-H3 Video'yu açın.",
   "studio_byo_own_node": "Kendi AI Düğümün",
   "studio_byo_vast_gpu": "Vast.ai'de Kirala",
-  "studio_byo_connect_node": "LinkID Bağla"
+  "studio_byo_connect_node": "LinkID Bağla",
+  "booth_regenerate": "Yeniden oluştur"
 }

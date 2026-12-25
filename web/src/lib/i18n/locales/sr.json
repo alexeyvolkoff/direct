@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "Тренутно сте у Express SDXL режиму. Откључајте Krea 2 и MiniMax-H3 видео повезивањем сопственог AI чвора или изнајмљивањем GPU-а на Vast.ai.",
   "studio_byo_own_node": "Сопствени AI чвор",
   "studio_byo_vast_gpu": "Изнајми на Vast.ai",
-  "studio_byo_connect_node": "Повежи LinkID"
+  "studio_byo_connect_node": "Повежи LinkID",
+  "booth_regenerate": "Поново генериши"
 }

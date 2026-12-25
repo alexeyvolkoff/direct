@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "אתם במצב Express SDXL. פתחו את Krea 2 ווידאו MiniMax-H3 על ידי חיבור צומת AI משלכם או השכרת GPU ב-Vast.ai.",
   "studio_byo_own_node": "צומת AI משלך",
   "studio_byo_vast_gpu": "השכרה ב-Vast.ai",
-  "studio_byo_connect_node": "חבר LinkID"
+  "studio_byo_connect_node": "חבר LinkID",
+  "booth_regenerate": "צור מחדש"
 }

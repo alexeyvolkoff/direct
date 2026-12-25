@@ -553,6 +553,11 @@
     showOriginalCompare = false;
     progressStage = "preparing";
     progressPercent = 12;
+    if (typeof document !== "undefined") {
+      setTimeout(() => {
+        document.querySelector(".booth-cta-bar")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 40);
+    }
 
     const fakeTick = setInterval(() => {
       if (progressPercent < 88) {
@@ -997,14 +1002,24 @@
             <button type="button" class="booth-btn-primary" on:click={shareResult}>
               {$_("booth_share", {}, "Share Photo")}
             </button>
-            {#if resultCompanion && (quota.unlimited || quota.remaining > 0)}
-              <button
-                type="button"
-                class="booth-btn-secondary"
-                on:click={() => { selectedPresetId = "mystery_companion"; generatePhoto(); }}
-              >
-                🎲 {$_("booth_roll_again", {}, "Roll Another Surprise")}
-              </button>
+            {#if quota.unlimited || quota.remaining > 0}
+              {#if resultCompanion || isMysterySelected}
+                <button
+                  type="button"
+                  class="booth-btn-secondary"
+                  on:click={() => { selectedPresetId = "mystery_companion"; generatePhoto(); }}
+                >
+                  🎲 {$_("booth_roll_again", {}, "Roll Another Surprise")}
+                </button>
+              {:else}
+                <button
+                  type="button"
+                  class="booth-btn-secondary"
+                  on:click={() => generatePhoto()}
+                >
+                  🔄 {$_("booth_regenerate", {}, "Regenerate")}
+                </button>
+              {/if}
             {/if}
             <button
               type="button"

@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "Je gebruikt Express SDXL. Ontgrendel Krea 2 & MiniMax-H3 Video door je eigen AI-node te koppelen of een GPU op Vast.ai te huren.",
   "studio_byo_own_node": "Eigen AI-node",
   "studio_byo_vast_gpu": "Huur op Vast.ai",
-  "studio_byo_connect_node": "LinkID koppelen"
+  "studio_byo_connect_node": "LinkID koppelen",
+  "booth_regenerate": "Opnieuw maken"
 }

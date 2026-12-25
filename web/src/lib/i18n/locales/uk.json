@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "Зараз активний Express SDXL. Відкрийте Krea 2 і відео MiniMax-H3, підключивши власну ШІ-ноду або орендувавши GPU на Vast.ai.",
   "studio_byo_own_node": "Власна ШІ-нода",
   "studio_byo_vast_gpu": "Оренда на Vast.ai",
-  "studio_byo_connect_node": "Підключити LinkID"
+  "studio_byo_connect_node": "Підключити LinkID",
+  "booth_regenerate": "Переробити"
 }

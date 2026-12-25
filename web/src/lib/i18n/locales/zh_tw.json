@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "目前處於 Express SDXL 模式。連接您自己的 AI 節點或在 Vast.ai 租用 GPU，即可解鎖 Krea 2 與 MiniMax-H3 影片生成。",
   "studio_byo_own_node": "自有 AI 節點",
   "studio_byo_vast_gpu": "在 Vast.ai 租用",
-  "studio_byo_connect_node": "連接 LinkID"
+  "studio_byo_connect_node": "連接 LinkID",
+  "booth_regenerate": "重新生成"
 }

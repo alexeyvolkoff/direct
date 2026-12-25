@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "Estás en modo Express SDXL. Desbloquea Krea 2 y vídeo MiniMax-H3 conectando tu propio nodo de IA o alquilando una GPU en Vast.ai.",
   "studio_byo_own_node": "Nodo IA propio",
   "studio_byo_vast_gpu": "Alquilar en Vast.ai",
-  "studio_byo_connect_node": "Conectar LinkID"
+  "studio_byo_connect_node": "Conectar LinkID",
+  "booth_regenerate": "Regenerar"
 }

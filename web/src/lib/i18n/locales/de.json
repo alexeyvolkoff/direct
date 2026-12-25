@@ -2317,5 +2317,6 @@
   "studio_byo_teaser_text": "Du nutzt den Express-SDXL-Modus. Schalte Krea 2 & MiniMax-H3 Video frei, indem du deinen eigenen AI-Node verbindest oder eine GPU auf Vast.ai mietest.",
   "studio_byo_own_node": "Eigener AI-Node",
   "studio_byo_vast_gpu": "GPU auf Vast.ai",
-  "studio_byo_connect_node": "LinkID verbinden"
+  "studio_byo_connect_node": "LinkID verbinden",
+  "booth_regenerate": "Neu generieren"
 }
