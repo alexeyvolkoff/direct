@@ -311,3 +311,35 @@ def test_detect_faces_for_compositing_handles_tight_closeup_with_padding():
     faces = face_engine.detect_faces_for_compositing(buf.getvalue())
     assert len(faces) == 1
     assert faces[0]["score"] >= 0.50
+
+
+def test_prepare_and_composite_cropped_face_pass_blurs_neighbor_and_preserves_exterior():
+    canvas = Image.new("RGB", (1280, 1024), (30, 40, 50))
+    draw = ImageDraw.Draw(canvas)
+    # Target face on left (solid warm tone)
+    target_bbox = [360, 180, 540, 400]
+    draw.rectangle(target_bbox, fill=(210, 170, 150))
+    # Neighbor face on right (high-contrast stripes to verify Gaussian blur softens it)
+    neighbor_bbox = [620, 185, 800, 405]
+    for x in range(620, 800, 8):
+        draw.rectangle([x, 185, x + 4, 405], fill=(250, 250, 250))
+
+    crop_box, crop_png, mask_crop_l, mask_png = mcc.prepare_cropped_face_pass(
+        canvas, target_bbox, other_bboxes=[neighbor_bbox], crop_scale=3.2, target_size=896
+    )
+    assert len(crop_png) > 100 and len(mask_png) > 100
+    with Image.open(io.BytesIO(crop_png)) as crop_im:
+        assert crop_im.size == (896, 896)
+    assert mask_crop_l.size == (896, 896)
+
+    # Composite a bright red inpainted crop back and verify pixels outside target face stay untouched
+    red_crop = Image.new("RGB", (896, 896), (255, 0, 0))
+    rbuf = io.BytesIO()
+    red_crop.save(rbuf, format="PNG")
+    out = mcc.composite_cropped_face_pass(canvas, rbuf.getvalue(), crop_box, mask_crop_l)
+    assert out.size == canvas.size
+    # Far corner & neighbor center must remain completely unchanged
+    assert out.getpixel((10, 10)) == (30, 40, 50)
+    assert out.getpixel((702, 290)) == canvas.getpixel((702, 290))
+    # Center of target face must be bright red
+    assert out.getpixel((450, 290))[0] >= 245

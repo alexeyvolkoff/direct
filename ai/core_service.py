@@ -8642,9 +8642,9 @@ async def generate_krea2_image(
     if img_data is None and use_multi_char_isolation:
 
         try:
-            iso_denoise = round(max(0.45, min(0.75, float(sliders.get("isolate_denoise", 0.60)))), 2)
+            iso_denoise = round(max(0.45, min(0.80, float(sliders.get("isolate_denoise", 0.68)))), 2)
         except Exception:
-            iso_denoise = 0.60
+            iso_denoise = 0.68
 
         stage1_pos = _mcc.build_stage1_base_prompt(positive_text, char_lora_items)
         logging.info(
@@ -8710,6 +8710,7 @@ async def generate_krea2_image(
         assignments_summary: list[dict] = []
 
         if assignments:
+            all_assigned_bboxes = [fd["bbox"] for fd, _, _ in assignments if fd.get("bbox")]
             for pass_idx, (face_dict, char_info, local_clause) in enumerate(assignments, 1):
                 is_last_pass = (pass_idx == len(assignments))
                 await emit_generation_progress(
@@ -8721,16 +8722,17 @@ async def generate_krea2_image(
                     pass_index=pass_idx,
                     pass_total=len(assignments),
                 )
-                mask_l, mask_png_bytes = _mcc.build_face_inpaint_mask(
-                    working_pil.width,
-                    working_pil.height,
+                other_bboxes = [b for b in all_assigned_bboxes if b != face_dict["bbox"]]
+                crop_box, crop_png_bytes, mask_crop_l, mask_png_bytes = _mcc.prepare_cropped_face_pass(
+                    working_pil,
                     face_dict["bbox"],
+                    other_bboxes=other_bboxes,
+                    crop_scale=3.2,
+                    target_size=896,
                 )
-                work_buf = io.BytesIO()
-                working_pil.save(work_buf, format="PNG")
                 up_work_name = await upload_reference_image_to_comfy(
-                    work_buf.getvalue(),
-                    filename=f"krea_mc_work_{uuid.uuid4().hex[:8]}.png",
+                    crop_png_bytes,
+                    filename=f"krea_mc_crop_{uuid.uuid4().hex[:8]}.png",
                 )
                 up_mask_name = await upload_reference_image_to_comfy(
                     mask_png_bytes,
@@ -8769,7 +8771,7 @@ async def generate_krea2_image(
                     logging.warning(f"[Krea2 MultiChar] Face pass {pass_idx} ({char_info['name']}) failed: {pass_err}")
                     continue
                 if face_img_bytes:
-                    working_pil = _mcc.composite_inpainted_face(working_pil, face_img_bytes, mask_l)
+                    working_pil = _mcc.composite_cropped_face_pass(working_pil, face_img_bytes, crop_box, mask_crop_l)
                     applied_char_loras.append((char_info["lora"], char_info["strength"]))
                     assignments_summary.append({
                         "name": char_info["name"],

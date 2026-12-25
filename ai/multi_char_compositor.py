@@ -697,6 +697,117 @@ def composite_inpainted_face(
         return out
 
 
+def prepare_cropped_face_pass(
+    working_pil: Image.Image,
+    target_bbox: Sequence[int],
+    other_bboxes: Sequence[Sequence[int]] = (),
+    *,
+    crop_scale: float = 3.2,
+    target_size: int = 896,
+    x_pad_ratio: float = 0.11,
+    y_top_pad_ratio: float = 0.14,
+    y_bot_pad_ratio: float = 0.08,
+    neighbor_blur_radius: int = 42,
+) -> Tuple[Tuple[int, int, int, int], bytes, Image.Image, bytes]:
+    """
+    Prepares a neighbor-blind, scale-matched high-resolution square crop around `target_bbox`
+    for isolated DiT face inpainting (eliminating cross-face global self-attention bleed and
+    boosting per-face DiT patch density without shifting head pose or scale).
+
+    Returns:
+        (crop_box, crop_png_bytes, mask_crop_l, mask_crop_png_bytes)
+    """
+    w, h = working_pil.size
+    x1, y1, x2, y2 = [int(v) for v in target_bbox]
+    bw = max(16, x2 - x1)
+    bh = max(16, y2 - y1)
+    cx = (x1 + x2) / 2.0
+    cy = (y1 + y2) / 2.0
+
+    side = int(round(max(bw, bh) * float(crop_scale)))
+    side = max(480, min(side, min(w, h)))
+    # Ensure square crop fits inside image cleanly (or clamp to min dimension)
+    left = int(round(cx - side / 2.0))
+    top = int(round(cy - side * 0.46))
+    left = max(0, min(left, max(0, w - side)))
+    top = max(0, min(top, max(0, h - side)))
+    cbox = (left, top, min(w, left + side), min(h, top + side))
+
+    clean_canvas = working_pil.convert("RGB").copy()
+    if other_bboxes:
+        blurred_canvas = clean_canvas.filter(ImageFilter.GaussianBlur(radius=int(neighbor_blur_radius)))
+        for ob in other_bboxes:
+            if not ob or len(ob) < 4:
+                continue
+            ox1, oy1, ox2, oy2 = [int(v) for v in ob]
+            obw = max(1, ox2 - ox1)
+            obh = max(1, oy2 - oy1)
+            bx1 = max(0, int(ox1 - obw * 0.16))
+            by1 = max(0, int(oy1 - obh * 0.16))
+            bx2 = min(w, int(ox2 + obw * 0.16))
+            by2 = min(h, int(oy2 + obh * 0.16))
+            # Never blur inside target face bbox
+            if bx2 > x1 and bx1 < x2:
+                if (ox1 + ox2) > (x1 + x2):
+                    bx1 = max(bx1, int(x2 + 6))
+                else:
+                    bx2 = min(bx2, int(x1 - 6))
+            if bx2 > bx1 and by2 > by1:
+                nmask = Image.new("L", (w, h), 0)
+                ImageDraw.Draw(nmask).ellipse((bx1, by1, bx2, by2), fill=255)
+                nmask = nmask.filter(ImageFilter.GaussianBlur(radius=14))
+                clean_canvas.paste(blurred_canvas, (0, 0), nmask)
+
+    cw = max(1, cbox[2] - cbox[0])
+    ch_px = max(1, cbox[3] - cbox[1])
+    # Snap target_size to multiple of 16
+    ts = max(512, int(round(int(target_size) / 16.0)) * 16)
+    crop_pil = clean_canvas.crop(cbox).resize((ts, ts), Image.Resampling.LANCZOS)
+
+    sx = ts / float(cw)
+    sy = ts / float(ch_px)
+    local_bbox = [
+        int(round((x1 - cbox[0]) * sx)),
+        int(round((y1 - cbox[1]) * sy)),
+        int(round((x2 - cbox[0]) * sx)),
+        int(round((y2 - cbox[1]) * sy)),
+    ]
+    mask_crop_l, mask_crop_png = build_face_inpaint_mask(
+        ts,
+        ts,
+        local_bbox,
+        x_pad_ratio=x_pad_ratio,
+        y_top_pad_ratio=y_top_pad_ratio,
+        y_bot_pad_ratio=y_bot_pad_ratio,
+    )
+    cbuf = io.BytesIO()
+    crop_pil.save(cbuf, format="PNG")
+    return cbox, cbuf.getvalue(), mask_crop_l, mask_crop_png
+
+
+def composite_cropped_face_pass(
+    working_pil: Image.Image,
+    inpainted_crop_bytes: bytes,
+    crop_box: Tuple[int, int, int, int],
+    mask_crop_l: Image.Image,
+) -> Image.Image:
+    """
+    Downsamples the high-res inpainted crop back to `crop_box` and composites only the
+    feathered face mask onto `working_pil` with zero drift outside the mask.
+    """
+    cx1, cy1, cx2, cy2 = [int(v) for v in crop_box]
+    cw = max(1, cx2 - cx1)
+    ch_px = max(1, cy2 - cy1)
+    with Image.open(io.BytesIO(inpainted_crop_bytes)) as inp_im:
+        inp_rgb = inp_im.convert("RGB").resize((cw, ch_px), Image.Resampling.LANCZOS)
+    mask_back = mask_crop_l.resize((cw, ch_px), Image.Resampling.LANCZOS)
+    out = working_pil.copy()
+    patch = out.crop((cx1, cy1, cx2, cy2))
+    patch.paste(inp_rgb, (0, 0), mask_back)
+    out.paste(patch, (cx1, cy1))
+    return out
+
+
 def embed_multi_char_png_metadata(
     final_pil: Image.Image,
     *,
