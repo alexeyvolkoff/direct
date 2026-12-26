@@ -388,3 +388,48 @@ def test_stage1_anchor_and_half_canvas_target_prompts_preserve_active_trigger_on
     p2 = mcc.build_half_canvas_target_prompt(lana, prompt, "lanamuse on the right", [mila, lana])
     assert "lanamuse" in p2.lower()
     assert "milamuse" not in p2.lower()
+
+
+def test_harmonize_white_balance_lab_cancels_amber_lora_drift():
+    import numpy as np
+
+    # Neutral 5500K daylight skin tone in Pass 1 vs strong golden-hour amber cast in Pass 2
+    base = Image.new("RGB", (600, 400), (205, 175, 162))
+    amber_p2 = Image.new("RGB", (600, 400), (212, 168, 122))
+    bbox = [200, 100, 400, 300]
+
+    base_b = float(np.median(mcc._rgb_to_lab(np.asarray(base))[140:260, 240:360, 2]))
+    raw_b = float(np.median(mcc._rgb_to_lab(np.asarray(amber_p2))[140:260, 240:360, 2]))
+    assert raw_b - base_b > 12.0  # confirm strong initial amber bias
+
+    harmonized = mcc.harmonize_white_balance_lab(base, amber_p2, bbox)
+    harm_b = float(np.median(mcc._rgb_to_lab(np.asarray(harmonized))[140:260, 240:360, 2]))
+    # Amber drift should drop by >70% toward Pass 1's neutral daylight (even under safety clamp)
+    assert abs(harm_b - base_b) < 0.30 * abs(raw_b - base_b)
+
+    # Realistic +10 Δb* cross-LoRA warmth drift should collapse to < 2.5 Δb*
+    realistic_p2 = Image.new("RGB", (600, 400), (208, 172, 140))
+    real_harm = mcc.harmonize_white_balance_lab(base, realistic_p2, bbox)
+    real_harm_b = float(np.median(mcc._rgb_to_lab(np.asarray(real_harm))[140:260, 240:360, 2]))
+    assert abs(real_harm_b - base_b) < 2.5
+
+
+def test_composite_inpainted_face_with_harmonize_bbox_preserves_exterior():
+    import numpy as np
+
+    base = Image.new("RGB", (600, 400), (40, 80, 120))
+    ImageDraw.Draw(base).rectangle((220, 100, 380, 280), fill=(205, 175, 162))
+    amber_p2 = Image.new("RGB", (600, 400), (212, 168, 122))
+    buf = io.BytesIO()
+    amber_p2.save(buf, format="PNG")
+
+    bbox = [240, 120, 360, 260]
+    mask_l, _ = mcc.build_face_inpaint_mask(600, 400, bbox)
+    comp = mcc.composite_inpainted_face(base, buf.getvalue(), mask_l, harmonize_bbox=bbox)
+
+    # Exterior background pixels must stay bit-for-bit identical
+    assert comp.getpixel((5, 5)) == (40, 80, 120)
+    assert comp.getpixel((595, 395)) == (40, 80, 120)
+    # Face center should be noticeably cooled toward base neutral skin (higher blue channel than 122)
+    assert comp.getpixel((300, 190))[2] > 145
+    assert np.isfinite(mcc._rgb_to_lab(np.asarray(comp))).all()

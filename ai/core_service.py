@@ -8640,7 +8640,12 @@ async def generate_krea2_image(
                     logging.warning(f"[Krea2 SwapFace] Pass {pass_idx} ({char_info['name']}) failed: {pass_err}")
                     continue
                 if face_img_bytes:
-                    working_pil = _mcc.composite_inpainted_face(working_pil, face_img_bytes, mask_l)
+                    working_pil = _mcc.composite_inpainted_face(
+                        working_pil,
+                        face_img_bytes,
+                        mask_l,
+                        harmonize_bbox=face_dict["bbox"],
+                    )
                     swapped_any = True
                     if pass_fn:
                         filename = pass_fn
@@ -8839,7 +8844,12 @@ async def generate_krea2_image(
                             logging.warning(f"[Krea2 MultiChar] Half-Canvas pass failed, falling back: {hc_err}")
                             hc_img_bytes = None
                         if hc_img_bytes:
-                            working_pil = _mcc.composite_inpainted_face(working_pil, hc_img_bytes, half_mask_l)
+                            working_pil = _mcc.composite_inpainted_face(
+                                working_pil,
+                                hc_img_bytes,
+                                half_mask_l,
+                                harmonize_bbox=target_fd["bbox"],
+                            )
                             applied_char_loras.append((anchor_ch["lora"], anchor_ch["strength"]))
                             applied_char_loras.append((target_ch["lora"], target_ch["strength"]))
                             for fd_i, ch_i, _ in assignments:
@@ -8925,7 +8935,13 @@ async def generate_krea2_image(
                     logging.warning(f"[Krea2 MultiChar] Face pass {pass_idx} ({char_info['name']}) failed: {pass_err}")
                     continue
                 if face_img_bytes:
-                    working_pil = _mcc.composite_cropped_face_pass(working_pil, face_img_bytes, crop_box, mask_crop_l)
+                    working_pil = _mcc.composite_cropped_face_pass(
+                        working_pil,
+                        face_img_bytes,
+                        crop_box,
+                        mask_crop_l,
+                        harmonize_bbox=face_dict["bbox"],
+                    )
                     applied_char_loras.append((char_info["lora"], char_info["strength"]))
                     assignments_summary.append({
                         "name": char_info["name"],

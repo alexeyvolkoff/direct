@@ -682,16 +682,117 @@ def build_face_pass_negative(
     return f"{prefix}, {base_negative}" if base_negative else prefix
 
 
+def _rgb_to_lab(rgb_u8: np.ndarray) -> np.ndarray:
+    """Exact sRGB (uint8) -> CIE Lab (float32: L in [0,100], a/b in ~[-128,127], D65)."""
+    srgb = rgb_u8.astype(np.float32) / 255.0
+    lin = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    r, g, b = lin[:, :, 0], lin[:, :, 1], lin[:, :, 2]
+    x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
+    y = (0.2126729 * r + 0.7151522 * g + 0.0721750 * b) / 1.00000
+    z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883
+
+    eps = 216.0 / 24389.0
+    kap = 24389.0 / 27.0
+    fx = np.where(x > eps, np.cbrt(np.maximum(x, 0.0)), (kap * x + 16.0) / 116.0)
+    fy = np.where(y > eps, np.cbrt(np.maximum(y, 0.0)), (kap * y + 16.0) / 116.0)
+    fz = np.where(z > eps, np.cbrt(np.maximum(z, 0.0)), (kap * z + 16.0) / 116.0)
+
+    L = 116.0 * fy - 16.0
+    a = 500.0 * (fx - fy)
+    b_ch = 200.0 * (fy - fz)
+    return np.stack([L, a, b_ch], axis=-1)
+
+
+def _lab_to_rgb(lab: np.ndarray) -> np.ndarray:
+    """Exact CIE Lab (float32, D65) -> sRGB (uint8)."""
+    L, a, b_ch = lab[:, :, 0], lab[:, :, 1], lab[:, :, 2]
+    fy = (L + 16.0) / 116.0
+    fx = fy + a / 500.0
+    fz = fy - b_ch / 200.0
+
+    eps = 216.0 / 24389.0
+    kap = 24389.0 / 27.0
+    x = np.where(fx ** 3 > eps, fx ** 3, (116.0 * fx - 16.0) / kap) * 0.95047
+    y = np.where(L > kap * eps, ((L + 16.0) / 116.0) ** 3, L / kap) * 1.00000
+    z = np.where(fz ** 3 > eps, fz ** 3, (116.0 * fz - 16.0) / kap) * 1.08883
+
+    r = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
+    g = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z
+    b = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
+    lin = np.clip(np.stack([r, g, b], axis=-1), 0.0, 1.0)
+    srgb = np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * (lin ** (1.0 / 2.4)) - 0.055)
+    return np.clip(np.round(srgb * 255.0), 0, 255).astype(np.uint8)
+
+
+def harmonize_white_balance_lab(
+    base_pil: Image.Image,
+    inpainted_pil: Image.Image,
+    target_bbox: Sequence[int],
+    *,
+    chroma_strength: float = 0.78,
+    luma_strength: float = 0.35,
+    max_luma_shift: float = 8.0,
+    max_a_shift: float = 8.0,
+    max_b_shift: float = 14.0,
+) -> Image.Image:
+    """
+    Lightroom-style Temp/Tint + gentle exposure harmonization in CIE Lab.
+
+    Eliminates cross-LoRA lighting / color-temperature drift (e.g. a golden-hour biased
+    character LoRA inpainted into a 5500K daylight scene) by matching the inner-face
+    median `(L*, a*, b*)` of `inpainted_pil` to the character's OWN Pass-1 placeholder in
+    `base_pil` at `target_bbox`. Matching against the target's own Pass-1 slot preserves
+    authentic cross-ethnicity skin tones while locking ambient white balance to the scene.
+    """
+    try:
+        base_rgb = np.asarray(base_pil.convert("RGB"), dtype=np.uint8)
+        inp_rgb = np.asarray(inpainted_pil.convert("RGB"), dtype=np.uint8)
+        if base_rgb.shape != inp_rgb.shape:
+            return inpainted_pil
+        h, w = base_rgb.shape[:2]
+        x1, y1, x2, y2 = [int(v) for v in target_bbox]
+        bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+        sx1 = max(0, int(round(x1 + bw * 0.18)))
+        sx2 = min(w, int(round(x2 - bw * 0.18)))
+        sy1 = max(0, int(round(y1 + bh * 0.18)))
+        sy2 = min(h, int(round(y2 - bh * 0.15)))
+        if (sx2 - sx1) < 8 or (sy2 - sy1) < 8:
+            return inpainted_pil
+
+        base_roi_lab = _rgb_to_lab(base_rgb[sy1:sy2, sx1:sx2])
+        inp_lab = _rgb_to_lab(inp_rgb)
+        inp_roi_lab = inp_lab[sy1:sy2, sx1:sx2]
+
+        dL = float(np.median(base_roi_lab[:, :, 0]) - np.median(inp_roi_lab[:, :, 0]))
+        da = float(np.median(base_roi_lab[:, :, 1]) - np.median(inp_roi_lab[:, :, 1]))
+        db = float(np.median(base_roi_lab[:, :, 2]) - np.median(inp_roi_lab[:, :, 2]))
+
+        shift_L = float(np.clip(dL * float(luma_strength), -abs(max_luma_shift), abs(max_luma_shift)))
+        shift_a = float(np.clip(da * float(chroma_strength), -abs(max_a_shift), abs(max_a_shift)))
+        shift_b = float(np.clip(db * float(chroma_strength), -abs(max_b_shift), abs(max_b_shift)))
+
+        inp_lab[:, :, 0] = np.clip(inp_lab[:, :, 0] + shift_L, 0.0, 100.0)
+        inp_lab[:, :, 1] = np.clip(inp_lab[:, :, 1] + shift_a, -128.0, 127.0)
+        inp_lab[:, :, 2] = np.clip(inp_lab[:, :, 2] + shift_b, -128.0, 127.0)
+        return Image.fromarray(_lab_to_rgb(inp_lab))
+    except Exception:
+        return inpainted_pil
+
+
 def composite_inpainted_face(
     working_pil: Image.Image,
     inpainted_bytes: bytes,
     mask_l: Image.Image,
+    *,
+    harmonize_bbox: Optional[Sequence[int]] = None,
 ) -> Image.Image:
     """Composites only the masked face region back onto `working_pil` with zero exterior drift."""
     with Image.open(io.BytesIO(inpainted_bytes)) as inp_im:
         inp_rgb = inp_im.convert("RGB")
         if inp_rgb.size != working_pil.size:
             inp_rgb = inp_rgb.resize(working_pil.size, Image.Resampling.LANCZOS)
+        if harmonize_bbox is not None:
+            inp_rgb = harmonize_white_balance_lab(working_pil, inp_rgb, harmonize_bbox)
         out = working_pil.copy()
         out.paste(inp_rgb, (0, 0), mask_l)
         return out
@@ -790,6 +891,8 @@ def composite_cropped_face_pass(
     inpainted_crop_bytes: bytes,
     crop_box: Tuple[int, int, int, int],
     mask_crop_l: Image.Image,
+    *,
+    harmonize_bbox: Optional[Sequence[int]] = None,
 ) -> Image.Image:
     """
     Downsamples the high-res inpainted crop back to `crop_box` and composites only the
@@ -803,6 +906,14 @@ def composite_cropped_face_pass(
     mask_back = mask_crop_l.resize((cw, ch_px), Image.Resampling.LANCZOS)
     out = working_pil.copy()
     patch = out.crop((cx1, cy1, cx2, cy2))
+    if harmonize_bbox is not None and len(harmonize_bbox) >= 4:
+        local_bbox = [
+            int(harmonize_bbox[0]) - cx1,
+            int(harmonize_bbox[1]) - cy1,
+            int(harmonize_bbox[2]) - cx1,
+            int(harmonize_bbox[3]) - cy1,
+        ]
+        inp_rgb = harmonize_white_balance_lab(patch, inp_rgb, local_bbox)
     patch.paste(inp_rgb, (0, 0), mask_back)
     out.paste(patch, (cx1, cy1))
     return out
