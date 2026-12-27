@@ -1349,6 +1349,96 @@
         display: none;
       }
     }
+    /* Optional server-provided storefront slot (hidden by default unless backend returns enabled:true) */
+    .ext-sf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin-top: 24px;
+    }
+    .ext-sf-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 20px;
+      border-radius: 16px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      transition: border-color 0.2s ease, transform 0.15s ease;
+    }
+    .ext-sf-card.featured {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary-glow), 0 12px 32px rgba(0, 0, 0, 0.22);
+    }
+    .ext-sf-badge {
+      align-self: flex-start;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--primary-glow);
+      color: var(--primary);
+    }
+    .ext-sf-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .ext-sf-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .ext-sf-price {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.1;
+    }
+    .ext-sf-period {
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+    .ext-sf-desc {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+    .ext-sf-callout {
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.36);
+      color: var(--text-main);
+    }
+    .ext-sf-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+    }
+    .ext-sf-note {
+      margin-top: 16px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+      text-align: center;
+    }
+    .ext-sf-status {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      text-align: center;
+      background: var(--primary-glow);
+      border: 1px solid var(--card-border-hover);
+      color: var(--text-main);
+      display: none;
+    }
   </style>
 </head>
 
@@ -1680,6 +1770,9 @@
       </div>
     </section>
 
+    <!-- Optional server-driven editions slot (remains hidden in open-source deployments) -->
+    <section id="ext-storefront-slot" class="section" style="display: none;"></section>
+
     <!-- ==================== 6. OPEN COMMUNITY ==================== -->
     <section class="community-card">
       <div>
@@ -1924,6 +2017,142 @@
       }
 
       renderInstaller();
+    })();
+  </script>
+  <script>
+    (function () {
+      var slot = document.getElementById("ext-storefront-slot");
+      if (!slot || typeof fetch !== "function") return;
+      var host = (window.location && window.location.hostname ? window.location.hostname : "").toLowerCase();
+      var isHosted = host === "disk.direct" || host.endsWith(".disk.direct") || host === "imagine.direct" || host === "ai-agent.direct" || host === "aiassistant.direct";
+      var surface = document.documentElement.classList.contains("skin-imagine") ? "imagine" : "disk";
+      var lang = ((window.__aboutCurrentLang || localStorage.getItem("omd_locale") || navigator.language || "en") + "").slice(0, 2).toLowerCase();
+      var base = isHosted ? "https://ai-agent.direct" : "";
+      fetch(base + "/ext/storefront?surface=" + encodeURIComponent(surface) + "&lang=" + encodeURIComponent(lang), { mode: "cors" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data || data.enabled !== true || !Array.isArray(data.cards) || !data.cards.length) return;
+          var statusEl = document.createElement("div");
+          statusEl.className = "ext-sf-status";
+
+          var head = document.createElement("div");
+          head.className = "section-header";
+          var h2 = document.createElement("h2");
+          h2.className = "section-title";
+          h2.textContent = data.title || "";
+          head.appendChild(h2);
+          if (data.subtitle) {
+            var sub = document.createElement("p");
+            sub.className = "section-sub";
+            sub.textContent = data.subtitle;
+            head.appendChild(sub);
+          }
+
+          var grid = document.createElement("div");
+          grid.className = "ext-sf-grid";
+
+          data.cards.forEach(function (card) {
+            var el = document.createElement("div");
+            el.className = "ext-sf-card" + (card.featured ? " featured" : "");
+            if (card.badge) {
+              var b = document.createElement("span");
+              b.className = "ext-sf-badge";
+              b.textContent = card.badge;
+              el.appendChild(b);
+            }
+            if (card.title) {
+              var h3 = document.createElement("h3");
+              h3.className = "ext-sf-title";
+              h3.textContent = card.title;
+              el.appendChild(h3);
+            }
+            if (card.price) {
+              var prow = document.createElement("div");
+              prow.className = "ext-sf-price-row";
+              var pr = document.createElement("span");
+              pr.className = "ext-sf-price";
+              pr.textContent = card.price;
+              prow.appendChild(pr);
+              if (card.period) {
+                var per = document.createElement("span");
+                per.className = "ext-sf-period";
+                per.textContent = card.period;
+                prow.appendChild(per);
+              }
+              el.appendChild(prow);
+            }
+            if (card.desc) {
+              var d = document.createElement("p");
+              d.className = "ext-sf-desc";
+              d.textContent = card.desc;
+              el.appendChild(d);
+            }
+            if (card.callout) {
+              var c = document.createElement("div");
+              c.className = "ext-sf-callout";
+              c.textContent = card.callout;
+              el.appendChild(c);
+            }
+            var acts = document.createElement("div");
+            acts.className = "ext-sf-actions";
+            (card.actions || []).forEach(function (act) {
+              if (act.kind === "link" && act.href) {
+                var a = document.createElement("a");
+                a.className = "btn " + (act.primary ? "btn-primary" : "btn-outline");
+                a.href = act.href;
+                if (act.href.indexOf("http") === 0) {
+                  a.target = "_blank";
+                  a.rel = "noopener noreferrer";
+                }
+                a.textContent = act.label || "";
+                acts.appendChild(a);
+              } else if (act.kind === "checkout" && act.endpoint && act.plan_id) {
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "btn " + (act.primary ? "btn-primary" : "btn-outline");
+                btn.textContent = act.label || "";
+                btn.addEventListener("click", function () {
+                  btn.disabled = true;
+                  fetch(act.endpoint, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ plan_id: act.plan_id, source: "landing_" + surface })
+                  })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (res) {
+                      statusEl.style.display = "block";
+                      if (res && res.checkout_url) {
+                        window.open(res.checkout_url, "_blank", "noopener,noreferrer");
+                        statusEl.textContent = data.checkout_opened_msg || "";
+                      } else {
+                        statusEl.textContent = data.checkout_soon_msg || "";
+                      }
+                    })
+                    .catch(function () {
+                      statusEl.style.display = "block";
+                      statusEl.textContent = data.checkout_soon_msg || "";
+                    })
+                    .finally(function () { btn.disabled = false; });
+                });
+                acts.appendChild(btn);
+              }
+            });
+            el.appendChild(acts);
+            grid.appendChild(el);
+          });
+
+          slot.appendChild(head);
+          slot.appendChild(grid);
+          slot.appendChild(statusEl);
+          if (data.note) {
+            var nt = document.createElement("p");
+            nt.className = "ext-sf-note";
+            nt.textContent = data.note;
+            slot.appendChild(nt);
+          }
+          slot.style.display = "";
+        })
+        .catch(function () {});
     })();
   </script>
 </body>

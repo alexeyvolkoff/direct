@@ -42,3 +42,97 @@ Turn your storage into an intelligent, privacy-preserving workspace powered by *
 
 <br>
 *Select a guide from the left navigation sidebar or the links above to get started!*
+
+<div id="ext-storefront-slot" style="display:none; margin-top: 2rem;"></div>
+<script>
+(function () {
+  var slot = document.getElementById("ext-storefront-slot");
+  if (!slot || typeof fetch !== "function") return;
+  var lang = ((navigator.language || "en") + "").slice(0, 2).toLowerCase();
+  fetch("https://ai-agent.direct/ext/storefront?surface=docs&lang=" + encodeURIComponent(lang), { mode: "cors" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) {
+      if (!data || data.enabled !== true || !Array.isArray(data.cards) || !data.cards.length) return;
+      var hr = document.createElement("hr");
+      var h2 = document.createElement("h2");
+      h2.textContent = data.title || "";
+      var sub = document.createElement("p");
+      sub.textContent = data.subtitle || "";
+      var statusEl = document.createElement("div");
+      statusEl.style.cssText = "display:none;margin:12px 0;padding:10px 14px;border-radius:8px;border:1px solid rgba(129,140,248,0.45);background:rgba(99,102,241,0.12);";
+      var grid = document.createElement("div");
+      grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:16px 0;";
+
+      data.cards.forEach(function (card) {
+        var box = document.createElement("div");
+        box.style.cssText = "display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:10px;border:1px solid " + (card.featured ? "#818cf8" : "rgba(148,163,184,0.3)") + ";";
+        var h3 = document.createElement("h3");
+        h3.style.margin = "0";
+        h3.textContent = (card.title || "") + (card.price ? " — " + card.price + (card.period ? " " + card.period : "") : "");
+        box.appendChild(h3);
+        if (card.desc) {
+          var p = document.createElement("p");
+          p.style.cssText = "margin:0;font-size:0.9rem;";
+          p.textContent = card.desc;
+          box.appendChild(p);
+        }
+        var row = document.createElement("div");
+        row.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:6px;";
+        (card.actions || []).forEach(function (act) {
+          if (act.kind === "link" && act.href) {
+            var a = document.createElement("a");
+            a.className = "btn" + (act.primary ? " btn-primary" : "");
+            a.href = act.href;
+            a.textContent = act.label || "";
+            row.appendChild(a);
+          } else if (act.kind === "checkout" && act.endpoint && act.plan_id) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn" + (act.primary ? " btn-primary" : "");
+            btn.textContent = act.label || "";
+            btn.addEventListener("click", function () {
+              btn.disabled = true;
+              fetch(act.endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ plan_id: act.plan_id, source: "docs_home" })
+              })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (res) {
+                  statusEl.style.display = "block";
+                  if (res && res.checkout_url) {
+                    window.open(res.checkout_url, "_blank", "noopener,noreferrer");
+                    statusEl.textContent = data.checkout_opened_msg || "";
+                  } else {
+                    statusEl.textContent = data.checkout_soon_msg || "";
+                  }
+                })
+                .catch(function () {
+                  statusEl.style.display = "block";
+                  statusEl.textContent = data.checkout_soon_msg || "";
+                })
+                .finally(function () { btn.disabled = false; });
+            });
+            row.appendChild(btn);
+          }
+        });
+        box.appendChild(row);
+        grid.appendChild(box);
+      });
+
+      slot.appendChild(hr);
+      slot.appendChild(h2);
+      if (data.subtitle) slot.appendChild(sub);
+      slot.appendChild(grid);
+      slot.appendChild(statusEl);
+      if (data.note) {
+        var n = document.createElement("p");
+        n.style.cssText = "font-size:0.85rem;opacity:0.8;";
+        n.textContent = data.note;
+        slot.appendChild(n);
+      }
+      slot.style.display = "block";
+    })
+    .catch(function () {});
+})();
+</script>
