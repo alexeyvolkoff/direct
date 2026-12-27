@@ -29,7 +29,7 @@ async def emit_generation_progress(stage: str, **info) -> None:
         except Exception:
             pass
 
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 
 from config import SETTINGS
 from config import USER_DATA_DIR
@@ -19909,7 +19909,8 @@ async def generate_avatar(ctx: UserContext, style: str, character_lora: str, pro
                     # For now, if usage implies Power Lora Loader, we stick to that or skip.
                     logging.warning("Character LoRA requested but no compatible LoRA loader found in workflow.")
                         
-        # 5. Generate
+        # 5. Generate (adapt legacy rgthree Power Lora Loader to built-in LoraLoader when missing)
+        workflow = await _adapt_sdxl_workflow_to_vanilla_comfy(workflow)
         # Reuse existing workflow generator which handles websocket and bytes retrieval
         image_data, _ = await generate_image_workflow(workflow)
         

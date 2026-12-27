@@ -78,3 +78,12 @@ def test_sdxl_lora_activation_deduplicates_static_and_civitai_aliases():
 
     # Even if civitai_999999 resolves to xldomiv2.safetensors, filename dedupe blocks duplicate dyn slot
     assert _find_dup("xldomiv2.safetensors", "civitai_999999") == "lora_5"
+
+
+def test_core_service_defines_optional_and_adapts_legacy_avatar_workflow():
+    import core_service
+    import inspect
+
+    assert hasattr(core_service, "Optional")
+    src = inspect.getsource(core_service.generate_avatar)
+    assert "_adapt_sdxl_workflow_to_vanilla_comfy" in src
