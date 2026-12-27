@@ -1,5 +1,5 @@
 title: "Disk Direct Documentation"
-email: info@disk.direct
+email: support@disk.direct
 description: >-
   Official documentation for Disk Direct & AI Agent Direct —
   decentralized peer-to-peer personal cloud, Knowledge Base (RAG), and private AI workspace.
@@ -12,6 +12,8 @@ color_scheme: direct
 search_enabled: true
 
 aux_links:
+  "Pricing":
+    - "/pricing/"
   "Open Disk Direct":
     - "https://disk.direct"
   "AI Assistant":
@@ -20,7 +22,7 @@ aux_links:
     - "https://github.com/alexeyvolkoff/direct"
 aux_links_new_tab: true
 
-footer_content: "Copyright &copy; 2026 Disk Direct &middot; Open-source under Apache-2.0."
+footer_content: "Copyright &copy; 2026 Direct Cloud Services s.p. (Slovenia &middot; Matična št.: TBD &middot; Davčna št.: TBD) &middot; Payments &amp; VAT handled by Paddle.com (Merchant of Record). <a href='/pricing/'>Pricing</a> &middot; <a href='/terms/'>Terms</a> &middot; <a href='/privacy/'>Privacy</a> &middot; <a href='/refund/'>Refund Policy</a> &middot; <a href='mailto:support@disk.direct'>support@disk.direct</a>"
 
 port: 4005
 theme: "just-the-docs"

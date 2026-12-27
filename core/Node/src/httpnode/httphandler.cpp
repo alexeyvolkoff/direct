@@ -4664,7 +4664,10 @@ void HttpHandler::handleGet(bool asHead)
         replySeeOther(url);
         return;
     } else
-    if (urlPath == "/tos" || urlPath == "/tos.html") {
+    if (urlPath == "/tos" || urlPath == "/tos.html" ||
+        urlPath == "/terms" || urlPath == "/terms.html" ||
+        urlPath == "/privacy" || urlPath == "/privacy.html" ||
+        urlPath == "/refund" || urlPath == "/refund.html") {
         if (serveHtmlTemplatePage(QStringLiteral("tos.html"), QStringLiteral("tos"), asHead))
             return;
         QStringList path;

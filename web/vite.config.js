@@ -200,6 +200,12 @@ function templateParserPlugin() {
         const staticTemplates = {
           '/tos': 'public/tos.html',
           '/tos.html': 'public/tos.html',
+          '/terms': 'public/tos.html',
+          '/terms.html': 'public/tos.html',
+          '/privacy': 'public/tos.html',
+          '/privacy.html': 'public/tos.html',
+          '/refund': 'public/tos.html',
+          '/refund.html': 'public/tos.html',
           '/about': 'public/about.html',
           '/about.html': 'public/about.html',
         };

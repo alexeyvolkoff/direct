@@ -85,6 +85,11 @@
 
   const isMobileClientApp = isNativeMobile();
   let dismissedByoGpuTeaser = false;
+  let highlightByoTeaser = false;
+  let byoHighlightTimer = null;
+  let showGpuUnlockModal = false;
+  let paddleCheckoutBusyPlan = "";
+  let paddleCheckoutNote = "";
   try {
     if (typeof sessionStorage !== "undefined") {
       dismissedByoGpuTeaser = sessionStorage.getItem("omd_studio_byo_teaser_dismissed") === "1";
@@ -98,6 +103,66 @@
         sessionStorage.setItem("omd_studio_byo_teaser_dismissed", "1");
       }
     } catch (_) {}
+  }
+
+  function triggerProModelTeaser() {
+    if (isMobileClientApp) return;
+    dismissedByoGpuTeaser = false;
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.removeItem("omd_studio_byo_teaser_dismissed");
+      }
+    } catch (_) {}
+    highlightByoTeaser = false;
+    if (byoHighlightTimer) clearTimeout(byoHighlightTimer);
+    tick().then(() => {
+      highlightByoTeaser = true;
+      byoHighlightTimer = setTimeout(() => {
+        highlightByoTeaser = false;
+      }, 2400);
+    });
+  }
+
+  function openGpuUnlockModal() {
+    if (isMobileClientApp) return;
+    paddleCheckoutNote = "";
+    paddleCheckoutBusyPlan = "";
+    showGpuUnlockModal = true;
+  }
+
+  async function startManagedGpuCheckout(planId) {
+    if (isMobileClientApp || paddleCheckoutBusyPlan) return;
+    paddleCheckoutBusyPlan = planId;
+    paddleCheckoutNote = "";
+    try {
+      const fetchFn = getKreaFetch();
+      const res = await fetchFn("/paddle/checkout", {
+        method: "POST",
+        headers: {
+          ...buildAuthHeaders(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          plan_id: planId,
+          source: "imagine_studio",
+        }),
+      });
+      if (res && res.ok) {
+        const data = await res.json();
+        if (data && data.checkout_url) {
+          window.open(data.checkout_url, "_blank", "noopener,noreferrer");
+          paddleCheckoutNote = $_("studio_gpu_checkout_opened", {}, "Checkout opened in a new tab. Once completed, your managed GPU hours activate automatically.");
+        } else {
+          paddleCheckoutNote = $_("studio_gpu_checkout_coming_soon", {}, "Direct Paddle GPU packs are launching shortly. Meanwhile, you can start immediately with the 1-click Vast.ai template or your own PC below.");
+        }
+      } else {
+        paddleCheckoutNote = $_("studio_gpu_checkout_coming_soon", {}, "Direct Paddle GPU packs are launching shortly. Meanwhile, you can start immediately with the 1-click Vast.ai template or your own PC below.");
+      }
+    } catch (_err) {
+      paddleCheckoutNote = $_("studio_gpu_checkout_coming_soon", {}, "Direct Paddle GPU packs are launching shortly. Meanwhile, you can start immediately with the 1-click Vast.ai template or your own PC below.");
+    } finally {
+      paddleCheckoutBusyPlan = "";
+    }
   }
 
   // Studio capability state (gated silently by DID flag + /krea/status)
@@ -9272,6 +9337,15 @@
                   "{sug}"
                 </button>
               {/each}
+              {#if !isMobileClientApp && !canShowStudioTab && !activeRenderNodeId}
+                <button
+                  type="button"
+                  class="sug-pill sug-pill-pro"
+                  on:click={triggerProModelTeaser}
+                >
+                  ✨ {$_("studio_starter_pro_chip", {}, "Krea 2 & MiniMax-H3 Video")}
+                </button>
+              {/if}
             </div>
           </div>
         {:else if kreaGalleryMode === "albums" && !activeKreaAlbum && !activeStorySubfolder && !isGenerating}
@@ -9980,30 +10054,28 @@
   <!-- Sticky Bottom Generation Composer with Sliders -->
   <footer class="studio-composer" use:trackComposerHeight>
     {#if !isMobileClientApp && !canShowStudioTab && !activeRenderNodeId && !dismissedByoGpuTeaser}
-      <div class="studio-byo-teaser" transition:fade={{ duration: 150 }}>
+      <div class="studio-byo-teaser" class:highlight-pulse={highlightByoTeaser} transition:fade={{ duration: 150 }}>
         <div class="studio-byo-teaser-copy">
           <span class="studio-byo-badge">✨ {$_("studio_byo_teaser_badge", {}, "Krea 2 & MiniMax-H3")}</span>
           <span class="studio-byo-text">
-            {$_("studio_byo_teaser_text", {}, "You're in Express SDXL mode. Unlock Krea 2 & MiniMax-H3 Video by connecting your own AI Node or renting a GPU on Vast.ai.")}
+            {$_("studio_byo_teaser_text", {}, "You're in Express SDXL mode. Unlock Krea 2 & MiniMax-H3 Video by connecting your own AI Node or renting a cloud GPU — your files never leave your drive.")}
           </span>
         </div>
         <div class="studio-byo-actions">
-          <a
-            href="https://docs.disk.direct/ainode/"
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
             class="studio-byo-btn primary"
-          >
-            🖥️ {$_("studio_byo_own_node", {}, "Own AI Node")}
-          </a>
-          <a
-            href="https://docs.disk.direct/vast-gpu/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="studio-byo-btn"
+            on:click={openGpuUnlockModal}
           >
             ⚡ {$_("studio_byo_vast_gpu", {}, "Rent on Vast.ai")}
-          </a>
+          </button>
+          <button
+            type="button"
+            class="studio-byo-btn"
+            on:click={openGpuUnlockModal}
+          >
+            🖥️ {$_("studio_byo_own_node", {}, "Own AI Node")}
+          </button>
           <button
             type="button"
             class="studio-byo-btn ghost"
@@ -10026,7 +10098,102 @@
         </div>
       </div>
     {/if}
-    {#if autopilotToastMsg}
+  {#if !isMobileClientApp && showGpuUnlockModal}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="gpu-unlock-backdrop" transition:fade={{ duration: 140 }} on:click={() => (showGpuUnlockModal = false)}>
+      <div class="gpu-unlock-modal" role="dialog" aria-modal="true" aria-labelledby="gpu-unlock-title" on:click|stopPropagation>
+        <div class="gpu-unlock-head">
+          <div>
+            <h3 id="gpu-unlock-title">✨ {$_("studio_gpu_modal_title", {}, "Unlock Krea 2 & MiniMax-H3 Video")}</h3>
+            <p class="gpu-unlock-sub">{$_("studio_gpu_modal_subtitle", {}, "Choose how to run full BF16 image & video models — your files never leave your drive.")}</p>
+          </div>
+          <button type="button" class="studio-notice-close" aria-label={$_("close", {}, "Close")} on:click={() => (showGpuUnlockModal = false)}>✕</button>
+        </div>
+
+        <div class="gpu-unlock-grid">
+          <div class="gpu-unlock-card featured">
+            <div class="gpu-unlock-card-top">
+              <span class="gpu-unlock-tag">⚡ {$_("studio_gpu_opt1_badge", {}, "No Vast.ai account needed")}</span>
+              <h4>{$_("studio_gpu_opt1_title", {}, "Managed GPU Hours (Instant)")}</h4>
+              <p>{$_("studio_gpu_opt1_desc", {}, "Pay directly with card or Apple/Google Pay via Paddle and start rendering in seconds — zero cloud setup.")}</p>
+            </div>
+            <div class="gpu-unlock-autopause">
+              ⏸ {$_("studio_gpu_autopause_callout", {}, "Auto-pauses after 5 min idle — your hours never burn")}
+            </div>
+            <div class="gpu-unlock-packs">
+              <button
+                type="button"
+                class="gpu-pack-btn primary"
+                disabled={Boolean(paddleCheckoutBusyPlan)}
+                on:click={() => startManagedGpuCheckout("gpu_15h")}
+              >
+                <span>{$_("studio_gpu_pack_15h", {}, "15 GPU Hours")}</span>
+                <strong>{paddleCheckoutBusyPlan === "gpu_15h" ? "..." : "$15"}</strong>
+              </button>
+              <button
+                type="button"
+                class="gpu-pack-btn"
+                disabled={Boolean(paddleCheckoutBusyPlan)}
+                on:click={() => startManagedGpuCheckout("gpu_35h")}
+              >
+                <span>{$_("studio_gpu_pack_35h", {}, "35 GPU Hours")}</span>
+                <strong>{paddleCheckoutBusyPlan === "gpu_35h" ? "..." : "$29"}</strong>
+              </button>
+            </div>
+            {#if paddleCheckoutNote}
+              <div class="gpu-unlock-note">{paddleCheckoutNote}</div>
+            {/if}
+            <div class="gpu-unlock-legal">
+              {$_("studio_gpu_paddle_mor", {}, "Merchant of Record: Paddle.com · 14-day refund policy")}
+            </div>
+          </div>
+
+          <div class="gpu-unlock-card">
+            <div class="gpu-unlock-card-top">
+              <span class="gpu-unlock-tag subtle">🖥️ {$_("studio_gpu_opt2_badge", {}, "BYO GPU / Self-Hosted")}</span>
+              <h4>{$_("studio_gpu_opt2_title", {}, "Your Own Vast.ai Account or Home PC")}</h4>
+              <p>{$_("studio_gpu_opt2_desc", {}, "Launch our 1-click StrataRing BF16 template on your own Vast.ai account (~$0.10–$0.30/hr) or pair your home GPU node for free.")}</p>
+            </div>
+            <div class="gpu-unlock-links">
+              <a
+                href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="gpu-pack-btn"
+              >
+                <span>⚡ {$_("studio_gpu_vast_1click", {}, "Launch 1-Click Vast.ai Template")}</span>
+                <span>↗</span>
+              </a>
+              <a
+                href="https://docs.disk.direct/ainode/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="gpu-pack-btn"
+              >
+                <span>🖥️ {$_("studio_gpu_home_pc_guide", {}, "Install Own AI Node on Home PC ($0)")}</span>
+                <span>↗</span>
+              </a>
+              <button
+                type="button"
+                class="gpu-pack-btn ghost"
+                on:click={() => {
+                  showGpuUnlockModal = false;
+                  showRenderNodePopup = true;
+                  renderNodeInput = activeRenderNodeId || renderNodeInput;
+                }}
+              >
+                <span>🔗 {$_("studio_byo_connect_node", {}, "Connect LinkID")}</span>
+                <span>→</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if autopilotToastMsg}
       <div class="studio-notice-banner" style="background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.35);" transition:fade={{ duration: 120 }}>
         <div class="studio-notice-text" style="color: #6ee7b7;">{autopilotToastMsg}</div>
         <div class="studio-notice-actions">
@@ -15144,6 +15311,25 @@
   .sug-pill:hover {
     background: rgba(167, 139, 250, 0.15);
     border-color: rgba(167, 139, 250, 0.4);
+  }
+
+  .sug-pill-pro {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(236, 72, 153, 0.18));
+    border-color: rgba(129, 140, 248, 0.55);
+    color: #e0e7ff;
+    font-weight: 600;
+  }
+
+  .sug-pill-pro:hover {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(236, 72, 153, 0.28));
+    border-color: rgba(165, 180, 252, 0.85);
+    transform: translateY(-1px);
+  }
+
+  .krea-studio-root.light-theme .sug-pill-pro {
+    background: linear-gradient(135deg, #e0e7ff, #fce7f3);
+    border-color: #818cf8;
+    color: #312e81;
   }
 
   .gallery-grid {
@@ -21812,6 +21998,234 @@
 
   .krea-studio-root.light-theme .studio-byo-btn.ghost {
     background: transparent;
+  }
+
+  .studio-byo-teaser.highlight-pulse {
+    animation: studioByoPulse 0.75s ease-in-out 3;
+    border-color: #a5b4fc;
+    box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.35), 0 8px 24px rgba(99, 102, 241, 0.28);
+  }
+
+  @keyframes studioByoPulse {
+    0%, 100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.012);
+    }
+  }
+
+  .gpu-unlock-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 12000;
+    background: rgba(7, 6, 14, 0.72);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .gpu-unlock-modal {
+    width: min(760px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: #14111f;
+    border: 1px solid rgba(167, 139, 250, 0.32);
+    color: #f4f2fb;
+    padding: 20px 22px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+
+  .krea-studio-root.light-theme .gpu-unlock-modal {
+    background: #ffffff;
+    border-color: #c7d2fe;
+    color: #1e1b4b;
+    box-shadow: 0 24px 64px rgba(30, 27, 75, 0.18);
+  }
+
+  .gpu-unlock-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .gpu-unlock-head h3 {
+    margin: 0 0 4px 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .gpu-unlock-sub {
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.8;
+    line-height: 1.45;
+  }
+
+  .gpu-unlock-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+  }
+
+  .gpu-unlock-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+  }
+
+  .gpu-unlock-card.featured {
+    background: linear-gradient(145deg, rgba(99, 102, 241, 0.16), rgba(236, 72, 153, 0.09));
+    border-color: rgba(129, 140, 248, 0.48);
+  }
+
+  .krea-studio-root.light-theme .gpu-unlock-card {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+  }
+
+  .krea-studio-root.light-theme .gpu-unlock-card.featured {
+    background: linear-gradient(145deg, #eef2ff, #fdf2f8);
+    border-color: #a5b4fc;
+  }
+
+  .gpu-unlock-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(99, 102, 241, 0.28);
+    color: #e0e7ff;
+    margin-bottom: 8px;
+  }
+
+  .gpu-unlock-tag.subtle {
+    background: rgba(148, 163, 184, 0.18);
+    color: #cbd5e1;
+  }
+
+  .krea-studio-root.light-theme .gpu-unlock-tag {
+    background: #e0e7ff;
+    color: #3730a3;
+  }
+
+  .krea-studio-root.light-theme .gpu-unlock-tag.subtle {
+    background: #e2e8f0;
+    color: #334155;
+  }
+
+  .gpu-unlock-card h4 {
+    margin: 0 0 6px 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .gpu-unlock-card p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    opacity: 0.86;
+  }
+
+  .gpu-unlock-autopause {
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    color: #a7f3d0;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .krea-studio-root.light-theme .gpu-unlock-autopause {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #065f46;
+  }
+
+  .gpu-unlock-packs,
+  .gpu-unlock-links {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+  }
+
+  .gpu-pack-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .gpu-pack-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(129, 140, 248, 0.65);
+    transform: translateY(-1px);
+  }
+
+  .gpu-pack-btn.primary {
+    background: #6366f1;
+    border-color: #6366f1;
+    color: #ffffff;
+  }
+
+  .gpu-pack-btn.primary:hover:not(:disabled) {
+    background: #4f46e5;
+  }
+
+  .gpu-pack-btn.ghost {
+    background: transparent;
+  }
+
+  .krea-studio-root.light-theme .gpu-pack-btn {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #1e1b4b;
+  }
+
+  .krea-studio-root.light-theme .gpu-pack-btn.primary {
+    background: #4f46e5;
+    border-color: #4f46e5;
+    color: #ffffff;
+  }
+
+  .gpu-unlock-note {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(99, 102, 241, 0.14);
+    border: 1px solid rgba(129, 140, 248, 0.35);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .gpu-unlock-legal {
+    font-size: 11px;
+    opacity: 0.72;
   }
 
   .studio-notice-text {

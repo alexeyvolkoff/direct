@@ -500,6 +500,47 @@
     dismissTofuPinNotice();
     showQrScannerModal = true;
   }
+
+  // Web-only 3-day public relay trial reminder (strictly hidden on native iOS/Android per Apple 3.1.3(b))
+  const RELAY_TRIAL_FIRST_KEY = "omd_relay_trial_first_seen_v1";
+  const RELAY_TRIAL_DISMISS_KEY = "omd_relay_trial_dismissed_at_v1";
+  const RELAY_TRIAL_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+  const RELAY_DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+  let showRelayTrialReminder = false;
+
+  function evaluateRelayTrialReminder() {
+    if (typeof window === "undefined" || Capacitor.isNativePlatform()) return;
+    try {
+      const host = (window.location.hostname || "").toLowerCase();
+      const isPublicRelayHost =
+        host === "disk.direct" ||
+        host.endsWith(".disk.direct") ||
+        host === "ai-agent.direct" ||
+        host === "imagine.direct";
+      if (!isPublicRelayHost) return;
+      const now = Date.now();
+      let firstSeen = Number(localStorage.getItem(RELAY_TRIAL_FIRST_KEY) || "0");
+      if (!firstSeen) {
+        localStorage.setItem(RELAY_TRIAL_FIRST_KEY, String(now));
+        return;
+      }
+      const dismissedAt = Number(localStorage.getItem(RELAY_TRIAL_DISMISS_KEY) || "0");
+      if (dismissedAt && now - dismissedAt < RELAY_DISMISS_COOLDOWN_MS) return;
+      if (now - firstSeen >= RELAY_TRIAL_DAYS_MS) {
+        showRelayTrialReminder = true;
+      }
+    } catch {}
+  }
+
+  function dismissRelayTrialReminder() {
+    showRelayTrialReminder = false;
+    try {
+      localStorage.setItem(RELAY_TRIAL_DISMISS_KEY, String(Date.now()));
+    } catch {}
+  }
+  if (typeof window !== "undefined") {
+    setTimeout(evaluateRelayTrialReminder, 6000);
+  }
   let hasCameraSupport = false;
 
   let showOnboardingModal = false;
@@ -9195,6 +9236,41 @@ async function blobToBase64(blob) {
       </button>
       <button type="button" class="omd-tofu-btn-secondary" on:click={dismissTofuPinNotice}>
         {$_("tofu_pin_dismiss", {}, "Got it")}
+      </button>
+    </div>
+  </div>
+{/if}
+
+{#if !Capacitor.isNativePlatform() && showRelayTrialReminder && !tofuPinNotice}
+  <div class="omd-tofu-notice" role="status" aria-live="polite">
+    <div class="omd-tofu-notice-header">
+      <span class="omd-tofu-notice-icon" aria-hidden="true">⚡</span>
+      <strong class="omd-tofu-notice-title">
+        {$_("relay_trial_reminder_title", {}, "Enjoying Zero-VPS Remote Access?")}
+      </strong>
+      <button
+        type="button"
+        class="omd-tofu-notice-close"
+        aria-label={$_("close", {}, "Close")}
+        on:click={dismissRelayTrialReminder}
+      >✕</button>
+    </div>
+    <p class="omd-tofu-notice-body">
+      {$_("relay_trial_reminder_body", {}, "Your 3-day free public relay trial has finished. Keep seamless phone-to-PC access with Disk Direct Pro ($9/mo) or self-host your own relay for free.")}
+    </p>
+    <div class="omd-tofu-notice-actions">
+      <a
+        href="https://docs.disk.direct/pricing/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="omd-tofu-btn-primary"
+        style="text-decoration: none;"
+        on:click={dismissRelayTrialReminder}
+      >
+        {$_("relay_trial_upgrade_pro", {}, "View Disk Direct Pro ($9/mo)")}
+      </a>
+      <button type="button" class="omd-tofu-btn-secondary" on:click={dismissRelayTrialReminder}>
+        {$_("relay_trial_later", {}, "Later")}
       </button>
     </div>
   </div>
