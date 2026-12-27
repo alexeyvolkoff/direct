@@ -32,21 +32,13 @@ Turn your storage into an intelligent, privacy-preserving workspace powered by *
 * **[Terminal & Coding](/coding/)**: Access your nodes via the in-browser P2P SSH terminal and run any autonomous TUI coding harness (**OpenCode**, **Claude Code**, **Codex**, **Aider**, **Hermes**) or connect desktop IDEs via `omd-tunnel` and **MCP**.
 * **[P2P App Proxy](/apps/)**: Launch any localhost web application (`127.0.0.1:<port>` — **ComfyUI**, **GenVault**, **Memos**, **DocuSeal**, **Gitea**, **Home Assistant**, and more) directly inside **Disk Direct** over encrypted WebRTC DataChannels with zero open firewall ports.
 
-### 💳 Editions & Pricing
-Start free forever with the open-source self-hosted stack, or choose a managed option processed via **Paddle.com** (Merchant of Record, 14-day refund policy):
-* **[Community / Self-Hosted ($0)](/selfhosting/)**: Full open-source P2P node, local AI & Docker/Cloudflare self-hosted gateway ([GitHub](https://github.com/alexeyvolkoff/direct)).
-* **[Disk Direct Pro — Zero-VPS Relay ($9/mo)](/pricing/)**: Seamless phone-to-PC remote access without renting a VPS or configuring Docker.
-* **[Turnkey AI Studio Pack ($29 one-time)](/pricing/)**: Pre-tuned **Krea 2**, **Z-Image** & **MiniMax-H3** workflows + **3 months of Pro Relay** included.
-* **[Enterprise / GPU Cloud](mailto:support@disk.direct?subject=Disk%20Direct%20Enterprise%20Inquiry)**: Dedicated private relays, custom deployments & SLA support.
-
 ### 🌐 Publishing, Hardware & Support
-* **[Editions & Pricing](/pricing/)**: Full comparison table, managed GPU hour packs, and Paddle checkout.
 * **[Sites Engine](/sites/)**: Publish Jekyll websites directly from your storage node over P2P tunnels.
 * **[Folder Synchronization](/sync/)**: Mobile camera auto-backup, Obsidian vault sync, and scheduled backup workflows.
 * **[Recommendations](/recommendations/)**: Recommended hardware profiles (routers, SBCs, mini-PCs, GPU workstations, and CPU-only Agentic laptops) and security best practices.
 * **[About](/about/)**: Core architectural principles and open-source mission behind **Disk Direct**.
 * **[Support](/support/)**: Official support channels (`support@disk.direct`, GitHub Issues, Discord).
-* **Legal:** [Terms of Service](/terms/) · [Privacy Policy](/privacy/) · [14-Day Refund Policy](/refund/)
+* **Legal:** [Terms of Service](/terms/) · [Privacy Policy](/privacy/) · [Refund Policy](/refund/)
 
 <br>
 *Select a guide from the left navigation sidebar or the links above to get started!*

@@ -88,8 +88,25 @@
   let highlightByoTeaser = false;
   let byoHighlightTimer = null;
   let showGpuUnlockModal = false;
+  let paddleBillingReady = false;
   let paddleCheckoutBusyPlan = "";
   let paddleCheckoutNote = "";
+
+  async function refreshPaddleBillingStatus() {
+    if (isMobileClientApp) return;
+    try {
+      const fetchFn = getKreaFetch();
+      const res = await fetchFn("/paddle/status", { method: "GET" });
+      if (res && res.ok) {
+        const data = await res.json();
+        paddleBillingReady = Boolean(data && data.configured === true);
+      } else {
+        paddleBillingReady = false;
+      }
+    } catch (_err) {
+      paddleBillingReady = false;
+    }
+  }
   try {
     if (typeof sessionStorage !== "undefined") {
       dismissedByoGpuTeaser = sessionStorage.getItem("omd_studio_byo_teaser_dismissed") === "1";
@@ -128,6 +145,7 @@
     paddleCheckoutNote = "";
     paddleCheckoutBusyPlan = "";
     showGpuUnlockModal = true;
+    refreshPaddleBillingStatus();
   }
 
   async function startManagedGpuCheckout(planId) {
@@ -8684,6 +8702,7 @@
         headers: reqHeaders,
         body: reqBody
       });
+      refreshPaddleBillingStatus();
       if (res && res.ok) {
         const data = await res.json();
         statusLoadedOnce = true;
@@ -10112,42 +10131,44 @@
         </div>
 
         <div class="gpu-unlock-grid">
-          <div class="gpu-unlock-card featured">
-            <div class="gpu-unlock-card-top">
-              <span class="gpu-unlock-tag">⚡ {$_("studio_gpu_opt1_badge", {}, "No Vast.ai account needed")}</span>
-              <h4>{$_("studio_gpu_opt1_title", {}, "Managed GPU Hours (Instant)")}</h4>
-              <p>{$_("studio_gpu_opt1_desc", {}, "Pay directly with card or Apple/Google Pay via Paddle and start rendering in seconds — zero cloud setup.")}</p>
+          {#if paddleBillingReady}
+            <div class="gpu-unlock-card featured">
+              <div class="gpu-unlock-card-top">
+                <span class="gpu-unlock-tag">⚡ {$_("studio_gpu_opt1_badge", {}, "No Vast.ai account needed")}</span>
+                <h4>{$_("studio_gpu_opt1_title", {}, "Managed GPU Hours (Instant)")}</h4>
+                <p>{$_("studio_gpu_opt1_desc", {}, "Pay directly with card or Apple/Google Pay via Paddle and start rendering in seconds — zero cloud setup.")}</p>
+              </div>
+              <div class="gpu-unlock-autopause">
+                ⏸ {$_("studio_gpu_autopause_callout", {}, "Auto-pauses after 5 min idle — your hours never burn")}
+              </div>
+              <div class="gpu-unlock-packs">
+                <button
+                  type="button"
+                  class="gpu-pack-btn primary"
+                  disabled={Boolean(paddleCheckoutBusyPlan)}
+                  on:click={() => startManagedGpuCheckout("gpu_15h")}
+                >
+                  <span>{$_("studio_gpu_pack_15h", {}, "15 GPU Hours")}</span>
+                  <strong>{paddleCheckoutBusyPlan === "gpu_15h" ? "..." : "$15"}</strong>
+                </button>
+                <button
+                  type="button"
+                  class="gpu-pack-btn"
+                  disabled={Boolean(paddleCheckoutBusyPlan)}
+                  on:click={() => startManagedGpuCheckout("gpu_35h")}
+                >
+                  <span>{$_("studio_gpu_pack_35h", {}, "35 GPU Hours")}</span>
+                  <strong>{paddleCheckoutBusyPlan === "gpu_35h" ? "..." : "$29"}</strong>
+                </button>
+              </div>
+              {#if paddleCheckoutNote}
+                <div class="gpu-unlock-note">{paddleCheckoutNote}</div>
+              {/if}
+              <div class="gpu-unlock-legal">
+                {$_("studio_gpu_paddle_mor", {}, "Merchant of Record: Paddle.com · 14-day refund policy")}
+              </div>
             </div>
-            <div class="gpu-unlock-autopause">
-              ⏸ {$_("studio_gpu_autopause_callout", {}, "Auto-pauses after 5 min idle — your hours never burn")}
-            </div>
-            <div class="gpu-unlock-packs">
-              <button
-                type="button"
-                class="gpu-pack-btn primary"
-                disabled={Boolean(paddleCheckoutBusyPlan)}
-                on:click={() => startManagedGpuCheckout("gpu_15h")}
-              >
-                <span>{$_("studio_gpu_pack_15h", {}, "15 GPU Hours")}</span>
-                <strong>{paddleCheckoutBusyPlan === "gpu_15h" ? "..." : "$15"}</strong>
-              </button>
-              <button
-                type="button"
-                class="gpu-pack-btn"
-                disabled={Boolean(paddleCheckoutBusyPlan)}
-                on:click={() => startManagedGpuCheckout("gpu_35h")}
-              >
-                <span>{$_("studio_gpu_pack_35h", {}, "35 GPU Hours")}</span>
-                <strong>{paddleCheckoutBusyPlan === "gpu_35h" ? "..." : "$29"}</strong>
-              </button>
-            </div>
-            {#if paddleCheckoutNote}
-              <div class="gpu-unlock-note">{paddleCheckoutNote}</div>
-            {/if}
-            <div class="gpu-unlock-legal">
-              {$_("studio_gpu_paddle_mor", {}, "Merchant of Record: Paddle.com · 14-day refund policy")}
-            </div>
-          </div>
+          {/if}
 
           <div class="gpu-unlock-card">
             <div class="gpu-unlock-card-top">

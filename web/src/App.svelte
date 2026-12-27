@@ -508,7 +508,7 @@
   const RELAY_DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
   let showRelayTrialReminder = false;
 
-  function evaluateRelayTrialReminder() {
+  async function evaluateRelayTrialReminder() {
     if (typeof window === "undefined" || Capacitor.isNativePlatform()) return;
     try {
       const host = (window.location.hostname || "").toLowerCase();
@@ -526,7 +526,12 @@
       }
       const dismissedAt = Number(localStorage.getItem(RELAY_TRIAL_DISMISS_KEY) || "0");
       if (dismissedAt && now - dismissedAt < RELAY_DISMISS_COOLDOWN_MS) return;
-      if (now - firstSeen >= RELAY_TRIAL_DAYS_MS) {
+      if (now - firstSeen < RELAY_TRIAL_DAYS_MS) return;
+      // Only activate once Paddle keys are configured on the backend
+      const resp = await fetch("/paddle/status", { method: "GET" });
+      if (!resp.ok) return;
+      const st = await resp.json();
+      if (st && st.configured === true) {
         showRelayTrialReminder = true;
       }
     } catch {}
