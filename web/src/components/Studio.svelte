@@ -10088,13 +10088,14 @@
           >
             ⚡ {$_("studio_byo_vast_gpu", {}, "Rent GPU")}
           </button>
-          <button
-            type="button"
+          <a
+            href="https://docs.disk.direct/ainode/"
+            target="_blank"
+            rel="noopener noreferrer"
             class="studio-byo-btn"
-            on:click={openGpuUnlockModal}
           >
             🖥️ {$_("studio_byo_own_node", {}, "Own AI Node")}
-          </button>
+          </a>
           <button
             type="button"
             class="studio-byo-btn ghost"
@@ -10325,13 +10326,7 @@
               {#if renderNodeError && (!renderNodeInfo || renderNodeInfo.online)}
                 <div class="rn-error-msg">{renderNodeError}</div>
               {/if}
-              {#if !isMobileClientApp}
-                <div class="rn-template-link">
-                  <a href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935" target="_blank" rel="noopener noreferrer">
-                    ↗ {$_("krea_render_node_launch_vast", {}, "Launch GPU node on Vast.ai")}
-                  </a>
-                </div>
-              {/if}
+
             </div>
           {/if}
         </div>
@@ -12269,15 +12264,7 @@
                 <span>⚡ {$_("studio_gpu_vast_1click", {}, "Launch 1-Click Vast.ai Template")}</span>
                 <span>↗</span>
               </a>
-              <a
-                href="https://docs.disk.direct/ainode/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="gpu-pack-btn"
-              >
-                <span>🖥️ {$_("studio_gpu_home_pc_guide", {}, "Install Own AI Node on Home PC ($0)")}</span>
-                <span>↗</span>
-              </a>
+
               <button
                 type="button"
                 class="gpu-pack-btn ghost"
