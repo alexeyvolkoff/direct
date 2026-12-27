@@ -607,14 +607,14 @@ build_node_macos:
       RESPONSE=$(curl -s -X POST https://api.codemagic.io/builds \
         -H "Content-Type: application/json" \
         -H "x-auth-token: ${CM_TOKEN}" \
-        --data "{\"appId\": \"6abe4c845eb3cd34fe4cc074\", \"workflowId\": \"macos-node-workflow\", \"branch\": \"${CI_COMMIT_REF_NAME}\", \"environment\": {\"variables\": {\"BUILD_VERSION\": \"${CI_PIPELINE_ID}\"}}}")
+        --data "{\"appId\": \"6af4d0df87c60f0ab434de33\", \"workflowId\": \"macos-node-workflow\", \"branch\": \"${CI_COMMIT_REF_NAME}\", \"environment\": {\"variables\": {\"BUILD_VERSION\": \"${CI_PIPELINE_ID}\"}}}")
       BUILD_ID=$(echo "$RESPONSE" | jq -r '.buildId // empty')
       if [ -z "$BUILD_ID" ]; then
         echo "Failed to start Codemagic macOS build: $RESPONSE"
         exit 1
       fi
       echo "Codemagic macOS build started! Build ID: $BUILD_ID"
-      echo "Live build logs: https://codemagic.io/app/6abe4c845eb3cd34fe4cc074/build/$BUILD_ID"
+      echo "Live build logs: https://codemagic.io/app/6af4d0df87c60f0ab434de33/build/$BUILD_ID"
       echo "Waiting for macOS arm64 Node & Tunnel build to complete..."
       while true; do
         sleep 25
@@ -626,7 +626,7 @@ build_node_macos:
           ART_URL=$(echo "$BUILD_INFO" | jq -r '.build.artefacts[]? | select((.name | endswith(".tar.gz")) or (.type == "bundle") or (.name | endswith(".zip"))) | .url // empty' | head -n 1)
           ART_NAME=$(echo "$BUILD_INFO" | jq -r '.build.artefacts[]? | select((.name | endswith(".tar.gz")) or (.type == "bundle") or (.name | endswith(".zip"))) | .name // empty' | head -n 1)
           if [ -z "$ART_URL" ]; then
-            echo "ERROR: Codemagic finished without producing a macOS bundle artifact! Check logs: https://codemagic.io/app/6abe4c845eb3cd34fe4cc074/build/$BUILD_ID"
+            echo "ERROR: Codemagic finished without producing a macOS bundle artifact! Check logs: https://codemagic.io/app/6af4d0df87c60f0ab434de33/build/$BUILD_ID"
             exit 1
           fi
           mkdir -p bin build_macos_tmp
@@ -651,7 +651,7 @@ build_node_macos:
           ssh -o StrictHostKeyChecking=accept-new repo@forge.disk.direct "chmod 664 /opt/repo/macOS/onmydisk-node-macos-arm64.tar.gz && chmod 775 /opt/repo/macOS/install-onmydisk.sh && ls -lh /opt/repo/macOS/"
           break
         elif [ "$STATUS" = "failed" ] || [ "$STATUS" = "canceled" ]; then
-          echo "macOS Node build $STATUS! Check logs: https://codemagic.io/app/6abe4c845eb3cd34fe4cc074/build/$BUILD_ID"
+          echo "macOS Node build $STATUS! Check logs: https://codemagic.io/app/6af4d0df87c60f0ab434de33/build/$BUILD_ID"
           exit 1
         fi
       done
@@ -802,14 +802,14 @@ build-ios:
       RESPONSE=$(curl -s -X POST https://api.codemagic.io/builds \
         -H "Content-Type: application/json" \
         -H "x-auth-token: ${CM_TOKEN}" \
-        --data "{\"appId\": \"6abe4c845eb3cd34fe4cc074\", \"workflowId\": \"ios-workflow\", \"branch\": \"${CI_COMMIT_REF_NAME}\", \"environment\": {\"variables\": {\"BUILD_NUMBER\": \"${MOBILE_BUILD_NUM}\"}}}")
+        --data "{\"appId\": \"6af4d0df87c60f0ab434de33\", \"workflowId\": \"ios-workflow\", \"branch\": \"${CI_COMMIT_REF_NAME}\", \"environment\": {\"variables\": {\"BUILD_NUMBER\": \"${MOBILE_BUILD_NUM}\"}}}")
       BUILD_ID=$(echo "$RESPONSE" | jq -r '.buildId // empty')
       if [ -z "$BUILD_ID" ]; then
         echo "Failed to start Codemagic build: $RESPONSE"
         exit 1
       fi
       echo "Codemagic build started successfully! Build ID: $BUILD_ID"
-      echo "Live build logs: https://codemagic.io/app/6abe4c845eb3cd34fe4cc074/build/$BUILD_ID"
+      echo "Live build logs: https://codemagic.io/app/6af4d0df87c60f0ab434de33/build/$BUILD_ID"
       echo "Waiting for iOS build to complete on macOS runner..."
       while true; do
         sleep 25
@@ -828,12 +828,12 @@ build-ios:
             scp -o StrictHostKeyChecking=no build_ios/DiskDirect.ipa repo@forge.disk.direct:/opt/repo/DiskDirect/iOS/DiskDirect.ipa || true
             ssh -o StrictHostKeyChecking=no repo@forge.disk.direct "chmod 664 /opt/repo/DiskDirect/iOS/DiskDirect.ipa" || true
           else
-            echo "ERROR: Codemagic finished without producing an IPA artifact! Check logs: https://codemagic.io/app/6abe4c845eb3cd34fe4cc074/build/$BUILD_ID"
+            echo "ERROR: Codemagic finished without producing an IPA artifact! Check logs: https://codemagic.io/app/6af4d0df87c60f0ab434de33/build/$BUILD_ID"
             exit 1
           fi
           break
         elif [ "$STATUS" = "failed" ] || [ "$STATUS" = "canceled" ]; then
-          echo "iOS build $STATUS! Check logs: https://codemagic.io/app/6abe4c845eb3cd34fe4cc074/build/$BUILD_ID"
+          echo "iOS build $STATUS! Check logs: https://codemagic.io/app/6af4d0df87c60f0ab434de33/build/$BUILD_ID"
           exit 1
         fi
       done
