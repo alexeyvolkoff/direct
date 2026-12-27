@@ -2322,7 +2322,7 @@
   "studio_byo_teaser_badge": "Krea 2 и MiniMax-H3",
   "studio_byo_teaser_text": "Вы в режиме Express SDXL. Откройте Krea 2 и видео MiniMax-H3, подключив свою ИИ-ноду или облачный GPU — ваши файлы никогда не покидают ваш диск.",
   "studio_byo_own_node": "Своя ИИ-нода",
-  "studio_byo_vast_gpu": "Аренда на Vast.ai",
+  "studio_byo_vast_gpu": "Арендовать GPU",
   "studio_byo_connect_node": "Ввести LinkID",
   "booth_regenerate": "Переделать",
   "studio_starter_pro_chip": "Krea 2 и видео MiniMax-H3",

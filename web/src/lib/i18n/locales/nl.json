@@ -2316,7 +2316,7 @@
   "studio_byo_teaser_badge": "Krea 2 & MiniMax-H3",
   "studio_byo_teaser_text": "Je bent in Express SDXL-modus. Ontgrendel Krea 2 & MiniMax-H3 Video door je eigen AI-node of een cloud-GPU te koppelen — je bestanden verlaten nooit je schijf.",
   "studio_byo_own_node": "Eigen AI-node",
-  "studio_byo_vast_gpu": "Huur op Vast.ai",
+  "studio_byo_vast_gpu": "GPU huren",
   "studio_byo_connect_node": "LinkID koppelen",
   "booth_regenerate": "Opnieuw maken",
   "studio_starter_pro_chip": "Krea 2 & MiniMax-H3 Video",

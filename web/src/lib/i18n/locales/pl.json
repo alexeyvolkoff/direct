@@ -2316,7 +2316,7 @@
   "studio_byo_teaser_badge": "Krea 2 i MiniMax-H3",
   "studio_byo_teaser_text": "Korzystasz z trybu Express SDXL. Odblokuj Krea 2 i wideo MiniMax-H3, podłączając własny węzeł AI lub GPU w chmurze — Twoje pliki nigdy nie opuszczają Twojego dysku.",
   "studio_byo_own_node": "Własny węzeł AI",
-  "studio_byo_vast_gpu": "Wynajmij na Vast.ai",
+  "studio_byo_vast_gpu": "Wynajmij GPU",
   "studio_byo_connect_node": "Połącz LinkID",
   "booth_regenerate": "Wygeneruj ponownie",
   "studio_starter_pro_chip": "Krea 2 i wideo MiniMax-H3",

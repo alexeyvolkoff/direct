@@ -10086,7 +10086,7 @@
             class="studio-byo-btn primary"
             on:click={openGpuUnlockModal}
           >
-            ⚡ {$_("studio_byo_vast_gpu", {}, "Rent on Vast.ai")}
+            ⚡ {$_("studio_byo_vast_gpu", {}, "Rent GPU")}
           </button>
           <button
             type="button"

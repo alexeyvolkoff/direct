@@ -2316,7 +2316,7 @@
   "studio_byo_teaser_badge": "Krea 2 與 MiniMax-H3",
   "studio_byo_teaser_text": "您目前處於 Express SDXL 模式。連接自有 AI 節點或租用雲端 GPU 即可解鎖 Krea 2 與 MiniMax-H3 影片 — 您的檔案永遠留在本地硬碟。",
   "studio_byo_own_node": "自有 AI 節點",
-  "studio_byo_vast_gpu": "在 Vast.ai 租用",
+  "studio_byo_vast_gpu": "租用 GPU",
   "studio_byo_connect_node": "連接 LinkID",
   "booth_regenerate": "重新生成",
   "studio_starter_pro_chip": "Krea 2 與 MiniMax-H3 影片",

@@ -2316,7 +2316,7 @@
   "studio_byo_teaser_badge": "Krea 2 e MiniMax-H3",
   "studio_byo_teaser_text": "Você está no modo Express SDXL. Desbloqueie Krea 2 e vídeo MiniMax-H3 conectando seu próprio nó IA ou uma GPU na nuvem — seus arquivos nunca saem do seu disco.",
   "studio_byo_own_node": "Nó de IA próprio",
-  "studio_byo_vast_gpu": "Alugar na Vast.ai",
+  "studio_byo_vast_gpu": "Alugar GPU",
   "studio_byo_connect_node": "Conectar LinkID",
   "booth_regenerate": "Gerar novamente",
   "studio_starter_pro_chip": "Krea 2 & Vídeo MiniMax-H3",
