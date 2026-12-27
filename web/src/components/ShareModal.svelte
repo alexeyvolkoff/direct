@@ -112,6 +112,18 @@
     }
   }
 
+  function trimCaptionForX(text) {
+    const s = String(text || "").trim();
+    if (s.length <= 280) return s;
+    const cut = s.slice(0, 277);
+    const sp = cut.lastIndexOf(" ");
+    return (sp > 200 ? cut.slice(0, sp) : cut).replace(/[.,;:!?-]+$/, "") + "...";
+  }
+
+  $: if (selectedSocialAccount?.platform === "x" && socialCaption.length > 280) {
+    socialCaption = trimCaptionForX(socialCaption);
+  }
+
   function handleSelectSocialAccount(e) {
     selectedSocialId = e.target.value;
     try {
@@ -169,7 +181,7 @@
       if (!res.ok) {
         throw new Error(data.detail || `HTTP ${res.status}`);
       }
-      socialPublishedUrl = data.url || "";
+      socialPublishedUrl = data.url || data.post_url || "";
       socialPublishedLabel = acc.label || (data.username ? `@${data.username}` : acc.platform);
     } catch (err) {
       socialError = err?.message || "Failed to publish to social account.";
@@ -528,12 +540,14 @@
                 {#if socialError}
                   <div class="alert error">{socialError}</div>
                 {/if}
-                {#if socialPublishedUrl}
+                {#if socialPublishedUrl || socialPublishedLabel}
                   <div class="alert success social-success-row">
                     <span>{$_("share_social_published", {}, "Published!")} ({socialPublishedLabel})</span>
-                    <a href={socialPublishedUrl} target="_blank" rel="noopener noreferrer" class="social-open-link">
-                      {$_("share_social_open_post", {}, "Open post")} ↗
-                    </a>
+                    {#if socialPublishedUrl}
+                      <a href={socialPublishedUrl} target="_blank" rel="noopener noreferrer" class="social-open-link">
+                        {$_("share_social_open_post", {}, "Open post")} ↗
+                      </a>
+                    {/if}
                   </div>
                 {/if}
 

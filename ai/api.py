@@ -7251,7 +7251,7 @@ async def krea_social_publish_endpoint(request: Request, data: SocialPublishInpu
             return {
                 "ok": True,
                 "platform": "x",
-                "url": x_res.get("url") or "",
+                "url": x_res.get("post_url") or x_res.get("url") or "",
                 "tweet_id": x_res.get("tweet_id") or "",
                 "username": x_res.get("username") or str(x_bot.get("username") or "").lstrip("@"),
             }
