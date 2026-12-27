@@ -66,6 +66,37 @@ if (typeof window !== "undefined") {
     });
 }
 
+export function isHordeAcquisitionRecord(acq) {
+    if (!acq || typeof acq !== "object") return false;
+    const rh = String(acq.ref_host || "").toLowerCase();
+    const us = String(acq.utm_source || "").toLowerCase();
+    const ref = String(acq.referrer || "").toLowerCase();
+    return (
+        rh === "aihorde.net" ||
+        rh.includes("horde") ||
+        us.includes("horde") ||
+        ref.includes("aihorde.net") ||
+        ref.includes("stablehorde.net")
+    );
+}
+
+/**
+ * Called right after `captureFirstAcquisition()` so ES-module import order
+ * never prevents first-touch AI Horde visitors from defaulting into Fun mode.
+ */
+export function syncContentModeFromAcquisition(acqRecord) {
+    if (typeof window === "undefined") return;
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved === "fun" || saved === "work") return;
+        if (isHordeAcquisitionRecord(acqRecord) || isHordeDefaultCandidate()) {
+            setGlobalContentMode("fun");
+        }
+    } catch {
+        // ignore storage errors
+    }
+}
+
 export function setGlobalContentMode(mode) {
     const normalized = mode === "fun" ? "fun" : "work";
     if (typeof window !== "undefined") {

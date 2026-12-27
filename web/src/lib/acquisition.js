@@ -8,6 +8,8 @@
  * metadata in the `X-OMD-Acquisition` header.
  */
 
+import { syncContentModeFromAcquisition } from './content-mode.js';
+
 const STORAGE_KEY = 'direct_acq_v1';
 
 const SELF_DOMAINS = [
@@ -173,6 +175,7 @@ export function captureFirstAcquisition() {
         changed = true;
       }
       if (changed) writeStored(existing);
+      syncContentModeFromAcquisition(existing);
       return existing;
     }
 
@@ -187,6 +190,7 @@ export function captureFirstAcquisition() {
       utm_campaign: utmCampaign
     };
     writeStored(record);
+    syncContentModeFromAcquisition(record);
     return record;
   } catch (_) {
     return null;

@@ -4543,6 +4543,10 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
             ctx.persona_avatar = p_avatar
         else:
             ctx.persona_avatar = None
+        # Never let partial client saves (e.g. avatar-only update) wipe core identity prompts with empty strings
+        for _keep_key in ("system_prompt", "assistant_name", "title"):
+            if _keep_key in provided_settings and not str(provided_settings.get(_keep_key) or "").strip():
+                provided_settings.pop(_keep_key, None)
         ctx.settings.update(provided_settings)
         if not ctx.user_id or ctx.user_id in ("anonymous", "system", ""):
             ctx.user_id = ctx.settings.get("name") or ctx.settings.get("username") or user_context.node_owner()
@@ -5297,6 +5301,9 @@ async def recognize_endpoint(
     if settings:
         try:
             provided_settings = json.loads(settings)
+            for _keep_key in ("system_prompt", "assistant_name", "title"):
+                if _keep_key in provided_settings and not str(provided_settings.get(_keep_key) or "").strip():
+                    provided_settings.pop(_keep_key, None)
             ctx.settings.update(provided_settings)
             ctx.storage = ctx.settings.get("defaultStorage", "")
         except:

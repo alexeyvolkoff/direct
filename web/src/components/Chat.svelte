@@ -1890,7 +1890,7 @@
             .join("\n\n---\n\n");
           const loadedSettings = await loadAssistantSettingsForSend();
           const qBody = {
-            content_mode: contentMode,
+            content_mode: effectiveContentMode,
             settings: Object.assign({}, loadedSettings || {}, {}),
           };
           const relevantKnowledge = await selectRelevantForMessage(query);
@@ -2079,7 +2079,7 @@
     const effectiveStorage = resolveEffectiveStorage("");
     const loadedSettings = await loadAssistantSettingsForSend();
     const sendBody = {
-      content_mode: contentMode,
+      content_mode: effectiveContentMode,
       settings: Object.assign({}, loadedSettings || {}, effectiveStorage ? { defaultStorage: effectiveStorage } : {}),
     };
     const relevantKnowledge = await selectRelevantForMessage(question);
@@ -2574,7 +2574,7 @@
         {},
         loadedSettings || {},
         effectiveStorage ? { defaultStorage: effectiveStorage } : {},
-        { content_mode: contentMode }
+        { content_mode: effectiveContentMode }
       );
 
       const promptToUse = imageData.prompt || imageData.description || imageData.title || "";
@@ -3322,6 +3322,25 @@
     }
   }
 
+  function withAssistantDefaults(raw) {
+    const base = raw && typeof raw === "object" ? raw : {};
+    const sysPrompt =
+      typeof base.system_prompt === "string" && base.system_prompt.trim()
+        ? base.system_prompt
+        : DEFAULT_JUNE_SYSTEM_PROMPT;
+    const funPrompt =
+      typeof base.fun_system_prompt === "string" && base.fun_system_prompt.trim()
+        ? base.fun_system_prompt
+        : DEFAULT_JUNE_FUN_PROMPT;
+    return {
+      ...base,
+      assistant_name: (typeof base.assistant_name === "string" && base.assistant_name.trim()) ? base.assistant_name : (assistantName || "June"),
+      title: (typeof base.title === "string" && base.title.trim()) ? base.title : (assistantTitle || "Junior assistant"),
+      system_prompt: sysPrompt,
+      fun_system_prompt: funPrompt,
+    };
+  }
+
   async function loadAssistantInfo() {
     if (assistantInfoLoading) return;
     assistantInfoLoading = true;
@@ -3332,7 +3351,7 @@
           const settings = await chatStore.getAssistantSettings();
           if (settings) {
             // Имя для контекста: сохранённое в GunDB, либо из DID-профиля (полное → короткое)
-            assistantSettingsData = { ...settings, name: resolveChatUserName($profileStore, settings.name) };
+            assistantSettingsData = withAssistantDefaults({ ...settings, name: resolveChatUserName($profileStore, settings.name) });
             if (settings.assistant_name) assistantName = settings.assistant_name;
             if (settings.title) assistantTitle = settings.title;
             if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
@@ -3358,7 +3377,7 @@
         if (!assistantUnsub && chatStore.subscribeAssistantSettings) {
           assistantUnsub = chatStore.subscribeAssistantSettings((settings) => {
             if (!settings) return;
-            assistantSettingsData = { ...settings, name: resolveChatUserName($profileStore, settings.name) };
+            assistantSettingsData = withAssistantDefaults({ ...settings, name: resolveChatUserName($profileStore, settings.name) });
             if (settings.assistant_name) assistantName = settings.assistant_name;
             if (settings.title) assistantTitle = settings.title;
             if (settings.assistant_avatar && typeof settings.assistant_avatar === "string") {
@@ -3521,17 +3540,17 @@
   // внутри уже ретраи и fallback на localStorage-зеркало (chat-store.js).
   async function loadAssistantSettingsForSend() {
     if (assistantSettingsData && (assistantSettingsData.fun_system_prompt || assistantSettingsData.system_prompt)) {
-      const mergedCached = {
+      const mergedCached = withAssistantDefaults({
         ...assistantSettingsData,
         ...getClientHordeSettings(assistantSettingsData),
-      };
+      });
       return await applyActivePersonaSettings(mergedCached);
     }
     if (chatStore && typeof chatStore.getAssistantSettings === "function") {
       try {
         const settings = await chatStore.getAssistantSettings();
         if (settings) {
-          assistantSettingsData = { ...settings, name: resolveChatUserName($profileStore, settings.name) };
+          assistantSettingsData = withAssistantDefaults({ ...settings, name: resolveChatUserName($profileStore, settings.name) });
           if (settings.assistant_name) assistantName = settings.assistant_name;
           if (settings.title) assistantTitle = settings.title;
         }
@@ -3540,11 +3559,11 @@
       }
     }
     const resolvedName = resolveChatUserName($profileStore, assistantSettingsData?.name || userName);
-    assistantSettingsData = {
+    assistantSettingsData = withAssistantDefaults({
       ...(assistantSettingsData || {}),
       language: $locale || "en",
       ...(resolvedName ? { name: resolvedName } : {})
-    };
+    });
     const merged = {
       ...assistantSettingsData,
       ...getClientHordeSettings(assistantSettingsData),
@@ -4148,7 +4167,7 @@ function lastFreshTitle(messages) {
       const loadedSettings = await loadAssistantSettingsForSend();
       const voiceCfg = $ttsState.voiceStreamEnabled ? resolveChatVoiceConfig() : null;
       const sendBody = {
-        content_mode: contentMode,
+        content_mode: effectiveContentMode,
         settings: Object.assign(
           {},
           loadedSettings || {},
@@ -7641,6 +7660,10 @@ function lastFreshTitle(messages) {
     on:saved={(e) => {
       if (e.detail?.avatarUrl) assistantAvatarUrl = e.detail.avatarUrl;
       if (e.detail?.assistant_name) assistantName = e.detail.assistant_name;
+      if (e.detail && typeof e.detail === "object") {
+        const { avatarUrl: _u, ...rest } = e.detail;
+        assistantSettingsData = withAssistantDefaults({ ...(assistantSettingsData || {}), ...rest });
+      }
     }}
     on:close={() => (showAvatarModal = false)}
   />
