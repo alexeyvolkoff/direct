@@ -191,6 +191,7 @@ private:
     SignalingV2Client *m_signalingV2 = nullptr;
     QHash<QString, QString> m_v2TunnelPeers; // tunnelId -> remoteLinkId (Gateway v2)
     QByteArray m_ed25519Seed;
+    bool m_identityLogged = false;
     QByteArray ensureEd25519Seed();
     void startSignalingV2();
     void stopSignalingV2();

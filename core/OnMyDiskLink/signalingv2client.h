@@ -52,6 +52,7 @@ public:
     static QByteArray deriveEd25519PublicKey(const QByteArray &seed32);
     static QByteArray signEd25519(const QByteArray &seed32, const QByteArray &message);
     static QString toBase64Url(const QByteArray &raw);
+    static QString computePubKeyHash(const QByteArray &pubKey32);
 
 signals:
     void registered(const QString &linkId, const QString &gatewayId);

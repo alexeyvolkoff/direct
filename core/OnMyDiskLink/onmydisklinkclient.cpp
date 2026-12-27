@@ -377,6 +377,7 @@ void OnMyDiskLinkClient::connectToCloud()
     if (m_linkStatus != Connected)
     {
 #ifdef P2P_ENABLED
+        ensureEd25519Seed();
         startSignalingV2();
         const bool v2Only = (qEnvironmentVariableIntValue("OMD_SIGNALING_V2_ONLY") == 1) ||
                             (m_settings && m_settings->value("P2P/SignalingV2Only", false).toBool());
@@ -1833,22 +1834,47 @@ void OnMyDiskLinkClient::sendTunnelSignalingFor(const QString &ID, const QString
 #ifdef P2P_ENABLED
 QByteArray OnMyDiskLinkClient::ensureEd25519Seed()
 {
-    if (m_ed25519Seed.size() == 32)
-        return m_ed25519Seed;
-    if (m_settings) {
-        const QString saved = m_settings->value(QStringLiteral("P2P/SignalingV2Seed")).toString().trimmed();
-        if (!saved.isEmpty()) {
-            const QByteArray decoded = QByteArray::fromBase64(saved.toLatin1(), QByteArray::Base64UrlEncoding);
-            if (decoded.size() == 32) {
-                m_ed25519Seed = decoded;
-                return m_ed25519Seed;
+    if (m_ed25519Seed.size() != 32) {
+        if (m_settings) {
+            const QString saved = m_settings->value(QStringLiteral("P2P/SignalingV2Seed")).toString().trimmed();
+            if (!saved.isEmpty()) {
+                const QByteArray decoded = QByteArray::fromBase64(saved.toLatin1(), QByteArray::Base64UrlEncoding);
+                if (decoded.size() == 32) {
+                    m_ed25519Seed = decoded;
+                }
+            }
+        }
+        if (m_ed25519Seed.size() != 32) {
+            m_ed25519Seed = SignalingV2Client::generateEd25519Seed();
+            if (m_settings && m_ed25519Seed.size() == 32) {
+                m_settings->setValue(QStringLiteral("P2P/SignalingV2Seed"), SignalingV2Client::toBase64Url(m_ed25519Seed));
+                m_settings->sync();
             }
         }
     }
-    m_ed25519Seed = SignalingV2Client::generateEd25519Seed();
-    if (m_settings && m_ed25519Seed.size() == 32) {
-        m_settings->setValue(QStringLiteral("P2P/SignalingV2Seed"), SignalingV2Client::toBase64Url(m_ed25519Seed));
-        m_settings->sync();
+
+    if (m_ed25519Seed.size() == 32 && !m_identityLogged) {
+        const QByteArray pubRaw = SignalingV2Client::deriveEd25519PublicKey(m_ed25519Seed);
+        if (pubRaw.size() == 32) {
+            const QString pubB64 = SignalingV2Client::toBase64Url(pubRaw);
+            const QString pubHash = SignalingV2Client::computePubKeyHash(pubRaw);
+            if (m_settings) {
+                bool dirty = false;
+                if (m_settings->value(QStringLiteral("P2P/IdentityPubKey")).toString() != pubB64) {
+                    m_settings->setValue(QStringLiteral("P2P/IdentityPubKey"), pubB64);
+                    dirty = true;
+                }
+                if (m_settings->value(QStringLiteral("P2P/IdentityFingerprint")).toString() != pubHash) {
+                    m_settings->setValue(QStringLiteral("P2P/IdentityFingerprint"), pubHash);
+                    dirty = true;
+                }
+                if (dirty)
+                    m_settings->sync();
+            }
+            qInfo().noquote() << QStringLiteral("[LinkClient] Node Ed25519 identity fingerprint: %1 (pubKey: %2)")
+                                     .arg(pubHash, pubB64);
+            m_identityLogged = true;
+        }
     }
     return m_ed25519Seed;
 }

@@ -1,5 +1,6 @@
 #include "signalingv2client.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
 #include <QJsonDocument>
@@ -42,6 +43,16 @@ QString SignalingV2Client::toBase64Url(const QByteArray &raw)
 {
     QByteArray b64 = raw.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
     return QString::fromLatin1(b64);
+}
+
+QString SignalingV2Client::computePubKeyHash(const QByteArray &pubKey32)
+{
+    if (pubKey32.size() != 32)
+        return QString();
+    // Must match web/src/lib/dtls-binding.js: SHA-256("ed25519:" + base64url(pubKey32))[:16]
+    const QByteArray input = QByteArrayLiteral("ed25519:") + toBase64Url(pubKey32).toLatin1();
+    const QByteArray digest = QCryptographicHash::hash(input, QCryptographicHash::Sha256);
+    return QString::fromLatin1(digest.toHex().left(16));
 }
 
 QByteArray SignalingV2Client::generateEd25519Seed()
