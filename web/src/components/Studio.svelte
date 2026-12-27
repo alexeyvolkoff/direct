@@ -84,102 +84,93 @@
   export let kreaSupported = true;
 
   const isMobileClientApp = isNativeMobile();
-  let dismissedByoGpuTeaser = false;
-  let highlightByoTeaser = false;
-  let byoHighlightTimer = null;
-  let showGpuUnlockModal = false;
-  let paddleBillingReady = false;
-  let paddleCheckoutBusyPlan = "";
-  let paddleCheckoutNote = "";
-
-  async function refreshPaddleBillingStatus() {
-    if (isMobileClientApp) return;
-    try {
-      const fetchFn = getKreaFetch();
-      const res = await fetchFn("/paddle/status", { method: "GET" });
-      if (res && res.ok) {
-        const data = await res.json();
-        paddleBillingReady = Boolean(data && data.configured === true);
-      } else {
-        paddleBillingReady = false;
-      }
-    } catch (_err) {
-      paddleBillingReady = false;
-    }
-  }
+  // Optional server-provided extension banner/modal slot (empty in open-source deployments)
+  let studioBanner = null;
+  let dismissedStudioBanner = false;
+  let highlightStudioBanner = false;
+  let bannerHighlightTimer = null;
+  let showStudioBannerModal = false;
+  let bannerActionBusy = "";
+  let bannerActionNote = "";
   try {
     if (typeof sessionStorage !== "undefined") {
-      dismissedByoGpuTeaser = sessionStorage.getItem("omd_studio_byo_teaser_dismissed") === "1";
+      dismissedStudioBanner = sessionStorage.getItem("omd_studio_banner_dismissed") === "1";
     }
-  } catch (_) {}
+  } catch (_err) {}
 
-  function dismissByoGpuTeaser() {
-    dismissedByoGpuTeaser = true;
+  function dismissStudioBanner() {
+    dismissedStudioBanner = true;
     try {
       if (typeof sessionStorage !== "undefined") {
-        sessionStorage.setItem("omd_studio_byo_teaser_dismissed", "1");
+        sessionStorage.setItem("omd_studio_banner_dismissed", "1");
       }
-    } catch (_) {}
+    } catch (_err) {}
   }
 
-  function triggerProModelTeaser() {
-    if (isMobileClientApp) return;
-    dismissedByoGpuTeaser = false;
+  function triggerStudioBannerHighlight() {
+    if (isMobileClientApp || !studioBanner) return;
+    dismissedStudioBanner = false;
     try {
       if (typeof sessionStorage !== "undefined") {
-        sessionStorage.removeItem("omd_studio_byo_teaser_dismissed");
+        sessionStorage.removeItem("omd_studio_banner_dismissed");
       }
-    } catch (_) {}
-    highlightByoTeaser = false;
-    if (byoHighlightTimer) clearTimeout(byoHighlightTimer);
+    } catch (_err) {}
+    highlightStudioBanner = false;
+    if (bannerHighlightTimer) clearTimeout(bannerHighlightTimer);
     tick().then(() => {
-      highlightByoTeaser = true;
-      byoHighlightTimer = setTimeout(() => {
-        highlightByoTeaser = false;
+      highlightStudioBanner = true;
+      bannerHighlightTimer = setTimeout(() => {
+        highlightStudioBanner = false;
       }, 2400);
     });
   }
 
-  function openGpuUnlockModal() {
-    if (isMobileClientApp) return;
-    paddleCheckoutNote = "";
-    paddleCheckoutBusyPlan = "";
-    showGpuUnlockModal = true;
-    refreshPaddleBillingStatus();
+  function handleStudioBannerAction(act) {
+    if (isMobileClientApp || !act) return;
+    if (act.kind === "modal") {
+      bannerActionNote = "";
+      bannerActionBusy = "";
+      showStudioBannerModal = true;
+    } else if (act.kind === "connect_node") {
+      showStudioBannerModal = false;
+      showRenderNodePopup = true;
+      renderNodeInput = activeRenderNodeId || renderNodeInput;
+    } else if (act.kind === "checkout" && act.endpoint && act.plan_id) {
+      runStudioBannerCheckout(act.endpoint, act.plan_id);
+    }
   }
 
-  async function startManagedGpuCheckout(planId) {
-    if (isMobileClientApp || paddleCheckoutBusyPlan) return;
-    paddleCheckoutBusyPlan = planId;
-    paddleCheckoutNote = "";
+  async function runStudioBannerCheckout(endpoint, planId) {
+    if (isMobileClientApp || bannerActionBusy) return;
+    bannerActionBusy = planId;
+    bannerActionNote = "";
+    const openedMsg = studioBanner?.modal?.checkout_opened_msg || "";
+    const soonMsg = studioBanner?.modal?.checkout_soon_msg || "";
     try {
       const fetchFn = getKreaFetch();
-      const res = await fetchFn("/paddle/checkout", {
+      const res = await fetchFn(endpoint, {
         method: "POST",
         headers: {
           ...buildAuthHeaders(),
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          plan_id: planId,
-          source: "imagine_studio",
-        }),
+        body: JSON.stringify({ plan_id: planId, source: "studio" }),
       });
       if (res && res.ok) {
         const data = await res.json();
         if (data && data.checkout_url) {
           window.open(data.checkout_url, "_blank", "noopener,noreferrer");
-          paddleCheckoutNote = $_("studio_gpu_checkout_opened", {}, "Checkout opened in a new tab. Once completed, your managed GPU hours activate automatically.");
+          bannerActionNote = openedMsg;
         } else {
-          paddleCheckoutNote = $_("studio_gpu_checkout_coming_soon", {}, "Direct Paddle GPU packs are launching shortly. Meanwhile, you can start immediately with the 1-click Vast.ai template or your own PC below.");
+          bannerActionNote = soonMsg;
         }
       } else {
-        paddleCheckoutNote = $_("studio_gpu_checkout_coming_soon", {}, "Direct Paddle GPU packs are launching shortly. Meanwhile, you can start immediately with the 1-click Vast.ai template or your own PC below.");
+        bannerActionNote = soonMsg;
       }
     } catch (_err) {
-      paddleCheckoutNote = $_("studio_gpu_checkout_coming_soon", {}, "Direct Paddle GPU packs are launching shortly. Meanwhile, you can start immediately with the 1-click Vast.ai template or your own PC below.");
+      bannerActionNote = soonMsg;
     } finally {
-      paddleCheckoutBusyPlan = "";
+      bannerActionBusy = "";
     }
   }
 
@@ -8702,10 +8693,10 @@
         headers: reqHeaders,
         body: reqBody
       });
-      refreshPaddleBillingStatus();
       if (res && res.ok) {
         const data = await res.json();
         statusLoadedOnce = true;
+        studioBanner = (!isMobileClientApp && data && typeof data.studio_banner === "object") ? data.studio_banner : null;
         mediaGenDisabled = Boolean(data && data.media_generation_disabled === true);
         _lastSyncedPresetsMode = effectiveContentMode;
         if (data && data.tier) studioTier = data.tier;
@@ -9356,13 +9347,13 @@
                   "{sug}"
                 </button>
               {/each}
-              {#if !isMobileClientApp && !canShowStudioTab && !activeRenderNodeId}
+              {#if !isMobileClientApp && studioBanner?.chip_label && !canShowStudioTab && !activeRenderNodeId}
                 <button
                   type="button"
                   class="sug-pill sug-pill-pro"
-                  on:click={triggerProModelTeaser}
+                  on:click={triggerStudioBannerHighlight}
                 >
-                  ✨ {$_("studio_starter_pro_chip", {}, "Krea 2 & MiniMax-H3 Video")}
+                  {studioBanner.chip_label}
                 </button>
               {/if}
             </div>
@@ -10072,53 +10063,57 @@
 
   <!-- Sticky Bottom Generation Composer with Sliders -->
   <footer class="studio-composer" use:trackComposerHeight>
-    {#if !isMobileClientApp && !canShowStudioTab && !activeRenderNodeId && !dismissedByoGpuTeaser}
-      <div class="studio-byo-teaser" class:highlight-pulse={highlightByoTeaser} transition:fade={{ duration: 150 }}>
+    {#if !isMobileClientApp && studioBanner && !canShowStudioTab && !activeRenderNodeId && !dismissedStudioBanner}
+      <div class="studio-byo-teaser" class:highlight-pulse={highlightStudioBanner} transition:fade={{ duration: 150 }}>
         <div class="studio-byo-teaser-copy">
-          <span class="studio-byo-badge">✨ {$_("studio_byo_teaser_badge", {}, "Krea 2 & MiniMax-H3")}</span>
-          <span class="studio-byo-text">
-            {$_("studio_byo_teaser_text", {}, "You're in Express SDXL mode. Unlock Krea 2 & MiniMax-H3 Video by connecting your own AI Node or renting a cloud GPU — your files never leave your drive.")}
-          </span>
+          {#if studioBanner.badge}
+            <span class="studio-byo-badge">{studioBanner.badge}</span>
+          {/if}
+          {#if studioBanner.text}
+            <span class="studio-byo-text">{studioBanner.text}</span>
+          {/if}
         </div>
         <div class="studio-byo-actions">
-          <button
-            type="button"
-            class="studio-byo-btn primary"
-            on:click={openGpuUnlockModal}
-          >
-            ⚡ {$_("studio_byo_vast_gpu", {}, "Rent GPU")}
-          </button>
-          <a
-            href="https://docs.disk.direct/ainode/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="studio-byo-btn"
-          >
-            🖥️ {$_("studio_byo_own_node", {}, "Own AI Node")}
-          </a>
-          <button
-            type="button"
-            class="studio-byo-btn ghost"
-            on:click={(e) => {
-              e.stopPropagation();
-              showRenderNodePopup = true;
-              renderNodeInput = activeRenderNodeId || renderNodeInput;
-            }}
-          >
-            🔗 {$_("studio_byo_connect_node", {}, "Connect LinkID")}
-          </button>
+          {#each (studioBanner.actions || []) as act}
+            {#if act.kind === "link" && act.href}
+              <a
+                href={act.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="studio-byo-btn"
+                class:primary={Boolean(act.primary)}
+                class:ghost={Boolean(act.ghost)}
+              >
+                {act.label}
+              </a>
+            {:else}
+              <button
+                type="button"
+                class="studio-byo-btn"
+                class:primary={Boolean(act.primary)}
+                class:ghost={Boolean(act.ghost)}
+                on:click={(e) => {
+                  e.stopPropagation();
+                  handleStudioBannerAction(act);
+                }}
+              >
+                {act.label}
+              </button>
+            {/if}
+          {/each}
           <button
             type="button"
             class="studio-notice-close"
             aria-label={$_("close", {}, "Close")}
-            on:click={dismissByoGpuTeaser}
+            on:click={dismissStudioBanner}
           >
             ✕
           </button>
         </div>
       </div>
     {/if}
-      {#if autopilotToastMsg}
+
+    {#if autopilotToastMsg}
       <div class="studio-notice-banner" style="background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.35);" transition:fade={{ duration: 120 }}>
         <div class="studio-notice-text" style="color: #6ee7b7;">{autopilotToastMsg}</div>
         <div class="studio-notice-actions">
@@ -12195,95 +12190,84 @@
   </footer>
   </div>
 
-  {#if !isMobileClientApp && showGpuUnlockModal}
+  {#if !isMobileClientApp && showStudioBannerModal && studioBanner?.modal}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="gpu-unlock-backdrop" transition:fade={{ duration: 140 }} on:click={() => (showGpuUnlockModal = false)}>
-      <div class="gpu-unlock-modal" class:single-col={!paddleBillingReady} role="dialog" aria-modal="true" aria-labelledby="gpu-unlock-title" on:click|stopPropagation>
+    <div class="gpu-unlock-backdrop" transition:fade={{ duration: 140 }} on:click={() => (showStudioBannerModal = false)}>
+      <div
+        class="gpu-unlock-modal"
+        class:single-col={(studioBanner.modal.cards || []).length <= 1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gpu-unlock-title"
+        on:click|stopPropagation
+      >
         <div class="gpu-unlock-head">
           <div>
-            <h3 id="gpu-unlock-title">✨ {$_("studio_gpu_modal_title", {}, "Unlock Krea 2 & MiniMax-H3 Video")}</h3>
-            <p class="gpu-unlock-sub">{$_("studio_gpu_modal_subtitle", {}, "Choose how to run full BF16 image & video models — your files never leave your drive.")}</p>
+            <h3 id="gpu-unlock-title">{studioBanner.modal.title}</h3>
+            {#if studioBanner.modal.subtitle}
+              <p class="gpu-unlock-sub">{studioBanner.modal.subtitle}</p>
+            {/if}
           </div>
-          <button type="button" class="studio-notice-close" aria-label={$_("close", {}, "Close")} on:click={() => (showGpuUnlockModal = false)}>✕</button>
+          <button type="button" class="studio-notice-close" aria-label={$_("close", {}, "Close")} on:click={() => (showStudioBannerModal = false)}>✕</button>
         </div>
 
         <div class="gpu-unlock-grid">
-          {#if paddleBillingReady}
-            <div class="gpu-unlock-card featured">
+          {#each (studioBanner.modal.cards || []) as card}
+            <div class="gpu-unlock-card" class:featured={Boolean(card.featured)}>
               <div class="gpu-unlock-card-top">
-                <span class="gpu-unlock-tag">⚡ {$_("studio_gpu_opt1_badge", {}, "No Vast.ai account needed")}</span>
-                <h4>{$_("studio_gpu_opt1_title", {}, "Managed GPU Hours (Instant)")}</h4>
-                <p>{$_("studio_gpu_opt1_desc", {}, "Pay directly with card or Apple/Google Pay via Paddle and start rendering in seconds — zero cloud setup.")}</p>
+                {#if card.badge}
+                  <span class="gpu-unlock-tag" class:subtle={!card.featured}>{card.badge}</span>
+                {/if}
+                {#if card.title}<h4>{card.title}</h4>{/if}
+                {#if card.desc}<p>{card.desc}</p>{/if}
               </div>
-              <div class="gpu-unlock-autopause">
-                ⏸ {$_("studio_gpu_autopause_callout", {}, "Auto-pauses after 5 min idle — your hours never burn")}
-              </div>
-              <div class="gpu-unlock-packs">
-                <button
-                  type="button"
-                  class="gpu-pack-btn primary"
-                  disabled={Boolean(paddleCheckoutBusyPlan)}
-                  on:click={() => startManagedGpuCheckout("gpu_15h")}
-                >
-                  <span>{$_("studio_gpu_pack_15h", {}, "15 GPU Hours")}</span>
-                  <strong>{paddleCheckoutBusyPlan === "gpu_15h" ? "..." : "$15"}</strong>
-                </button>
-                <button
-                  type="button"
-                  class="gpu-pack-btn"
-                  disabled={Boolean(paddleCheckoutBusyPlan)}
-                  on:click={() => startManagedGpuCheckout("gpu_35h")}
-                >
-                  <span>{$_("studio_gpu_pack_35h", {}, "35 GPU Hours")}</span>
-                  <strong>{paddleCheckoutBusyPlan === "gpu_35h" ? "..." : "$29"}</strong>
-                </button>
-              </div>
-              {#if paddleCheckoutNote}
-                <div class="gpu-unlock-note">{paddleCheckoutNote}</div>
+              {#if card.callout}
+                <div class="gpu-unlock-autopause">{card.callout}</div>
               {/if}
-              <div class="gpu-unlock-legal">
-                {$_("studio_gpu_paddle_mor", {}, "Merchant of Record: Paddle.com · 14-day refund policy")}
+              <div class="gpu-unlock-links">
+                {#each (card.items || []) as item}
+                  {#if item.kind === "link" && item.href}
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="gpu-pack-btn"
+                      class:primary={Boolean(item.primary)}
+                      class:ghost={Boolean(item.ghost)}
+                    >
+                      <span>{item.label}</span>
+                      {#if item.badge}<strong>{item.badge}</strong>{/if}
+                    </a>
+                  {:else}
+                    <button
+                      type="button"
+                      class="gpu-pack-btn"
+                      class:primary={Boolean(item.primary)}
+                      class:ghost={Boolean(item.ghost)}
+                      disabled={item.kind === "checkout" && Boolean(bannerActionBusy)}
+                      on:click={() => handleStudioBannerAction(item)}
+                    >
+                      <span>{item.label}</span>
+                      {#if item.badge}
+                        <strong>{item.kind === "checkout" && bannerActionBusy === item.plan_id ? "..." : item.badge}</strong>
+                      {/if}
+                    </button>
+                  {/if}
+                {/each}
               </div>
+              {#if card.featured && bannerActionNote}
+                <div class="gpu-unlock-note">{bannerActionNote}</div>
+              {/if}
+              {#if card.legal}
+                <div class="gpu-unlock-legal">{card.legal}</div>
+              {/if}
             </div>
-          {/if}
-
-          <div class="gpu-unlock-card">
-            <div class="gpu-unlock-card-top">
-              <span class="gpu-unlock-tag subtle">🖥️ {$_("studio_gpu_opt2_badge", {}, "BYO GPU / Self-Hosted")}</span>
-              <h4>{$_("studio_gpu_opt2_title", {}, "Your Own Vast.ai Account or Home PC")}</h4>
-              <p>{$_("studio_gpu_opt2_desc", {}, "Launch our 1-click StrataRing BF16 template on your own Vast.ai account (~$0.10–$0.30/hr) or pair your home GPU node for free.")}</p>
-            </div>
-            <div class="gpu-unlock-links">
-              <a
-                href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="gpu-pack-btn"
-              >
-                <span>⚡ {$_("studio_gpu_vast_1click", {}, "Launch 1-Click Vast.ai Template")}</span>
-                <span>↗</span>
-              </a>
-
-              <button
-                type="button"
-                class="gpu-pack-btn ghost"
-                on:click={() => {
-                  showGpuUnlockModal = false;
-                  showRenderNodePopup = true;
-                  renderNodeInput = activeRenderNodeId || renderNodeInput;
-                }}
-              >
-                <span>🔗 {$_("studio_byo_connect_node", {}, "Connect LinkID")}</span>
-                <span>→</span>
-              </button>
-            </div>
-          </div>
+          {/each}
         </div>
       </div>
     </div>
   {/if}
-
 
   <!-- 🎬 AI DIRECTOR'S CHAIR RIGHT PANEL -->
   {#if showDirectorPanel && canShowDirector}
