@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "Çevir",
   "booth_camera_snap": "Fotoğraf Çek",
   "booth_camera_gallery_short": "Galeri",
-  "booth_regenerate": "Yeniden oluştur"
+  "booth_regenerate": "Yeniden oluştur",
+  "tofu_pin_verify_hint": "onmydisk.conf içindeki [P2P] IdentityFingerprint veya düğüm başlangıç günlüğü ile karşılaştırın.",
+  "tofu_pin_verify_docs": "Nasıl doğrulanır"
 }

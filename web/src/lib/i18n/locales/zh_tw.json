@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "切換鏡頭",
   "booth_camera_snap": "拍照",
   "booth_camera_gallery_short": "相簿",
-  "booth_regenerate": "重新生成"
+  "booth_regenerate": "重新生成",
+  "tofu_pin_verify_hint": "請與 onmydisk.conf 中的 [P2P] IdentityFingerprint 或節點啟動日誌進行核對。",
+  "tofu_pin_verify_docs": "如何驗證"
 }

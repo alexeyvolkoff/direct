@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "Wisselen",
   "booth_camera_snap": "Foto maken",
   "booth_camera_gallery_short": "Galerij",
-  "booth_regenerate": "Opnieuw maken"
+  "booth_regenerate": "Opnieuw maken",
+  "tofu_pin_verify_hint": "Vergelijk met [P2P] IdentityFingerprint in onmydisk.conf of het opstartlogboek van de node.",
+  "tofu_pin_verify_docs": "Hoe te verifiëren"
 }

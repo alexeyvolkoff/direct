@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "החלף מצלמה",
   "booth_camera_snap": "צלם תמונה",
   "booth_camera_gallery_short": "גלריה",
-  "booth_regenerate": "צור מחדש"
+  "booth_regenerate": "צור מחדש",
+  "tofu_pin_verify_hint": "השוו מול [P2P] IdentityFingerprint בקובץ onmydisk.conf או ביומן ההפעלה של הצומת.",
+  "tofu_pin_verify_docs": "איך לאמת"
 }

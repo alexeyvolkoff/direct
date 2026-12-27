@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "Okreni",
   "booth_camera_snap": "Snimi fotografiju",
   "booth_camera_gallery_short": "Galerija",
-  "booth_regenerate": "Ponovno generiraj"
+  "booth_regenerate": "Ponovno generiraj",
+  "tofu_pin_verify_hint": "Usporedite s [P2P] IdentityFingerprint u onmydisk.conf ili u zapisniku pokretanja čvora.",
+  "tofu_pin_verify_docs": "Kako provjeriti"
 }

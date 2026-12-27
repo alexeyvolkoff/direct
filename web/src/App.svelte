@@ -9190,6 +9190,15 @@ async function blobToBase64(blob) {
         hash: tofuPinNotice.pubKeyHash
       }, `Accepted Ed25519 key ${tofuPinNotice.pubKeyHash} for ${tofuPinNotice.nodeName}. Future key mismatches will abort automatically. Re-pair by QR anytime to verify out-of-band.`)}
     </p>
+    <p class="omd-tofu-notice-hint">
+      {$_("tofu_pin_verify_hint", {}, "Match against [P2P] IdentityFingerprint in onmydisk.conf or the node startup log.")}
+      <a
+        class="omd-tofu-verify-link"
+        href="https://docs.disk.direct/selfhosting/#verifying-your-nodes-fingerprint-out-of-band"
+        target="_blank"
+        rel="noopener noreferrer"
+      >{$_("tofu_pin_verify_docs", {}, "How to verify")} ↗</a>
+    </p>
     <div class="omd-tofu-notice-actions">
       <button type="button" class="omd-tofu-btn-primary" on:click={repairTofuNodeByQr}>
         {$_("tofu_pin_repair_qr", {}, "Re-pair by QR")}
@@ -9296,6 +9305,29 @@ async function blobToBase64(blob) {
 
   :global(html.omd-dark) .omd-tofu-notice-body {
     color: var(--text-secondary, #b8b3c8);
+  }
+
+  .omd-tofu-notice-hint {
+    margin: 2px 0 6px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--text-secondary, #5a5270);
+  }
+
+  :global(html.omd-dark) .omd-tofu-notice-hint {
+    color: var(--text-secondary, #9c95b0);
+  }
+
+  .omd-tofu-verify-link {
+    margin-left: 6px;
+    color: var(--accent-color, #6366f1);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .omd-tofu-verify-link:hover {
+    text-decoration: underline;
   }
 
   .omd-tofu-notice-actions {

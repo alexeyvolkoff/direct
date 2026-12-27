@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "Wechseln",
   "booth_camera_snap": "Foto aufnehmen",
   "booth_camera_gallery_short": "Galerie",
-  "booth_regenerate": "Neu generieren"
+  "booth_regenerate": "Neu generieren",
+  "tofu_pin_verify_hint": "Vergleichen Sie mit [P2P] IdentityFingerprint in onmydisk.conf oder im Startlog des Knotens.",
+  "tofu_pin_verify_docs": "Anleitung"
 }

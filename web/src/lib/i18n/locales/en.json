@@ -2319,5 +2319,7 @@
   "booth_camera_flip": "Flip",
   "booth_camera_snap": "Capture Photo",
   "booth_camera_gallery_short": "Gallery",
-  "booth_regenerate": "Regenerate"
+  "booth_regenerate": "Regenerate",
+  "tofu_pin_verify_hint": "Match against [P2P] IdentityFingerprint in onmydisk.conf or the node startup log.",
+  "tofu_pin_verify_docs": "How to verify"
 }

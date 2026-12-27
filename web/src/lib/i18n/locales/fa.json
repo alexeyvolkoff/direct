@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "تغییر دوربین",
   "booth_camera_snap": "گرفتن عکس",
   "booth_camera_gallery_short": "گالری",
-  "booth_regenerate": "تولید مجدد"
+  "booth_regenerate": "تولید مجدد",
+  "tofu_pin_verify_hint": "با [P2P] IdentityFingerprint در onmydisk.conf یا گزارش راه‌اندازی گره مقایسه کنید.",
+  "tofu_pin_verify_docs": "نحوه تأیید"
 }

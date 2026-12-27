@@ -2319,5 +2319,7 @@
   "booth_camera_flip": "Перевернуть",
   "booth_camera_snap": "Сделать снимок",
   "booth_camera_gallery_short": "Галерея",
-  "booth_regenerate": "Переделать"
+  "booth_regenerate": "Переделать",
+  "tofu_pin_verify_hint": "Сверьте с [P2P] IdentityFingerprint в onmydisk.conf или в логе запуска ноды.",
+  "tofu_pin_verify_docs": "Как проверить"
 }

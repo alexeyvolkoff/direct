@@ -2313,5 +2313,7 @@
   "booth_camera_flip": "Prepnúť",
   "booth_camera_snap": "Odfotiť",
   "booth_camera_gallery_short": "Galéria",
-  "booth_regenerate": "Vygenerovať znova"
+  "booth_regenerate": "Vygenerovať znova",
+  "tofu_pin_verify_hint": "Porovnajte s [P2P] IdentityFingerprint v onmydisk.conf alebo v spúšťacom logu uzla.",
+  "tofu_pin_verify_docs": "Ako overiť"
 }
