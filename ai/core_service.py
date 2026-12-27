@@ -5870,7 +5870,9 @@ async def generate_sdxl_studio_image(
         workflow_json["6"]["inputs"]["width"] = w_clamped
         workflow_json["6"]["inputs"]["height"] = h_clamped
 
-    eff_seed = int(seed) if (seed is not None and int(seed) > 0) else random.randint(1, 1125899906842624)
+    eff_seed = resolve_seed_with_reference_fallback(
+        seed, sliders, comfy_ref_bytes, max_seed=1125899906842624, log_tag="SDXL"
+    )
     is_fast_ckpt = ("lightning" in ckpt_low) or ("turbo" in ckpt_low)
     if is_fast_ckpt:
         default_steps = 6
@@ -6822,7 +6824,9 @@ async def generate_turbo_studio_image(
             except Exception as e:
                 logging.warning(f"[Turbo H3-Image] Failed to resolve reference image: {e}")
 
-        eff_seed = int(seed) if seed is not None else random.randint(1, 2147483647)
+        eff_seed = resolve_seed_with_reference_fallback(
+            seed, sliders, ref_bytes_list, max_seed=2147483647, log_tag="H3-Image"
+        )
         # IMPORTANT: Do NOT run generate_neutral_description_and_title in parallel with H3-Image!
         # Ollama loads ~5.7 GB VRAM and would starve FreeVideo H3-Image during denoise on 12 GB GPUs.
         img_data, orig_filename = await _generate_h3_image_via_local_freevideo(
@@ -7841,8 +7845,9 @@ async def generate_krea2_image(
     if user_neg_krea:
         negative_text = f"{user_neg_krea[:500]}, {negative_text}"
 
-    if seed is None:
-        seed = random.randint(1, 1125899906842624)
+    seed = resolve_seed_with_reference_fallback(
+        seed, sliders, comfy_ref_bytes, max_seed=1125899906842624, log_tag="Krea2"
+    )
 
     unet_model = SETTINGS.get("KREA_MODEL", "CyberRealistic_Krea2_V4.0_BF16.safetensors")
     clip_model = SETTINGS.get("KREA_CLIP", "qwen3-vl-4b-heretic.safetensors")
@@ -15427,6 +15432,76 @@ def _compact_diffusion_prompt(raw_prompt: str) -> str:
     joined = re.sub(r"\s*,\s*,+", ", ", joined)
     joined = re.sub(r"\s{2,}", " ", joined).strip(" ,")
     return joined
+
+
+def extract_seed_from_image_bytes(img_bytes: Optional[bytes]) -> Optional[int]:
+    """
+    Extracts the original generation seed from a reference image's embedded metadata:
+      1. ComfyUI `prompt` JSON graph (KSampler `seed` / RandomNoise `noise_seed`)
+      2. Automatic1111 / Forge `parameters` text (`Seed: <int>`)
+    Returns a positive integer seed, or None if no valid seed metadata is present.
+    """
+    if not img_bytes:
+        return None
+    try:
+        with Image.open(io.BytesIO(img_bytes)) as im:
+            info = im.info or {}
+            comfy_prompt = info.get("prompt")
+            if comfy_prompt:
+                parsed = _extract_comfy_graph_data(comfy_prompt)
+                s_val = parsed.get("seed")
+                if s_val is not None:
+                    s_int = int(s_val)
+                    if s_int > 0:
+                        return s_int
+            params_txt = info.get("parameters")
+            if isinstance(params_txt, str) and params_txt:
+                m = re.search(r"\bSeed:\s*(\d+)\b", params_txt, re.IGNORECASE)
+                if m:
+                    s_int = int(m.group(1))
+                    if s_int > 0:
+                        return s_int
+    except Exception:
+        return None
+    return None
+
+
+def resolve_seed_with_reference_fallback(
+    explicit_seed: Optional[int],
+    sliders: Optional[dict],
+    ref_bytes_list: Optional[list[bytes]],
+    *,
+    max_seed: int = 1125899906842624,
+    log_tag: str = "",
+) -> int:
+    """
+    Resolves generation seed in priority order:
+      1. Explicit `seed` argument (> 0)
+      2. Explicit `sliders['seed']` (> 0)
+      3. Embedded seed from the first reference image carrying ComfyUI/A1111 metadata
+         (for automatic story/series consistency when iterating from a reference frame)
+      4. Fresh random seed in [1, max_seed]
+    """
+    cap = max(1, int(max_seed))
+    for cand in (explicit_seed, (sliders or {}).get("seed") if isinstance(sliders, dict) else None):
+        if cand is not None and str(cand).strip() != "":
+            try:
+                v = int(cand)
+                if v > 0:
+                    return v if v <= cap else ((v % cap) or 1)
+            except Exception:
+                pass
+
+    if ref_bytes_list:
+        for rb in ref_bytes_list:
+            ref_seed = extract_seed_from_image_bytes(rb)
+            if ref_seed is not None and ref_seed > 0:
+                eff = ref_seed if ref_seed <= cap else ((ref_seed % cap) or 1)
+                tag = f"[{log_tag}] " if log_tag else ""
+                logging.info(f"{tag}[Seed] Reusing reference image seed={eff} (raw={ref_seed})")
+                return eff
+
+    return random.randint(1, cap)
 
 
 def _extract_comfy_graph_data(comfy_obj: dict | str | None) -> dict:
