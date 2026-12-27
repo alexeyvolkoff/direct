@@ -10117,104 +10117,8 @@
         </div>
       </div>
     {/if}
-  {#if !isMobileClientApp && showGpuUnlockModal}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="gpu-unlock-backdrop" transition:fade={{ duration: 140 }} on:click={() => (showGpuUnlockModal = false)}>
-      <div class="gpu-unlock-modal" role="dialog" aria-modal="true" aria-labelledby="gpu-unlock-title" on:click|stopPropagation>
-        <div class="gpu-unlock-head">
-          <div>
-            <h3 id="gpu-unlock-title">✨ {$_("studio_gpu_modal_title", {}, "Unlock Krea 2 & MiniMax-H3 Video")}</h3>
-            <p class="gpu-unlock-sub">{$_("studio_gpu_modal_subtitle", {}, "Choose how to run full BF16 image & video models — your files never leave your drive.")}</p>
-          </div>
-          <button type="button" class="studio-notice-close" aria-label={$_("close", {}, "Close")} on:click={() => (showGpuUnlockModal = false)}>✕</button>
-        </div>
 
-        <div class="gpu-unlock-grid">
-          {#if paddleBillingReady}
-            <div class="gpu-unlock-card featured">
-              <div class="gpu-unlock-card-top">
-                <span class="gpu-unlock-tag">⚡ {$_("studio_gpu_opt1_badge", {}, "No Vast.ai account needed")}</span>
-                <h4>{$_("studio_gpu_opt1_title", {}, "Managed GPU Hours (Instant)")}</h4>
-                <p>{$_("studio_gpu_opt1_desc", {}, "Pay directly with card or Apple/Google Pay via Paddle and start rendering in seconds — zero cloud setup.")}</p>
-              </div>
-              <div class="gpu-unlock-autopause">
-                ⏸ {$_("studio_gpu_autopause_callout", {}, "Auto-pauses after 5 min idle — your hours never burn")}
-              </div>
-              <div class="gpu-unlock-packs">
-                <button
-                  type="button"
-                  class="gpu-pack-btn primary"
-                  disabled={Boolean(paddleCheckoutBusyPlan)}
-                  on:click={() => startManagedGpuCheckout("gpu_15h")}
-                >
-                  <span>{$_("studio_gpu_pack_15h", {}, "15 GPU Hours")}</span>
-                  <strong>{paddleCheckoutBusyPlan === "gpu_15h" ? "..." : "$15"}</strong>
-                </button>
-                <button
-                  type="button"
-                  class="gpu-pack-btn"
-                  disabled={Boolean(paddleCheckoutBusyPlan)}
-                  on:click={() => startManagedGpuCheckout("gpu_35h")}
-                >
-                  <span>{$_("studio_gpu_pack_35h", {}, "35 GPU Hours")}</span>
-                  <strong>{paddleCheckoutBusyPlan === "gpu_35h" ? "..." : "$29"}</strong>
-                </button>
-              </div>
-              {#if paddleCheckoutNote}
-                <div class="gpu-unlock-note">{paddleCheckoutNote}</div>
-              {/if}
-              <div class="gpu-unlock-legal">
-                {$_("studio_gpu_paddle_mor", {}, "Merchant of Record: Paddle.com · 14-day refund policy")}
-              </div>
-            </div>
-          {/if}
-
-          <div class="gpu-unlock-card">
-            <div class="gpu-unlock-card-top">
-              <span class="gpu-unlock-tag subtle">🖥️ {$_("studio_gpu_opt2_badge", {}, "BYO GPU / Self-Hosted")}</span>
-              <h4>{$_("studio_gpu_opt2_title", {}, "Your Own Vast.ai Account or Home PC")}</h4>
-              <p>{$_("studio_gpu_opt2_desc", {}, "Launch our 1-click StrataRing BF16 template on your own Vast.ai account (~$0.10–$0.30/hr) or pair your home GPU node for free.")}</p>
-            </div>
-            <div class="gpu-unlock-links">
-              <a
-                href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="gpu-pack-btn"
-              >
-                <span>⚡ {$_("studio_gpu_vast_1click", {}, "Launch 1-Click Vast.ai Template")}</span>
-                <span>↗</span>
-              </a>
-              <a
-                href="https://docs.disk.direct/ainode/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="gpu-pack-btn"
-              >
-                <span>🖥️ {$_("studio_gpu_home_pc_guide", {}, "Install Own AI Node on Home PC ($0)")}</span>
-                <span>↗</span>
-              </a>
-              <button
-                type="button"
-                class="gpu-pack-btn ghost"
-                on:click={() => {
-                  showGpuUnlockModal = false;
-                  showRenderNodePopup = true;
-                  renderNodeInput = activeRenderNodeId || renderNodeInput;
-                }}
-              >
-                <span>🔗 {$_("studio_byo_connect_node", {}, "Connect LinkID")}</span>
-                <span>→</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  {/if}
-
-  {#if autopilotToastMsg}
+    {#if autopilotToastMsg}
       <div class="studio-notice-banner" style="background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.35);" transition:fade={{ duration: 120 }}>
         <div class="studio-notice-text" style="color: #6ee7b7;">{autopilotToastMsg}</div>
         <div class="studio-notice-actions">
@@ -11922,6 +11826,95 @@
             {/if}
             {#if _refPoseMode === "next_shot"}
               <span class="sdxl-duo-hint">
+                aria-selected={_refPoseMode === "aligned"}
+                class="sdxl-mode-pill"
+                class:active={_refPoseMode === "aligned"}
+                title={$_("krea_ref_boost_strict_hint", {}, "Exact pose (aligned): preserve pose, framing and composition while editing details")}
+                on:click={() => { sliders = { ...sliders, ref_pose_mode: "aligned", ref_boost: 4.0 }; }}
+              >
+                🔒 {$_("krea_ref_boost_strict_short", {}, "Exact pose")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={_refPoseMode === "beside"}
+                class="sdxl-mode-pill"
+                class:active={_refPoseMode === "beside"}
+                title={$_("krea_ref_boost_repose_hint", {}, "New pose (beside): unpin pose and outfit from the canvas so the person can be freely restaged while keeping likeness")}
+                on:click={() => { sliders = { ...sliders, ref_pose_mode: "beside", ref_boost: 2.0 }; }}
+              >
+                🎭 {$_("krea_ref_boost_repose_short", {}, "New pose")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={_refPoseMode === "next_shot"}
+                class="sdxl-mode-pill"
+                class:active={_refPoseMode === "next_shot"}
+                title={$_("krea_ref_next_shot_hint", {}, "Next shot (scene continuation): keep room, lighting & existing actors from #1 while unlocking framing to pull back, restage, or bring a new character (#2) into the scene")}
+                on:click={() => { sliders = { ...sliders, ref_pose_mode: "next_shot", ref_boost: attachedReferences.length > 1 ? 1.8 : 0.65 }; }}
+              >
+                🎬 {$_("krea_ref_next_shot_short", {}, "Next shot")}
+              </button>
+              {#if attachedReferences.length === 1}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={_refPoseMode === "swap_face"}
+                  class="sdxl-mode-pill"
+                  class:active={_refPoseMode === "swap_face"}
+                  title={$_("krea_ref_swap_face_hint", {}, "Swap face (LoRA inpaint): preserve 100% of the reference photo (pose, outfit, background) and replace only the face & hair with your selected Character LoRA")}
+                  on:click={() => { sliders = { ...sliders, ref_pose_mode: "swap_face", swap_face_denoise: _swapDenoiseVal }; }}
+                >
+                  👤 {$_("krea_ref_swap_face_short", {}, "Swap face")}
+                </button>
+              {/if}
+            </div>
+            {#if _refPoseMode === "swap_face" && attachedReferences.length === 1}
+              <label
+                class="krea-ref-boost-slider"
+                title={$_("krea_ref_swap_strength_hint", {}, "Face swap strength (denoise: 0.65 = keep more original expression/hair, 0.78 = balanced, 0.90 = strong LoRA likeness)")}
+              >
+                <span class="krea-ref-boost-label">{$_("krea_ref_swap_strength_label", {}, "Strength")}</span>
+                <input
+                  type="range"
+                  min="0.50"
+                  max="0.95"
+                  step="0.02"
+                  value={_swapDenoiseVal}
+                  on:input={(e) => {
+                    const v = parseFloat(e.currentTarget.value);
+                    if (!Number.isNaN(v)) {
+                      sliders = { ...sliders, swap_face_denoise: Math.round(v * 100) / 100, ref_pose_mode: "swap_face" };
+                    }
+                  }}
+                />
+                <span class="krea-ref-boost-val">{Math.round(_swapDenoiseVal * 100)}%</span>
+              </label>
+            {:else}
+              <label
+                class="krea-ref-boost-slider"
+                title={$_("krea_ref_boost_slider_hint", {}, "Reference similarity strength (ref_boost: 0.5 = loose, 2.0 = balanced, 4.0 = strong likeness)")}
+              >
+                <span class="krea-ref-boost-label">{$_("krea_ref_boost_label", {}, "Boost")}</span>
+                <input
+                  type="range"
+                  min="0.2"
+                  max="6.0"
+                  step="0.05"
+                  value={_refBoostVal}
+                  on:input={(e) => {
+                    const v = parseFloat(e.currentTarget.value);
+                    if (!Number.isNaN(v)) {
+                      sliders = { ...sliders, ref_boost: Math.round(v * 100) / 100, ref_pose_mode: _refPoseMode };
+                    }
+                  }}
+                />
+                <span class="krea-ref-boost-val">{_refBoostVal.toFixed(2).replace(/0$/, "")}</span>
+              </label>
+            {/if}
+            {#if _refPoseMode === "next_shot"}
+              <span class="sdxl-duo-hint">
                 {attachedReferences.length > 1
                   ? $_("krea_ref_next_shot_badge_2", {}, "🎬 #1 Сцена/прошлый кадр + #2 Входящий персонаж")
                   : $_("krea_ref_next_shot_badge_1", {}, "🎬 Сохраняет комнату и героев #1, открывая смену ракурса и ввод 3-го персонажа")}
@@ -12296,6 +12289,103 @@
     </div>
   </footer>
   </div>
+
+  {#if !isMobileClientApp && showGpuUnlockModal}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="gpu-unlock-backdrop" transition:fade={{ duration: 140 }} on:click={() => (showGpuUnlockModal = false)}>
+      <div class="gpu-unlock-modal" class:single-col={!paddleBillingReady} role="dialog" aria-modal="true" aria-labelledby="gpu-unlock-title" on:click|stopPropagation>
+        <div class="gpu-unlock-head">
+          <div>
+            <h3 id="gpu-unlock-title">✨ {$_("studio_gpu_modal_title", {}, "Unlock Krea 2 & MiniMax-H3 Video")}</h3>
+            <p class="gpu-unlock-sub">{$_("studio_gpu_modal_subtitle", {}, "Choose how to run full BF16 image & video models — your files never leave your drive.")}</p>
+          </div>
+          <button type="button" class="studio-notice-close" aria-label={$_("close", {}, "Close")} on:click={() => (showGpuUnlockModal = false)}>✕</button>
+        </div>
+
+        <div class="gpu-unlock-grid">
+          {#if paddleBillingReady}
+            <div class="gpu-unlock-card featured">
+              <div class="gpu-unlock-card-top">
+                <span class="gpu-unlock-tag">⚡ {$_("studio_gpu_opt1_badge", {}, "No Vast.ai account needed")}</span>
+                <h4>{$_("studio_gpu_opt1_title", {}, "Managed GPU Hours (Instant)")}</h4>
+                <p>{$_("studio_gpu_opt1_desc", {}, "Pay directly with card or Apple/Google Pay via Paddle and start rendering in seconds — zero cloud setup.")}</p>
+              </div>
+              <div class="gpu-unlock-autopause">
+                ⏸ {$_("studio_gpu_autopause_callout", {}, "Auto-pauses after 5 min idle — your hours never burn")}
+              </div>
+              <div class="gpu-unlock-packs">
+                <button
+                  type="button"
+                  class="gpu-pack-btn primary"
+                  disabled={Boolean(paddleCheckoutBusyPlan)}
+                  on:click={() => startManagedGpuCheckout("gpu_15h")}
+                >
+                  <span>{$_("studio_gpu_pack_15h", {}, "15 GPU Hours")}</span>
+                  <strong>{paddleCheckoutBusyPlan === "gpu_15h" ? "..." : "$15"}</strong>
+                </button>
+                <button
+                  type="button"
+                  class="gpu-pack-btn"
+                  disabled={Boolean(paddleCheckoutBusyPlan)}
+                  on:click={() => startManagedGpuCheckout("gpu_35h")}
+                >
+                  <span>{$_("studio_gpu_pack_35h", {}, "35 GPU Hours")}</span>
+                  <strong>{paddleCheckoutBusyPlan === "gpu_35h" ? "..." : "$29"}</strong>
+                </button>
+              </div>
+              {#if paddleCheckoutNote}
+                <div class="gpu-unlock-note">{paddleCheckoutNote}</div>
+              {/if}
+              <div class="gpu-unlock-legal">
+                {$_("studio_gpu_paddle_mor", {}, "Merchant of Record: Paddle.com · 14-day refund policy")}
+              </div>
+            </div>
+          {/if}
+
+          <div class="gpu-unlock-card">
+            <div class="gpu-unlock-card-top">
+              <span class="gpu-unlock-tag subtle">🖥️ {$_("studio_gpu_opt2_badge", {}, "BYO GPU / Self-Hosted")}</span>
+              <h4>{$_("studio_gpu_opt2_title", {}, "Your Own Vast.ai Account or Home PC")}</h4>
+              <p>{$_("studio_gpu_opt2_desc", {}, "Launch our 1-click StrataRing BF16 template on your own Vast.ai account (~$0.10–$0.30/hr) or pair your home GPU node for free.")}</p>
+            </div>
+            <div class="gpu-unlock-links">
+              <a
+                href="https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="gpu-pack-btn"
+              >
+                <span>⚡ {$_("studio_gpu_vast_1click", {}, "Launch 1-Click Vast.ai Template")}</span>
+                <span>↗</span>
+              </a>
+              <a
+                href="https://docs.disk.direct/ainode/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="gpu-pack-btn"
+              >
+                <span>🖥️ {$_("studio_gpu_home_pc_guide", {}, "Install Own AI Node on Home PC ($0)")}</span>
+                <span>↗</span>
+              </a>
+              <button
+                type="button"
+                class="gpu-pack-btn ghost"
+                on:click={() => {
+                  showGpuUnlockModal = false;
+                  showRenderNodePopup = true;
+                  renderNodeInput = activeRenderNodeId || renderNodeInput;
+                }}
+              >
+                <span>🔗 {$_("studio_byo_connect_node", {}, "Connect LinkID")}</span>
+                <span>→</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
 
   <!-- 🎬 AI DIRECTOR'S CHAIR RIGHT PANEL -->
   {#if showDirectorPanel && canShowDirector}
@@ -22050,7 +22140,7 @@
 
   .gpu-unlock-modal {
     width: min(760px, 100%);
-    max-height: 90vh;
+    max-height: calc(100dvh - 32px);
     overflow-y: auto;
     border-radius: 16px;
     background: #14111f;
@@ -22058,6 +22148,10 @@
     color: #f4f2fb;
     padding: 20px 22px;
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+
+  .gpu-unlock-modal.single-col {
+    width: min(460px, 100%);
   }
 
   .krea-studio-root.light-theme .gpu-unlock-modal {
