@@ -528,6 +528,24 @@
       "image_url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/ec05a4ae-e4fa-462f-aea8-38e680663aa8/width=256/06_scottish_highlands_cliff.png"
     },
     {
+      "id": "elin",
+      "name": "Elin",
+      "description": "Soft Nordic ash-platinum all-weather muse with crystal ice-blue eyes (Krea 2)",
+      "icon": "❄️",
+      "filename": "elin_krea2_v1.safetensors",
+      "url": "https://civitai.com/api/download/models/3536133",
+      "trigger": "elinmuse",
+      "strength": 0.9,
+      "models": [
+        "krea2"
+      ],
+      "civitai_version_id": "3536133",
+      "civitai_model_id": "3096403",
+      "civitai_name": "Elin - Soft Nordic Platinum All-Weather Muse (Krea 2)",
+      "base_model": "Krea 2",
+      "image_url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/778210b9-96f7-420b-a549-74f102dd6303/width=256/01_nordic_fjord_cover.png"
+    },
+    {
       "id": "frieren",
       "name": "Frieren",
       "description": "Frieren from Sousou no Frieren - elven mage with green eyes",
