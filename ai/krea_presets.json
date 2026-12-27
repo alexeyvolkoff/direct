@@ -510,6 +510,24 @@
       "image_url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/780a9ee8-b682-421a-905a-219273a25c16/width=256/149215544.jpeg"
     },
     {
+      "id": "freya",
+      "name": "Freya",
+      "description": "Copper-redhead all-weather muse with jade-green eyes & natural freckles (Krea 2)",
+      "icon": "🦊",
+      "filename": "freya_krea2_v1.safetensors",
+      "url": "https://civitai.com/api/download/models/3536049",
+      "trigger": "freyamuse",
+      "strength": 0.9,
+      "models": [
+        "krea2"
+      ],
+      "civitai_version_id": "3536049",
+      "civitai_model_id": "3096342",
+      "civitai_name": "Freya - Copper-Redhead All-Weather Muse (Krea 2)",
+      "base_model": "Krea 2",
+      "image_url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/ec05a4ae-e4fa-462f-aea8-38e680663aa8/width=256/06_scottish_highlands_cliff.png"
+    },
+    {
       "id": "frieren",
       "name": "Frieren",
       "description": "Frieren from Sousou no Frieren - elven mage with green eyes",
