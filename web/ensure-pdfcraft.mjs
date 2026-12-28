@@ -19,7 +19,8 @@ const CACHE_DIR = process.env.PDFCRAFT_CACHE_DIR || path.join(os.tmpdir(), 'dire
 const CACHE_ZIP = path.join(CACHE_DIR, ZIP_NAME);
 
 if (process.env.SKIP_PDFCRAFT === '1' || process.env.COMPRESS_ASSETS === '0') {
-  console.log('[ensure-pdfcraft] skipped (mobile / SKIP_PDFCRAFT=1)');
+  fs.rmSync(path.join(ROOT, 'public', 'pdfcraft'), { recursive: true, force: true });
+  console.log('[ensure-pdfcraft] skipped & cleaned (mobile / SKIP_PDFCRAFT=1)');
   process.exit(0);
 }
 

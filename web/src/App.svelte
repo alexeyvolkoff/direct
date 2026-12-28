@@ -7010,7 +7010,8 @@ async function blobToBase64(blob) {
         const fallbackDrv = aiDev && !aiDev.local ? getHttpDriveForDevice(aiDev) : null;
         const reqPath = realId || file.path || file.name || fileName;
         const isNativeMob = typeof window !== "undefined" && Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
-        if (!isNativeMob && !pcUnsupportedIds.has(reqPath)) {
+        const isMobileBrowser = typeof window !== "undefined" && (window.innerWidth < 900 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ""));
+        if (!isNativeMob && !isMobileBrowser && !pcUnsupportedIds.has(reqPath)) {
           (async () => {
             docLoadLabel = fileName;
             let pdfBlob = null;
