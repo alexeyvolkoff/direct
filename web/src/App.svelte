@@ -50,6 +50,7 @@
   import MarkdownViewer from "./components/MarkdownViewer.svelte";
   import PairModal from "./components/PairModal.svelte";
   import ShareModal from "./components/ShareModal.svelte";
+  import DirectSignModal from "./components/DirectSignModal.svelte";
   import ShareStoryModal from "./components/ShareStoryModal.svelte";
   import AddShareModal from "./components/AddShareModal.svelte";
   import FolderPicker from "./components/FolderPicker.svelte";
@@ -436,6 +437,23 @@
   let showShareModal = false;
   let shareTargetItem = null;
   let shareTargetDevice = null;
+  let directSignState = null;
+
+  function openDirectSignForFile(fileObj) {
+    if (!fileObj) return;
+    let url = fileObj.url || "";
+    if (!url && fileObj.id && fmHttpDrive && typeof fmHttpDrive.getFileUrl === "function") {
+      try { url = fmHttpDrive.getFileUrl(fileObj.id); } catch (_) {}
+    }
+    directSignState = {
+      mode: "prepare",
+      fileUrl: url,
+      fileName: fileObj.name || fileObj.value || "document.pdf",
+      filePath: fileObj.id || fileObj.name || "",
+      envelopeId: "",
+      signerToken: "",
+    };
+  }
   let showShareStoryModal = false;
   let shareStoryItems = [];
   let shareStoryAlbumTitle = "";
@@ -1658,6 +1676,20 @@
 
     if (typeof window !== 'undefined') {
       window.__omdOpenNotifications = openNotificationsModal;
+      try {
+        const spSign = new URLSearchParams(window.location.search || "");
+        const envIdParam = (spSign.get("sign") || "").trim();
+        if (envIdParam) {
+          directSignState = {
+            mode: "sign",
+            fileUrl: "",
+            fileName: "document.pdf",
+            filePath: "",
+            envelopeId: envIdParam,
+            signerToken: (spSign.get("token") || "").trim(),
+          };
+        }
+      } catch (_) {}
     }
     if ($unreadNotifications.length > 0) {
       showNotificationToast($unreadNotifications[0]);
@@ -5145,6 +5177,21 @@
       openSupportModal("question", "tickets");
       return;
     }
+    if (
+      extra.kind === "directsign_request" ||
+      extra.kind === "directsign_completed" ||
+      (extra.envelope_id && typeof extra.envelope_id === "string")
+    ) {
+      directSignState = {
+        mode: "sign",
+        fileUrl: "",
+        fileName: String(extra.file_name || "document.pdf"),
+        filePath: "",
+        envelopeId: String(extra.envelope_id),
+        signerToken: String(extra.signer_token || ""),
+      };
+      return;
+    }
     const widgetUrl = String(extra.widget_url || "").trim();
     const actionUrl = String(extra.action_url || "").trim();
     const itemId = String(extra.item_id || "").trim();
@@ -8241,6 +8288,32 @@ async function blobToBase64(blob) {
           on:close={() => { showShareModal = false; shareTargetItem = null; shareTargetDevice = null; }}
           on:shareCreated={() => reloadSharedByMe()}
           on:shareRevoked={() => reloadSharedByMe()}
+          on:requestSign={(e) => {
+            const target = e.detail?.item || shareTargetItem;
+            showShareModal = false;
+            shareTargetItem = null;
+            shareTargetDevice = null;
+            openDirectSignForFile(target);
+          }}
+        />
+      {/if}
+
+      {#if directSignState}
+        <DirectSignModal
+          mode={directSignState.mode}
+          fileUrl={directSignState.fileUrl}
+          fileName={directSignState.fileName}
+          filePath={directSignState.filePath}
+          envelopeId={directSignState.envelopeId}
+          signerToken={directSignState.signerToken}
+          httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
+          omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
+          ownerName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || "Direct Team"}
+          callerDid={(identity && (identity.mainPub || identity.did)) || ""}
+          {isDarkTheme}
+          isMobileApp={typeof window !== "undefined" && Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform())}
+          on:close={() => { directSignState = null; }}
+          on:signed={() => { showToast($_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!")); }}
         />
       {/if}
 
@@ -8497,7 +8570,7 @@ async function blobToBase64(blob) {
                 url={viewerFile.url} 
                 on:close={closeViewer} 
                 on:share={() => openShareModal(viewerFile)} 
-                on:sign={() => alert('Sign feature coming soon!')}
+                on:sign={() => openDirectSignForFile(viewerFile)}
                 on:toggleFullscreen={() => {
                   if (!document.fullscreenElement && !document.webkitFullscreenElement) {
                     if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});

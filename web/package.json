@@ -37,6 +37,7 @@
     "marked": "^7.0.5",
     "marked-katex-extension": "^5.1.12",
     "monaco-editor": "^0.56.0",
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.2.108",
     "svelte": "^5.38.0",
     "video.js": "^8.23.9",

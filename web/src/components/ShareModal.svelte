@@ -44,8 +44,31 @@
   let socialPublishedUrl = "";
   let socialPublishedLabel = "";
 
+  // Team Pro (5-seat group sharing) state — loaded dynamically from closed plugin `/team/status`
+  let teamStatus = null;
+  let teamOpen = false;
+  let teamBusy = false;
+  let teamMsg = "";
+  let teamErr = "";
+  let teamTargetType = "group"; // "group" | "member"
+  let teamTargetId = "";
+  let teamPermission = "write";
+  let newMemberName = "";
+  let newMemberDid = "";
+  let newGroupName = "";
+
+  const isMobileApp =
+    typeof window !== "undefined" &&
+    Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+
   const MEDIA_EXT_RE = /\.(png|jpe?g|webp|gif|mp4|webm|mov|m4v)$/i;
   $: isDirItem = !!(item?.type === "folder" || item?.isDir);
+  $: isPdfFile = (() => {
+    if (!item || isDirItem) return false;
+    const nm = String(item.name || item.value || item.id || "");
+    const mt = String(item.mimeType || item.customAttributes?.contentType || "").toLowerCase();
+    return mt === "application/pdf" || /\.pdf$/i.test(nm);
+  })();
   $: isMediaFile = (() => {
     if (!item || isDirItem) return false;
     const nm = String(item.name || item.value || item.id || "");
@@ -190,9 +213,167 @@
     }
   }
 
+  function teamFetch(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    const k = omdKey || (typeof window !== "undefined" && window.__omdKey) || "";
+    if (k && !headers["Token"]) headers["Token"] = k;
+    const callerDid = identity?.mainPub || identity?.did || "";
+    if (callerDid && !headers["X-OMD-Caller-DID"]) headers["X-OMD-Caller-DID"] = callerDid;
+    if (isMobileApp && !headers["X-OMD-Platform"]) headers["X-OMD-Platform"] = "mobile";
+    return getAiFetch()(path, { ...opts, headers });
+  }
+
+  async function loadTeamStatus() {
+    try {
+      const lang = (typeof navigator !== "undefined" && navigator.language) || "en";
+      const res = await teamFetch(`/team/status?lang=${encodeURIComponent(lang)}`);
+      if (res && res.ok) {
+        const d = await res.json();
+        if (d && d.enabled) {
+          teamStatus = d;
+          if (!teamTargetId) {
+            if (teamTargetType === "group" && (d.groups || []).length > 0) {
+              teamTargetId = d.groups[0].id;
+            } else if ((d.members || []).length > 0) {
+              teamTargetType = "member";
+              teamTargetId = d.members[0].id;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Plugin not installed on pure self-hosted OSS node — silently hide Team UI
+    }
+  }
+
+  async function handleTeamAddMember() {
+    if (teamBusy || (!newMemberName.trim() && !newMemberDid.trim())) return;
+    teamBusy = true;
+    teamErr = "";
+    teamMsg = "";
+    try {
+      const res = await teamFetch("/team/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newMemberName.trim(),
+          did: newMemberDid.trim(),
+          role: "editor",
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.detail || `HTTP ${res.status}`);
+      newMemberName = "";
+      newMemberDid = "";
+      teamMsg = $_("team_member_added", {}, "Team member added!");
+      await loadTeamStatus();
+    } catch (e) {
+      teamErr = e?.message || String(e);
+    } finally {
+      teamBusy = false;
+    }
+  }
+
+  async function handleTeamCreateGroup() {
+    if (teamBusy || !newGroupName.trim()) return;
+    teamBusy = true;
+    teamErr = "";
+    try {
+      const res = await teamFetch("/team/groups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newGroupName.trim() }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.detail || `HTTP ${res.status}`);
+      newGroupName = "";
+      if (d?.group?.id) {
+        teamTargetType = "group";
+        teamTargetId = d.group.id;
+      }
+      await loadTeamStatus();
+    } catch (e) {
+      teamErr = e?.message || String(e);
+    } finally {
+      teamBusy = false;
+    }
+  }
+
+  async function handleTeamGrantShare() {
+    if (teamBusy || !teamTargetId) return;
+    teamBusy = true;
+    teamErr = "";
+    teamMsg = "";
+    try {
+      const itemPath = item?.id || item?.name || "/";
+      const itemName = item?.name || item?.value || "Node";
+      const res = await teamFetch("/team/shares", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          path: itemPath,
+          name: itemName,
+          is_dir: isDirItem,
+          link_id: activeDevice?.linkId || item?.linkId || "",
+          target_type: teamTargetType,
+          target_id: teamTargetId,
+          permission: teamPermission,
+          share_url: shareUrl || "",
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.detail || `HTTP ${res.status}`);
+      teamMsg = $_("team_share_granted", {}, "Shared with team! Bell notifications sent.");
+      await loadTeamStatus();
+    } catch (e) {
+      teamErr = e?.message || String(e);
+    } finally {
+      teamBusy = false;
+    }
+  }
+
+  async function handleTeamRevokeShare(shareId) {
+    if (teamBusy || !shareId) return;
+    teamBusy = true;
+    teamErr = "";
+    try {
+      await teamFetch(`/team/shares/${encodeURIComponent(shareId)}`, { method: "DELETE" });
+      await loadTeamStatus();
+    } catch (e) {
+      teamErr = e?.message || String(e);
+    } finally {
+      teamBusy = false;
+    }
+  }
+
+  async function handleTeamUpgrade() {
+    const pw = teamStatus?.paywall;
+    if (!pw || isMobileApp) return;
+    if (!pw.checkout_ready) {
+      teamMsg = pw.soon_msg || "";
+      return;
+    }
+    try {
+      const res = await teamFetch(pw.checkout_endpoint || "/paddle/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan_id: pw.plan_id || "team_pro", source: "share_modal" }),
+      });
+      const d = res && res.ok ? await res.json() : null;
+      if (d?.checkout_url) {
+        window.open(d.checkout_url, "_blank", "noopener,noreferrer");
+      } else {
+        teamMsg = pw.soon_msg || "";
+      }
+    } catch (_) {
+      teamMsg = pw.soon_msg || "";
+    }
+  }
+
   onMount(async () => {
     initSocialDefaults();
     loadSocialAccounts();
+    loadTeamStatus();
 
     if (!item || !activeDevice || !identity) {
       loading = false;
@@ -447,6 +628,123 @@
         {/if}
         {#if successMsg}
           <div class="alert success">{successMsg}</div>
+        {/if}
+
+        {#if isPdfFile && teamStatus?.enabled}
+          <div class="directsign-cta-bar">
+            <div class="directsign-cta-text">
+              <span class="option-title">✍️ {$_("ds_share_cta_title", {}, "Request e-Signature (DirectSign)")}</span>
+              <span class="option-desc">{$_("ds_share_cta_desc", {}, "Place signature fields on this PDF and invite team members or external signers")}</span>
+            </div>
+            <button
+              type="button"
+              class="btn-directsign-open"
+              on:click={() => dispatch("requestSign", { item })}
+            >
+              ✍️ {$_("ds_open_btn", {}, "Prepare & Sign")}
+            </button>
+          </div>
+        {/if}
+
+        {#if teamStatus?.enabled && (teamStatus.active || (!isMobileApp && teamStatus.paywall))}
+          <div class="social-publish-section team-share-section">
+            <button
+              type="button"
+              class="social-header-btn"
+              on:click={() => { teamOpen = !teamOpen; }}
+              aria-expanded={teamOpen}
+            >
+              <div class="social-header-left">
+                <span class="team-badge-dot"></span>
+                <div>
+                  <span class="option-title">
+                    👥 {$_("team_share_title", {}, "Team & Group Access")}
+                    {#if teamStatus.active}
+                      <span class="team-seat-pill">{teamStatus.seats_used}/{teamStatus.max_seats}</span>
+                    {:else if teamStatus.paywall?.badge}
+                      <span class="team-seat-pill pro">{teamStatus.paywall.badge}</span>
+                    {/if}
+                  </span>
+                  <span class="option-desc">{$_("team_share_desc", {}, "Share this node or folder with specific team groups or members")}</span>
+                </div>
+              </div>
+              <svg class="social-chevron {teamOpen ? 'open' : ''}" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+
+            {#if teamOpen}
+              <div class="social-body">
+                {#if !teamStatus.active && teamStatus.paywall}
+                  <div class="team-paywall-card">
+                    <strong>{teamStatus.paywall.title}</strong>
+                    <p>{teamStatus.paywall.desc}</p>
+                    <button type="button" class="btn-directsign-open" on:click={handleTeamUpgrade}>
+                      {teamStatus.paywall.cta_label}
+                    </button>
+                    {#if teamMsg}
+                      <div class="alert success">{teamMsg}</div>
+                    {/if}
+                  </div>
+                {:else}
+                  <div class="team-grant-row">
+                    <select class="select-styled" bind:value={teamTargetType} on:change={() => {
+                      teamTargetId = teamTargetType === "group"
+                        ? (teamStatus.groups?.[0]?.id || "")
+                        : (teamStatus.members?.[0]?.id || "");
+                    }}>
+                      <option value="group">{$_("team_target_group", {}, "Group")}</option>
+                      <option value="member">{$_("team_target_member", {}, "Member")}</option>
+                    </select>
+                    <select class="select-styled" bind:value={teamTargetId}>
+                      {#if teamTargetType === "group"}
+                        {#each (teamStatus.groups || []) as g (g.id)}
+                          <option value={g.id}>{g.name}</option>
+                        {/each}
+                      {:else}
+                        {#each (teamStatus.members || []) as m (m.id)}
+                          <option value={m.id}>{m.name}</option>
+                        {/each}
+                      {/if}
+                    </select>
+                    <select class="select-styled" bind:value={teamPermission}>
+                      <option value="write">{$_("team_perm_edit", {}, "Edit")}</option>
+                      <option value="read">{$_("team_perm_read", {}, "Read")}</option>
+                    </select>
+                    <button type="button" class="btn-directsign-open" disabled={teamBusy || !teamTargetId} on:click={handleTeamGrantShare}>
+                      {$_("team_grant_btn", {}, "Share")}
+                    </button>
+                  </div>
+
+                  {#if (teamStatus.shares || []).filter((s) => s.path === (item?.id || item?.name || "/")).length > 0}
+                    <div class="team-existing-list">
+                      {#each (teamStatus.shares || []).filter((s) => s.path === (item?.id || item?.name || "/")) as sh (sh.id)}
+                        <div class="team-existing-row">
+                          <span>{sh.target_type === "group" ? "👥" : "👤"} {sh.target_label} ({sh.permission})</span>
+                          <button type="button" class="team-revoke-btn" on:click={() => handleTeamRevokeShare(sh.id)}>✕</button>
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+
+                  <div class="team-quick-add">
+                    <input class="text-input" type="text" bind:value={newMemberName} placeholder={$_("team_add_name_ph", {}, "Add member name...")} />
+                    <input class="text-input" type="text" bind:value={newMemberDid} placeholder={$_("team_add_did_ph", {}, "Member DID (for Bell alerts)")} />
+                    <button type="button" class="btn-team-mini" disabled={teamBusy || (!newMemberName.trim() && !newMemberDid.trim())} on:click={handleTeamAddMember}>
+                      + {$_("team_add_member_btn", {}, "Add")} ({teamStatus.seats_used}/{teamStatus.max_seats})
+                    </button>
+                  </div>
+                  <div class="team-quick-add">
+                    <input class="text-input" type="text" bind:value={newGroupName} placeholder={$_("team_new_group_ph", {}, "New group name (e.g. Legal)...")} />
+                    <button type="button" class="btn-team-mini" disabled={teamBusy || !newGroupName.trim()} on:click={handleTeamCreateGroup}>
+                      + {$_("team_new_group_btn", {}, "Group")}
+                    </button>
+                  </div>
+
+                  {#if teamErr}<div class="alert error">{teamErr}</div>{/if}
+                  {#if teamMsg}<div class="alert success">{teamMsg}</div>{/if}
+                {/if}
+              </div>
+            {/if}
+          </div>
         {/if}
 
         {#if isMediaFile && socialAccounts.length > 0}
@@ -1146,4 +1444,73 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+
+  .directsign-cta-bar {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(168, 85, 247, 0.08));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .directsign-cta-text { display: flex; flex-direction: column; gap: 2px; }
+
+  .btn-directsign-open {
+    flex-shrink: 0;
+    padding: 7px 13px;
+    border-radius: 9px;
+    border: none;
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-directsign-open:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .team-badge-dot { width: 9px; height: 9px; border-radius: 50%; background: #8b5cf6; flex-shrink: 0; }
+  .team-seat-pill {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(139, 92, 246, 0.2);
+    color: #c4b5fd;
+  }
+  .light-theme .team-seat-pill { background: #ede9fe; color: #5b21b6; }
+  .team-paywall-card { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+  .team-paywall-card p { margin: 0; opacity: 0.8; line-height: 1.4; }
+  .team-grant-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .team-grant-row select { flex: 1; min-width: 90px; }
+  .team-existing-list { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+  .team-existing-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+  }
+  .light-theme .team-existing-row { background: #f1f5f9; }
+  .team-revoke-btn { border: none; background: transparent; color: #ef4444; cursor: pointer; font-weight: 700; }
+  .team-quick-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .team-quick-add .text-input { flex: 1; min-width: 130px; }
+  .btn-team-mini {
+    padding: 6px 11px;
+    border-radius: 8px;
+    border: 1px solid rgba(167, 139, 250, 0.4);
+    background: rgba(124, 58, 237, 0.16);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-team-mini:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>
