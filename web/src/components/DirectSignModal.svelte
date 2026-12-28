@@ -3,7 +3,6 @@
   import { fade } from "svelte/transition";
   import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
   import * as pdfjsLib from "pdfjs-dist";
-  import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
   import { _ } from "../lib/i18n/index.js";
 
   export let mode = "prepare"; // "prepare" | "sign"
@@ -23,9 +22,9 @@
 
   const dispatch = createEventDispatcher();
 
-  // Configure version-matched bundled pdf.js worker
-  if (typeof window !== "undefined" && pdfjsLib?.GlobalWorkerOptions && pdfWorkerUrl) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  // Configure version-matched pdfjs-dist worker served as .js (avoids nginx .mjs application/octet-stream)
+  if (typeof window !== "undefined" && pdfjsLib?.GlobalWorkerOptions) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdfjs/build/pdf.worker.dist.js";
   }
 
   let loading = true;

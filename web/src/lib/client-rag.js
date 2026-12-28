@@ -176,12 +176,9 @@ let _pdfjsPromise = null;
 async function getPdfJs() {
   if (!_pdfjsPromise) {
     _pdfjsPromise = (async () => {
-      const [pdfjsLib, workerMod] = await Promise.all([
-        import("pdfjs-dist"),
-        import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-      ]);
-      if (pdfjsLib.GlobalWorkerOptions && workerMod?.default) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+      const pdfjsLib = await import("pdfjs-dist");
+      if (pdfjsLib.GlobalWorkerOptions) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdfjs/build/pdf.worker.dist.js";
       }
       return pdfjsLib;
     })();

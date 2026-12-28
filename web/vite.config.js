@@ -151,6 +151,28 @@ function ortWasmPlugin() {
   };
 }
 
+function pdfjsDistWorkerPlugin() {
+  const srcFile = path.resolve(process.cwd(), 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs');
+  return {
+    name: 'pdfjs-dist-worker-js',
+    configureServer(server) {
+      server.middlewares.use('/pdfjs/build/pdf.worker.dist.js', (_req, res, next) => {
+        if (!fs.existsSync(srcFile)) return next();
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        fs.createReadStream(srcFile).pipe(res);
+      });
+    },
+    writeBundle(options) {
+      const outDir = options?.dir || path.resolve(process.cwd(), 'dist');
+      const destDir = path.join(outDir, 'pdfjs', 'build');
+      fs.mkdirSync(destDir, { recursive: true });
+      if (fs.existsSync(srcFile)) {
+        fs.copyFileSync(srcFile, path.join(destDir, 'pdf.worker.dist.js'));
+      }
+    }
+  };
+}
+
 // "chat" | "files" | "" (auto). Used as the default for static/Capacitor
 // bundles and as the Vite dev default; the production gateway overrides it
 // per request from the Host header.
@@ -299,6 +321,7 @@ export default defineConfig({
     templateParserPlugin(),
     webVersionManifestPlugin(),
     ortWasmPlugin(),
+    pdfjsDistWorkerPlugin(),
     svelte(),
     monacoEditorPlugin.default({
       languageWorkers: ['editorWorkerService', 'css', 'html', 'json']
