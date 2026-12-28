@@ -1357,7 +1357,22 @@
     ? initialSavedSliders.video_ref_mode
     : "keyframe";
   let extendingVideoItem = null;
-  const normalizeSavedAspect = (a) => (a === "896x1152" ? "864x1152" : (a === "1152x896" ? "1152x864" : (a || "864x1152")));
+  const ASPECT_RATIO_TO_PX = {
+    "9:16": "768x1344",
+    "3:4": "864x1152",
+    "1:1": "1024x1024",
+    "4:3": "1152x864",
+    "16:9": "1344x768",
+    "896x1152": "864x1152",
+    "1152x896": "1152x864",
+  };
+  const normalizeSavedAspect = (a) => {
+    const raw = String(a || "").trim();
+    if (ASPECT_RATIO_TO_PX[raw]) return ASPECT_RATIO_TO_PX[raw];
+    const m = raw.match(/^(\d{3,4})x(\d{3,4})$/i);
+    if (m && Number(m[1]) >= 256 && Number(m[2]) >= 256) return `${m[1]}x${m[2]}`;
+    return "864x1152";
+  };
   let videoAspect = normalizeSavedAspect(initialSavedSliders && initialSavedSliders.video_aspect);
 
   const initRawSteps = (initialSavedSliders && typeof initialSavedSliders.steps === "number") ? initialSavedSliders.steps : null;
@@ -1587,7 +1602,7 @@
   }
 
   function setAspect(aspect) {
-    sliders.aspect = aspect;
+    sliders.aspect = normalizeSavedAspect(aspect);
     sliders = { ...sliders };
     saveLocalSliders(sliders);
   }
@@ -2448,7 +2463,7 @@
       titleKey: "krea_showcase_tokyo",
       titleFallback: "Rainy Tokyo Night",
       tag: "35mm · Neon",
-      aspect: "3:4",
+      aspect: "864x1152",
       prompt: "Atmospheric 35mm f/1.4 street portrait in a rain-drenched narrow Tokyo backstreet at night, zero readable signage. Leaning casually against a wet dark-tiled wall in the left third, a stylish young woman in a plain matte-black cropped bomber jacket turns toward the camera with a subtle knowing smile, raindrops catching on her collar and wind-tousled hair. Out-of-focus magenta and electric-teal light pools shimmer across slick asphalt behind her, casting dual-tone rim light along her profile."
     },
     {
@@ -2457,7 +2472,7 @@
       titleKey: "krea_showcase_iceland",
       titleFallback: "Iceland Diamond Beach",
       tag: "85mm · Editorial",
-      aspect: "3:4",
+      aspect: "864x1152",
       prompt: "Medium-format editorial fashion photograph on 85mm f/2.0 lens along Iceland's black volcanic sand Diamond Beach under crisp 6500K overcast Arctic twilight. Positioned off-center beside a massive translucent blue glacial ice boulder, a poised woman in an oversized charcoal wool coat and emerald silk scarf turns three-quarters toward the sea breeze, windblown strands catching cool diffused sky light. Wet volcanic pebbles mirror pale glacier-blue highlights in the foreground."
     },
     {
@@ -2466,7 +2481,7 @@
       titleKey: "krea_showcase_orient",
       titleFallback: "Orient Express Dusk",
       tag: "50mm · Luxury",
-      aspect: "3:4",
+      aspect: "864x1152",
       prompt: "Intimate cinematic editorial portrait on 50mm f/2.0 inside a vintage mahogany-paneled luxury dining car gliding through snowy alpine twilight. Seated beside a wide frost-rimmed carriage window, a woman in a plain deep-burgundy velvet evening dress rests her chin lightly against one hand, gazing out at passing blue mountain silhouettes. A small brass Art Deco table lamp bathes her cheekbone in warm 2700K tungsten glow contrasting with cool 7000K twilight blue outside."
     },
     {
@@ -2475,7 +2490,7 @@
       titleKey: "krea_showcase_kyoto",
       titleFallback: "Kyoto Bamboo Rain",
       tag: "50mm · Candid",
-      aspect: "3:4",
+      aspect: "864x1152",
       prompt: "Candid medium-format travel portrait on 50mm f/1.8 lens in a misty Kyoto bamboo grove during gentle afternoon rain. Positioned in the right third along a rain-slicked cobblestone path, a young woman in a tailored cream trench coat holds a clear vinyl umbrella beaded with glistening rainwater droplets, pausing mid-step to glance warmly back over her shoulder. Towering wet jade-green bamboo stalks fade into silver atmospheric mist behind her."
     },
     {
@@ -2484,7 +2499,7 @@
       titleKey: "krea_showcase_morpho",
       titleFallback: "Morpho Conservatory",
       tag: "85mm · Surreal",
-      aspect: "3:4",
+      aspect: "864x1152",
       prompt: "Poetic fine-art editorial photograph on 85mm f/2.0 inside an overgrown Victorian iron-and-glass botanical conservatory bathed in humid shafts of golden morning sun. Standing calmly amid lush damp ferns, a figure in a plain ivory pleated silk gown extends one open hand as iridescent blue Morpho butterflies hover around her shoulders and wrist, their wings flashing electric sapphire against steamed glass panes."
     }
   ];

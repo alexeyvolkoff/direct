@@ -554,12 +554,26 @@
 
   function completeOnboardingSilently() {
     const userKey = identityDid || identity?.profile?.user || identity?.profile?.name || "default";
-    const defaultPath = isNativeStorageAvailable() ? "/Documents/Data" : DEFAULT_STORAGE_PATH;
+    // NEVER overwrite an existing DID/GunDB defaultStorage (e.g. user's personal home node)!
+    // Only seed localStorage fallback if completely unset on this browser origin.
     try {
-      persistStoragePath(defaultPath, identity).catch(() => {});
+      const existingStorage =
+        (typeof localStorage !== "undefined" ? localStorage.getItem("omd_default_storage") : "") ||
+        currentProfileData?.defaultStorage ||
+        identity?.profile?.defaultStorage ||
+        "";
+      if (!existingStorage && typeof localStorage !== "undefined") {
+        localStorage.setItem("omd_default_storage", isNativeStorageAvailable() ? "/Documents/Data" : DEFAULT_STORAGE_PATH);
+      }
     } catch (_) {}
     try {
-      setAiNodeChoice(AI_NODE_MODE_AUTO);
+      const existingAi =
+        (typeof localStorage !== "undefined" ? localStorage.getItem("omd_ai_node_choice") : "") ||
+        ($aiNodeStore && $aiNodeStore.choice) ||
+        "";
+      if (!existingAi) {
+        setAiNodeChoice(AI_NODE_MODE_AUTO);
+      }
       acceptPublicAiAgreement();
     } catch (_) {}
     try {

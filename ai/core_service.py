@@ -7412,6 +7412,9 @@ async def generate_krea2_image(
     **kwargs
 ) -> tuple[str, str, str, bytes]:
     """Генерация изображения через универсальный пайплайн Creative Studio (Krea 2 / Anima или локальный SDXL)."""
+    if not isinstance(width, int) or width < 256 or not isinstance(height, int) or height < 256:
+        logging.warning(f"[Krea2] Invalid dimensions {width}x{height} received; defaulting to 864x1152")
+        width, height = 864, 1152
     rn_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
     if rn_id and not p2p_comfy_client.is_render_node_active():
         await emit_generation_progress("warming", phase="connecting_p2p", render_node=rn_id)
