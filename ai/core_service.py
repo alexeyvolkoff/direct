@@ -17088,10 +17088,26 @@ def _detect_director_repetition_loop(text: str) -> bool:
     return False
 
 
+def _detect_prompt_json_leak(prompt_text: str) -> bool:
+    return bool(re.search(r"```json|\{\s*\"reply\"\s*:|\"prompt\"\s*:\s*\"", prompt_text or ""))
+
+
 def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -> tuple[str, str]:
     parsed = _extract_json_object(raw)
-    if parsed and isinstance(parsed.get("prompt"), str) and parsed["prompt"].strip():
-        return parsed["prompt"].strip(), str(parsed.get("reply") or "").strip()
+    if parsed:
+        # Native flat 4-key MiniMax-H3 JSON schema -> deterministically assemble 3-field H3 prompt
+        imd = parsed.get("integrated_multimodal_description")
+        if isinstance(imd, str) and imd.strip():
+            snd = str(parsed.get("overall_soundscape") or "N/A").strip() or "N/A"
+            mus = str(parsed.get("non_diegetic_music") or "N/A").strip() or "N/A"
+            assembled = (
+                f"integrated_multimodal_description: {imd.strip()}\n"
+                f"overall_soundscape: {snd}\n"
+                f"non_diegetic_music: {mus}"
+            )
+            return assembled, str(parsed.get("reply") or "").strip()
+        if isinstance(parsed.get("prompt"), str) and parsed["prompt"].strip():
+            return parsed["prompt"].strip(), str(parsed.get("reply") or "").strip()
     cleaned_raw = re.sub(r"<think>[\s\S]*?</think>", "", raw).strip()
     cleaned_raw = re.sub(r"^```(?:json|text)?\s*|\s*```$", "", cleaned_raw).strip()
     m_prompt = re.search(r'"prompt"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
@@ -17113,6 +17129,110 @@ def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -
     )
 
 
+_DIRECTOR_EXEMPLARS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "director_exemplars.json")
+_director_exemplars_cache: list[dict] | None = None
+_director_exemplars_mtime: float = 0.0
+
+_DIRECTOR_ABSTRACT_RE = re.compile(
+    r"\b(?:abstract|conceptual|fine[\s-]*art|minimalis\w*|brutalis\w*|architectur\w*|sculptur\w*|monolith|"
+    r"prism|caustic\w*|refract\w*|mercury|chrome|porcelain|kintsugi|bioluminesc\w*|geometric|geometry|"
+    r"color[\s-]*field|optical|macro\s+study|still[\s-]*life|no\s+person|without\s+people)\b|"
+    r"(?:абстракц|абстрактн|концептуал|минимализ|брутализ|архитектур|скульптур|монолит|призм|каустик|"
+    r"ртут|фарфор|кинцуги|геометр|натюрморт|без\s+людей)",
+    re.IGNORECASE,
+)
+
+_DIRECTOR_SURREAL_RE = re.compile(
+    r"\b(?:surreal\w*|dreamscape|dreamlike|underwater|sunken|floating|celestial|astrolabe|butterfl\w*|"
+    r"conservatory|mirror\s+monolith|impossible|escher|fantasy\s+world)\b|"
+    r"(?:сюрреал|под\s+вод|затонувш|парящ|бабочк|оранжере|обсерватор|невозможн)",
+    re.IGNORECASE,
+)
+
+
+def _load_director_exemplars() -> list[dict]:
+    """Hot-reloads curated Gold Exemplars from ai/director_exemplars.json (0 MB VRAM)."""
+    global _director_exemplars_cache, _director_exemplars_mtime
+    try:
+        st = os.stat(_DIRECTOR_EXEMPLARS_FILE)
+        if _director_exemplars_cache is not None and st.st_mtime == _director_exemplars_mtime:
+            return _director_exemplars_cache
+        with open(_DIRECTOR_EXEMPLARS_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        ex = data.get("exemplars") if isinstance(data, dict) else []
+        _director_exemplars_cache = [e for e in ex if isinstance(e, dict) and e.get("prompt")]
+        _director_exemplars_mtime = st.st_mtime
+        return _director_exemplars_cache
+    except Exception as exc:
+        logging.debug(f"[Director] Exemplar load skipped: {exc}")
+        return _director_exemplars_cache or []
+
+
+def _resolve_director_art_mode(
+    director_mode: str,
+    instruction: str,
+    current_prompt: str,
+    is_video_h3: bool,
+    has_persona: bool,
+) -> str:
+    m = str(director_mode or "auto").strip().lower()
+    if m in ("editorial", "abstract", "surreal", "cinema", "sensual"):
+        return m
+    if is_video_h3:
+        return "abstract" if _DIRECTOR_ABSTRACT_RE.search(f"{instruction} {current_prompt}") else "cinema"
+    combined = f"{instruction} {current_prompt}"
+    if _DIRECTOR_ABSTRACT_RE.search(combined):
+        return "abstract"
+    if _DIRECTOR_SURREAL_RE.search(combined):
+        return "surreal"
+    return "editorial"
+
+
+def _select_director_exemplars(
+    engine: str,
+    art_mode: str,
+    instruction: str,
+    current_prompt: str = "",
+    k: int = 2,
+    is_inspire: bool = False,
+) -> list[dict]:
+    """Selects k closest Gold Exemplars by engine, art mode, and lexical tag overlap."""
+    all_ex = _load_director_exemplars()
+    if not all_ex:
+        return []
+    eng = "minimax_h3" if engine == "minimax_h3" else "krea2"
+    pool = [e for e in all_ex if str(e.get("engine") or "krea2") == eng]
+    if not pool:
+        pool = all_ex
+
+    if is_inspire:
+        mode_pool = [e for e in pool if str(e.get("mode") or "") == art_mode]
+        cand = mode_pool if len(mode_pool) >= k else pool
+        rng = random.Random()
+        return rng.sample(cand, min(k, len(cand)))
+
+    query_tokens = set(re.findall(r"[a-zа-яё0-9]{3,}", f"{instruction} {current_prompt}".lower()))
+    scored = []
+    for e in pool:
+        score = 0.0
+        if str(e.get("mode") or "") == art_mode:
+            score += 4.0
+        elif art_mode == "sensual" and str(e.get("mode") or "") in ("editorial", "cinema"):
+            score += 2.0
+        tags = [str(t).lower() for t in (e.get("tags") or [])]
+        for t in tags:
+            if t in query_tokens:
+                score += 2.5
+            elif any(tok in t or t in tok for tok in query_tokens if len(tok) >= 4):
+                score += 1.0
+        # Slight tie-break variety so identical generic requests don't always return the same example
+        score += (hash(f"{e.get('id')}:{instruction[:32]}") % 100) * 0.001
+        scored.append((score, e))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [e for _, e in scored[:k]]
+
+
 async def krea_director_rewrite_prompt(
     ctx: UserContext,
     instruction: str,
@@ -17125,6 +17245,7 @@ async def krea_director_rewrite_prompt(
     director_title: str = "",
     director_personality: str = "",
     director_is_custom_persona: bool = False,
+    director_mode: str = "auto",
     styles: str = "",
     archetypes: str = "",
     history: list[dict] | None = None,
@@ -17199,14 +17320,44 @@ async def krea_director_rewrite_prompt(
     is_sdxl = is_sdxl_base_model(base_lower)
     is_fun_director = await resolve_effective_fun_mode(ctx, {})
     model = _get_director_model(is_fun=is_fun_director)
+    is_inspire_request = instruction.strip().upper() == "__INSPIRE__"
+    eff_art_mode = _resolve_director_art_mode(
+        director_mode=director_mode,
+        instruction="" if is_inspire_request else instruction,
+        current_prompt=current_prompt,
+        is_video_h3=is_video_h3,
+        has_persona=bool(persona_name or persona_prompt),
+    )
+    if is_inspire_request:
+        if is_video_h3:
+            instruction = (
+                "Invent a completely original, front-page-worthy MiniMax-H3 Omni-AV cinema concept from scratch"
+                + (" in an abstract kinetic optical fine-art style (no generic portrait)" if eff_art_mode == "abstract" else "")
+                + ". Surprise me with tactile physics, controlled camera movement, and evocative stereo foley."
+            )
+        elif eff_art_mode == "abstract":
+            instruction = (
+                "Invent a museum-grade, front-page CivitAI abstract or conceptual fine-art photograph from scratch "
+                "(optical glass caustics, architectural light geometry, kinetic liquid/silk sculpture, porcelain/stone minimalism, or bioluminescent macro — NO people or portraits). "
+                "Make it unforgettable, sculptural, and optically pristine."
+            )
+        elif eff_art_mode == "surreal":
+            instruction = (
+                "Invent a breathtaking, gallery-worthy surrealist conceptual photograph from scratch combining stark physical realism with one poetic impossible element."
+            )
+        else:
+            instruction = (
+                "Invent a striking, front-page-worthy editorial photograph concept from scratch with unexpected location, natural optical lighting contrast, asymmetric composition, and authentic candid energy."
+            )
+        current_prompt = ""
+
     if is_video_h3:
         fun_video_extra = (
             "\n- FUN / AUTEUR EROTIC CINEMA MODE ACTIVE (Tinto Brass / Bernardo Bertolucci sensual artistry): "
             "Write bold, uninhibited, richly tactile live-action direction with zero prudishness or hedging. "
             "Focus on sensual body language, lingering glances, parted lips, slow fabric/silk slipping off shoulders, "
             "warm chiaroscuro light grazing skin, intimate close-ups, slow handheld camera sweeps, and realistic physical contact. "
-            "Make the 'Audio:' block deeply immersive (soft warm breathing, quiet sighs, whispered dialogue, rustle of silk sheets/lingerie, "
-            "intimate room ambience). Preserve existing music/ambience if continuing an earlier clip."
+            "Keep the strict 3-field schema (`integrated_multimodal_description:` + `overall_soundscape:` + `non_diegetic_music:`) — put soft breathing, quiet sighs, silk rustle, and room ambience inside `overall_soundscape:` (NEVER use an obsolete `Audio:` header). Preserve existing music/ambience if continuing an earlier clip."
             if is_fun_director
             else ""
         )
@@ -17216,7 +17367,8 @@ async def krea_director_rewrite_prompt(
             "  1. `integrated_multimodal_description:` — Begin with `[Shot 1]` (never timestamp `[Shot 1]`), stating visual style (match stylized 3D / live-action / anime of any reference or previous clip) and initial composition, then concrete visible & audible events in chronological order.\n"
             "  2. `overall_soundscape:` — 1-3 concrete English sentences summarizing ambient environment sound, physical foley (footsteps, fabric rustle, glass clinks), and non-verbal human sounds across the clip (do NOT repeat dialogue or music here; use `N/A` only for complete silence).\n"
             "  3. `non_diegetic_music:` — 1-2 concrete English sentences describing audience-only background score by instrumentation, tempo, and rhythm, OR `N/A` when no score is requested (club/radio/phone music audible to characters is diegetic and belongs inside `integrated_multimodal_description`).\n"
-            "- SHOT PACING, TIMING & CUTS (CRITICAL): NEVER use `[0s-2s]` / `[2s-4s]` bracket timestamps — MiniMax-H3 ONLY understands `[Shot 1]` (no timestamp) and `[Shot 2] At 00:04.500, the camera cuts to...`! NEVER start a new `[Shot N]` unless there is a true camera cut to a new location/angle. For an 8s clip, use AT MOST 1–2 shots (e.g. 4.5s + 3.5s, never 3–4 rapid cuts). Inside a single shot, enforce strict sequential order with explicit causal transitions (`First, ... Once he has completely exited the frame, ... Only after her solo beat does ... Then ...`) so actions NEVER overlap prematurely.\n"
+            "- MOTION BUDGET & CAMERA INERTIA: Give each 4-5s beat ONE clear physical arc (never cram 5 rapid actions). Specify camera movement physics (`slow steady push-in dolly`, `subtle handheld drift`, `smooth motorized orbit`, `locked tripod`) and secondary physics lag (hair settling, cloth ripple, raindrops, rising steam).\n"
+            "- SHOT PACING, TIMING & CUTS (CRITICAL): NEVER use `[0s-2s]` / `[2s-4s]` bracket timestamps — MiniMax-H3 ONLY understands `[Shot 1]` (no timestamp) and `[Shot 2] At 00:04.500, the camera cuts to...`! NEVER start a new `[Shot N]` unless there is a true camera cut to a new location/angle. For an 8s clip, use AT MOST 1-2 shots (e.g. 4.5s + 3.5s, never 3-4 rapid cuts). Inside a single shot, enforce strict sequential order with explicit causal transitions (`First, ... Once he has completely exited the frame, ... Only after her solo beat does ... Then ...`) so actions NEVER overlap prematurely.\n"
             "- ANTI-SPOILER PROP RULE: Never name an object/outcome before its trigger action (e.g. write `raises three fingers toward the empty-handed bartender, who nods` instead of `signaling for three more glasses`), otherwise diffusion spawns the prop before the gesture!\n"
             "- CHOREOGRAPHY & ANTI-STIFFNESS: Whenever characters dance, walk, or interact, ALWAYS specify arms, hands, bent elbows, shoulder movement, weight shift, gaze/head tilt, and exact spatial blocking (e.g. approaching from behind vs face-to-face) so they never freeze or drop arms straight down.\n"
             "- REFERENCES & CONTINUATIONS: Reference `<Picture 1>` (and `<Picture 2>` if bridging two keyframes) preserving exact face, hair, wardrobe, and visual style. When continuing a clip, weld seamlessly to the opening posture, lighting, and ongoing club/ambient music.\n"
@@ -17228,7 +17380,7 @@ async def krea_director_rewrite_prompt(
         model_guidance = (
             "TARGET DIFFUSION ENGINE: H3 Pro (MiniMax-H3-Image, Qwen3-VL-32B Vision-Language Encoder, native 4 MP, 6-step distilled).\n"
             "- H3 Pro excels at BOTH lifelike medium-format photography AND painterly/illustrative styles, with extraordinary lighting, reflections, and multi-reference identity transfer.\n"
-            "- Write rich, natural, visually vivid English prose (NOT comma-soup tags): describe camera framing, lens/depth, exact pose, expression, clothing/fabric texture, environment, and lighting/atmosphere.\n"
+            "- Write rich, natural, visually vivid English prose (NOT comma-soup tags): front-load camera framing, lens/depth, exact spatial composition, material textures, environment, and directional lighting/atmosphere.\n"
             "- CRITICAL FOR PHOTOREALISM (avoid over-sharpening/grain): NEVER use 'film grain', 'Kodak', '35mm film', 'sharp focus', 'ultra-detailed', 'skin pores', 'HDR', 'high contrast', or 'direct flash' unless the user explicitly asks for grit/grain. Instead, default to clean medium-format digital aesthetics ('clean digital photograph, smooth tonal gradations, zero grain, soft diffused natural light, gentle highlight roll-off, natural unretouched skin').\n"
             "- If the user refers to attached reference photos (#1, #2...), keep the natural reference mentions ('image 1', 'image 2') clear and explicit."
         )
@@ -17245,11 +17397,46 @@ async def krea_director_rewrite_prompt(
             "- Keep prompts concise and visually concrete (around 45-90 words) so SDXL CLIP-L/G stays razor-focused."
         )
     else:
+        abstract_override = (
+            "\n- ACTIVE ART DIRECTION: ABSTRACT / CONCEPTUAL FINE ART (Museum / Front-Page Gallery Standard). "
+            "DO NOT default to a human portrait unless the user explicitly asks for a person! Think in sculptural form, physical optics (caustics, refraction, specular surface tension), "
+            "architectural scale, deliberate negative space (30-50% breathing room), material imperfections (board-formed concrete, fluted glass, raw mulberry silk, honed basalt, bisque porcelain, oxidized brass), "
+            "and disciplined 2-tone or monochrome color harmonies."
+            if eff_art_mode == "abstract"
+            else (
+                "\n- ACTIVE ART DIRECTION: SURREALIST / CONCEPTUAL WORLDBUILDING. "
+                "Ground the entire frame in strict medium-format optical realism and anchor it with ONE striking poetic impossible element (never chaotic CGI fantasy soup)."
+                if eff_art_mode == "surreal"
+                else ""
+            )
+        )
         model_guidance = (
-            "TARGET DIFFUSION ENGINE: Krea 2 DiT / Qwen3-VL Vision-Language Encoder (Photorealism / Semi-Realism).\n"
-            "- Krea 2 understands rich, natural cinematic English prose (NOT comma-soup Danbooru tags).\n"
-            "- Describe camera framing/angle, subject's exact posture/action/orientation, clothing/fabric/body details, facial expression & gaze, environment/props, and lighting/atmosphere in natural, vivid English sentences.\n"
-            "- Avoid useless filler buzzwords like '8k, trending on artstation, hyperrealistic masterpiece'."
+            "TARGET DIFFUSION ENGINE: Krea 2 DiT / Qwen3-VL Vision-Language Encoder (Front-Page Editorial Photorealism & Fine Art).\n"
+            "- FRONT-LOAD THE FIRST 25 WORDS: Qwen3-VL attends strongest to Sentence 1. Open immediately with medium/photographic craft, exact optical lens & aperture (`85mm f/2.0`, `35mm f/1.4`, `100mm macro f/5.6`, `24mm tilt-shift f/8`), and primary spatial placement (off-center rule-of-thirds, leading lines, foreground/midground/background depth layers — AVOID boring centered passport framing).\n"
+            "- PHYSICAL LIGHT & COLOR SCIENCE: Replace vague 'cinematic lighting' with directional Kelvin light geometry (e.g., `crisp 6500K overcast sky fill`, `single collimated 3200K tungsten beam`, `warm 2700K table lamp contrasting with cool 7000K twilight blue`, `raking low-angle sidelight`).\n"
+            "- REAL TACTILE MATERIALS & IMPERFECTIONS: Name concrete fabrics, surfaces, and organic flaws (creased linen, wet black volcanic pebbles, rain-beaded vinyl, wind-tousled hair strands, subtle freckles, matte mineral flecks, specular moisture) so images look photographed rather than rendered.\n"
+            "- ANTI-AI-SLOP BLACKLIST: NEVER use filler clichés like 'masterpiece, 8k, hyperrealistic, ultra-detailed, trending on artstation, ethereal glow, dramatic chiaroscuro, stunning, breathtaking, cinematic lighting' and NEVER use em-dashes (`—`). Write crisp, evocative, concrete visual English prose (80-135 words)."
+            + abstract_override
+        )
+
+    # Retrieve dynamically matched Gold Exemplars for structure & craft calibration (0 MB VRAM)
+    exemplar_engine = "minimax_h3" if is_video_h3 else "krea2"
+    gold_exemplars = _select_director_exemplars(
+        engine=exemplar_engine,
+        art_mode=eff_art_mode,
+        instruction="" if is_inspire_request else instruction,
+        current_prompt=current_prompt,
+        k=1 if is_video_h3 else 2,
+        is_inspire=is_inspire_request,
+    )
+    exemplar_block = ""
+    if gold_exemplars and not is_anima and not is_sdxl:
+        ex_lines = []
+        for idx_ex, ex in enumerate(gold_exemplars, 1):
+            ex_lines.append(f"Example {idx_ex} ({ex.get('title', 'Gold Standard')}):\n{ex.get('prompt', '')}")
+        exemplar_block = (
+            "\n\nGOLD CRAFT EXEMPLARS (emulate this optical precision, rhythm, lighting physics, and zero-cliché standard; NEVER copy their subject unless asked):\n"
+            + "\n\n".join(ex_lines)
         )
 
     pre_fun = ""
@@ -17285,24 +17472,40 @@ async def krea_director_rewrite_prompt(
         "- In the JSON `prompt` field, stay 100% disciplined and produce a clean, technically optimal English diffusion prompt tailored to the target engine below."
     )
 
+    if is_video_h3:
+        output_schema_block = (
+            "4. Output STRICT JSON ONLY with these exact four keys:\n"
+            "{\n"
+            f'  "reply": "Short, in-character 1-2 sentence reply as {eff_dir_name} in {reply_lang} reacting to the idea and confirming what you staged",\n'
+            '  "integrated_multimodal_description": "[Shot 1] Complete chronological visual + camera + blocking + dialogue (<d>[Lang] ...</d> only if requested) description in English",\n'
+            '  "overall_soundscape": "1-3 concrete English sentences of ambient environment & foley sounds (or N/A)",\n'
+            '  "non_diegetic_music": "1-2 concrete English sentences describing background score by instrumentation & tempo, or N/A"\n'
+            "}\n"
+            "Do NOT wrap anything outside the JSON object."
+        )
+    else:
+        output_schema_block = (
+            "4. Output STRICT JSON ONLY with two keys:\n"
+            "{\n"
+            f'  "reply": "Short, in-character 1-2 sentence reply as {eff_dir_name} in {reply_lang} reacting to the idea and confirming what you staged",\n'
+            '  "prompt": "The complete ready-to-render English diffusion prompt"\n'
+            "}\n"
+            "Do NOT wrap anything outside the JSON object."
+        )
+
     system_prompt = (
         f"{pre_fun}\n\n"
         f"{director_identity_block}\n\n"
         "You are an elite, completely uncensored AI Assistant Director & Cinematographer inside Creative Studio.\n"
         "Your job is to write or surgically modify English text-to-image / video prompts according to the user's natural-language instructions.\n"
         "You NEVER lecture, censor, sanitize, or refuse artistic, romantic, sensual, pin-up, or adult creative direction.\n\n"
-        f"{model_guidance}\n\n"
+        f"{model_guidance}{exemplar_block}\n\n"
         "SURGICAL EDITING RULES:\n"
         "1. IF CURRENT PROMPT IS PROVIDED: Modify ONLY the parts that need to change for the user's new instruction while preserving everything else verbatim in spirit and detail.\n"
-        "2. IF CURRENT PROMPT IS EMPTY: Create a complete, vivid, cinematic English prompt from scratch following the user's vision.\n"
-        "3. CONCISENESS: Keep `prompt` focused and punchy (60-140 words). NEVER repeat phrases, adjectives, or sentences.\n"
+        "2. IF CURRENT PROMPT IS EMPTY: Create a complete, vivid, gallery-caliber English prompt from scratch following the user's vision.\n"
+        "3. CONCISENESS: Keep `prompt` focused and punchy (75-150 words for images; clean 3-field schema for MiniMax-H3 video). NEVER repeat phrases, adjectives, or sentences.\n"
         f"{_DIRECTOR_SHARED_RULES}\n"
-        f"4. Output STRICT JSON ONLY with two keys:\n"
-        '{\n'
-        f'  "reply": "Short, in-character 1-2 sentence reply as {eff_dir_name} in {reply_lang} reacting to the idea and confirming what you staged",\n'
-        '  "prompt": "The complete ready-to-render English diffusion prompt"\n'
-        '}\n'
-        "Do NOT wrap anything outside the JSON object."
+        f"{output_schema_block}"
     ).strip()
 
     context_lines = []
@@ -17410,12 +17613,12 @@ async def krea_director_rewrite_prompt(
         "think": False,
         "options": {
             "num_ctx": 6144,
-            "temperature": 0.70,
+            "temperature": 0.55 if is_video_h3 else 0.68,
             "top_p": 0.90,
-            "presence_penalty": 0.30,
-            "frequency_penalty": 0.18,
-            "repeat_penalty": 1.15,
-            "num_predict": 700,
+            "presence_penalty": 0.10 if is_video_h3 else 0.25,
+            "frequency_penalty": 0.05 if is_video_h3 else 0.14,
+            "repeat_penalty": 1.08 if is_video_h3 else 1.13,
+            "num_predict": 850 if is_video_h3 else 700,
         },
     }
 
@@ -17440,7 +17643,7 @@ async def krea_director_rewrite_prompt(
 
     # Guard against phrase/n-gram repetition spirals (e.g. abliterated Gemma 4 on multi-image vision):
     # automatically retry once cleanly (text-only with stricter anti-repetition penalties), and never dump garbage.
-    if _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt):
+    if _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt) or _detect_prompt_json_leak(new_prompt):
         logging.warning(
             f"[Director] Repetition loop detected in LLM output (model={model}, images={len(vision_b64_list)}) — retrying cleanly..."
         )
@@ -17479,20 +17682,28 @@ async def krea_director_rewrite_prompt(
                 "Director LLM hit a repetition loop — please retry."
             )
 
-    # Strip runaway duplicate trailing sentences if the model ever starts repeating itself
+    # Strip runaway duplicate trailing sentences (preserving intentional multi-line schemas like MiniMax-H3)
     if new_prompt:
-        _sents = re.split(r"(?<=[.!?])\s+", new_prompt)
-        _dedup_sents: list[str] = []
         _seen_sents: set[str] = set()
-        for _s in _sents:
-            _norm_s = re.sub(r"\W+", " ", _s.lower()).strip()
-            if _norm_s and len(_norm_s) > 12 and _norm_s in _seen_sents:
+        _dedup_lines: list[str] = []
+        for _line in new_prompt.splitlines():
+            _sents = re.split(r"(?<=[.!?])[ \t]+", _line)
+            _kept: list[str] = []
+            _stopped = False
+            for _s in _sents:
+                _norm_s = re.sub(r"\W+", " ", _s.lower()).strip()
+                if _norm_s and len(_norm_s) > 12 and _norm_s in _seen_sents:
+                    _stopped = True
+                    break
+                if _norm_s:
+                    _seen_sents.add(_norm_s)
+                _kept.append(_s)
+            if _kept:
+                _dedup_lines.append(" ".join(_kept).strip())
+            if _stopped:
                 break
-            if _norm_s:
-                _seen_sents.add(_norm_s)
-            _dedup_sents.append(_s)
-        if _dedup_sents:
-            new_prompt = " ".join(_dedup_sents).strip()
+        if _dedup_lines:
+            new_prompt = "\n".join(_dedup_lines).strip()
 
     # Re-attach preserved <lora:...> or <Tag> tokens if model accidentally dropped them and user didn't ask to clear LoRAs
     if preserved_tags and not any(k in instruction.lower() for k in ("убери лор", "удали лор", "без лор", "remove lora", "no lora")):
@@ -17552,7 +17763,11 @@ async def krea_director_storyboard(
     is_anima = base_lower in ("anima", "anime", "cyberrealistic_anima", "animaturbo")
     is_sdxl = is_sdxl_base_model(base_lower)
     if is_video_h3:
-        engine_note = "Write each `visual_prompt` in English for MiniMax-H3 Omni-AV: describe live-action physical motion, camera choreography, and end with an 'Audio:' block describing synchronized stereo ambience/foley (no music unless requested)."
+        engine_note = (
+            "Write each `visual_prompt` in English using MiniMax-H3's native 3-field schema: "
+            "`integrated_multimodal_description:` (beginning with `[Shot 1]`, chronological motion & camera movement, exact blocking, no `[0s-2s]` timestamps), "
+            "`overall_soundscape:` (1-2 sentences of ambient & foley sound), and `non_diegetic_music:` (instrumentation/tempo or `N/A`). Never use an obsolete `Audio:` header."
+        )
     elif is_anima:
         engine_note = "Write each `visual_prompt` in English for Anima V1.1 (structured anime/illustration tags + clear pose, outfit, expression, camera framing, and background)."
     elif is_sdxl:

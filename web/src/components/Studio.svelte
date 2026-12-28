@@ -135,6 +135,8 @@
       showStudioBannerModal = false;
       showRenderNodePopup = true;
       renderNodeInput = activeRenderNodeId || renderNodeInput;
+    } else if (act.kind === "soon") {
+      bannerActionNote = studioBanner?.modal?.checkout_soon_msg || "";
     } else if (act.kind === "checkout" && act.endpoint && act.plan_id) {
       runStudioBannerCheckout(act.endpoint, act.plan_id);
     }
@@ -450,6 +452,7 @@
   // --- AI Director's Chair State ---
   let showDirectorPanel = false;
   let directorTab = "prompt"; // "prompt" | "storyboard"
+  let directorArtMode = "auto"; // "auto" | "editorial" | "abstract" | "surreal" | "cinema"
   let directorInput = "";
   let isDirectorThinking = false;
   let directorMessages = [];
@@ -2422,13 +2425,128 @@
   let imageBlobCache = {};
   let thumbBlobCache = {};
 
-  // Prompt suggestions for empty gallery state
-  const promptSuggestions = [
-    "cinematic street portrait in rainy Tokyo, neon bokeh reflections, 35mm film",
-    "candid cafe portrait, soft morning window light, delicate details, 8k raw photo",
-    "dramatic moody editorial in vintage suit, chiaroscuro lighting, studio photography",
-    "cyberpunk nighttime skyline, misty atmospheric lighting, ultra-high resolution"
+  // Visual Showcase Cards for empty gallery state (compressed SFW Krea 2 renders)
+  const studioShowcaseCards = [
+    {
+      id: "tokyo_neon",
+      image: "/img/studio/studio_tokyo.webp",
+      titleKey: "krea_showcase_tokyo",
+      titleFallback: "Rainy Tokyo Night",
+      tag: "35mm · Neon",
+      aspect: "3:4",
+      prompt: "Atmospheric 35mm f/1.4 street portrait in a rain-drenched narrow Tokyo backstreet at night, zero readable signage. Leaning casually against a wet dark-tiled wall in the left third, a stylish young woman in a plain matte-black cropped bomber jacket turns toward the camera with a subtle knowing smile, raindrops catching on her collar and wind-tousled hair. Out-of-focus magenta and electric-teal light pools shimmer across slick asphalt behind her, casting dual-tone rim light along her profile."
+    },
+    {
+      id: "iceland_ice",
+      image: "/img/studio/studio_iceland.webp",
+      titleKey: "krea_showcase_iceland",
+      titleFallback: "Iceland Diamond Beach",
+      tag: "85mm · Editorial",
+      aspect: "3:4",
+      prompt: "Medium-format editorial fashion photograph on 85mm f/2.0 lens along Iceland's black volcanic sand Diamond Beach under crisp 6500K overcast Arctic twilight. Positioned off-center beside a massive translucent blue glacial ice boulder, a poised woman in an oversized charcoal wool coat and emerald silk scarf turns three-quarters toward the sea breeze, windblown strands catching cool diffused sky light. Wet volcanic pebbles mirror pale glacier-blue highlights in the foreground."
+    },
+    {
+      id: "orient_express",
+      image: "/img/studio/studio_orient.webp",
+      titleKey: "krea_showcase_orient",
+      titleFallback: "Orient Express Dusk",
+      tag: "50mm · Luxury",
+      aspect: "3:4",
+      prompt: "Intimate cinematic editorial portrait on 50mm f/2.0 inside a vintage mahogany-paneled luxury dining car gliding through snowy alpine twilight. Seated beside a wide frost-rimmed carriage window, a woman in a plain deep-burgundy velvet evening dress rests her chin lightly against one hand, gazing out at passing blue mountain silhouettes. A small brass Art Deco table lamp bathes her cheekbone in warm 2700K tungsten glow contrasting with cool 7000K twilight blue outside."
+    },
+    {
+      id: "kyoto_rain",
+      image: "/img/studio/studio_kyoto.webp",
+      titleKey: "krea_showcase_kyoto",
+      titleFallback: "Kyoto Bamboo Rain",
+      tag: "50mm · Candid",
+      aspect: "3:4",
+      prompt: "Candid medium-format travel portrait on 50mm f/1.8 lens in a misty Kyoto bamboo grove during gentle afternoon rain. Positioned in the right third along a rain-slicked cobblestone path, a young woman in a tailored cream trench coat holds a clear vinyl umbrella beaded with glistening rainwater droplets, pausing mid-step to glance warmly back over her shoulder. Towering wet jade-green bamboo stalks fade into silver atmospheric mist behind her."
+    },
+    {
+      id: "morpho_glass",
+      image: "/img/studio/studio_morpho.webp",
+      titleKey: "krea_showcase_morpho",
+      titleFallback: "Morpho Conservatory",
+      tag: "85mm · Surreal",
+      aspect: "3:4",
+      prompt: "Poetic fine-art editorial photograph on 85mm f/2.0 inside an overgrown Victorian iron-and-glass botanical conservatory bathed in humid shafts of golden morning sun. Standing calmly amid lush damp ferns, a figure in a plain ivory pleated silk gown extends one open hand as iridescent blue Morpho butterflies hover around her shoulders and wrist, their wings flashing electric sapphire against steamed glass panes."
+    }
   ];
+
+  // 3-Click Visual Shot Builder ("Мастер композиции кадра") — Photo-Booth simplicity for Studio
+  let showShotBuilderDrawer = false;
+  let shotSubjectId = "model";
+  let shotSettingId = "tokyo_rain";
+  let shotActionId = "over_shoulder";
+
+  const shotSubjects = [
+    { id: "model", emoji: "✨", labelKey: "krea_sb_subj_model", fallback: "Editorial Muse", prompt: "a poised young woman with authentic natural features and expressive eyes" },
+    { id: "abstract", emoji: "🎨", labelKey: "krea_sb_subj_abstract", fallback: "Abstract / No Person", prompt: "" },
+    { id: "couple", emoji: "🥂", labelKey: "krea_sb_subj_duo", fallback: "Two Friends", prompt: "two stylish close friends sharing natural effortless chemistry with clean spatial separation" },
+    { id: "traveler", emoji: "🧥", labelKey: "krea_sb_subj_traveler", fallback: "Solo Traveler", prompt: "a relaxed candid traveler in timeless minimalist outerwear" }
+  ];
+
+  const shotSettings = [
+    { id: "tokyo_rain", emoji: "🌃", labelKey: "krea_sb_set_tokyo", fallback: "Tokyo Neon Rain", prompt: "in a rain-slicked narrow Tokyo backstreet at night with out-of-focus magenta and teal light reflections on wet asphalt, zero readable signage", abstractPrompt: "Rain-beaded vertical fluted dark glass wall reflecting out-of-focus magenta and electric-teal Tokyo night bokeh across wet black basalt stone" },
+    { id: "iceland_ice", emoji: "🧊", labelKey: "krea_sb_set_iceland", fallback: "Iceland Diamond Beach", prompt: "along Iceland's black volcanic sand Diamond Beach beside translucent blue glacial ice boulders under crisp 6500K overcast Arctic twilight", abstractPrompt: "Monumental translucent blue glacial ice monolith resting off-center on wet black volcanic sand under crisp 6500K Arctic twilight, delicate internal air bubbles catching cold sky light" },
+    { id: "paris_cafe", emoji: "☕", labelKey: "krea_sb_set_paris", fallback: "Paris Morning Café", prompt: "inside a quiet sunlit Parisian corner cafe beside tall lace-curtained windows with warm 8 AM morning light illuminating a marble bistro table", abstractPrompt: "Minimalist overhead still-life of a hand-thrown white porcelain espresso cup on veined Carrara marble, long low-angle morning sunbeams casting lacy window-mullion shadows and curling steam" },
+    { id: "kyoto_bamboo", emoji: "🎋", labelKey: "krea_sb_set_kyoto", fallback: "Kyoto Bamboo Rain", prompt: "along a rain-dampened cobblestone path inside a misty Kyoto bamboo grove with silver atmospheric haze and mossy emerald light", abstractPrompt: "Vertical architectural rhythm of rain-slicked jade-green Kyoto bamboo stalks fading into layered silver mountain mist, cool diffused daylight and crisp foreground water droplets" },
+    { id: "orient_dusk", emoji: "🚂", labelKey: "krea_sb_set_orient", fallback: "Vintage Luxury Train", prompt: "inside a mahogany-paneled 1920s luxury dining car gliding through snowy alpine dusk, warm 2700K brass table lamp contrasting with 7000K twilight blue outside", abstractPrompt: "Intimate macro study of a fluted Art Deco brass lamp and crystal glass resting on polished mahogany beside a frost-rimmed train window framing deep blue alpine twilight" },
+    { id: "optical_prism", emoji: "🔮", labelKey: "krea_sb_set_prism", fallback: "Caustic Glass Prism", prompt: "inside a minimalist gallery space where collimated warm sunlight passes through tall fluted crystal pillars casting sharp prismatic caustic ribbons", abstractPrompt: "Fine-art studio macro of an asymmetrical hand-blown smoked crystal monolith tilted on honed black slate, a single 3200K tungsten beam splitting into razor-sharp indigo, amber, and cyan caustic ribbons" },
+    { id: "brutalist_light", emoji: "🏛️", labelKey: "krea_sb_set_brutalist", fallback: "Brutalist Light Shafts", prompt: "inside a towering raw board-formed concrete architectural atrium sliced by a dramatic diagonal shaft of late-afternoon golden sunlight", abstractPrompt: "Architectural fine-art 24mm tilt-shift study inside a towering raw board-formed concrete atrium, three cantilevered geometric balconies sliced by one razor-edged diagonal shaft of warm 4200K afternoon light" }
+  ];
+
+  const shotActions = [
+    { id: "over_shoulder", emoji: "👀", labelKey: "krea_sb_act_shoulder", fallback: "Glance Over Shoulder", prompt: "pausing mid-stride in the right third of the frame to glance warmly back over her shoulder with subtle wind-tousled hair, shot on 50mm f/1.8" },
+    { id: "editorial_85", emoji: "📷", labelKey: "krea_sb_act_closeup", fallback: "Editorial 85mm Close-Up", prompt: "framed off-center in an intimate medium-format 85mm f/2.0 three-quarter portrait with calm natural expression and shallow optical depth" },
+    { id: "window_coffee", emoji: "☕", labelKey: "krea_sb_act_window", fallback: "Relaxed Window Pause", prompt: "seated comfortably near the window wrapping both hands around a plain porcelain cup, laughing softly as she glances slightly off-camera, 50mm f/2.0" },
+    { id: "silk_motion", emoji: "🌬️", labelKey: "krea_sb_act_motion", fallback: "Wind & Flowing Fabric", prompt: "captured mid-motion at 1/2000s as wind lifts flowing plain silk fabric and stray hair strands across soft directional light, 70mm f/2.2" },
+    { id: "macro_sculpture", emoji: "🔬", labelKey: "krea_sb_act_macro", fallback: "Macro Optical Detail", prompt: "captured on a 100mm macro medium-format lens at f/5.6 with generous negative space, crisp optical refraction, tactile micro-textures, and gallery-print tonal precision" }
+  ];
+
+  function buildShotBuilderPrompt() {
+    const subj = shotSubjects.find((s) => s.id === shotSubjectId) || shotSubjects[0];
+    const sett = shotSettings.find((s) => s.id === shotSettingId) || shotSettings[0];
+    const act = shotActions.find((a) => a.id === shotActionId) || shotActions[0];
+    if (subj.id === "abstract") {
+      return `${sett.abstractPrompt}, ${act.id === "macro_sculpture" ? act.prompt : "captured on medium-format lens with deliberate negative space, razor-clean optical reflections, tactile surface imperfections, and museum exhibition clarity"}, zero people, zero text.`;
+    }
+    const personaLabel = selectedPersonas.length > 0
+      ? selectedPersonas.map((p) => p.name).join(" and ")
+      : subj.prompt;
+    return `Medium-format candid editorial photograph of ${personaLabel}, ${act.prompt}, ${sett.prompt}. Authentic skin texture, natural physical color science, crisp foreground-to-background depth, plain unprinted attire, zero text.`;
+  }
+
+  function applyShowcaseCard(card, autoGenerate = false) {
+    if (!card) return;
+    pushPromptUndo(promptText);
+    promptText = card.prompt;
+    if (card.aspect && typeof setAspectRatio === "function") {
+      try { setAspectRatio(card.aspect); } catch (_) {}
+    }
+    tick().then(() => {
+      resizeTextarea();
+      if (autoGenerate && !isGenerating) {
+        handleGenerate();
+      }
+    });
+  }
+
+  function applyShotBuilder(autoGenerate = false) {
+    pushPromptUndo(promptText);
+    promptText = buildShotBuilderPrompt();
+    showShotBuilderDrawer = false;
+    tick().then(() => {
+      resizeTextarea();
+      if (autoGenerate && !isGenerating) {
+        handleGenerate();
+      }
+    });
+  }
+
+  // Legacy prompt suggestions kept for randomizer compatibility
+  const promptSuggestions = studioShowcaseCards.map((c) => c.prompt);
 
   function resolveDevice() {
     if (foundDevice) return foundDevice;
@@ -5924,6 +6042,9 @@
       clearInterval(generationTimer);
       clearTimeout(timeoutHandle);
       activeTab = "gallery";
+      if (studioTier === "guest_trial" || studioTier === "muse" || studioTier === "member") {
+        refreshStudioStatusAndPresets().catch(() => {});
+      }
 
       if (!activeStorySubfolder || activeStorySubfolder === effectiveSub) {
         items = sortItemsList([newItem, ...items.filter((x) => x.id !== newItem.id)], sortOrder);
@@ -7379,7 +7500,8 @@
 
   async function askDirectorPrompt(andGenerate = false, opts = {}) {
     const isRework = Boolean(opts?.isRework);
-    const instr = (isRework ? (opts?.overrideInstruction || "") : (directorInput || "")).trim();
+    const hasOverride = typeof opts?.overrideInstruction === "string" && opts.overrideInstruction.trim().length > 0;
+    const instr = (hasOverride ? opts.overrideInstruction : (directorInput || "")).trim();
     if (!instr || isDirectorThinking) return;
     isDirectorThinking = true;
     const basePrompt = typeof opts?.basePrompt === "string" ? opts.basePrompt.trim() : (promptText || "").trim();
@@ -7391,12 +7513,12 @@
       const userMsg = {
         id: "dm_" + Date.now(),
         role: "user",
-        text: instr,
+        text: (opts?.displayLabel || instr),
         ts: Date.now()
       };
       directorMessages = [...directorMessages, userMsg];
       persistDirectorHistory(activeSeatKey, directorMessages);
-      directorInput = "";
+      if (!hasOverride) directorInput = "";
     }
     await tick();
     resizeDirectorTextarea();
@@ -7435,6 +7557,7 @@
           director_title: activeDirector?.title || "",
           director_personality: activeDirector?.personality || "",
           director_is_custom_persona: Boolean(activeDirector?.isCustom),
+          director_mode: directorArtMode || "auto",
           styles: stylesStr,
           archetypes: archetypesStr,
           history: chatHist,
@@ -9337,25 +9460,126 @@
             <p class="loading-gallery-text">{$_("krea_loading_creations", {}, "Загрузка творений...")}</p>
           </div>
         {:else if items.length === 0 && !isGenerating}
-          <div class="empty-gallery">
-            <div class="empty-icon">🎨</div>
-            <h3>{$_("krea_no_creations_title", {}, "Пока нет генераций в студии")}</h3>
-            <p>{$_("krea_no_creations_desc", {}, "Введите промпт внизу или выберите персону и нажмите \"Сгенерировать\". Скорость рендера ~4 сек!")}</p>
-            <div class="empty-suggestions">
-              {#each promptSuggestions as sug}
-                <button class="sug-pill" on:click={() => { promptText = sug; }}>
-                  "{sug}"
-                </button>
-              {/each}
-              {#if !isMobileClientApp && studioBanner?.chip_label && !canShowStudioTab && !activeRenderNodeId}
-                <button
-                  type="button"
-                  class="sug-pill sug-pill-pro"
-                  on:click={triggerStudioBannerHighlight}
-                >
-                  {studioBanner.chip_label}
-                </button>
+          <div class="empty-gallery studio-welcome-stage">
+            <div class="welcome-stage-head">
+              {#if !isMobileClientApp && studioBanner?.is_trial && studioBanner?.badge}
+                <span class="welcome-trial-pill">{studioBanner.badge}</span>
               {/if}
+              <h3>{$_("krea_welcome_title", {}, "Create your first shot in seconds")}</h3>
+              <p>{$_("krea_welcome_desc", {}, "Pick any showcase card to try instantly, or compose a scene below in 3 clicks.")}</p>
+            </div>
+
+            <!-- Aesthetic Fanned Showcase Carousel (inspired by landing showcase) -->
+            <div class="studio-showcase-fan" aria-label={$_("krea_showcase_aria", {}, "Example Krea 2 renders")}>
+              {#each studioShowcaseCards as card, cIdx (card.id)}
+                <div
+                  class="studio-showcase-card"
+                  class:is-center={cIdx === 2}
+                  class:is-left-far={cIdx === 0}
+                  class:is-left-mid={cIdx === 1}
+                  class:is-right-mid={cIdx === 3}
+                  class:is-right-far={cIdx === 4}
+                >
+                  <button
+                    type="button"
+                    class="studio-showcase-hit"
+                    on:click={() => applyShowcaseCard(card, false)}
+                    title={$_("krea_showcase_use_hint", {}, "Click to load this prompt into the composer")}
+                  >
+                    <img src={card.image} alt={$_(card.titleKey, {}, card.titleFallback)} loading="eager" />
+                    <div class="studio-showcase-grad"></div>
+                    <span class="studio-showcase-tag">{card.tag}</span>
+                    <div class="studio-showcase-meta">
+                      <span class="studio-showcase-title">{$_(card.titleKey, {}, card.titleFallback)}</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    class="studio-showcase-try"
+                    on:click|stopPropagation={() => applyShowcaseCard(card, true)}
+                    title={$_("krea_showcase_try_hint", {}, "Generate with this prompt right now")}
+                  >
+                    ⚡ {$_("krea_showcase_try", {}, "Try")}
+                  </button>
+                </div>
+              {/each}
+            </div>
+
+            <!-- 3-Click Visual Shot Builder ("Мастер кадра") -->
+            <div class="shot-builder-card">
+              <div class="shot-builder-head">
+                <span class="shot-builder-title">🎬 {$_("krea_sb_title", {}, "Shot Builder")}</span>
+                <span class="shot-builder-sub">{$_("krea_sb_subtitle", {}, "1. Subject · 2. Setting · 3. Pose")}</span>
+              </div>
+
+              <div class="shot-builder-row">
+                <span class="sb-row-label">{$_("krea_sb_step1", {}, "Subject")}</span>
+                <div class="sb-chips">
+                  {#each shotSubjects as s (s.id)}
+                    <button
+                      type="button"
+                      class="sb-chip"
+                      class:active={shotSubjectId === s.id}
+                      on:click={() => { shotSubjectId = s.id; promptText = buildShotBuilderPrompt(); tick().then(resizeTextarea); }}
+                    >
+                      <span>{s.emoji}</span>
+                      <span>{$_(s.labelKey, {}, s.fallback)}</span>
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="shot-builder-row">
+                <span class="sb-row-label">{$_("krea_sb_step2", {}, "Setting")}</span>
+                <div class="sb-chips">
+                  {#each shotSettings as st (st.id)}
+                    <button
+                      type="button"
+                      class="sb-chip"
+                      class:active={shotSettingId === st.id}
+                      on:click={() => { shotSettingId = st.id; promptText = buildShotBuilderPrompt(); tick().then(resizeTextarea); }}
+                    >
+                      <span>{st.emoji}</span>
+                      <span>{$_(st.labelKey, {}, st.fallback)}</span>
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="shot-builder-row">
+                <span class="sb-row-label">{$_("krea_sb_step3", {}, "Framing")}</span>
+                <div class="sb-chips">
+                  {#each shotActions as ac (ac.id)}
+                    <button
+                      type="button"
+                      class="sb-chip"
+                      class:active={shotActionId === ac.id}
+                      on:click={() => { shotActionId = ac.id; promptText = buildShotBuilderPrompt(); tick().then(resizeTextarea); }}
+                    >
+                      <span>{ac.emoji}</span>
+                      <span>{$_(ac.labelKey, {}, ac.fallback)}</span>
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="shot-builder-actions">
+                <button type="button" class="sb-btn-secondary" on:click={() => applyShotBuilder(false)}>
+                  ✨ {$_("krea_sb_fill", {}, "Fill prompt")}
+                </button>
+                <button type="button" class="sb-btn-primary" on:click={() => applyShotBuilder(true)}>
+                  ⚡ {$_("krea_sb_generate", {}, "Generate shot")}
+                </button>
+                {#if !isMobileClientApp && studioBanner?.chip_label && !activeRenderNodeId}
+                  <button
+                    type="button"
+                    class="sb-btn-pro"
+                    on:click={() => handleStudioBannerAction({ kind: "modal" })}
+                  >
+                    {studioBanner.chip_label}
+                  </button>
+                {/if}
+              </div>
             </div>
           </div>
         {:else if kreaGalleryMode === "albums" && !activeKreaAlbum && !activeStorySubfolder && !isGenerating}
@@ -10063,8 +10287,51 @@
 
   <!-- Sticky Bottom Generation Composer with Sliders -->
   <footer class="studio-composer" use:trackComposerHeight>
-    {#if !isMobileClientApp && studioBanner && !canShowStudioTab && !activeRenderNodeId && !dismissedStudioBanner}
-      <div class="studio-byo-teaser" class:highlight-pulse={highlightStudioBanner} transition:fade={{ duration: 150 }}>
+    {#if showShotBuilderDrawer && items.length > 0}
+      <div class="shot-builder-card shot-builder-popover" transition:fade={{ duration: 120 }}>
+        <div class="shot-builder-head">
+          <span class="shot-builder-title">🎬 {$_("krea_sb_title", {}, "Shot Builder")}</span>
+          <button type="button" class="studio-notice-close" aria-label={$_("close", {}, "Close")} on:click={() => (showShotBuilderDrawer = false)}>✕</button>
+        </div>
+        <div class="shot-builder-row">
+          <span class="sb-row-label">{$_("krea_sb_step1", {}, "Subject")}</span>
+          <div class="sb-chips">
+            {#each shotSubjects as s (s.id)}
+              <button type="button" class="sb-chip" class:active={shotSubjectId === s.id} on:click={() => { shotSubjectId = s.id; promptText = buildShotBuilderPrompt(); tick().then(resizeTextarea); }}>
+                <span>{s.emoji}</span><span>{$_(s.labelKey, {}, s.fallback)}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+        <div class="shot-builder-row">
+          <span class="sb-row-label">{$_("krea_sb_step2", {}, "Setting")}</span>
+          <div class="sb-chips">
+            {#each shotSettings as st (st.id)}
+              <button type="button" class="sb-chip" class:active={shotSettingId === st.id} on:click={() => { shotSettingId = st.id; promptText = buildShotBuilderPrompt(); tick().then(resizeTextarea); }}>
+                <span>{st.emoji}</span><span>{$_(st.labelKey, {}, st.fallback)}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+        <div class="shot-builder-row">
+          <span class="sb-row-label">{$_("krea_sb_step3", {}, "Framing")}</span>
+          <div class="sb-chips">
+            {#each shotActions as ac (ac.id)}
+              <button type="button" class="sb-chip" class:active={shotActionId === ac.id} on:click={() => { shotActionId = ac.id; promptText = buildShotBuilderPrompt(); tick().then(resizeTextarea); }}>
+                <span>{ac.emoji}</span><span>{$_(ac.labelKey, {}, ac.fallback)}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+        <div class="shot-builder-actions">
+          <button type="button" class="sb-btn-secondary" on:click={() => applyShotBuilder(false)}>✨ {$_("krea_sb_fill", {}, "Fill prompt")}</button>
+          <button type="button" class="sb-btn-primary" on:click={() => applyShotBuilder(true)}>⚡ {$_("krea_sb_generate", {}, "Generate shot")}</button>
+        </div>
+      </div>
+    {/if}
+
+    {#if !isMobileClientApp && studioBanner && (!canShowStudioTab || studioBanner.is_trial) && !activeRenderNodeId && !dismissedStudioBanner}
+      <div class="studio-byo-teaser" class:is-trial={Boolean(studioBanner.is_trial)} class:highlight-pulse={highlightStudioBanner} transition:fade={{ duration: 150 }}>
         <div class="studio-byo-teaser-copy">
           {#if studioBanner.badge}
             <span class="studio-byo-badge">{studioBanner.badge}</span>
@@ -12043,6 +12310,19 @@
             </button>
           {/if}
 
+          {#if items.length > 0 && studioEngineMode !== "video"}
+            <button
+              type="button"
+              class="pick-persona-btn"
+              class:active={showShotBuilderDrawer}
+              title={$_("krea_sb_title", {}, "Shot Builder")}
+              on:click={() => (showShotBuilderDrawer = !showShotBuilderDrawer)}
+            >
+              <span class="pill-label-desktop">🎬 {$_("krea_sb_title", {}, "Shot Builder")}</span>
+              <span class="pill-label-mobile">🎬</span>
+            </button>
+          {/if}
+
           <!-- Hidden file input for references -->
           <input
             type="file"
@@ -12245,12 +12525,13 @@
                       class="gpu-pack-btn"
                       class:primary={Boolean(item.primary)}
                       class:ghost={Boolean(item.ghost)}
+                      class:soon={item.kind === "soon"}
                       disabled={item.kind === "checkout" && Boolean(bannerActionBusy)}
                       on:click={() => handleStudioBannerAction(item)}
                     >
                       <span>{item.label}</span>
                       {#if item.badge}
-                        <strong>{item.kind === "checkout" && bannerActionBusy === item.plan_id ? "..." : item.badge}</strong>
+                        <strong class:soon-pill={item.kind === "soon"}>{item.kind === "checkout" && bannerActionBusy === item.plan_id ? "..." : item.badge}</strong>
                       {/if}
                     </button>
                   {/if}
@@ -12424,7 +12705,24 @@
           {/if}
         </div>
 
+        <div class="director-mode-bar" role="group" aria-label={$_("krea_dir_mode_label", {}, "Art Direction Mode")}>
+          <button type="button" class="dir-mode-pill" class:active={directorArtMode === "auto"} on:click={() => (directorArtMode = "auto")}>🎯 {$_("krea_dir_mode_auto", {}, "Auto")}</button>
+          <button type="button" class="dir-mode-pill" class:active={directorArtMode === "editorial"} on:click={() => (directorArtMode = "editorial")}>📷 {$_("krea_dir_mode_editorial", {}, "Editorial")}</button>
+          <button type="button" class="dir-mode-pill" class:active={directorArtMode === "abstract"} on:click={() => (directorArtMode = "abstract")}>🎨 {$_("krea_dir_mode_abstract", {}, "Abstract Art")}</button>
+          <button type="button" class="dir-mode-pill" class:active={directorArtMode === "surreal"} on:click={() => (directorArtMode = "surreal")}>✨ {$_("krea_dir_mode_surreal", {}, "Surreal")}</button>
+          <button type="button" class="dir-mode-pill" class:active={directorArtMode === "cinema"} on:click={() => (directorArtMode = "cinema")}>🎬 {$_("krea_dir_mode_cinema", {}, "Cinema")}</button>
+        </div>
+
         <div class="director-quick-chips">
+          <button
+            type="button"
+            class="quick-chip inspire-chip"
+            disabled={isDirectorThinking}
+            title={$_("krea_dir_inspire_hint", {}, "Invent a fresh front-page-worthy concept for the selected art mode and engine")}
+            on:click={() => askDirectorPrompt(false, { overrideInstruction: "__INSPIRE__", displayLabel: `🎲 ${$_("krea_dir_inspire", {}, "Front-page idea")}` })}
+          >
+            🎲 {$_("krea_dir_inspire", {}, "Front-page idea")}
+          </button>
           {#if studioEngineMode === "video" && canShowDirectorStoryboard}
             <button
               type="button"
@@ -15311,6 +15609,445 @@
     border-color: rgba(129, 140, 248, 0.55);
     color: #e0e7ff;
     font-weight: 600;
+  }
+
+  /* ===== STUDIO WELCOME SHOWCASE CAROUSEL & 3-CLICK SHOT BUILDER ===== */
+  .studio-welcome-stage {
+    max-width: 960px;
+    padding: 20px 18px 28px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .welcome-stage-head {
+    text-align: center;
+    max-width: 580px;
+  }
+
+  .welcome-stage-head h3 {
+    margin: 6px 0 6px;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .welcome-stage-head p {
+    margin: 0;
+    font-size: 13.5px;
+    color: #a99bb8;
+  }
+
+  .welcome-trial-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(139, 92, 246, 0.22));
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+    margin-bottom: 4px;
+  }
+
+  .studio-showcase-fan {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 12px 8px 14px;
+    position: relative;
+  }
+
+  .studio-showcase-card {
+    position: relative;
+    flex: 0 0 185px;
+    width: 185px;
+    aspect-ratio: 3 / 4;
+    margin: 0 -16px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1.5px solid rgba(196, 184, 219, 0.22);
+    background: #16131f;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.2s ease, z-index 0s;
+  }
+
+  .studio-showcase-card.is-left-far { transform: translateY(14px) rotate(-7deg) scale(0.91); z-index: 1; }
+  .studio-showcase-card.is-left-mid { transform: translateY(5px) rotate(-3.2deg) scale(0.96); z-index: 2; }
+  .studio-showcase-card.is-center   { transform: translateY(-4px) scale(1.04); z-index: 3; border-color: rgba(192, 132, 252, 0.55); }
+  .studio-showcase-card.is-right-mid { transform: translateY(5px) rotate(3.2deg) scale(0.96); z-index: 2; }
+  .studio-showcase-card.is-right-far { transform: translateY(14px) rotate(7deg) scale(0.91); z-index: 1; }
+
+  .studio-showcase-card:hover {
+    transform: translateY(-10px) rotate(0deg) scale(1.08) !important;
+    z-index: 10 !important;
+    border-color: rgba(192, 132, 252, 0.85);
+    box-shadow: 0 22px 46px rgba(124, 58, 237, 0.34);
+  }
+
+  .studio-showcase-hit {
+    appearance: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+    text-align: left;
+  }
+
+  .studio-showcase-hit img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .studio-showcase-grad {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(13, 11, 18, 0.08) 0%, rgba(13, 11, 18, 0.05) 48%, rgba(13, 11, 18, 0.88) 100%);
+    pointer-events: none;
+  }
+
+  .studio-showcase-tag {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    background: rgba(13, 11, 18, 0.68);
+    backdrop-filter: blur(6px);
+    color: #e9d5ff;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .studio-showcase-meta {
+    position: absolute;
+    left: 10px;
+    right: 54px;
+    bottom: 10px;
+    pointer-events: none;
+  }
+
+  .studio-showcase-title {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.2;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+  }
+
+  .studio-showcase-try {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(192, 132, 252, 0.65);
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.45);
+    transition: transform 0.15s ease, filter 0.15s ease;
+  }
+
+  .studio-showcase-try:hover {
+    transform: scale(1.06);
+    filter: brightness(1.1);
+  }
+
+  @media (max-width: 760px) {
+    .studio-showcase-fan {
+      justify-content: flex-start;
+      overflow-x: auto;
+      gap: 10px;
+      padding: 8px 4px 12px;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+    }
+    .studio-showcase-card {
+      flex: 0 0 148px;
+      width: 148px;
+      margin: 0;
+      transform: none !important;
+      scroll-snap-align: center;
+    }
+  }
+
+  .shot-builder-card {
+    width: 100%;
+    max-width: 780px;
+    border-radius: 16px;
+    padding: 14px 16px;
+    background: rgba(24, 20, 36, 0.84);
+    border: 1px solid rgba(196, 184, 219, 0.18);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-sizing: border-box;
+  }
+
+  .shot-builder-popover {
+    margin: 0 auto 10px;
+    max-width: 860px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  .shot-builder-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .shot-builder-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #f3e8ff;
+  }
+
+  .shot-builder-sub {
+    font-size: 11.5px;
+    color: #9e8fb2;
+  }
+
+  .shot-builder-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .sb-row-label {
+    flex: 0 0 68px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #a78bfa;
+    padding-top: 5px;
+  }
+
+  .sb-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1;
+  }
+
+  .sb-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(196, 184, 219, 0.18);
+    background: rgba(255, 255, 255, 0.04);
+    color: #d8d0e5;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .sb-chip:hover {
+    background: rgba(168, 85, 247, 0.14);
+    border-color: rgba(192, 132, 252, 0.45);
+  }
+
+  .sb-chip.active {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.38), rgba(168, 85, 247, 0.28));
+    border-color: rgba(192, 132, 252, 0.8);
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .shot-builder-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+  }
+
+  .sb-btn-secondary {
+    padding: 7px 13px;
+    border-radius: 10px;
+    border: 1px solid rgba(196, 184, 219, 0.24);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e9d5ff;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .sb-btn-secondary:hover {
+    background: rgba(168, 85, 247, 0.16);
+    border-color: rgba(192, 132, 252, 0.5);
+  }
+
+  .sb-btn-primary {
+    padding: 7px 16px;
+    border-radius: 10px;
+    border: 1px solid rgba(192, 132, 252, 0.6);
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+    transition: transform 0.15s ease, filter 0.15s ease;
+  }
+
+  .sb-btn-primary:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+  }
+
+  .sb-btn-pro {
+    margin-left: auto;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(129, 140, 248, 0.45);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(236, 72, 153, 0.16));
+    color: #e0e7ff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  @media (max-width: 640px) {
+    .shot-builder-row { flex-direction: column; gap: 5px; }
+    .sb-row-label { flex: none; padding-top: 0; }
+    .sb-btn-pro { margin-left: 0; }
+  }
+
+  /* Light theme support for Welcome Carousel & Shot Builder */
+  .krea-studio-root.light-theme .welcome-stage-head h3 { color: #1e1b4b; }
+  .krea-studio-root.light-theme .welcome-stage-head p { color: #5b5470; }
+  .krea-studio-root.light-theme .welcome-trial-pill {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(124, 58, 237, 0.12));
+    border-color: rgba(5, 150, 105, 0.4);
+    color: #065f46;
+  }
+  .krea-studio-root.light-theme .studio-showcase-card {
+    background: #ffffff;
+    border-color: rgba(124, 58, 237, 0.22);
+    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16);
+  }
+  .krea-studio-root.light-theme .shot-builder-card {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+  }
+  .krea-studio-root.light-theme .shot-builder-title { color: #1e1b4b; }
+  .krea-studio-root.light-theme .shot-builder-sub { color: #64748b; }
+  .krea-studio-root.light-theme .sb-row-label { color: #6d28d9; }
+  .krea-studio-root.light-theme .sb-chip {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #334155;
+  }
+  .krea-studio-root.light-theme .sb-chip.active {
+    background: #ede9fe;
+    border-color: #7c3aed;
+    color: #4c1d95;
+  }
+  .krea-studio-root.light-theme .sb-btn-secondary {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #334155;
+  }
+  .krea-studio-root.light-theme .sb-btn-pro {
+    background: #eef2ff;
+    border-color: #a5b4fc;
+    color: #3730a3;
+  }
+
+  /* Director 2.0 Art Mode Bar & Inspire Chip */
+  .director-mode-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 12px 2px;
+  }
+
+  .dir-mode-pill {
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(196, 184, 219, 0.18);
+    background: rgba(255, 255, 255, 0.04);
+    color: #bfb5d1;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .dir-mode-pill:hover {
+    border-color: rgba(192, 132, 252, 0.5);
+    color: #ffffff;
+  }
+
+  .dir-mode-pill.active {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.42), rgba(168, 85, 247, 0.28));
+    border-color: rgba(192, 132, 252, 0.8);
+    color: #ffffff;
+  }
+
+  .quick-chip.inspire-chip {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.28), rgba(236, 72, 153, 0.22));
+    border-color: rgba(192, 132, 252, 0.55);
+    color: #f3e8ff;
+    font-weight: 600;
+  }
+
+  .krea-studio-root.light-theme .dir-mode-pill {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #475569;
+  }
+
+  .krea-studio-root.light-theme .dir-mode-pill.active {
+    background: #ede9fe;
+    border-color: #7c3aed;
+    color: #4c1d95;
+  }
+
+  .krea-studio-root.light-theme .quick-chip.inspire-chip {
+    background: #f5f3ff;
+    border-color: #a78bfa;
+    color: #5b21b6;
+  }
+
+  .studio-byo-teaser.is-trial {
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.12), rgba(124, 58, 237, 0.14));
+    border-color: rgba(52, 211, 153, 0.35);
+  }
+
+  .krea-studio-root.light-theme .studio-byo-teaser.is-trial {
+    background: linear-gradient(90deg, #ecfdf5, #f5f3ff);
+    border-color: #6ee7b7;
+  }
+
+  .gpu-pack-btn.soon strong.soon-pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    background: rgba(255, 255, 255, 0.22);
+    letter-spacing: 0.02em;
   }
 
   .sug-pill-pro:hover {

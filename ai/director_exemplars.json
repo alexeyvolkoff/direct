@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "description": "Curated museum-grade & front-page CivitAI Gold Exemplars for Direct AI Director 2.0 (Krea 2 DiT, H3 Pro Image, MiniMax-H3 Omni-AV Video).",
+  "exemplars": [
+    {
+      "id": "abs_caustic_glass_prism",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "glass", "prism", "caustics", "light", "minimal", "optical", "sculpture", "fine art", "абстракция", "стекло", "призма", "свет"],
+      "title": "Prismatic Caustic Glass Monolith",
+      "prompt": "Fine-art studio still-life photograph captured on 100mm macro medium-format lens, f/5.6. An asymmetrical hand-blown smoked crystal monolith tilted at a thirty-degree angle rests on matte honed black slate, positioned off-center in the right third of the frame with generous negative space on the left. A single collimated beam of warm 3200K tungsten light strikes its fluted interior edge, splitting into razor-sharp indigo, amber, and cyan caustic ribbons that fan across the dark stone surface. Microscopic trapped air bubbles suspend inside the thick glass wall, catching delicate specular glints. Clean tonal gradations, optical precision, gallery exhibition aesthetic, zero text."
+    },
+    {
+      "id": "abs_brutalist_light_shaft",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "architecture", "brutalist", "concrete", "shadow", "minimal", "geometry", "monochrome", "архитектура", "бетон", "тень", "геометрия"],
+      "title": "Brutalist Concrete Light Cathedral",
+      "prompt": "Architectural fine-art photograph shot on 24mm tilt-shift lens, f/8, vertical perspective corrected. Inside a towering raw board-formed concrete atrium, three cantilevered geometric balconies slice across the upper frame in diagonal tension. A solitary narrow shaft of late-afternoon 4200K sunlight cuts diagonally from a high unseen oculus, igniting fine suspended dust motes and carving a razor-edged trapezoid of warm ochre against cool blue-gray shadowed concrete. Subtle formwork grain, tie-rod dimples, and micro-weathering anchor the monolithic scale. Minimalist spatial stillness, museum print clarity, crisp shadow detail, zero people, zero signage."
+    },
+    {
+      "id": "abs_liquid_mercury_wave",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "liquid", "mercury", "chrome", "metal", "kinetic", "fluid", "sculpture", "ртуть", "металл", "жидкость", "хром"],
+      "title": "Zero-Gravity Liquid Mercury Resonance",
+      "prompt": "High-speed macro fine-art photograph frozen at 1/8000s on 90mm macro lens against a deep matte charcoal void. A suspended ribbon of molten liquid mercury twists in zero gravity along a golden-ratio diagonal, its surface rippled by concentric standing acoustic waves. Mirror-bright specular ridges reflect a thin cool-cyan rim light from above and a warm copper bounce light from below, while droplets peel off the crest in taut spherical beads. Tactile surface tension, hyper-clean optical reflections, zero grain, sculptural minimalism."
+    },
+    {
+      "id": "abs_porcelain_botanical",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "porcelain", "ceramic", "flower", "botanical", "white", "minimal", "delicate", "фарфор", "керамика", "цветок", "минимализм"],
+      "title": "Translucent Bisque Porcelain Calla",
+      "prompt": "Minimalist fine-art still-life on 85mm medium-format lens, f/4. Three paper-thin unglazed white bisque porcelain petals curl upward from an unseen base in the lower left third, silhouetted against a pale dove-gray linen backdrop. Soft diffused north-window 6000K backlight penetrates the thinner ceramic edges, revealing warm ivory translucency and subtle hand-thrown rib lines along the interior curve. Tiny matte mineral flecks catch glancing light across the powdery surface. Serene high-key tonal harmony, museum gallery composition, ample breathing space."
+    },
+    {
+      "id": "abs_bioluminescent_abyss",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "bioluminescent", "ocean", "jellyfish", "underwater", "glow", "neon", "macro", "биолюминесценция", "океан", "макро"],
+      "title": "Abyssal Bioluminescent Filament",
+      "prompt": "Deep-sea scientific fine-art macro photograph on 100mm underwater housing lens, f/4. Suspended in ink-black abyssal water, a delicate translucent comb-jelly ribbon arcs across the lower diagonal, its internal ciliary rows firing synchronized pulses of electric cyan and soft violet bioluminescence. Fine planktonic particles drift in the distant dark background as tiny out-of-focus pinpricks. Delicate membrane folds refract the self-generated glow with crisp optical clarity, dark negative space dominating the upper right, natural depth falloff."
+    },
+    {
+      "id": "abs_sculptural_silk_wind",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "silk", "fabric", "wind", "motion", "color", "cobalt", "terracotta", "шелк", "ткань", "ветер", "цвет"],
+      "title": "Kinetic Cobalt Silk Color-Field",
+      "prompt": "Contemporary gallery fine-art photograph on 70mm medium-format lens, 1/4000s shutter, f/5.6. A billowing eight-meter sheet of raw cobalt-blue mulberry silk erupts upward from a stark matte-terracotta studio floor, frozen mid-collapse into sweeping sculptural folds and translucent sunlit billows. Directional overhead strobe light grazes the silk weave, revealing crisp cross-hatched threads, luminous sapphire highlights, and deep indigo shadow valleys. Bold complementary cobalt-and-terracotta color-field tension, minimalist editorial geometry, razor-clean edges."
+    },
+    {
+      "id": "abs_kintsugi_alabaster",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "gold", "stone", "marble", "alabaster", "kintsugi", "texture", "luxury", "золото", "камень", "мрамор", "кинцуги"],
+      "title": "Fractured Alabaster & Molten Gold Seam",
+      "prompt": "Overhead macro fine-art study shot on 90mm lens, f/8, raking side light. A thick slab of translucent veined white alabaster split along a jagged organic fault line, rejoined by a hand-burnished river of molten 24-karat gold lacquer with micro-brush striations. Low grazing 3400K sidelight throws crisp miniature shadows across the fractured mineral crystals while igniting a warm metallic gleam along the winding gold seam. Balanced two-thirds asymmetry, tactile geological elegance, museum archival tone."
+    },
+    {
+      "id": "abs_terracotta_spiral_shadow",
+      "engine": "krea2",
+      "mode": "abstract",
+      "tags": ["abstract", "staircase", "spiral", "shadow", "sunlight", "architecture", "warm", "minimal", "лестница", "спираль", "солнце"],
+      "title": "Mediterranean Plaster Spiral Geometry",
+      "prompt": "Minimalist architectural photograph looking straight up inside a curved sun-baked ochre plaster stairwell on 28mm lens, f/8. Overlapping sweeping curves form an organic Fibonacci nautilus leading to a tiny slit of deep cobalt Mediterranean sky at the upper left vertex. Harsh midday sunlight slices across the limewashed stucco, creating alternating bands of glowing apricot and cool slate-violet shadow. Subtle trowel texture and hand-plastered imperfections enrich the pure geometric curves, zero clutter."
+    },
+    {
+      "id": "ed_iceland_diamond_beach",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["editorial", "portrait", "iceland", "ice", "winter", "beach", "fashion", "cold", "исландия", "лед", "пляж", "портрет", "зима"],
+      "title": "Iceland Diamond Beach Editorial",
+      "prompt": "Medium-format editorial fashion photograph on 85mm f/2.0 lens along Iceland's black volcanic sand Diamond Beach under crisp 6500K overcast Arctic twilight. Positioned off-center beside a massive translucent blue glacial ice boulder, a poised woman in an oversized charcoal wool coat and flowing emerald silk scarf turns her face three-quarters toward the sea breeze, fine windblown strands catching the cool diffused sky light. Wet volcanic pebbles mirror pale glacier-blue highlights in the foreground, misty North Atlantic surf softened in the distant background. Authentic skin texture, natural cool color science, clean unretouched realism."
+    },
+    {
+      "id": "ed_kyoto_bamboo_rain",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["editorial", "kyoto", "japan", "rain", "umbrella", "bamboo", "portrait", "киото", "дождь", "зонт", "бамбук", "япония"],
+      "title": "Kyoto Bamboo Grove in Soft Rain",
+      "prompt": "Candid medium-format travel portrait on 50mm f/1.8 lens in a misty Kyoto bamboo grove during gentle afternoon rain. Positioned in the right third along a rain-slicked cobblestone path, a young woman in a tailored cream trench coat holds a clear vinyl umbrella beaded with glistening rainwater droplets, pausing mid-step to glance warmly back over her shoulder. Towering wet jade-green bamboo stalks fade into silver atmospheric mist behind her, casting cool mossy ambient fill across her natural complexion and subtle reflections on the damp stones. Crisp foreground droplets, shallow optical depth."
+    },
+    {
+      "id": "ed_orient_express_train",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["editorial", "train", "vintage", "luxury", "evening", "window", "warm", "поезд", "винтаж", "вечер", "окно"],
+      "title": "1920s Luxury Sleeper Car Dusk",
+      "prompt": "Intimate cinematic editorial portrait on 50mm f/2.0 inside a vintage mahogany-paneled luxury dining car gliding through snowy alpine twilight. Seated beside a wide frost-rimmed carriage window, a woman in a plain deep-burgundy velvet evening dress rests her chin lightly against one hand, gazing out at passing blue mountain silhouettes. A small brass Art Deco table lamp with pleated silk shade bathes her cheekbone and collarbone in warm 2700K tungsten glow, contrasting sharply with the cool 7000K twilight blue outside. Polished wood reflections, crystal stemware glint, tactile richness."
+    },
+    {
+      "id": "ed_tokyo_neon_rain",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["editorial", "tokyo", "night", "neon", "rain", "street", "35mm", "токио", "ночь", "неон", "улица"],
+      "title": "Rainy Tokyo Backstreet Night",
+      "prompt": "Atmospheric 35mm f/1.4 street portrait in a rain-drenched narrow Tokyo backstreet at night, zero readable text or signage. Leaning casually against a wet dark-tiled wall in the left third, a stylish young woman in a plain matte-black cropped bomber jacket turns toward the camera with a subtle knowing smile, raindrops catching on her collar and wind-tousled hair. Out-of-focus magenta and electric-teal light pools shimmer across the slick asphalt behind her, casting dual-tone rim light along her profile and natural cool shadow across her face. Authentic candid depth, clean night exposure."
+    },
+    {
+      "id": "ed_paris_cafe_morning",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["editorial", "paris", "cafe", "coffee", "morning", "window", "candid", "париж", "кафе", "кофе", "утро"],
+      "title": "Parisian Morning Window Cafe",
+      "prompt": "Natural-light candid lifestyle portrait on 50mm f/2.0 inside a quiet Parisian corner cafe at 8 AM. Seated at a small marble bistro table beside tall mullioned windows, a woman in a relaxed oatmeal ribbed cashmere sweater wraps both hands around a plain white porcelain espresso cup, laughing softly as she glances slightly off-camera. Soft low-angle morning sunlight streams through sheer lace curtains, illuminating floating steam, subtle freckles, and crisp linen creases while warm cafe shadows settle behind her. Authentic unposed ease, airy daylight color balance."
+    },
+    {
+      "id": "ed_scottish_highlands_lane",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["editorial", "scotland", "highlands", "countryside", "bicycle", "autumn", "nature", "шотландия", "природа", "велосипед"],
+      "title": "Scottish Highlands Misty Country Lane",
+      "prompt": "Documentary editorial photograph on 35mm f/2.2 along a winding rain-dampened stone-walled lane in the Scottish Highlands under brooding golden-edged clouds. Walking beside a vintage dark-green steel bicycle with a woven wicker basket, a woman in a plain moss-green waxed jacket and chunky cream wool scarf looks out across rolling heather hills, wind lifting strands of her hair. Soft diffused highland light brings out mossy dry-stone textures, wet tarmac sheen, and misty mountain ridges receding into the distance. Honest organic color palette."
+    },
+    {
+      "id": "ed_duo_zerobleed_daylight",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["duo", "two", "friends", "couple", "portrait", "outdoor", "daylight", "двое", "подруги", "пара"],
+      "title": "Sunlit Coastal Terrace Duo",
+      "prompt": "Medium-format lifestyle photograph on 50mm f/2.8 of two close friends standing side by side on a whitewashed Mediterranean stone terrace overlooking calm turquoise sea at late afternoon. Both subjects share the exact same crisp 5600K coastal sunlight coming from camera-left: the woman on the left in a plain white linen shirt leans slightly against the limestone balustrade laughing naturally, while the woman on the right in a plain olive sundress turns toward her mid-conversation. Clean spatial separation between their shoulders, identical skin-tone lighting temperature, airy ocean horizon softly blurred."
+    },
+    {
+      "id": "ed_nordic_fjord_twilight",
+      "engine": "krea2",
+      "mode": "editorial",
+      "tags": ["editorial", "nordic", "fjord", "blue hour", "sweater", "water", "portrait", "фьорд", "север", "сумерки"],
+      "title": "Nordic Fjord Blue Hour Portrait",
+      "prompt": "Quiet medium-format environmental portrait on 85mm f/2.0 on a weathered timber jetty jutting into a glassy Norwegian fjord during blue hour. Framed off-center in the left third, a woman in a heavy plain ivory fisherman's knit sweater stands with hands tucked in her pockets, hair lifting lightly in the cool breeze, calm gaze angled toward the distant mist-draped cliffs. Pale twilight sky reflects like liquid silver across the still dark water, wrapping her face in even, luminous 7000K Nordic sky light. Serene negative space, delicate wool texture."
+    },
+    {
+      "id": "sur_morpho_conservatory",
+      "engine": "krea2",
+      "mode": "surreal",
+      "tags": ["surreal", "butterflies", "conservatory", "glasshouse", "fantasy", "dreamy", "сюрреализм", "бабочки", "оранжерея"],
+      "title": "Victorian Glasshouse & Morpho Butterflies",
+      "prompt": "Poetic fine-art editorial photograph on 85mm f/2.0 inside an overgrown Victorian iron-and-glass botanical conservatory bathed in humid shafts of golden morning sun. Standing calmly amid lush damp ferns, a figure in a plain ivory pleated silk gown extends one open hand as a dozen iridescent blue Morpho butterflies hover in mid-air around her shoulders and wrist, their wings flashing electric sapphire against steamed glass panes. Suspended mist catches warm sunbeams, creating painterly depth between crisp foreground petals and hazy iron arches."
+    },
+    {
+      "id": "sur_sunken_marble_library",
+      "engine": "krea2",
+      "mode": "surreal",
+      "tags": ["surreal", "underwater", "library", "marble", "caustics", "architecture", "concept", "библиотека", "под водой", "концепт"],
+      "title": "Sunken Marble Library Underwater Caustics",
+      "prompt": "Conceptual fine-art architectural photograph on 28mm wide-angle lens inside a submerged neoclassical white marble library hall beneath ten feet of crystal-clear Mediterranean water. Rippling emerald and turquoise surface caustics dance across fluted ionic columns, arched alcoves, and floating weightless pages drifting slowly upward toward the sunlit surface. A school of tiny silver fish threads between dark-walnut reading tables resting on the flooded checkerboard tile floor. Extraordinary underwater clarity, serene melancholic grandeur, museum-grade conceptual art."
+    },
+    {
+      "id": "sur_desert_mirror_monolith",
+      "engine": "krea2",
+      "mode": "surreal",
+      "tags": ["surreal", "desert", "mirror", "monolith", "dunes", "storm", "minimal", "пустыня", "зеркало", "монолит"],
+      "title": "Desert Mirror Monolith Before Storm",
+      "prompt": "Conceptual land-art photograph on 35mm medium-format lens across vast wind-rippled Namib sand dunes at dusk. Rising vertically from the razor crest of an apricot-colored dune stands a seamless twelve-foot frameless mirror monolith angled to reflect a towering indigo thunderhead and crescent moon from the opposite horizon. Warm low golden sunlight rakes across the untouched sand ripples in the foreground, creating surreal optical continuity where sky slices straight through desert earth. Stark minimalist tension, ultra-clean horizon."
+    },
+    {
+      "id": "sur_brass_astrolabe_observatory",
+      "engine": "krea2",
+      "mode": "surreal",
+      "tags": ["surreal", "observatory", "stars", "brass", "astrolabe", "space", "celestial", "обсерватория", "звезды", "космос"],
+      "title": "Celestial Brass Observatory Dome",
+      "prompt": "Conceptual fine-art interior photograph on 24mm f/4 inside a cavernous darkened antique observatory dome open to a crisp Milky Way night sky. Suspended mid-air at the room's center, concentric hand-engraved oxidized brass armillary rings slowly float above a shallow circular black-water reflecting pool, lit from below by a single warm amber candle-like core that mirrors the starfield above. Cool starlight grazes dusty timber galleries and tall glass prisms around the perimeter, blending horological craft with cosmic scale."
+    },
+    {
+      "id": "vid_h3_tokyo_rain_single",
+      "engine": "minimax_h3",
+      "mode": "cinema",
+      "tags": ["video", "h3", "tokyo", "rain", "neon", "walk", "turn", "single shot", "видео", "токио", "дождь", "проходка"],
+      "title": "H3 Single-Take Rainy Tokyo Turn",
+      "prompt": "integrated_multimodal_description: [Shot 1] Live-action 35mm cinematic medium shot at night in a rain-slicked narrow Tokyo backstreet, matching <Picture 1> in exact face, hair, and plain matte-black cropped bomber jacket. The camera glides in a slow, steady handheld push-in from behind her right shoulder as steady rain streaks through distant out-of-focus magenta and teal bokeh lights. First, she takes three unhurried steps forward along the wet asphalt, her left hand lightly adjusting her jacket collar while her right arm swings naturally with her stride. Once she reaches a pool of warm streetlight reflection, she slows to a halt, shifts her weight onto her back foot, and turns her head smoothly over her right shoulder to meet the lens with a relaxed, knowing half-smile as wet hair strands settle across her cheek.\noverall_soundscape: Steady soft rain pattering on asphalt and awnings, distant muffled city traffic hum, crisp wet footsteps on slick pavement, subtle rustle of matte nylon jacket fabric as she turns.\nnon_diegetic_music: N/A"
+    },
+    {
+      "id": "vid_h3_two_shot_cafe_cut",
+      "engine": "minimax_h3",
+      "mode": "cinema",
+      "tags": ["video", "h3", "cafe", "two shot", "cut", "coffee", "morning", "видео", "кафе", "монтаж", "два кадра"],
+      "title": "H3 Two-Shot Parisian Morning Cafe",
+      "prompt": "integrated_multimodal_description: [Shot 1] Natural-light 50mm live-action medium wide shot inside a sunlit Parisian corner cafe, matching <Picture 1>. Sitting beside a tall lace-curtained window at a small marble table, she rests her left elbow lightly near a plain white porcelain espresso cup while looking thoughtfully out the window as warm morning light illuminates rising steam. Slowly, she raises the cup with both hands, takes a calm unhurried sip, and lowers it gently back onto the saucer with a faint ceramic clink. [Shot 2] At 00:04.500, the camera cuts to an intimate 85mm close-up from across the table; she glances away from the window to meet the camera directly, her shoulders relaxing as a warm, genuine smile spreads across her face and she brushes a stray lock of hair behind her ear.\noverall_soundscape: Quiet early-morning cafe ambience, gentle clink of porcelain cup touching saucer, faint muffled distant street footsteps outside the glass, soft natural exhale.\nnon_diegetic_music: Minimal warm solo acoustic nylon guitar playing three slow, delicate arpeggiated notes in a relaxed morning tempo."
+    },
+    {
+      "id": "vid_h3_dialogue_lipsync",
+      "engine": "minimax_h3",
+      "mode": "cinema",
+      "tags": ["video", "h3", "dialogue", "speech", "talk", "voice", "whisper", "диалог", "речь", "голос"],
+      "title": "H3 Intimate Dialogue with Lip-Sync",
+      "prompt": "integrated_multimodal_description: [Shot 1] Intimate 85mm live-action close-up in warm candlelit interior light, matching <Picture 1>. The camera holds almost still with a barely perceptible organic breathing drift. First, she looks down for a brief beat, fingers lightly tracing the stem of a glass on the table, then lifts her eyes directly to the camera with quiet amused confidence. (S1) Leaning slightly forward with a warm, playful low voice, she says: <d>[English] Keep a secret for me, just until morning.</d> Only after finishing the line does she tilt her head slightly to the left, holding a soft lingering smile as candlelight flickers gently across her eyes.\noverall_soundscape: Warm quiet room tone, faint subtle fingertip brush on glass stem, soft natural intake of breath before speaking.\nnon_diegetic_music: N/A"
+    },
+    {
+      "id": "vid_h3_asmr_pour_over",
+      "engine": "minimax_h3",
+      "mode": "cinema",
+      "tags": ["video", "h3", "asmr", "macro", "coffee", "tactile", "closeup", "hands", "асмр", "макро", "кофе"],
+      "title": "H3 Tactile ASMR Macro Pour-Over",
+      "prompt": "integrated_multimodal_description: [Shot 1] Ultra-clean 100mm macro live-action tabletop shot on a locked tripod in cool rainy morning window light. A matte-black gooseneck kettle enters slowly from the upper right and pours a thin, steady, glassy arc of steaming hot water in slow concentric circles over freshly ground dark coffee inside a ribbed white ceramic dripper. Rich golden-brown crema blooms and bubbles upward while delicate ribbons of white steam drift across a rain-beaded windowpane in the soft out-of-focus background. Below, dark amber coffee drips steadily into a clear glass carafe, creating tiny expanding ripples.\noverall_soundscape: Crisp close-miked water pour trickling into coffee grounds, gentle fizzing bloom of fresh crema, resonant hollow droplets splashing inside the glass carafe, soft distant rain tapping window glass.\nnon_diegetic_music: N/A"
+    },
+    {
+      "id": "vid_h3_abstract_caustic_motion",
+      "engine": "minimax_h3",
+      "mode": "abstract",
+      "tags": ["video", "h3", "abstract", "glass", "prism", "liquid", "light", "sculpture", "абстракция", "стекло", "призма", "видео"],
+      "title": "H3 Abstract Kinetic Prism & Liquid Glass",
+      "prompt": "integrated_multimodal_description: [Shot 1] Museum-grade 90mm macro fine-art shot inside a pitch-black studio on a smooth motorized slow-orbit slider. A tall fluted translucent crystal monolith rests off-center on wet honed black basalt while a single collimated beam of warm golden light rotates slowly around its rear edge. As the beam sweeps across the internal glass ridges, razor-sharp cyan, violet, and amber caustic light ribbons glide smoothly across the dark wet stone like liquid aurora, while a single viscous droplet of clear water rolls slowly down the front flute and breaks into sparkling refraction.\noverall_soundscape: Deep subtle glass harmonic resonance humming softly in a quiet dark room, one crisp delicate water droplet falling onto wet stone.\nnon_diegetic_music: Sparse ambient solo cello holding a single slow evolving low fifth with soft bowed harmonics."
+    },
+    {
+      "id": "vid_h3_continuation_weld",
+      "engine": "minimax_h3",
+      "mode": "cinema",
+      "tags": ["video", "h3", "continue", "extend", "seamless", "dance", "club", "продолжение", "продлить"],
+      "title": "H3 Seamless Continuation Blocking",
+      "prompt": "integrated_multimodal_description: [Shot 1] Seamless live-action continuation welding directly onto the exact final posture, wardrobe, dim warm ambient lighting, and background club music of <Picture 1>. The handheld 50mm camera orbits smoothly to the right at shoulder height. First, she completes her gentle shoulder sway to the muffled bass rhythm, elbows relaxed and bent as her right hand rises lightly to sweep hair off her collarbone. Once she has stepped half a pace closer into the warm amber rim light, she shifts her weight onto her left hip, tilts her chin slightly, and laughs silently toward camera-left while distant colorful bokeh lights shimmer across the room.\noverall_soundscape: Ongoing muffled warm club bass pulse and distant indistinct crowd murmur continuing uninterrupted from the prior clip, soft fabric rustle as she shifts posture.\nnon_diegetic_music: N/A"
+    }
+  ]
+}

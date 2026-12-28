@@ -6928,6 +6928,7 @@ class DirectorPromptInput(BaseModel):
     director_title: Optional[str] = ""
     director_personality: Optional[str] = ""
     director_is_custom_persona: Optional[bool] = False
+    director_mode: Optional[str] = "auto"
     styles: Optional[str] = ""
     archetypes: Optional[str] = ""
     history: Optional[list] = None
@@ -7322,6 +7323,7 @@ async def krea_director_prompt_endpoint(request: Request, data: DirectorPromptIn
             director_title=data.director_title or "",
             director_personality=data.director_personality or "",
             director_is_custom_persona=bool(data.director_is_custom_persona),
+            director_mode=data.director_mode or "auto",
             styles=data.styles or "",
             archetypes=data.archetypes or "",
             history=data.history,
