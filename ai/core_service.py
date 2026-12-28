@@ -18039,8 +18039,9 @@ async def compose_media_story(
         {"role": "user", "content": user_prompt},
     ]
 
-    if _should_use_horde_for_ctx(ctx):
-        h_model = _resolve_horde_model(ctx)
+    if _is_horde_chat_request(ctx):
+        settings = getattr(ctx, "settings", None) or {}
+        h_model = settings.get("horde_model") or HORDE_MODEL
         h_key = _resolve_horde_api_key(ctx)
         full_content = ""
         async for chunk in horde_client.horde_generate_stream(
@@ -18048,6 +18049,8 @@ async def compose_media_story(
             api_key=h_key,
             preferred_model=h_model,
         ):
+            if chunk.get("error"):
+                raise RuntimeError(str(chunk["error"]))
             msg = chunk.get("message") or {}
             if msg.get("content"):
                 full_content += msg["content"]
@@ -18061,6 +18064,8 @@ async def compose_media_story(
     }
     data = await llm_request(req_payload)
     if isinstance(data, dict):
+        if data.get("error"):
+            raise RuntimeError(str(data["error"]))
         raw = data.get("message", {}).get("content", "") or data.get("content", "")
     else:
         raw = str(data or "")

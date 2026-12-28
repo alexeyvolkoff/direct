@@ -82,6 +82,37 @@
               hasStorage = (window.localStorage && (window.localStorage.getItem("omd_entered") === "1" || !!window.localStorage.getItem("omd_local_linkid")));
             } catch (_) {}
             if (isLandingQuery && !hasCookie && !hasStorage) {
+              // Preserve external referrer & AI Horde Fun-mode default before replacing to /about
+              try {
+                var rawRef0 = String((typeof document !== "undefined" && document.referrer) || "").trim();
+                var refLow0 = rawRef0.toLowerCase();
+                var srcLow0 = String(sp.get("utm_source") || sp.get("ref") || sp.get("via") || "").toLowerCase();
+                if (window.localStorage) {
+                  var savedM0 = window.localStorage.getItem("onmychat_mode");
+                  if (
+                    savedM0 !== "fun" && savedM0 !== "work" &&
+                    (refLow0.indexOf("aihorde.net") !== -1 || refLow0.indexOf("stablehorde.net") !== -1 || srcLow0.indexOf("horde") !== -1)
+                  ) {
+                    window.localStorage.setItem("onmychat_mode", "fun");
+                  }
+                  if (rawRef0 && !window.localStorage.getItem("direct_acq_v1")) {
+                    var parsed0 = new URL(rawRef0);
+                    var rh0 = String(parsed0.hostname || "").toLowerCase().replace(/^www\./, "");
+                    if (rh0 && rh0 !== h && rh0.indexOf("disk.direct") === -1 && rh0.indexOf("imagine.direct") === -1 && rh0.indexOf("aiassistant.direct") === -1 && rh0.indexOf("ai-agent.direct") === -1) {
+                      window.localStorage.setItem("direct_acq_v1", JSON.stringify({
+                        first_seen: Math.floor(Date.now() / 1000),
+                        landing_host: h.slice(0, 64),
+                        landing_path: p.slice(0, 96),
+                        ref_host: rh0.slice(0, 64),
+                        referrer: String(parsed0.origin + parsed0.pathname).slice(0, 160),
+                        utm_source: srcLow0.slice(0, 64),
+                        utm_medium: String(sp.get("utm_medium") || "").toLowerCase().slice(0, 48),
+                        utm_campaign: String(sp.get("utm_campaign") || "").slice(0, 64)
+                      }));
+                    }
+                  }
+                }
+              } catch (_) {}
               window.location.replace("/about" + (window.location.search || ""));
               return;
             }

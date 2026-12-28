@@ -29,6 +29,98 @@
   <script>
     (function () {
       try {
+        // First-touch acquisition & AI Horde Fun-mode capture BEFORE any Smart Root redirect
+        // or launchApp() navigation replaces document.referrer with our own host.
+        (function captureLandingAttribution() {
+          try {
+            if (!window.localStorage) return;
+            var selfDomains = ["disk.direct", "aiassistant.direct", "imagine.direct", "ai-agent.direct", "direct.app", "onmydisk.net", "onmydisk.com", "localhost", "127.0.0.1"];
+            var aliases = {
+              "t.co": "x.com", "twitter.com": "x.com", "mobile.twitter.com": "x.com", "mobile.x.com": "x.com",
+              "l.facebook.com": "facebook.com", "lm.facebook.com": "facebook.com", "m.facebook.com": "facebook.com",
+              "l.instagram.com": "instagram.com",
+              "out.reddit.com": "reddit.com", "old.reddit.com": "reddit.com", "new.reddit.com": "reddit.com", "sh.reddit.com": "reddit.com", "amp.reddit.com": "reddit.com",
+              "m.youtube.com": "youtube.com", "youtu.be": "youtube.com",
+              "t.me": "telegram.org", "web.telegram.org": "telegram.org", "news.ycombinator.com": "hackernews"
+            };
+            var rawRef = String((typeof document !== "undefined" && document.referrer) || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 220);
+            var refHost = "";
+            var cleanRef = "";
+            if (rawRef) {
+              try {
+                var parsed = new URL(rawRef);
+                var rh = String(parsed.hostname || "").toLowerCase();
+                if (rh.indexOf("www.") === 0) rh = rh.slice(4);
+                var isSelf = !rh || rh.slice(-6) === ".local";
+                for (var sIdx = 0; !isSelf && sIdx < selfDomains.length; sIdx++) {
+                  var sd = selfDomains[sIdx];
+                  if (rh === sd || rh.slice(-(sd.length + 1)) === "." + sd) isSelf = true;
+                }
+                if (!isSelf) {
+                  if (aliases[rh]) refHost = aliases[rh];
+                  else if (rh.indexOf("google.") === 0 || rh.indexOf(".google.") !== -1) refHost = "google.com";
+                  else if (rh === "aihorde.net" || rh.slice(-12) === ".aihorde.net") refHost = "aihorde.net";
+                  else if (rh === "civitai.com" || rh.slice(-12) === ".civitai.com") refHost = "civitai.com";
+                  else if (rh.slice(-11) === ".reddit.com") refHost = "reddit.com";
+                  else if (rh === "github.io" || rh.slice(-10) === ".github.io" || rh.slice(-11) === ".github.com") refHost = "github.com";
+                  else refHost = rh.slice(0, 64);
+                  cleanRef = String(parsed.origin + parsed.pathname).replace(/[\r\n\t]+/g, " ").trim().slice(0, 160);
+                }
+              } catch (_) {}
+            }
+            var spAcq = new URLSearchParams((window.location && window.location.search) || "");
+            var utmSource = String(spAcq.get("utm_source") || spAcq.get("ref") || spAcq.get("via") || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 64).toLowerCase();
+            var utmMedium = String(spAcq.get("utm_medium") || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 48).toLowerCase();
+            var utmCampaign = String(spAcq.get("utm_campaign") || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 64);
+            var landHost = String((window.location && window.location.hostname) || "").toLowerCase().slice(0, 64);
+            var landPath = String((window.location && window.location.pathname) || "/").slice(0, 96);
+            var existing = null;
+            try {
+              var rawStored = localStorage.getItem("direct_acq_v1");
+              if (rawStored) existing = JSON.parse(rawStored);
+            } catch (_) { existing = null; }
+            var rec = existing && typeof existing === "object" ? existing : null;
+            if (rec) {
+              var changed = false;
+              if ((!rec.ref_host || rec.ref_host === "direct") && (refHost || utmSource)) {
+                rec.ref_host = refHost || utmSource;
+                if (cleanRef) rec.referrer = cleanRef;
+                changed = true;
+              }
+              if (!rec.utm_source && utmSource) { rec.utm_source = utmSource; changed = true; }
+              if (!rec.utm_medium && utmMedium) { rec.utm_medium = utmMedium; changed = true; }
+              if (!rec.utm_campaign && utmCampaign) { rec.utm_campaign = utmCampaign; changed = true; }
+              if (!rec.landing_host && landHost) { rec.landing_host = landHost; changed = true; }
+              if (changed) localStorage.setItem("direct_acq_v1", JSON.stringify(rec));
+            } else {
+              rec = {
+                first_seen: Math.floor(Date.now() / 1000),
+                landing_host: landHost,
+                landing_path: landPath,
+                ref_host: refHost || utmSource || "direct",
+                referrer: cleanRef,
+                utm_source: utmSource,
+                utm_medium: utmMedium,
+                utm_campaign: utmCampaign
+              };
+              localStorage.setItem("direct_acq_v1", JSON.stringify(rec));
+            }
+            var savedMode = localStorage.getItem("onmychat_mode");
+            if (savedMode !== "fun" && savedMode !== "work") {
+              var effRh = String((rec && rec.ref_host) || "").toLowerCase();
+              var effUs = String((rec && rec.utm_source) || "").toLowerCase();
+              var effRef = String((rec && rec.referrer) || rawRef || "").toLowerCase();
+              if (
+                effRh === "aihorde.net" || effRh.indexOf("horde") !== -1 ||
+                effUs.indexOf("horde") !== -1 ||
+                effRef.indexOf("aihorde.net") !== -1 || effRef.indexOf("stablehorde.net") !== -1
+              ) {
+                localStorage.setItem("onmychat_mode", "fun");
+              }
+            }
+          } catch (_) {}
+        })();
+
         var host = (window.location && window.location.hostname ? window.location.hostname : "").trim().toLowerCase().replace(/\.+$/, "");
         var qMode = "";
         try { qMode = (new URLSearchParams(window.location.search || "").get("mode") || "").trim().toLowerCase(); } catch (_) {}
