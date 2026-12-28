@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Podpísať sám teraz",
   "onboarding_btn_skip_hint": "Preskočiť nastavenie a použiť odporúčané predvolené hodnoty",
-  "onboarding_btn_skip_finish": "Preskočiť a dokončiť"
+  "onboarding_btn_skip_finish": "Preskočiť a dokončiť",
+  "pdf_quick_view": "Otvoriť v rýchlom prehliadači",
+  "pdfcraft_unsaved_desc": "V tomto PDF sú neuložené zmeny. Stlačte Ctrl+S v PDFCraft na uloženie alebo zavrite bez uloženia.",
+  "close_without_saving": "Zavrieť bez uloženia"
 }

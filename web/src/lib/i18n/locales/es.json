@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Firmar yo mismo ahora",
   "onboarding_btn_skip_hint": "Omitir la configuración y usar los valores recomendados",
-  "onboarding_btn_skip_finish": "Omitir y finalizar"
+  "onboarding_btn_skip_finish": "Omitir y finalizar",
+  "pdf_quick_view": "Abrir en visor rápido",
+  "pdfcraft_unsaved_desc": "Tienes cambios sin guardar en este PDF. Pulsa Ctrl+S en PDFCraft para guardar o cierra sin guardar.",
+  "close_without_saving": "Cerrar sin guardar"
 }

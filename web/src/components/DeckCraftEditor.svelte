@@ -85,7 +85,7 @@
       }
     } catch (err) {
       console.error('[DeckCraftEditor] save failed:', err);
-      alert('Failed to save ' + (m.name || filename) + ': ' + ((err && err.message) || err));
+      dispatch('save-error', { filename: m.name || filename, error: (err && err.message) || String(err) });
     }
   }
 

@@ -11,6 +11,7 @@ core/build*
 !core/omd-tunnel/deploy/build-*.sh
 !core/Node/deploy/build-*.sh
 !web/public/pdfjs/build
+web/public/pdfcraft/
 !*.gradle
 !**/build.gradle
 core/libdatachannel/

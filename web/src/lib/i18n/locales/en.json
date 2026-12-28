@@ -2415,5 +2415,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Sign Myself Now",
   "onboarding_btn_skip_hint": "Skip setup and use recommended defaults",
-  "onboarding_btn_skip_finish": "Skip & Finish"
+  "onboarding_btn_skip_finish": "Skip & Finish",
+  "pdf_quick_view": "Open in Quick Viewer",
+  "pdfcraft_unsaved_desc": "You have unsaved edits in this PDF. Press Ctrl+S inside PDFCraft to save first, or close without saving.",
+  "close_without_saving": "Close without saving"
 }

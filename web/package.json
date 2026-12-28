@@ -7,8 +7,8 @@
     "dev": "vite",
     "dev:chat": "APP_MODE=chat vite",
     "dev:files": "APP_MODE=files vite",
-    "build": "vite build && node compress-assets.mjs",
-    "bundle:ota": "rm -f ../omd-frontend.zip && cd dist && zip -r ../../omd-frontend.zip . -x '*.map' -x '*tracemonkey*' -x 'wordcraft/*' -x 'deckcraft/*' -x 'gridcraft/*'",
+    "build": "node ensure-pdfcraft.mjs && vite build && node compress-assets.mjs",
+    "bundle:ota": "rm -f ../omd-frontend.zip && cd dist && zip -r ../../omd-frontend.zip . -x '*.map' -x '*tracemonkey*' -x 'wordcraft/*' -x 'deckcraft/*' -x 'gridcraft/*' -x 'pdfcraft/*'",
     "preview": "vite preview"
   },
   "dependencies": {

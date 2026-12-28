@@ -2415,5 +2415,8 @@
   "team_share_granted": "Доступ открыт! Уведомления отправлены в колокольчик.",
   "ds_self_sign_btn": "Подписать самому сейчас",
   "onboarding_btn_skip_hint": "Пропустить настройку и использовать рекомендуемые параметры",
-  "onboarding_btn_skip_finish": "Пропустить и завершить"
+  "onboarding_btn_skip_finish": "Пропустить и завершить",
+  "pdf_quick_view": "Открыть в быстром просмотре",
+  "pdfcraft_unsaved_desc": "В этом PDF есть несохранённые правки. Нажмите Ctrl+S в PDFCraft для сохранения или закройте без сохранения.",
+  "close_without_saving": "Закрыть без сохранения"
 }

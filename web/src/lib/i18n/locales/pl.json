@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Podpisz samodzielnie teraz",
   "onboarding_btn_skip_hint": "Pomiń konfigurację i użyj zalecanych ustawień",
-  "onboarding_btn_skip_finish": "Pomiń i zakończ"
+  "onboarding_btn_skip_finish": "Pomiń i zakończ",
+  "pdf_quick_view": "Otwórz w szybkim podglądzie",
+  "pdfcraft_unsaved_desc": "Masz niezapisane zmiany w tym pliku PDF. Naciśnij Ctrl+S w PDFCraft, aby zapisać, lub zamknij bez zapisywania.",
+  "close_without_saving": "Zamknij bez zapisywania"
 }

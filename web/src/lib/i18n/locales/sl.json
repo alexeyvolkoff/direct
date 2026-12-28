@@ -2409,5 +2409,8 @@
   "team_share_granted": "Deljeno z ekipo! Obvestila so poslana.",
   "ds_self_sign_btn": "Podpiši sam zdaj",
   "onboarding_btn_skip_hint": "Preskoči nastavitev in uporabi priporočene privzete vrednosti",
-  "onboarding_btn_skip_finish": "Preskoči in zaključi"
+  "onboarding_btn_skip_finish": "Preskoči in zaključi",
+  "pdf_quick_view": "Odpri v hitrem pregledovalniku",
+  "pdfcraft_unsaved_desc": "V tem PDF-ju so neshranjene spremembe. Pritisnite Ctrl+S v PDFCraft za shranjevanje ali zaprite brez shranjevanja.",
+  "close_without_saving": "Zapri brez shranjevanja"
 }

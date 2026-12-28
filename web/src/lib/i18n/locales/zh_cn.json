@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "立即亲自签署",
   "onboarding_btn_skip_hint": "跳过设置并使用推荐的默认选项",
-  "onboarding_btn_skip_finish": "跳过并完成"
+  "onboarding_btn_skip_finish": "跳过并完成",
+  "pdf_quick_view": "在快速查看器中打开",
+  "pdfcraft_unsaved_desc": "此 PDF 中有未保存的更改。请在 PDFCraft 中按 Ctrl+S 保存，或不保存直接关闭。",
+  "close_without_saving": "不保存并关闭"
 }

@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Nu zelf ondertekenen",
   "onboarding_btn_skip_hint": "Instelling overslaan en aanbevolen standaardwaarden gebruiken",
-  "onboarding_btn_skip_finish": "Overslaan en voltooien"
+  "onboarding_btn_skip_finish": "Overslaan en voltooien",
+  "pdf_quick_view": "Openen in snelle viewer",
+  "pdfcraft_unsaved_desc": "U hebt niet-opgeslagen wijzigingen in deze PDF. Druk op Ctrl+S in PDFCraft om op te slaan of sluit zonder op te slaan.",
+  "close_without_saving": "Sluiten zonder opslaan"
 }

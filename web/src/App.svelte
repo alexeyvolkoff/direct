@@ -29,6 +29,7 @@
   import WordCraftEditor from "./components/WordCraftEditor.svelte";
   import GridCraftEditor from "./components/GridCraftEditor.svelte";
   import DeckCraftEditor from "./components/DeckCraftEditor.svelte";
+  import PdfCraftEditor from "./components/PdfCraftEditor.svelte";
   import { isOfficeDocument, extractDocTextFromBlob, isBinaryResponseType, WC_DOC_EXTS, GC_SHEET_EXTS, DC_PRES_EXTS, univerDocToMarkdown } from "./lib/univer-doc-utils.js";
   import Workspace from "./components/Workspace.svelte";
   import AppProxyView from "./components/AppProxyView.svelte";
@@ -248,6 +249,22 @@
   let lastPresClick = null; // { file, parentPath }
 
   // DeckCraft could not start (WebGPU/WebGL2 unavailable): fall back to a download.
+  const pcUnsupportedIds = new Set();
+  function switchPdfToQuickViewer(e) {
+    if (!viewerFile) return;
+    if (e && e.detail && e.detail.error && viewerFile.path) {
+      pcUnsupportedIds.add(viewerFile.path);
+    }
+    const existingBlobUrl = viewerFile.bytes
+      ? URL.createObjectURL(new Blob([viewerFile.bytes], { type: "application/pdf" }))
+      : viewerFile.url;
+    viewerFile = {
+      ...viewerFile,
+      type: "pdf",
+      url: existingBlobUrl,
+    };
+  }
+
   function handleDeckCraftFailed(e) {
     const rid = (e && e.detail && e.detail.path) || (viewerFile && viewerFile.path);
     if (rid) dcUnsupportedIds.add(rid);
@@ -6990,16 +7007,83 @@ async function blobToBase64(blob) {
         }
       } else if (mime === "application/pdf" || ext === "pdf") {
         const aiDev = (!device?.local && device) || chatTargetDevice || defaultChatTarget();
-        openViewerFile({
-          id: file.id || realId,
-          url: p2pUrl,
-          path: realId || file.path || file.name || fileName,
-          fileSize: file.size || 0,
-          activeDevice: device,
-          fallbackHttpDrive: aiDev && !aiDev.local ? getHttpDriveForDevice(aiDev) : null,
-          type: "pdf",
-          name: fileName
-        });
+        const fallbackDrv = aiDev && !aiDev.local ? getHttpDriveForDevice(aiDev) : null;
+        const reqPath = realId || file.path || file.name || fileName;
+        const isNativeMob = typeof window !== "undefined" && Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+        if (!isNativeMob && !pcUnsupportedIds.has(reqPath)) {
+          (async () => {
+            docLoadLabel = fileName;
+            let pdfBlob = null;
+            try {
+              if (device && device.drive && typeof device.drive.getFileContent === "function") {
+                try {
+                  const b = await device.drive.getFileContent(reqPath, file.size || 0);
+                  if (b && b.size > 0) pdfBlob = b;
+                } catch (_) {}
+              }
+              if (!pdfBlob && p2pUrl) {
+                try {
+                  const r = await fetch(p2pUrl);
+                  const ct = (r.headers.get("content-type") || "").toLowerCase();
+                  if (r.ok && !ct.includes("text/html")) {
+                    const b = await r.blob();
+                    if (b && b.size > 0) pdfBlob = b;
+                  }
+                } catch (_) {}
+              }
+              if (!pdfBlob && fallbackDrv) {
+                try {
+                  const r = await Promise.race([
+                    fallbackDrv.fetch("/api/device_memory_file?path=" + encodeURIComponent(reqPath)),
+                    new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000)),
+                  ]);
+                  if (r && r.ok) {
+                    const b = await r.blob();
+                    if (b && b.size > 0) pdfBlob = b;
+                  }
+                } catch (_) {}
+              }
+            } finally {
+              docLoadLabel = "";
+            }
+            if (pdfBlob) {
+              const pdfBytes = await pdfBlob.arrayBuffer();
+              openViewerFile({
+                id: file.id || realId,
+                url: p2pUrl,
+                path: reqPath,
+                fileSize: file.size || pdfBytes.byteLength,
+                bytes: pdfBytes,
+                activeDevice: device,
+                fallbackHttpDrive: fallbackDrv,
+                type: "pdfcraft",
+                name: fileName
+              });
+              return;
+            }
+            openViewerFile({
+              id: file.id || realId,
+              url: p2pUrl,
+              path: reqPath,
+              fileSize: file.size || 0,
+              activeDevice: device,
+              fallbackHttpDrive: fallbackDrv,
+              type: "pdf",
+              name: fileName
+            });
+          })();
+        } else {
+          openViewerFile({
+            id: file.id || realId,
+            url: p2pUrl,
+            path: reqPath,
+            fileSize: file.size || 0,
+            activeDevice: device,
+            fallbackHttpDrive: fallbackDrv,
+            type: "pdf",
+            name: fileName
+          });
+        }
       } else if (mime.startsWith("video/") || ["mp4", "webm", "mkv", "avi", "mov"].includes(ext)) {
         if (shouldEnforceSensitiveLock) {
           const clickedVidSens = await checkSingleFileSensitive(file, devPrefix, cleanRealId);
@@ -8700,6 +8784,7 @@ async function blobToBase64(blob) {
                 activeDevice={viewerFile.activeDevice || activeDevice}
                 on:close={closeViewer}
                 on:failed={handleGridCraftFailed}
+                on:save-error={(e) => showToast(`Failed to save ${e.detail?.filename || viewerFile.name}: ${e.detail?.error || ''}`)}
               />
             {:else if viewerFile.type === 'deckcraft'}
               <DeckCraftEditor
@@ -8709,6 +8794,20 @@ async function blobToBase64(blob) {
                 activeDevice={viewerFile.activeDevice || activeDevice}
                 on:close={closeViewer}
                 on:failed={handleDeckCraftFailed}
+                on:save-error={(e) => showToast(`Failed to save ${e.detail?.filename || viewerFile.name}: ${e.detail?.error || ''}`)}
+              />
+            {:else if viewerFile.type === 'pdfcraft'}
+              <PdfCraftEditor
+                filename={viewerFile.name}
+                filePath={viewerFile.path || viewerFile.name}
+                bytes={viewerFile.bytes || null}
+                activeDevice={viewerFile.activeDevice || activeDevice}
+                authorName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || ''}
+                {isDarkTheme}
+                on:close={closeViewer}
+                on:failed={switchPdfToQuickViewer}
+                on:fallback-viewer={() => switchPdfToQuickViewer(null)}
+                on:sign={(e) => openDirectSignForFile({ ...viewerFile, url: (e.detail && e.detail.blobUrl) || viewerFile.url }, viewerFile.activeDevice)}
               />
             {:else if viewerFile.type === 'sheet'}
               {#key viewerFile.id}

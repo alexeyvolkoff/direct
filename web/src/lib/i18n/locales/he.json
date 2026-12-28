@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "חתום בעצמי עכשיו",
   "onboarding_btn_skip_hint": "דלג על ההגדרה והשתמש בברירות המחדל המומלצות",
-  "onboarding_btn_skip_finish": "דלג וסיים"
+  "onboarding_btn_skip_finish": "דלג וסיים",
+  "pdf_quick_view": "פתח במציג המהיר",
+  "pdfcraft_unsaved_desc": "יש שינויים שלא נשמרו ב-PDF זה. לחץ על Ctrl+S ב-PDFCraft לשמירה או סגור ללא שמירה.",
+  "close_without_saving": "סגור ללא שמירה"
 }

@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Signer moi-même maintenant",
   "onboarding_btn_skip_hint": "Ignorer la configuration et utiliser les réglages recommandés",
-  "onboarding_btn_skip_finish": "Ignorer et terminer"
+  "onboarding_btn_skip_finish": "Ignorer et terminer",
+  "pdf_quick_view": "Ouvrir dans la visionneuse rapide",
+  "pdfcraft_unsaved_desc": "Vous avez des modifications non enregistrées dans ce PDF. Appuyez sur Ctrl+S dans PDFCraft ou fermez sans enregistrer.",
+  "close_without_saving": "Fermer sans enregistrer"
 }

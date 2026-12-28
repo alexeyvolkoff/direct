@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Потпиши сам сада",
   "onboarding_btn_skip_hint": "Прескочи подешавање и користи препоручене подразумеване вредности",
-  "onboarding_btn_skip_finish": "Прескочи и заврши"
+  "onboarding_btn_skip_finish": "Прескочи и заврши",
+  "pdf_quick_view": "Отвори у брзом прегледачу",
+  "pdfcraft_unsaved_desc": "Имате несачуване измене у овом PDF-у. Притисните Ctrl+S у PDFCraft-у да сачувате или затворите без чувања.",
+  "close_without_saving": "Затвори без чувања"
 }

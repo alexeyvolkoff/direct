@@ -2409,5 +2409,8 @@
   "team_share_granted": "Доступ надано! Сповіщення надіслано у дзвоник.",
   "ds_self_sign_btn": "Підписати самостійно зараз",
   "onboarding_btn_skip_hint": "Пропустити налаштування та використати рекомендовані параметри",
-  "onboarding_btn_skip_finish": "Пропустити й завершити"
+  "onboarding_btn_skip_finish": "Пропустити й завершити",
+  "pdf_quick_view": "Відкрити у швидкому перегляді",
+  "pdfcraft_unsaved_desc": "У цьому PDF є незбережені зміни. Натисніть Ctrl+S у PDFCraft, щоб зберегти, або закрийте без збереження.",
+  "close_without_saving": "Закрити без збереження"
 }

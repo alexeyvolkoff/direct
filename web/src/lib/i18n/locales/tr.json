@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "Şimdi kendim imzala",
   "onboarding_btn_skip_hint": "Kurulumu atla ve önerilen varsayılanları kullan",
-  "onboarding_btn_skip_finish": "Atla ve Bitir"
+  "onboarding_btn_skip_finish": "Atla ve Bitir",
+  "pdf_quick_view": "Hızlı Görüntüleyicide Aç",
+  "pdfcraft_unsaved_desc": "Bu PDF dosyasında kaydedilmemiş değişiklikler var. Kaydetmek için PDFCraft içinde Ctrl+S tuşlarına basın veya kaydetmeden kapatın.",
+  "close_without_saving": "Kaydetmeden kapat"
 }

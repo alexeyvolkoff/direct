@@ -2409,5 +2409,8 @@
   "team_share_granted": "Shared with team! Bell notifications sent.",
   "ds_self_sign_btn": "همین حالا خودم امضا کنم",
   "onboarding_btn_skip_hint": "رد کردن تنظیمات و استفاده از پیش‌فرض‌های پیشنهادی",
-  "onboarding_btn_skip_finish": "رد شدن و پایان"
+  "onboarding_btn_skip_finish": "رد شدن و پایان",
+  "pdf_quick_view": "باز کردن در نمایشگر سریع",
+  "pdfcraft_unsaved_desc": "تغییرات ذخیره‌نشده‌ای در این PDF وجود دارد. برای ذخیره Ctrl+S را در PDFCraft بزنید یا بدون ذخیره ببندید.",
+  "close_without_saving": "بستن بدون ذخیره"
 }
