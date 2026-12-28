@@ -3632,13 +3632,9 @@ async def unload_strata_models() -> bool:
     return await openai_compat.unload_strata_async(base_url, cfg.get("api_key") or STRATA_API_KEY)
 
 
-async def unload_ollama_models() -> list[str]:
-    """Immediately evicts any GPU-loaded Ollama models (keep_alive=0) AND any loaded PolyStrata/Strata
-    model from VRAM before heavy GPU tasks (FreeVideo/ZIT/Krea2).
-    Leaves CPU-only models (size_vram == 0, e.g. direct-intent-router) warm in RAM."""
+async def _unload_gpu_ollama_only() -> list[str]:
+    """Evicts GPU-loaded Ollama models (size_vram > 0, e.g. direct-director) without touching PolyStrata or CPU-only models."""
     unloaded: list[str] = []
-    if await unload_strata_models():
-        unloaded.append("strata")
     if not OLLAMA_URL:
         return unloaded
     try:
@@ -3649,9 +3645,7 @@ async def unload_ollama_models() -> list[str]:
                 ps_data = await resp.json()
             for m in (ps_data.get("models") or []):
                 m_name = str(m.get("name") or "").strip()
-                if not m_name:
-                    continue
-                if int(m.get("size_vram") or 0) <= 0:
+                if not m_name or int(m.get("size_vram") or 0) <= 0:
                     continue
                 try:
                     async with session.post(
@@ -3663,10 +3657,28 @@ async def unload_ollama_models() -> list[str]:
                 except Exception as exc:
                     logging.warning(f"[VRAM] Failed to unload Ollama model {m_name}: {exc}")
     except Exception as exc:
-        logging.debug(f"[VRAM] unload_ollama_models skipped: {exc}")
+        logging.debug(f"[VRAM] _unload_gpu_ollama_only skipped: {exc}")
     if unloaded:
         logging.info(f"[VRAM] Unloaded Ollama models from VRAM: {unloaded}")
     return unloaded
+
+
+async def unload_ollama_models() -> list[str]:
+    """Immediately evicts any GPU-loaded Ollama models (keep_alive=0) AND any loaded PolyStrata/Strata
+    model from VRAM before heavy GPU tasks (FreeVideo/ZIT/Krea2).
+    Leaves CPU-only models (size_vram == 0, e.g. direct-intent-router) warm in RAM."""
+    unloaded: list[str] = []
+    if await unload_strata_models():
+        unloaded.append("strata")
+    unloaded.extend(await _unload_gpu_ollama_only())
+    return unloaded
+
+
+async def _evict_vram_for_strata() -> bool:
+    """Frees idle ComfyUI AND GPU-resident Ollama models (e.g. direct-director) before PolyStrata loads."""
+    freed_comfy = await unload_comfy_models()
+    freed_ollama = await _unload_gpu_ollama_only()
+    return bool(freed_comfy or freed_ollama)
 
 
 async def unload_comfy_models() -> bool:
@@ -12335,7 +12347,7 @@ async def llm_request_stream(payload: dict, headers: dict = None):
         SETTINGS,
     )
     if eff_backend == "openai":
-        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key, before_switch=unload_comfy_models)
+        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key, before_switch=_evict_vram_for_strata)
         logging.debug(f"[LLM:Strata/OpenAI] stream -> {eff_url}/v1/chat/completions (model={eff_model})")
         async for chunk in openai_compat.openai_chat_stream(
             base_url=eff_url,
@@ -12416,7 +12428,7 @@ async def llm_request(payload: dict, headers: dict = None):
         SETTINGS,
     )
     if eff_backend == "openai":
-        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key, before_switch=unload_comfy_models)
+        await openai_compat.ensure_strata_model_loaded_async(eff_url, eff_model, eff_key, before_switch=_evict_vram_for_strata)
         logging.debug(f"[LLM:Strata/OpenAI] request -> {eff_url}/v1/chat/completions (model={eff_model})")
         return await openai_compat.openai_chat_request(
             base_url=eff_url,
@@ -17098,10 +17110,16 @@ def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -
         # Native flat 4-key MiniMax-H3 JSON schema -> deterministically assemble 3-field H3 prompt
         imd = parsed.get("integrated_multimodal_description")
         if isinstance(imd, str) and imd.strip():
+            imd_clean = re.sub(
+                r"^(?:\[Shot\s*1\]\s*)?integrated_multimodal_description\s*:\s*",
+                "",
+                imd.strip(),
+                flags=re.IGNORECASE,
+            ).strip()
             snd = str(parsed.get("overall_soundscape") or "N/A").strip() or "N/A"
             mus = str(parsed.get("non_diegetic_music") or "N/A").strip() or "N/A"
             assembled = (
-                f"integrated_multimodal_description: {imd.strip()}\n"
+                f"integrated_multimodal_description: {imd_clean}\n"
                 f"overall_soundscape: {snd}\n"
                 f"non_diegetic_music: {mus}"
             )
@@ -17177,9 +17195,17 @@ async def _call_specialized_director_ollama(
     current_prompt: str,
     instruction: str,
 ) -> str | None:
-    """Invokes our fine-tuned Qwen3-8B `direct-director` model directly via Ollama with 60s keep_alive."""
+    """Invokes our fine-tuned Qwen3-8B `direct-director` model directly via Ollama with 45s keep_alive.
+    Ensures PolyStrata / idle ComfyUI are evicted first on 12 GB GPUs so Qwen3-8B runs 100% on GPU."""
     if not OLLAMA_URL or not model_name:
         return None
+    try:
+        free_mb = await asyncio.to_thread(_get_free_vram_mb_sync)
+        if free_mb >= 0 and free_mb < 6500:
+            await unload_strata_models()
+            await _ensure_vram_for_ollama(model_name)
+    except Exception as exc:
+        logging.debug(f"[Director:Qwen3] VRAM pre-check skipped: {exc}")
     user_block = (
         f"ENGINE: {engine} | MODE: {art_mode} | LANG: {reply_lang}\n"
         f"CONTEXT: {context_summary or 'none'}\n"
@@ -17194,7 +17220,7 @@ async def _call_specialized_director_ollama(
         ],
         "stream": False,
         "think": False,
-        "keep_alive": "60s",
+        "keep_alive": "45s",
         "options": {
             "temperature": 0.58 if engine == "minimax_h3" else 0.65,
             "top_p": 0.90,
