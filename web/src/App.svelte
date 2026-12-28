@@ -442,7 +442,7 @@
   function openDirectSignForFile(fileObj, targetDev = null) {
     if (!fileObj) return;
     let url = fileObj.url || "";
-    const dev = targetDev || shareTargetDevice || chatTargetDevice || activeDevice;
+    const dev = targetDev || fileObj.activeDevice || shareTargetDevice || chatTargetDevice || activeDevice;
     let cleanPath = String(fileObj.path || fileObj.id || fileObj.name || "");
     if (dev && dev.linkId && cleanPath.startsWith(`/${dev.linkId}/`)) {
       cleanPath = cleanPath.slice(dev.linkId.length + 2);
@@ -455,6 +455,7 @@
       envelopeId: "",
       signerToken: "",
       nodeLinkId: (dev && dev.linkId) || "",
+      deviceDrive: (dev && dev.drive) || null,
     };
   }
   let showShareStoryModal = false;
@@ -6988,26 +6989,17 @@ async function blobToBase64(blob) {
             isGalleryLoading = false;
         }
       } else if (mime === "application/pdf" || ext === "pdf") {
-        (async () => {
-          let pdfUrl = p2pUrl;
-          try {
-            const aiDev = device || chatTargetDevice || defaultChatTarget();
-            const drv = getHttpDriveForDevice(aiDev);
-            if (drv) {
-              const reqPath = realId || file.path || file.name || fileName;
-              const kbRes = await drv.fetch("/api/device_memory_file?path=" + encodeURIComponent(reqPath));
-              if (kbRes.ok) {
-                const blob = await kbRes.blob();
-                pdfUrl = URL.createObjectURL(blob);
-              }
-            }
-          } catch (_) {}
-          openViewerFile({
-            url: pdfUrl,
-            type: "pdf",
-            name: fileName
-          });
-        })();
+        const aiDev = (!device?.local && device) || chatTargetDevice || defaultChatTarget();
+        openViewerFile({
+          id: file.id || realId,
+          url: p2pUrl,
+          path: realId || file.path || file.name || fileName,
+          fileSize: file.size || 0,
+          activeDevice: device,
+          fallbackHttpDrive: aiDev && !aiDev.local ? getHttpDriveForDevice(aiDev) : null,
+          type: "pdf",
+          name: fileName
+        });
       } else if (mime.startsWith("video/") || ["mp4", "webm", "mkv", "avi", "mov"].includes(ext)) {
         if (shouldEnforceSensitiveLock) {
           const clickedVidSens = await checkSingleFileSensitive(file, devPrefix, cleanRealId);
@@ -8352,6 +8344,7 @@ async function blobToBase64(blob) {
           envelopeId={directSignState.envelopeId}
           signerToken={directSignState.signerToken}
           nodeLinkId={directSignState.nodeLinkId || ""}
+          deviceDrive={directSignState.deviceDrive || null}
           httpDrive={directSignState.nodeLinkId ? getHttpDriveForDevice({ linkId: directSignState.nodeLinkId }) : (chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive)}
           omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
           ownerName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || "Direct Team"}
@@ -8613,10 +8606,14 @@ async function blobToBase64(blob) {
           <div class="viewer-body">
             {#if viewerFile.type === 'pdf'}
               <PdfViewer 
-                url={viewerFile.url} 
+                url={viewerFile.url}
+                deviceDrive={viewerFile.activeDevice?.drive || null}
+                filePath={viewerFile.path || ''}
+                fileSize={viewerFile.fileSize || 0}
+                fallbackHttpDrive={viewerFile.fallbackHttpDrive || null}
                 on:close={closeViewer} 
                 on:share={() => openShareModal(viewerFile)} 
-                on:sign={() => openDirectSignForFile(viewerFile)}
+                on:sign={(e) => openDirectSignForFile({ ...viewerFile, url: (e.detail && e.detail.blobUrl) || viewerFile.url }, viewerFile.activeDevice)}
                 on:toggleFullscreen={() => {
                   if (!document.fullscreenElement && !document.webkitFullscreenElement) {
                     if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});

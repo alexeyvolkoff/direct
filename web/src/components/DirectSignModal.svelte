@@ -13,6 +13,7 @@
   export let envelopeId = "";
   export let signerToken = "";
   export let nodeLinkId = "";
+  export let deviceDrive = null;
   export let httpDrive = null;
   export let omdKey = "";
   export let ownerName = "";
@@ -205,16 +206,37 @@
           signers = [{ id: "s_ext_1", name: "Client / Signer 1", email: "", did: "", is_external: true }];
           activeSignerId = "s_ext_1";
         }
-        let pdfRes = null;
-        if (fileUrl) {
-          pdfRes = await fetch(fileUrl);
-        } else if (filePath) {
-          pdfRes = await apiFetch("/api/device_memory_file?path=" + encodeURIComponent(filePath));
+        let buf = null;
+        // 1. Fast path: already-fetched blob: URL from PdfViewer
+        if (!buf && fileUrl && fileUrl.startsWith("blob:")) {
+          const r = await fetch(fileUrl);
+          if (r.ok) buf = new Uint8Array(await r.arrayBuffer());
         }
-        if (!pdfRes || !pdfRes.ok) {
-          throw new Error(fileUrl || filePath ? `Failed loading PDF (HTTP ${pdfRes?.status || 500})` : "No PDF file URL provided");
+        // 2. Direct deviceDrive read (LocalDrive / OPFS / WebRTC C++ Node)
+        if (!buf && deviceDrive && typeof deviceDrive.getFileContent === "function" && filePath) {
+          try {
+            const b = await deviceDrive.getFileContent(filePath, 0);
+            if (b && b.size > 0) buf = new Uint8Array(await b.arrayBuffer());
+          } catch (_) {}
         }
-        const buf = new Uint8Array(await pdfRes.arrayBuffer());
+        // 3. Service Worker / HTTP fileUrl
+        if (!buf && fileUrl) {
+          try {
+            const r = await fetch(fileUrl);
+            const ct = (r.headers.get("content-type") || "").toLowerCase();
+            if (r.ok && !ct.includes("text/html")) buf = new Uint8Array(await r.arrayBuffer());
+          } catch (_) {}
+        }
+        // 4. AI node /api/device_memory_file fallback
+        if (!buf && filePath) {
+          try {
+            const r = await apiFetch("/api/device_memory_file?path=" + encodeURIComponent(filePath));
+            if (r && r.ok) buf = new Uint8Array(await r.arrayBuffer());
+          } catch (_) {}
+        }
+        if (!buf || buf.length === 0) {
+          throw new Error("Failed loading PDF document from node");
+        }
         loading = false;
         await tick();
         await loadPdfBytesIntoViewer(buf);
