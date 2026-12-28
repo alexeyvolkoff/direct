@@ -300,14 +300,26 @@
   }
   let pendingSavedDirectorOpen = false;
   let activeVideoModalItem = null;
+  let serverStudioEnabledFlag = false;
 
-  $: hasDidStudio = Boolean($profileStore && $profileStore.studio) || Boolean(isPrivateMode);
-  $: canShowStudioTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed);
-  $: canShowVideoTab = Boolean(hasDidStudio && kreaSupported && kreaAllowed && videoAllowed);
+  $: hasDidStudio = Boolean(serverStudioEnabledFlag || ($profileStore && $profileStore.studio) || isPrivateMode);
+  $: effectiveKreaSupported = Boolean(kreaSupported || (statusLoadedOnce && kreaAllowed && serverStudioEnabledFlag));
+  $: canShowStudioTab = Boolean(hasDidStudio && effectiveKreaSupported && kreaAllowed);
+  $: canShowVideoTab = Boolean(hasDidStudio && effectiveKreaSupported && kreaAllowed && videoAllowed);
   $: canShowTurboTab = Boolean(isPrivateMode || studioTier === "owner");
   $: isNodeOwner = Boolean(isPrivateMode && !isPublicAiNode);
   $: canShowDirectorStoryboard = Boolean(hasDidStudio && directorAllowed);
   $: canShowDirector = true;
+
+  $: if (
+    statusLoadedOnce &&
+    canShowStudioTab &&
+    studioTier === "guest_trial" &&
+    isSdxlModel(sliders.base_model) &&
+    !userPickedEngineMode
+  ) {
+    setBaseModel(lastDitModel || "realism", true);
+  }
 
   $: if (!canShowDirectorStoryboard && directorTab === "storyboard") {
     directorTab = "prompt";
@@ -1496,7 +1508,7 @@
       saveLocalSliders(sliders);
       return;
     }
-    if (requiresCloud && !force && (!kreaSupported || (statusLoadedOnce && !cloudPermitted))) {
+    if (requiresCloud && !force && (!effectiveKreaSupported || (statusLoadedOnce && !cloudPermitted))) {
       generationError = "";
       if (!isSdxlModel(sliders.base_model)) {
         sliders.base_model = lastSdxlModel || "sdxl_realistic";
@@ -2523,10 +2535,13 @@
 
   function applyShowcaseCard(card, autoGenerate = false) {
     if (!card) return;
+    if (canShowStudioTab && studioTier === "guest_trial" && isSdxlModel(sliders.base_model)) {
+      setBaseModel(lastDitModel || "realism", true);
+    }
     pushPromptUndo(promptText);
     promptText = card.prompt;
-    if (card.aspect && typeof setAspectRatio === "function") {
-      try { setAspectRatio(card.aspect); } catch (_) {}
+    if (card.aspect && typeof setAspect === "function") {
+      try { setAspect(card.aspect); } catch (_) {}
     }
     tick().then(() => {
       resizeTextarea();
@@ -2537,6 +2552,9 @@
   }
 
   function applyShotBuilder(autoGenerate = false) {
+    if (canShowStudioTab && studioTier === "guest_trial" && isSdxlModel(sliders.base_model)) {
+      setBaseModel(lastDitModel || "realism", true);
+    }
     pushPromptUndo(promptText);
     promptText = buildShotBuilderPrompt();
     showShotBuilderDrawer = false;
@@ -5547,7 +5565,7 @@
 
     generationError = "";
     const cloudPermitted = isVideoGen ? canShowVideoTab : canShowStudioTab;
-    if (!isSdxlModel(effectiveBaseModel) && (!kreaSupported || (statusLoadedOnce && !cloudPermitted))) {
+    if (!isSdxlModel(effectiveBaseModel) && (!effectiveKreaSupported || (statusLoadedOnce && !cloudPermitted))) {
       if (sdxlSupported !== false) {
         setBaseModel(lastSdxlModel || "sdxl_realistic", true);
       }
@@ -8843,6 +8861,7 @@
             (kreaAllowed && data.tier && data.tier !== "guest" && data.tier !== "standard")
           )
         );
+        serverStudioEnabledFlag = serverStudioEnabled;
         directorAllowed = (data && typeof data.director_allowed === "boolean")
           ? data.director_allowed
           : Boolean(serverStudioEnabled || isPrivateMode);
@@ -8872,7 +8891,7 @@
           isGpuWarm = false;
         }
 
-        const effectiveStudio = Boolean((serverStudioEnabled || isPrivateMode) && kreaSupported && kreaAllowed);
+        const effectiveStudio = Boolean((serverStudioEnabled || isPrivateMode) && (kreaSupported || (kreaAllowed && serverStudioEnabled)) && kreaAllowed);
         const effectiveVideo = Boolean(effectiveStudio && videoAllowed);
         const effectiveTurbo = Boolean(isPrivateMode || studioTier === "owner");
         if (!effectiveStudio) {
@@ -8965,7 +8984,7 @@
       {/if}
 
       <div class="header-mode-toggle-group">
-        {#if sdxlSupported !== false && (canShowTurboTab || canShowStudioTab || canShowVideoTab)}
+        {#if canShowTurboTab || canShowStudioTab || canShowVideoTab}
           {#if isMobile}
             <button
               type="button"
@@ -8983,6 +9002,7 @@
             </button>
           {:else}
           <div class="header-mode-toggle" role="tablist" aria-label={$_("studio_mode_aria", {}, "Generation mode")}>
+            {#if sdxlSupported !== false}
             <button
               type="button"
               role="tab"
@@ -8995,6 +9015,7 @@
               <span class="mode-icon">⚡</span>
               <span class="mode-toggle-label">{$_("studio_mode_express", {}, "Express")}</span>
             </button>
+            {/if}
             {#if canShowTurboTab}
               <button
                 type="button"
@@ -15623,12 +15644,12 @@
   /* ===== STUDIO WELCOME SHOWCASE CAROUSEL & 3-CLICK SHOT BUILDER ===== */
   .studio-welcome-stage {
     max-width: 960px;
-    padding: 10px 16px 22px;
+    padding: 6px 16px 14px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
   }
 
   .welcome-stage-head {
@@ -15637,15 +15658,15 @@
   }
 
   .welcome-stage-head h3 {
-    margin: 6px 0 6px;
-    font-size: 21px;
+    margin: 4px 0 4px;
+    font-size: 19px;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
 
   .welcome-stage-head p {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 13px;
     color: #a99bb8;
   }
 
@@ -15653,14 +15674,14 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 12px;
+    padding: 3px 11px;
     border-radius: 999px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(139, 92, 246, 0.22));
     border: 1px solid rgba(52, 211, 153, 0.45);
     color: #a7f3d0;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
   }
 
   .studio-showcase-fan {
@@ -15668,16 +15689,16 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 8px 8px 10px;
+    padding: 4px 8px 6px;
     position: relative;
   }
 
   .studio-showcase-card {
     position: relative;
-    flex: 0 0 162px;
-    width: 162px;
+    flex: 0 0 144px;
+    width: 144px;
     aspect-ratio: 3 / 4;
-    margin: 0 -14px;
+    margin: 0 -13px;
     border-radius: 16px;
     overflow: hidden;
     border: 1.5px solid rgba(196, 184, 219, 0.22);

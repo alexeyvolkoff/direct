@@ -21,6 +21,9 @@ let activePersistentIdentity = null;
  */
 export function setDidStudioEnabled(enabled) {
   const next = Boolean(enabled);
+  if (typeof window !== "undefined") {
+    window.__omdStudioEntitlement = next;
+  }
   profileStore.update((p) => (p && Boolean(p.studio) === next ? p : { ...p, studio: next }));
   if (activePersistentIdentity && activePersistentIdentity.mainPub) {
     if (Boolean(activePersistentIdentity.profile?.studio) !== next) {

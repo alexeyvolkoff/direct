@@ -1847,7 +1847,11 @@
       online: true,
       deviceCount: filesData.filter(f => f.isDevice).length,
       omd_key: getStoredOmdKey() || "",
-      studio: Boolean(currentProfileData.studio || identity?.profile?.studio),
+      studio: Boolean(
+        currentProfileData.studio ||
+        identity?.profile?.studio ||
+        (typeof window !== "undefined" && window.__omdStudioEntitlement === true)
+      ),
     });
   }
 
