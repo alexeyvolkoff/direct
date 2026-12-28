@@ -2413,5 +2413,7 @@
   "team_new_group_btn": "Group",
   "team_member_added": "Team member added!",
   "team_share_granted": "Shared with team! Bell notifications sent.",
-  "ds_self_sign_btn": "Sign Myself Now"
+  "ds_self_sign_btn": "Sign Myself Now",
+  "onboarding_btn_skip_hint": "Skip setup and use recommended defaults",
+  "onboarding_btn_skip_finish": "Skip & Finish"
 }

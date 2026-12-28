@@ -552,8 +552,29 @@
     }
   }
 
+  function completeOnboardingSilently() {
+    const userKey = identityDid || identity?.profile?.user || identity?.profile?.name || "default";
+    const defaultPath = isNativeStorageAvailable() ? "/Documents/Data" : DEFAULT_STORAGE_PATH;
+    try {
+      persistStoragePath(defaultPath, identity).catch(() => {});
+    } catch (_) {}
+    try {
+      setAiNodeChoice(AI_NODE_MODE_AUTO);
+      acceptPublicAiAgreement();
+    } catch (_) {}
+    try {
+      localStorage.setItem("omd_onboarded_" + userKey, "true");
+      localStorage.setItem("omd_onboarding_completed", "true");
+    } catch (_) {}
+    showOnboardingModal = false;
+  }
+
   function checkTriggerOnboarding() {
-    if (typeof window === "undefined" || isSharedRoute) return;
+    if (typeof window === "undefined" || isSharedRoute || directSignState) return;
+    if (appMode === APP_MODE_IMAGINE || appMode === APP_MODE_BOOTH) {
+      completeOnboardingSilently();
+      return;
+    }
     const userKey = identityDid || identity?.profile?.user || identity?.profile?.name || "default";
     const onboardFlag = userKey !== "default"
       ? localStorage.getItem("omd_onboarded_" + userKey)
@@ -9114,8 +9135,16 @@ async function blobToBase64(blob) {
               <button class="btn btn-outline-secondary w-100" on:click={() => { navigator.clipboard.writeText(identityDid); showToast($_("copied", {}, "Copied to clipboard")); }}>
                 {$_("copy_did", {}, "Copy DID")}
               </button>
-              <button class="btn {keyfileSavedOnce ? 'btn-primary' : 'btn-outline-secondary'} w-100" on:click={() => { loginMode = 'select'; showOnboardingModal = true; }}>
-                {$_("continue_to_setup", {}, "Continue to setup →")}
+              <button class="btn {keyfileSavedOnce ? 'btn-primary' : 'btn-outline-secondary'} w-100" on:click={() => {
+                loginMode = 'select';
+                if (appMode === APP_MODE_IMAGINE || appMode === APP_MODE_BOOTH) {
+                  completeOnboardingSilently();
+                  if (appMode === APP_MODE_IMAGINE) openChatsApp("creations");
+                } else {
+                  showOnboardingModal = true;
+                }
+              }}>
+                {appMode === APP_MODE_IMAGINE ? $_("onboarding_btn_open_workspace", {}, "Start creating →") : $_("continue_to_setup", {}, "Continue to setup →")}
               </button>
             </div>
           {/if}

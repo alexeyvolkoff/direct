@@ -2407,5 +2407,7 @@
   "team_new_group_btn": "Group",
   "team_member_added": "Team member added!",
   "team_share_granted": "Shared with team! Bell notifications sent.",
-  "ds_self_sign_btn": "חתום בעצמי עכשיו"
+  "ds_self_sign_btn": "חתום בעצמי עכשיו",
+  "onboarding_btn_skip_hint": "דלג על ההגדרה והשתמש בברירות המחדל המומלצות",
+  "onboarding_btn_skip_finish": "דלג וסיים"
 }

@@ -2407,5 +2407,7 @@
   "team_new_group_btn": "Group",
   "team_member_added": "Team member added!",
   "team_share_granted": "Shared with team! Bell notifications sent.",
-  "ds_self_sign_btn": "Podpisz samodzielnie teraz"
+  "ds_self_sign_btn": "Podpisz samodzielnie teraz",
+  "onboarding_btn_skip_hint": "Pomiń konfigurację i użyj zalecanych ustawień",
+  "onboarding_btn_skip_finish": "Pomiń i zakończ"
 }

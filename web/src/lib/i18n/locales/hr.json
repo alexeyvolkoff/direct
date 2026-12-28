@@ -2407,5 +2407,7 @@
   "team_new_group_btn": "Group",
   "team_member_added": "Team member added!",
   "team_share_granted": "Shared with team! Bell notifications sent.",
-  "ds_self_sign_btn": "Potpiši sam sada"
+  "ds_self_sign_btn": "Potpiši sam sada",
+  "onboarding_btn_skip_hint": "Preskoči postavljanje i koristi preporučene zadane postavke",
+  "onboarding_btn_skip_finish": "Preskoči i završi"
 }

@@ -1298,7 +1298,7 @@
   "onboarding_btn_finishing": "Чување...",
   "onboarding_btn_next": "Dalje",
   "onboarding_btn_open_workspace": "Отвори радни простор",
-  "onboarding_btn_skip": "Preskoči",
+  "onboarding_btn_skip": "Прескочи",
   "onboarding_btn_start_chat": "Започни разговор у AI Assistant",
   "onboarding_btn_start_files": "Отвори Disk Direct датотеке",
   "onboarding_congrats_subtitle": "Ваш лични децентрализовани радни простор је успешно конфигурисан.",
@@ -2407,5 +2407,7 @@
   "team_new_group_btn": "Group",
   "team_member_added": "Team member added!",
   "team_share_granted": "Shared with team! Bell notifications sent.",
-  "ds_self_sign_btn": "Потпиши сам сада"
+  "ds_self_sign_btn": "Потпиши сам сада",
+  "onboarding_btn_skip_hint": "Прескочи подешавање и користи препоручене подразумеване вредности",
+  "onboarding_btn_skip_finish": "Прескочи и заврши"
 }

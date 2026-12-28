@@ -795,6 +795,25 @@
     closeModal();
   }
 
+  async function skipWithDefaults() {
+    if (savingNode) return;
+    savingNode = true;
+    try {
+      const chosenPath = isNativeStorageAvailable() ? "/Documents/Data" : DEFAULT_STORAGE_PATH;
+      await persistStoragePath(chosenPath, identity).catch(() => {});
+      setAiNodeChoice(AI_NODE_MODE_AUTO);
+      acceptPublicAiAgreement();
+      const key = "omd_onboarded_" + (identity?.did || $profileStore?.user || identity?.profile?.user || "default");
+      try {
+        localStorage.setItem(key, "true");
+        localStorage.setItem("omd_onboarding_completed", "true");
+      } catch (_) {}
+    } finally {
+      savingNode = false;
+      closeModal();
+    }
+  }
+
   function closeModal() {
     if (animFrameId) cancelAnimationFrame(animFrameId);
     isOpen = false;
@@ -842,7 +861,19 @@
             </div>
           </div>
 
-          <!-- Language Selector (top right of modal) -->
+          <!-- Skip & Language Selector (top right of modal) -->
+          <div class="onboard-stepper-actions">
+            {#if currentStep < 5}
+              <button
+                type="button"
+                class="onboard-skip-btn"
+                disabled={savingNode}
+                on:click={skipWithDefaults}
+                title={$_("onboarding_btn_skip_hint", {}, "Skip setup and use recommended defaults")}
+              >
+                {$_("onboarding_btn_skip", {}, "Skip")} →
+              </button>
+            {/if}
           <div class="onboard-lang-select-wrap">
             <div class="onboard-lang-display" title={$_("language", {}, "Language")}>
               <svg class="onboard-lang-globe" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -869,6 +900,7 @@
                 <option value={lang.code}>{lang.nativeName} ({lang.shortCode || lang.code.toUpperCase()})</option>
               {/each}
             </select>
+          </div>
           </div>
         </div>
 
@@ -1452,7 +1484,7 @@
                 {#if $indexerStore.status === "running" || $indexerStore.status === "paused"}
                   <span>{$_("onboarding_index_bg_next", {}, "Продолжить в фоне")}</span>
                 {:else}
-                  <span>{$_("onboarding_btn_finish", {}, "Завершить настройку")}</span>
+                  <span>{$_("onboarding_btn_skip_finish", {}, "Пропустить и завершить")}</span>
                 {/if}
                 <span class="btn-arrow">→</span>
               </button>
@@ -1658,6 +1690,51 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .onboard-stepper-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .onboard-skip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: transparent;
+    color: #6B5E82;
+    border: 1px solid #DDD6EB;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+  }
+
+  .onboard-skip-btn:hover:not(:disabled) {
+    border-color: var(--accent, #7E22CE);
+    color: var(--accent, #7E22CE);
+    background: rgba(126, 34, 206, 0.06);
+  }
+
+  .onboard-overlay.dark .onboard-skip-btn {
+    color: #C7BBD9;
+    border-color: rgba(139, 128, 163, 0.32);
+  }
+
+  .onboard-overlay.dark .onboard-skip-btn:hover:not(:disabled) {
+    border-color: var(--accent-hover, #C084FC);
+    color: #FFFFFF;
+    background: rgba(192, 132, 252, 0.14);
+  }
+
+  .onboard-skip-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
   }
 
   /* Language Selector in Stepper */

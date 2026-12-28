@@ -1298,7 +1298,7 @@
   "onboarding_btn_finishing": "در حال ذخیره...",
   "onboarding_btn_next": "بعدی",
   "onboarding_btn_open_workspace": "باز کردن فضای کاری",
-  "onboarding_btn_skip": "رد کردن",
+  "onboarding_btn_skip": "رد شدن",
   "onboarding_btn_start_chat": "شروع گفتگو در AI Assistant",
   "onboarding_btn_start_files": "باز کردن فایل‌های Disk Direct",
   "onboarding_congrats_subtitle": "فضای کاری غیرمتمرکز شخصی شما با موفقیت پیکربندی شد.",
@@ -2407,5 +2407,7 @@
   "team_new_group_btn": "Group",
   "team_member_added": "Team member added!",
   "team_share_granted": "Shared with team! Bell notifications sent.",
-  "ds_self_sign_btn": "همین حالا خودم امضا کنم"
+  "ds_self_sign_btn": "همین حالا خودم امضا کنم",
+  "onboarding_btn_skip_hint": "رد کردن تنظیمات و استفاده از پیش‌فرض‌های پیشنهادی",
+  "onboarding_btn_skip_finish": "رد شدن و پایان"
 }

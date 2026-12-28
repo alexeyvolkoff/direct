@@ -2407,5 +2407,7 @@
   "team_new_group_btn": "Skupina",
   "team_member_added": "Član ekipe dodan!",
   "team_share_granted": "Deljeno z ekipo! Obvestila so poslana.",
-  "ds_self_sign_btn": "Podpiši sam zdaj"
+  "ds_self_sign_btn": "Podpiši sam zdaj",
+  "onboarding_btn_skip_hint": "Preskoči nastavitev in uporabi priporočene privzete vrednosti",
+  "onboarding_btn_skip_finish": "Preskoči in zaključi"
 }
