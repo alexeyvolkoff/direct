@@ -5,7 +5,7 @@
   import * as pdfjsLib from "pdfjs-dist";
   import { _ } from "../lib/i18n/index.js";
 
-  export let mode = "prepare"; // "prepare" | "sign"
+  export let mode = "prepare"; // "prepare" | "self_sign" | "sign"
   export let fileUrl = "";
   export let fileName = "document.pdf";
   export let filePath = "";
@@ -28,6 +28,7 @@
   }
 
   let loading = true;
+  let loadingMessage = "";
   let errorMsg = "";
   let busy = false;
   let statusNote = "";
@@ -36,6 +37,7 @@
   let teamStatus = null;
   let teamPaywall = null;
   let teamMembers = [];
+  let prepareFlow = "self"; // "self" (100% free local) | "team" (Team Pro multi-party / external)
 
   // PDF rendering state
   let pdfBytes = null; // Uint8Array
@@ -71,6 +73,7 @@
   let hasDrawnSig = false;
   let completedSignedUrl = "";
   let completedSha = "";
+  let savedToDrivePath = "";
 
   // Dragging placed field in prepare mode
   let draggingFieldId = "";
@@ -80,15 +83,41 @@
   const SIGNER_COLORS = ["#8b5cf6", "#10b981", "#f59e0b", "#ec4899", "#06b6d4"];
 
   function getSignerColor(sid) {
+    if (sid === "s_self") return SIGNER_COLORS[0];
     const list = mode === "sign" ? (envelope?.signers || []) : signers;
     const idx = Math.max(0, list.findIndex((s) => s.id === sid));
     return SIGNER_COLORS[idx % SIGNER_COLORS.length];
   }
 
   function getSignerName(sid) {
+    if (sid === "s_self") return ownerName || $_("ds_signer_me", {}, "Me");
     const list = mode === "sign" ? (envelope?.signers || []) : signers;
     const s = list.find((x) => x.id === sid);
     return s?.name || "Signer";
+  }
+
+  function isPdfMagic(u8) {
+    return Boolean(u8 && u8.length >= 4 && u8[0] === 0x25 && u8[1] === 0x50 && u8[2] === 0x44 && u8[3] === 0x46);
+  }
+
+  async function sha256Hex(bytes) {
+    try {
+      if (typeof crypto !== "undefined" && crypto.subtle) {
+        const hashBuf = await crypto.subtle.digest("SHA-256", bytes);
+        return Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch (_) {}
+    return "";
+  }
+
+  function buildSignedTargetPath(origPath, origName) {
+    let raw = String(origPath || origName || "document.pdf").trim();
+    if (!raw) raw = "document.pdf";
+    if (raw.startsWith("~/")) raw = "/" + raw.slice(2);
+    else if (!raw.startsWith("/")) raw = "/" + raw;
+    if (/_signed\.pdf$/i.test(raw)) return raw;
+    if (/\.[^/.]+$/.test(raw)) return raw.replace(/\.[^/.]+$/, "_signed.pdf");
+    return raw + "_signed.pdf";
   }
 
   function apiFetch(path, opts = {}) {
@@ -185,18 +214,16 @@
         await tick();
         await loadPdfBytesIntoViewer(buf);
       } else {
-        // Prepare mode: load team status & PDF from viewer URL
+        // Prepare mode: Self-Sign is 100% FREE & local for everyone.
+        // Fetch Team Pro status in background (never block opening DirectSign).
         const tRes = await apiFetch("/team/status?lang=" + encodeURIComponent(navigator.language || "en")).catch(() => null);
         if (tRes && tRes.ok) {
           teamStatus = await tRes.json();
           teamMembers = Array.isArray(teamStatus?.members) ? teamStatus.members : [];
           teamPaywall = !teamStatus?.active && !isMobileApp ? (teamStatus?.paywall || null) : null;
         }
-        if (teamPaywall) {
-          loading = false;
-          return;
-        }
-        // Seed default signer (first team member or external guest placeholder)
+        prepareFlow = "self";
+        // Seed default signer for Team / Send to Others tab
         if (teamMembers.length > 0) {
           const m0 = teamMembers[0];
           signers = [{ id: `s_${m0.id}`, name: m0.name, email: m0.email || "", did: m0.did || "", is_external: !m0.did }];
@@ -206,7 +233,7 @@
           activeSignerId = "s_ext_1";
         }
         let buf = null;
-        // 1. Fast path: already-fetched blob: URL from PdfViewer
+        // 1. Fast path: already-fetched blob: URL from PdfViewer / PdfCraftEditor
         if (!buf && fileUrl && fileUrl.startsWith("blob:")) {
           const r = await fetch(fileUrl);
           if (r.ok) buf = new Uint8Array(await r.arrayBuffer());
@@ -234,9 +261,34 @@
           } catch (_) {}
         }
         if (!buf || buf.length === 0) {
-          throw new Error("Failed loading PDF document from node");
+          throw new Error("Failed loading document from node");
+        }
+        // 5. If this is a supported Office/Craft document (not yet a PDF), convert to PDF via node Craft CLI
+        if (!isPdfMagic(buf)) {
+          loadingMessage = $_("ds_converting_pdf", {}, "Converting document to PDF...");
+          const convRes = await apiFetch("/api/craft/to-pdf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              filename: fileName,
+              content_base64: uint8ToBase64(buf),
+            }),
+          });
+          if (!convRes || !convRes.ok) {
+            let det = `HTTP ${convRes?.status || 500}`;
+            try { det = (await convRes.json())?.detail || det; } catch (_) {}
+            throw new Error(det);
+          }
+          buf = new Uint8Array(await convRes.arrayBuffer());
+          if (!isPdfMagic(buf)) {
+            throw new Error("Converted output is not a valid PDF");
+          }
+          if (!/\.pdf$/i.test(fileName)) {
+            fileName = fileName.replace(/\.[^/.]+$/, "") + ".pdf";
+          }
         }
         loading = false;
+        loadingMessage = "";
         await tick();
         await loadPdfBytesIntoViewer(buf);
       }
@@ -283,6 +335,7 @@
 
   function handlePageClick(e) {
     if (mode !== "prepare" || !pageCanvasEl || createdEnvelope) return;
+    if (prepareFlow === "team" && !teamStatus?.active) return;
     if (e.target.closest(".ds-field-box")) return;
     const rect = pageCanvasEl.getBoundingClientRect();
     const rx = ((e.clientX - rect.left) / rect.width) * 100;
@@ -294,6 +347,10 @@
       { w: 22, h: 4.5 };
     const xPct = Math.max(1, Math.min(98 - dims.w, rx - dims.w / 2));
     const yPct = Math.max(1, Math.min(98 - dims.h, ry - dims.h / 2));
+    const assignedSignerId =
+      prepareFlow === "self"
+        ? "s_self"
+        : (activeSignerId || signers[0]?.id || "s_ext_1");
     fields = [
       ...fields,
       {
@@ -304,7 +361,7 @@
         y_pct: Number(yPct.toFixed(2)),
         w_pct: dims.w,
         h_pct: dims.h,
-        signer_id: activeSignerId || signers[0]?.id || "s_ext_1",
+        signer_id: assignedSignerId,
         label: activeTool === "signature" ? "Signature" : activeTool === "date" ? "Date" : activeTool === "checkbox" ? "Check" : "Name / Text",
       },
     ];
@@ -342,8 +399,40 @@
     fields = fields.filter((f) => f.id !== fid);
   }
 
-  async function sendEnvelope(selfSign = false) {
+  function startSelfSignLocal() {
     if (busy || !pdfBytes) return;
+    if (fields.length === 0) {
+      errorMsg = $_("ds_err_place_field", {}, "Click on the PDF to place at least one signature or date field.");
+      return;
+    }
+    errorMsg = "";
+    statusNote = "";
+    savedToDrivePath = "";
+    completedSignedUrl = "";
+    completedSha = "";
+    activeSigner = {
+      id: "s_self",
+      name: ownerName || $_("ds_signer_me", {}, "Me"),
+    };
+    signerDisplayName = ownerName || "";
+    sigTypedName = signerDisplayName;
+    fields = fields.map((f) => ({ ...f, signer_id: "s_self" }));
+    const todayIso = new Date().toISOString().slice(0, 10);
+    for (const f of fields) {
+      if (f.type === "date" && !fieldValues[f.id]) {
+        fieldValues[f.id] = todayIso;
+      }
+    }
+    fieldValues = { ...fieldValues };
+    mode = "self_sign";
+  }
+
+  async function sendEnvelope() {
+    if (busy || !pdfBytes) return;
+    if (!teamStatus?.active) {
+      prepareFlow = "team";
+      return;
+    }
     if (fields.length === 0) {
       errorMsg = $_("ds_err_place_field", {}, "Click on the PDF to place at least one signature or date field.");
       return;
@@ -352,24 +441,13 @@
     errorMsg = "";
     try {
       const effectiveNodeId = (httpDrive && httpDrive.targetLinkId) || nodeLinkId || "";
-      let reqSigners;
-      let reqFields;
-      if (selfSign) {
-        const selfSigner = {
-          id: "s_self",
-          name: ownerName || "Direct User",
-          email: "",
-          did: callerDid || "",
-          is_external: false,
-        };
-        reqSigners = [selfSigner];
-        reqFields = fields.map((f) => ({ ...f, signer_id: "s_self" }));
-      } else {
-        const usedIds = new Set(fields.map((f) => f.signer_id));
-        const activeSigners = signers.filter((s) => usedIds.has(s.id));
-        reqSigners = activeSigners.length > 0 ? activeSigners : signers;
-        reqFields = fields;
-      }
+      const fallbackSignerId = activeSignerId || signers[0]?.id || "s_ext_1";
+      const normalizedFields = fields.map((f) =>
+        f.signer_id === "s_self" ? { ...f, signer_id: fallbackSignerId } : f
+      );
+      const usedIds = new Set(normalizedFields.map((f) => f.signer_id));
+      const activeSigners = signers.filter((s) => usedIds.has(s.id));
+      const reqSigners = activeSigners.length > 0 ? activeSigners : signers;
       const res = await apiFetch("/sign/envelopes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -380,7 +458,7 @@
           node_link_id: effectiveNodeId,
           pdf_base64: uint8ToBase64(pdfBytes),
           signers: reqSigners,
-          fields: reqFields,
+          fields: normalizedFields,
         }),
       });
       if (!res || !res.ok) {
@@ -390,26 +468,7 @@
       }
       const data = await res.json();
       createdEnvelope = data.envelope;
-      if (selfSign && createdEnvelope && createdEnvelope.signers && createdEnvelope.signers[0]) {
-        envelope = createdEnvelope;
-        envelopeId = createdEnvelope.id;
-        activeSigner = createdEnvelope.signers[0];
-        signerToken = activeSigner.token || "";
-        signerDisplayName = ownerName || activeSigner.name || "";
-        sigTypedName = signerDisplayName;
-        fields = Array.isArray(createdEnvelope.fields) ? createdEnvelope.fields : reqFields;
-        const todayIso = new Date().toISOString().slice(0, 10);
-        for (const f of fields) {
-          if (f.type === "date" && !fieldValues[f.id]) {
-            fieldValues[f.id] = todayIso;
-          }
-        }
-        fieldValues = { ...fieldValues };
-        mode = "sign";
-        statusNote = "";
-      } else {
-        statusNote = $_("ds_sent_success", {}, "Envelope created on your node! Team members were notified in their Bell Inbox; copy external links below.");
-      }
+      statusNote = $_("ds_sent_success", {}, "Envelope created on your node! Team members were notified in their Bell Inbox; copy external links below.");
     } catch (err) {
       errorMsg = err?.message || String(err);
     } finally {
@@ -495,8 +554,73 @@
     sigPadFieldId = "";
   }
 
+  async function stampPdfBytes(myFields, isLocalSelfSign) {
+    const pdfDoc = await PDFDocument.load(pdfBytes);
+    const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const helvBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const pages = pdfDoc.getPages();
+
+    for (const f of myFields) {
+      const pg = pages[(f.page || 1) - 1];
+      if (!pg) continue;
+      const { width, height } = pg.getSize();
+      const x = (f.x_pct / 100) * width;
+      const w = (f.w_pct / 100) * width;
+      const h = (f.h_pct / 100) * height;
+      // PDF origin is bottom-left; DOM overlay is top-left
+      const y = height - ((f.y_pct + f.h_pct) / 100) * height;
+      const val = fieldValues[f.id] || "";
+
+      if (f.type === "signature" && val.startsWith("data:image/png")) {
+        const pngBytes = Uint8Array.from(atob(val.split(",")[1]), (c) => c.charCodeAt(0));
+        const pngImg = await pdfDoc.embedPng(pngBytes);
+        pg.drawImage(pngImg, { x, y, width: w, height: h });
+      } else if (f.type === "checkbox") {
+        if (val === "checked") {
+          pg.drawText("X", { x: x + w * 0.25, y: y + h * 0.2, size: Math.min(16, h * 0.75), font: helvBold, color: rgb(0.12, 0.11, 0.29) });
+        }
+      } else if (val) {
+        pg.drawText(String(val).slice(0, 80), {
+          x: x + 3,
+          y: y + h * 0.28,
+          size: Math.min(12, Math.max(8, h * 0.45)),
+          font: helv,
+          color: rgb(0.12, 0.11, 0.29),
+        });
+      }
+    }
+
+    // Append DirectSign Cryptographic Audit Trail Certificate page
+    const certPage = pdfDoc.addPage([595, 842]);
+    const nowIso = new Date().toISOString();
+    const origSha = isLocalSelfSign ? (await sha256Hex(pdfBytes)) : (envelope?.original_sha256 || "");
+    certPage.drawText("DirectSign — P2P Electronic Signature Certificate", { x: 48, y: 780, size: 16, font: helvBold, color: rgb(0.24, 0.16, 0.56) });
+    certPage.drawText(
+      isLocalSelfSign
+        ? "Zero-Cloud Self-Sign Audit Trail (Stamped 100% Locally in Browser)"
+        : "Self-Hosted Zero-Cloud Audit Trail (Stored on Owner's Direct Node)",
+      { x: 48, y: 758, size: 10, font: helv, color: rgb(0.35, 0.35, 0.42) }
+    );
+    const certLines = [
+      `Document: ${fileName}`,
+      isLocalSelfSign ? "Mode: Local Self-Sign (Free)" : `Envelope ID: ${envelope?.id || "n/a"}`,
+      `Original SHA-256: ${origSha || "n/a"}`,
+      `Signed By: ${signerDisplayName || activeSigner?.name || "Direct User"}`,
+      `Signer ID: ${activeSigner?.id || "s_self"}${callerDid ? " | DID: " + callerDid.slice(0, 28) : ""}`,
+      `Timestamp (UTC): ${nowIso}`,
+      `Verification: Stamped locally in browser via DirectSign (no third-party cloud upload).`,
+    ];
+    certLines.forEach((ln, idx) => {
+      certPage.drawText(ln, { x: 48, y: 716 - idx * 22, size: 10.5, font: helv, color: rgb(0.12, 0.12, 0.18) });
+    });
+
+    return await pdfDoc.save();
+  }
+
   async function finalizeAndSubmitSignature() {
-    if (busy || !pdfBytes || !envelope || !activeSigner) return;
+    const isLocalSelfSign = mode === "self_sign";
+    if (busy || !pdfBytes || !activeSigner) return;
+    if (!isLocalSelfSign && !envelope) return;
     const myFields = fields.filter((f) => f.signer_id === activeSigner.id);
     for (const f of myFields) {
       if (f.type === "signature" && !fieldValues[f.id]) {
@@ -508,81 +632,48 @@
     busy = true;
     errorMsg = "";
     try {
-      const pdfDoc = await PDFDocument.load(pdfBytes);
-      const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      const helvBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-      const pages = pdfDoc.getPages();
+      const stampedBytes = await stampPdfBytes(myFields, isLocalSelfSign);
 
-      for (const f of myFields) {
-        const pg = pages[(f.page || 1) - 1];
-        if (!pg) continue;
-        const { width, height } = pg.getSize();
-        const x = (f.x_pct / 100) * width;
-        const w = (f.w_pct / 100) * width;
-        const h = (f.h_pct / 100) * height;
-        // PDF origin is bottom-left; DOM overlay is top-left
-        const y = height - ((f.y_pct + f.h_pct) / 100) * height;
-        const val = fieldValues[f.id] || "";
-
-        if (f.type === "signature" && val.startsWith("data:image/png")) {
-          const pngBytes = Uint8Array.from(atob(val.split(",")[1]), (c) => c.charCodeAt(0));
-          const pngImg = await pdfDoc.embedPng(pngBytes);
-          pg.drawImage(pngImg, { x, y, width: w, height: h });
-        } else if (f.type === "checkbox") {
-          if (val === "checked") {
-            pg.drawText("X", { x: x + w * 0.25, y: y + h * 0.2, size: Math.min(16, h * 0.75), font: helvBold, color: rgb(0.12, 0.11, 0.29) });
+      if (isLocalSelfSign) {
+        completedSha = await sha256Hex(stampedBytes);
+        completedSignedUrl = URL.createObjectURL(new Blob([stampedBytes], { type: "application/pdf" }));
+        savedToDrivePath = "";
+        if (deviceDrive && typeof deviceDrive.writeFileChunked === "function") {
+          try {
+            const targetPath = buildSignedTargetPath(filePath, fileName);
+            await deviceDrive.writeFileChunked(targetPath, uint8ToBase64(stampedBytes));
+            savedToDrivePath = targetPath;
+          } catch (saveErr) {
+            console.warn("[DirectSign] Local drive save skipped:", saveErr);
           }
-        } else if (val) {
-          pg.drawText(String(val).slice(0, 80), {
-            x: x + 3,
-            y: y + h * 0.28,
-            size: Math.min(12, Math.max(8, h * 0.45)),
-            font: helv,
-            color: rgb(0.12, 0.11, 0.29),
-          });
         }
+        statusNote = savedToDrivePath
+          ? $_("ds_self_signed_saved", {}, "Signed PDF saved directly to your drive!") + ` (${savedToDrivePath.split("/").pop()})`
+          : $_("ds_self_signed_download", {}, "PDF signed locally! Download your signed copy below.");
+        dispatch("signed", { isSelfSign: true, savedPath: savedToDrivePath, sha256: completedSha });
+      } else {
+        const submitRes = await apiFetch(`/sign/envelopes/${encodeURIComponent(envelope.id)}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token: signerToken || activeSigner.token || "",
+            signer_name: signerDisplayName || activeSigner.name,
+            field_values: fieldValues,
+            signed_pdf_base64: uint8ToBase64(stampedBytes),
+          }),
+        });
+        if (!submitRes || !submitRes.ok) {
+          let det = `HTTP ${submitRes?.status || 500}`;
+          try { det = (await submitRes.json())?.detail || det; } catch (_) {}
+          throw new Error(det);
+        }
+        const resData = await submitRes.json();
+        envelope = resData.envelope || envelope;
+        completedSha = resData.signed_sha256 || "";
+        completedSignedUrl = URL.createObjectURL(new Blob([stampedBytes], { type: "application/pdf" }));
+        statusNote = $_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!");
+        dispatch("signed", { envelope, sha256: completedSha });
       }
-
-      // Append DirectSign Cryptographic Audit Trail Certificate page
-      const certPage = pdfDoc.addPage([595, 842]);
-      const nowIso = new Date().toISOString();
-      certPage.drawText("DirectSign — P2P Electronic Signature Certificate", { x: 48, y: 780, size: 16, font: helvBold, color: rgb(0.24, 0.16, 0.56) });
-      certPage.drawText("Self-Hosted Zero-Cloud Audit Trail (Stored on Owner's Direct Node)", { x: 48, y: 758, size: 10, font: helv, color: rgb(0.35, 0.35, 0.42) });
-      const certLines = [
-        `Document: ${fileName}`,
-        `Envelope ID: ${envelope.id}`,
-        `Original SHA-256: ${envelope.original_sha256 || "n/a"}`,
-        `Signed By: ${signerDisplayName || activeSigner.name}`,
-        `Signer ID: ${activeSigner.id}${callerDid ? " | DID: " + callerDid.slice(0, 28) : ""}`,
-        `Timestamp (UTC): ${nowIso}`,
-        `Verification: Stamped locally in browser via DirectSign (no third-party cloud upload).`,
-      ];
-      certLines.forEach((ln, idx) => {
-        certPage.drawText(ln, { x: 48, y: 716 - idx * 22, size: 10.5, font: helv, color: rgb(0.12, 0.12, 0.18) });
-      });
-
-      const stampedBytes = await pdfDoc.save();
-      const submitRes = await apiFetch(`/sign/envelopes/${encodeURIComponent(envelope.id)}/submit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          token: signerToken || activeSigner.token || "",
-          signer_name: signerDisplayName || activeSigner.name,
-          field_values: fieldValues,
-          signed_pdf_base64: uint8ToBase64(stampedBytes),
-        }),
-      });
-      if (!submitRes || !submitRes.ok) {
-        let det = `HTTP ${submitRes?.status || 500}`;
-        try { det = (await submitRes.json())?.detail || det; } catch (_) {}
-        throw new Error(det);
-      }
-      const resData = await submitRes.json();
-      envelope = resData.envelope || envelope;
-      completedSha = resData.signed_sha256 || "";
-      completedSignedUrl = URL.createObjectURL(new Blob([stampedBytes], { type: "application/pdf" }));
-      statusNote = $_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!");
-      dispatch("signed", { envelope, sha256: completedSha });
     } catch (err) {
       errorMsg = err?.message || String(err);
     } finally {
@@ -641,17 +732,7 @@
     {#if loading}
       <div class="ds-center-state">
         <div class="ds-spinner"></div>
-        <p>{$_("ds_loading", {}, "Loading PDF document...")}</p>
-      </div>
-    {:else if teamPaywall && mode === "prepare"}
-      <div class="ds-paywall-box">
-        <span class="ds-paywall-badge">{teamPaywall.badge}</span>
-        <h4>{teamPaywall.title}</h4>
-        <p>{teamPaywall.desc}</p>
-        <button type="button" class="ds-primary-btn" on:click={handleTeamUpgradeClick}>{teamPaywall.cta_label}</button>
-        {#if statusNote}
-          <div class="ds-note">{statusNote}</div>
-        {/if}
+        <p>{loadingMessage || $_("ds_loading", {}, "Loading PDF document...")}</p>
       </div>
     {:else}
       <div class="ds-body">
@@ -665,53 +746,107 @@
 
           {#if mode === "prepare"}
             {#if !createdEnvelope}
-              <section class="ds-section">
-                <h4>1. {$_("ds_signers", {}, "Signers")}</h4>
-                {#if teamMembers.length > 0}
-                  <div class="ds-team-picks">
-                    {#each teamMembers as m (m.id)}
-                      <button type="button" class="ds-mini-pill" on:click={() => addTeamMemberAsSigner(m)}>+ 👤 {m.name}</button>
+              <div class="ds-mode-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  class="ds-mode-tab"
+                  class:active={prepareFlow === "self"}
+                  on:click={() => { prepareFlow = "self"; errorMsg = ""; }}
+                >
+                  <span>✍️ {$_("ds_tab_self_sign", {}, "Sign Myself")}</span>
+                  <span class="ds-free-tag">{$_("ds_free_badge", {}, "Free")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="ds-mode-tab"
+                  class:active={prepareFlow === "team"}
+                  on:click={() => { prepareFlow = "team"; errorMsg = ""; }}
+                >
+                  <span>📨 {$_("ds_tab_send_others", {}, "Send to Others")}</span>
+                  {#if !teamStatus?.active && !isMobileApp}
+                    <span class="ds-pro-tag">Pro</span>
+                  {/if}
+                </button>
+              </div>
+
+              {#if prepareFlow === "self"}
+                <section class="ds-section">
+                  <h4>1. {$_("ds_place_fields", {}, "Place Fields on PDF")}</h4>
+                  <p class="ds-hint">{$_("ds_self_place_hint", {}, "Select a tool, click anywhere on the PDF to drop your signature or date, then sign locally — 100% free and private.")}</p>
+                  <div class="ds-tool-grid">
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "signature"} on:click={() => (activeTool = "signature")}>✍️ {$_("ds_tool_sig", {}, "Signature")}</button>
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "date"} on:click={() => (activeTool = "date")}>📅 {$_("ds_tool_date", {}, "Date")}</button>
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "text"} on:click={() => (activeTool = "text")}>📝 {$_("ds_tool_text", {}, "Text")}</button>
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "checkbox"} on:click={() => (activeTool = "checkbox")}>☑️ {$_("ds_tool_check", {}, "Check")}</button>
+                  </div>
+                </section>
+
+                <button type="button" class="ds-primary-btn ds-send-btn" disabled={busy || fields.length === 0} on:click={startSelfSignLocal}>
+                  ✍️ {$_("ds_self_sign_btn", {}, "Sign Myself Now")} ({fields.length})
+                </button>
+              {:else if teamStatus?.active}
+                <section class="ds-section">
+                  <h4>1. {$_("ds_signers", {}, "Signers")}</h4>
+                  {#if teamMembers.length > 0}
+                    <div class="ds-team-picks">
+                      {#each teamMembers as m (m.id)}
+                        <button type="button" class="ds-mini-pill" on:click={() => addTeamMemberAsSigner(m)}>+ 👤 {m.name}</button>
+                      {/each}
+                    </div>
+                  {/if}
+                  <div class="ds-signer-list">
+                    {#each signers as s (s.id)}
+                      <div class="ds-signer-row" class:active={activeSignerId === s.id} on:click={() => (activeSignerId = s.id)}>
+                        <span class="ds-dot" style="background:{getSignerColor(s.id)}"></span>
+                        <div class="ds-signer-info">
+                          <strong>{s.name}</strong>
+                          <small>{s.did ? $_("ds_bell_notify", {}, "Bell notification") : $_("ds_external_link", {}, "External link")}</small>
+                        </div>
+                        {#if signers.length > 1}
+                          <button type="button" class="ds-icon-x" on:click|stopPropagation={() => removeSigner(s.id)}>✕</button>
+                        {/if}
+                      </div>
                     {/each}
                   </div>
-                {/if}
-                <div class="ds-signer-list">
-                  {#each signers as s (s.id)}
-                    <div class="ds-signer-row" class:active={activeSignerId === s.id} on:click={() => (activeSignerId = s.id)}>
-                      <span class="ds-dot" style="background:{getSignerColor(s.id)}"></span>
-                      <div class="ds-signer-info">
-                        <strong>{s.name}</strong>
-                        <small>{s.did ? $_("ds_bell_notify", {}, "Bell notification") : $_("ds_external_link", {}, "External link")}</small>
-                      </div>
-                      {#if signers.length > 1}
-                        <button type="button" class="ds-icon-x" on:click|stopPropagation={() => removeSigner(s.id)}>✕</button>
-                      {/if}
-                    </div>
-                  {/each}
-                </div>
-                <div class="ds-add-signer">
-                  <input type="text" bind:value={newSignerName} placeholder={$_("ds_add_signer_name", {}, "Signer name...")} />
-                  <input type="text" bind:value={newSignerEmail} placeholder={$_("ds_add_signer_email", {}, "Email (optional)")} />
-                  <button type="button" class="ds-secondary-btn" on:click={addExternalSigner}>+ {$_("ds_add_signer_btn", {}, "Add Signer")}</button>
-                </div>
-              </section>
+                  <div class="ds-add-signer">
+                    <input type="text" bind:value={newSignerName} placeholder={$_("ds_add_signer_name", {}, "Signer name...")} />
+                    <input type="text" bind:value={newSignerEmail} placeholder={$_("ds_add_signer_email", {}, "Email (optional)")} />
+                    <button type="button" class="ds-secondary-btn" on:click={addExternalSigner}>+ {$_("ds_add_signer_btn", {}, "Add Signer")}</button>
+                  </div>
+                </section>
 
-              <section class="ds-section">
-                <h4>2. {$_("ds_place_fields", {}, "Place Fields on PDF")}</h4>
-                <p class="ds-hint">{$_("ds_place_hint", {}, "Select a tool, then click anywhere on the PDF page to drop a field.")}</p>
-                <div class="ds-tool-grid">
-                  <button type="button" class="ds-tool-btn" class:active={activeTool === "signature"} on:click={() => (activeTool = "signature")}>✍️ {$_("ds_tool_sig", {}, "Signature")}</button>
-                  <button type="button" class="ds-tool-btn" class:active={activeTool === "date"} on:click={() => (activeTool = "date")}>📅 {$_("ds_tool_date", {}, "Date")}</button>
-                  <button type="button" class="ds-tool-btn" class:active={activeTool === "text"} on:click={() => (activeTool = "text")}>📝 {$_("ds_tool_text", {}, "Text")}</button>
-                  <button type="button" class="ds-tool-btn" class:active={activeTool === "checkbox"} on:click={() => (activeTool = "checkbox")}>☑️ {$_("ds_tool_check", {}, "Check")}</button>
-                </div>
-              </section>
+                <section class="ds-section">
+                  <h4>2. {$_("ds_place_fields", {}, "Place Fields on PDF")}</h4>
+                  <p class="ds-hint">{$_("ds_place_hint", {}, "Select a tool, then click anywhere on the PDF page to drop a field.")}</p>
+                  <div class="ds-tool-grid">
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "signature"} on:click={() => (activeTool = "signature")}>✍️ {$_("ds_tool_sig", {}, "Signature")}</button>
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "date"} on:click={() => (activeTool = "date")}>📅 {$_("ds_tool_date", {}, "Date")}</button>
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "text"} on:click={() => (activeTool = "text")}>📝 {$_("ds_tool_text", {}, "Text")}</button>
+                    <button type="button" class="ds-tool-btn" class:active={activeTool === "checkbox"} on:click={() => (activeTool = "checkbox")}>☑️ {$_("ds_tool_check", {}, "Check")}</button>
+                  </div>
+                </section>
 
-              <button type="button" class="ds-primary-btn ds-send-btn" disabled={busy || fields.length === 0} on:click={() => sendEnvelope(false)}>
-                {busy ? $_("ds_sending", {}, "Creating envelope...") : `📨 ${$_("ds_send_btn", {}, "Send for Signature")} (${fields.length})`}
-              </button>
-              <button type="button" class="ds-secondary-btn ds-send-btn" disabled={busy || fields.length === 0} on:click={() => sendEnvelope(true)}>
-                ✍️ {$_("ds_self_sign_btn", {}, "Sign Myself Now")}
-              </button>
+                <button type="button" class="ds-primary-btn ds-send-btn" disabled={busy || fields.length === 0} on:click={sendEnvelope}>
+                  {busy ? $_("ds_sending", {}, "Creating envelope...") : `📨 ${$_("ds_send_btn", {}, "Send for Signature")} (${fields.length})`}
+                </button>
+              {:else}
+                <div class="ds-inline-paywall">
+                  {#if teamPaywall && !isMobileApp}
+                    <span class="ds-paywall-badge">{teamPaywall.badge}</span>
+                    <h4>{$_("ds_team_multi_title", {}, "Multi-Party & External Signing")}</h4>
+                    <p>{$_("ds_team_multi_desc", {}, "Invite team members via Bell Inbox and send one-click P2P signing links to external clients — included with Direct Team Pro (5 seats). Self-signing your own documents is always free.")}</p>
+                    <button type="button" class="ds-primary-btn ds-send-btn" on:click={handleTeamUpgradeClick}>{teamPaywall.cta_label}</button>
+                  {:else}
+                    <h4>{$_("ds_team_multi_title", {}, "Multi-Party & External Signing")}</h4>
+                    <p>{$_("ds_team_multi_mobile_desc", {}, "Multi-party team invitations and external signing links require an active Team workspace. You can still self-sign documents locally for free.")}</p>
+                  {/if}
+                  <button type="button" class="ds-secondary-btn ds-send-btn" on:click={() => (prepareFlow = "self")}>
+                    ← {$_("ds_back_to_self_sign", {}, "Use Free Self-Sign")}
+                  </button>
+                </div>
+              {/if}
             {:else}
               <section class="ds-section">
                 <h4>✅ {$_("ds_links_ready", {}, "Signing Links Ready")}</h4>
@@ -730,7 +865,7 @@
               </section>
             {/if}
           {:else}
-            <!-- SIGN MODE SIDEBAR -->
+            <!-- SIGN / SELF-SIGN MODE SIDEBAR -->
             <section class="ds-section">
               <h4>✍️ {$_("ds_sign_heading", {}, "Sign Document")}</h4>
               <label class="ds-label">
@@ -739,7 +874,7 @@
               </label>
               <p class="ds-hint">{$_("ds_sign_hint", {}, "Click each highlighted box on the document to draw or type your signature.")}</p>
               {#if completedSignedUrl}
-                <a class="ds-primary-btn" href={completedSignedUrl} download={fileName.replace(/\.pdf$/i, "") + "_signed.pdf"}>
+                <a class="ds-primary-btn ds-send-btn" href={completedSignedUrl} download={fileName.replace(/\.pdf$/i, "") + "_signed.pdf"}>
                   ⬇ {$_("ds_download_signed", {}, "Download Signed PDF")}
                 </a>
                 {#if completedSha}
@@ -749,6 +884,11 @@
                 <button type="button" class="ds-primary-btn ds-send-btn" disabled={busy || !activeSigner} on:click={finalizeAndSubmitSignature}>
                   {busy ? $_("ds_finalizing", {}, "Stamping PDF...") : `✅ ${$_("ds_finalize_btn", {}, "Sign & Finalize")}`}
                 </button>
+                {#if mode === "self_sign"}
+                  <button type="button" class="ds-secondary-btn ds-send-btn" style="margin-top: 8px;" disabled={busy} on:click={() => { mode = "prepare"; prepareFlow = "self"; errorMsg = ""; }}>
+                    ← {$_("ds_edit_fields", {}, "Edit Fields")}
+                  </button>
+                {/if}
               {/if}
             </section>
           {/if}
@@ -759,7 +899,7 @@
             <canvas bind:this={pageCanvasEl} class="ds-pdf-canvas"></canvas>
 
             {#each fields.filter((f) => f.page === currentPage) as fld (fld.id)}
-              {@const isMine = mode === "sign" && activeSigner && fld.signer_id === activeSigner.id}
+              {@const isMine = (mode === "sign" || mode === "self_sign") && activeSigner && fld.signer_id === activeSigner.id}
               <div
                 class="ds-field-box"
                 class:is-mine={isMine}
@@ -767,7 +907,7 @@
                 style="left:{fld.x_pct}%;top:{fld.y_pct}%;width:{fld.w_pct}%;height:{fld.h_pct}%;border-color:{getSignerColor(fld.signer_id)};"
                 on:pointerdown={(e) => startFieldDrag(e, fld)}
                 on:click|stopPropagation={() => {
-                  if (mode === "sign" && isMine && !completedSignedUrl) {
+                  if ((mode === "sign" || mode === "self_sign") && isMine && !completedSignedUrl) {
                     if (fld.type === "signature") openSigPad(fld);
                     else if (fld.type === "checkbox") fieldValues = { ...fieldValues, [fld.id]: fieldValues[fld.id] === "checked" ? "" : "checked" };
                   }
@@ -848,7 +988,7 @@
   .ds-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 12000;
+    z-index: 100050;
     background: rgba(9, 8, 16, 0.78);
     backdrop-filter: blur(8px);
     display: flex;
@@ -968,6 +1108,86 @@
 
   .ds-section h4 { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
   .ds-hint { margin: 0 0 8px; font-size: 12px; opacity: 0.78; line-height: 1.4; }
+
+  .ds-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(196, 184, 219, 0.16);
+  }
+  .ds-backdrop.light-theme .ds-mode-tabs {
+    background: #eef2f7;
+    border-color: #cbd5e1;
+  }
+  .ds-mode-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 7px 6px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .ds-mode-tab.active {
+    background: rgba(124, 58, 237, 0.24);
+    border-color: rgba(168, 85, 247, 0.65);
+  }
+  .ds-backdrop.light-theme .ds-mode-tab.active {
+    background: #ffffff;
+    border-color: #8b5cf6;
+    color: #4c1d95;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+  .ds-free-tag, .ds-pro-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+  .ds-free-tag {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+  }
+  .ds-backdrop.light-theme .ds-free-tag {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .ds-pro-tag {
+    background: rgba(168, 85, 247, 0.25);
+    color: #e9d5ff;
+  }
+  .ds-backdrop.light-theme .ds-pro-tag {
+    background: #ede9fe;
+    color: #6d28d9;
+  }
+  .ds-inline-paywall {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 12px;
+    background: rgba(124, 58, 237, 0.1);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+  }
+  .ds-backdrop.light-theme .ds-inline-paywall {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+  }
+  .ds-inline-paywall h4 { margin: 0; font-size: 13.5px; font-weight: 700; }
+  .ds-inline-paywall p { margin: 0; font-size: 12px; line-height: 1.45; opacity: 0.85; }
 
   .ds-team-picks { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
   .ds-mini-pill {

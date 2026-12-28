@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "跳过并完成",
   "pdf_quick_view": "在快速查看器中打开",
   "pdfcraft_unsaved_desc": "此 PDF 中有未保存的更改。请在 PDFCraft 中按 Ctrl+S 保存，或不保存直接关闭。",
-  "close_without_saving": "不保存并关闭"
+  "close_without_saving": "不保存并关闭",
+  "ds_context_sign": "签名...",
+  "ds_signer_me": "我",
+  "ds_converting_pdf": "正在将文档转换为 PDF...",
+  "ds_tab_self_sign": "自行签名",
+  "ds_tab_send_others": "发送给他人",
+  "ds_free_badge": "免费",
+  "ds_self_place_hint": "选择工具，点击 PDF 任意位置放置签名或日期，即可在本地免费且私密地完成签名。",
+  "ds_team_multi_title": "多人与外部签署",
+  "ds_team_multi_desc": "通过铃铛通知邀请团队成员，并向外部客户发送一键 P2P 签署链接 — 包含在 Direct Team Pro（5 个席位）中。个人自行签名永久免费。",
+  "ds_team_multi_mobile_desc": "多人团队邀请和外部签署链接需要有效的 Team 工作区。您仍可免费在本地自行签名。",
+  "ds_back_to_self_sign": "使用免费自行签名",
+  "ds_edit_fields": "编辑字段",
+  "ds_self_signed_saved": "已签名的 PDF 已直接保存到您的驱动器！",
+  "ds_self_signed_download": "PDF 已在本地完成签名！请在下方下载副本。"
 }

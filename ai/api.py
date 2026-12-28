@@ -3891,6 +3891,48 @@ async def device_memory_file_endpoint(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/api/craft/to-pdf")
+async def craft_convert_to_pdf_endpoint(request: Request):
+    """Convert a supported Office/Craft document (docx, doc, odt, rtf, xlsx, csv, pptx, ...) to PDF for DirectSign."""
+    import base64
+    import craft_service as cs
+
+    body = await request.json()
+    filename = str(body.get("filename") or "document.docx").strip()[:180]
+    content_b64 = str(body.get("content_base64") or "").strip()
+    if not content_b64:
+        raise HTTPException(status_code=400, detail="content_base64 is required")
+    if "," in content_b64[:64]:
+        content_b64 = content_b64.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(content_b64)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid base64 document payload")
+    if len(raw) == 0 or len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Document size out of bounds (max 25 MB)")
+    if raw.startswith(b"%PDF"):
+        return Response(content=raw, media_type="application/pdf")
+
+    kind = cs.kind_for_filename(filename)
+    if not kind:
+        raise HTTPException(status_code=400, detail=f"Unsupported document format for PDF conversion: {filename}")
+    stem = os.path.splitext(os.path.basename(filename))[0] or "document"
+    try:
+        pdf_bytes = await asyncio.to_thread(cs.convert_document, kind, raw, filename, f"{stem}.pdf")
+    except RuntimeError as e:
+        raise HTTPException(status_code=501, detail=str(e))
+    except Exception as e:
+        logging.warning(f"[craft/to-pdf] conversion failed for {filename}: {e}")
+        raise HTTPException(status_code=500, detail=f"PDF conversion failed: {e}")
+    if not pdf_bytes or not pdf_bytes.startswith(b"%PDF"):
+        raise HTTPException(status_code=500, detail="Converted output is not a valid PDF")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.put("/api/device_memory/{mem_id:path}")
 async def edit_device_memory(mem_id: str, request: Request, omd_key: str | None = Depends(get_omd_key)):
     """Редактирование on-device карточки (текст/заголовок/теги) — обновляет memory_card в ChromaDB и Readme.md на диске."""

@@ -177,6 +177,9 @@
 			case "share-item":
 				api.exec("share-item", { id: context.id });
 				break;
+			case "sign-item":
+				api.exec("sign-item", { id: context.id });
+				break;
 			case "share-story":
 				api.exec("share-story", { id: context ? context.id : path, ids });
 				break;

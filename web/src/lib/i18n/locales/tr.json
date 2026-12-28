@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "Atla ve Bitir",
   "pdf_quick_view": "Hızlı Görüntüleyicide Aç",
   "pdfcraft_unsaved_desc": "Bu PDF dosyasında kaydedilmemiş değişiklikler var. Kaydetmek için PDFCraft içinde Ctrl+S tuşlarına basın veya kaydetmeden kapatın.",
-  "close_without_saving": "Kaydetmeden kapat"
+  "close_without_saving": "Kaydetmeden kapat",
+  "ds_context_sign": "İmzala...",
+  "ds_signer_me": "Ben",
+  "ds_converting_pdf": "Belge PDF'ye dönüştürülüyor...",
+  "ds_tab_self_sign": "Kendim İmzala",
+  "ds_tab_send_others": "Başkalarına Gönder",
+  "ds_free_badge": "Ücretsiz",
+  "ds_self_place_hint": "Bir araç seçin, imza veya tarih eklemek için PDF'ye tıklayın ve yerel olarak imzalayın — %100 ücretsiz ve gizli.",
+  "ds_team_multi_title": "Çok Taraflı ve Harici İmzalama",
+  "ds_team_multi_desc": "Ekip üyelerini bildirimle davet edin ve harici müşterilere tek tıkla P2P imza bağlantıları gönderin — Direct Team Pro'ya (5 kullanıcı) dahildir. Kendi belgelerinizi imzalamak her zaman ücretsizdir.",
+  "ds_team_multi_mobile_desc": "Çok taraflı davetler ve harici imza bağlantıları aktif bir Team çalışma alanı gerektirir. Belgeleri yerel olarak ücretsiz imzalamaya devam edebilirsiniz.",
+  "ds_back_to_self_sign": "Ücretsiz Kişisel İmzayı Kullan",
+  "ds_edit_fields": "Alanları Düzenle",
+  "ds_self_signed_saved": "İmzalanan PDF doğrudan diskinize kaydedildi!",
+  "ds_self_signed_download": "PDF yerel olarak imzalandı! Kopyanızı aşağıdan indirin."
 }

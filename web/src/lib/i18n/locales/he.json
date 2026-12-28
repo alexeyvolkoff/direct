@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "דלג וסיים",
   "pdf_quick_view": "פתח במציג המהיר",
   "pdfcraft_unsaved_desc": "יש שינויים שלא נשמרו ב-PDF זה. לחץ על Ctrl+S ב-PDFCraft לשמירה או סגור ללא שמירה.",
-  "close_without_saving": "סגור ללא שמירה"
+  "close_without_saving": "סגור ללא שמירה",
+  "ds_context_sign": "חתום...",
+  "ds_signer_me": "אני",
+  "ds_converting_pdf": "ממיר מסמך ל-PDF...",
+  "ds_tab_self_sign": "חתימה עצמית",
+  "ds_tab_send_others": "שלח לחתימה",
+  "ds_free_badge": "חינם",
+  "ds_self_place_hint": "בחר כלי, לחץ על ה-PDF כדי למקם חתימה או תאריך, וחתום מקומית — 100% חינם ופרטי.",
+  "ds_team_multi_title": "חתימה מרובת משתתפים וחיצונית",
+  "ds_team_multi_desc": "הזמן חברי צוות דרך ההתראות ושלח קישורי חתימה P2P בלחיצה אחת ללקוחות חיצוניים — כלול ב-Direct Team Pro (5 מושבים). חתימה עצמית תמיד חינם.",
+  "ds_team_multi_mobile_desc": "הזמנות צוות וקישורי חתימה חיצוניים דורשים סביבת Team פעילה. עדיין ניתן לחתום מקומית בחינם.",
+  "ds_back_to_self_sign": "השתמש בחתימה עצמית בחינם",
+  "ds_edit_fields": "ערוך שדות",
+  "ds_self_signed_saved": "קובץ ה-PDF החתום נשמר ישירות בכונן שלך!",
+  "ds_self_signed_download": "ה-PDF נחתם מקומית! הורד את העותק שלך למטה."
 }

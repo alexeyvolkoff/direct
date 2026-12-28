@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "Overslaan en voltooien",
   "pdf_quick_view": "Openen in snelle viewer",
   "pdfcraft_unsaved_desc": "U hebt niet-opgeslagen wijzigingen in deze PDF. Druk op Ctrl+S in PDFCraft om op te slaan of sluit zonder op te slaan.",
-  "close_without_saving": "Sluiten zonder opslaan"
+  "close_without_saving": "Sluiten zonder opslaan",
+  "ds_context_sign": "Ondertekenen...",
+  "ds_signer_me": "Ik",
+  "ds_converting_pdf": "Document converteren naar PDF...",
+  "ds_tab_self_sign": "Zelf ondertekenen",
+  "ds_tab_send_others": "Naar anderen sturen",
+  "ds_free_badge": "Gratis",
+  "ds_self_place_hint": "Kies een hulpmiddel, klik op de PDF om je handtekening of datum te plaatsen en onderteken lokaal — 100% gratis en privé.",
+  "ds_team_multi_title": "Meerdere ondertekenaars & extern",
+  "ds_team_multi_desc": "Nodig teamleden uit via meldingen en stuur 1-klik P2P-ondertekenlinks naar externe klanten — inbegrepen bij Direct Team Pro (5 gebruikers). Zelf ondertekenen is altijd gratis.",
+  "ds_team_multi_mobile_desc": "Meerdere ondertekenaars en externe links vereisen een actieve Team-werkruimte. Zelf lokaal ondertekenen blijft gratis.",
+  "ds_back_to_self_sign": "Gratis zelf ondertekenen",
+  "ds_edit_fields": "Velden bewerken",
+  "ds_self_signed_saved": "Ondertekende PDF direct op je schijf opgeslagen!",
+  "ds_self_signed_download": "PDF lokaal ondertekend! Download hieronder je kopie."
 }

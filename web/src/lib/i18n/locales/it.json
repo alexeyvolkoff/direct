@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "Salta e termina",
   "pdf_quick_view": "Apri nel visualizzatore rapido",
   "pdfcraft_unsaved_desc": "Ci sono modifiche non salvate in questo PDF. Premi Ctrl+S in PDFCraft per salvare o chiudi senza salvare.",
-  "close_without_saving": "Chiudi senza salvare"
+  "close_without_saving": "Chiudi senza salvare",
+  "ds_context_sign": "Firma...",
+  "ds_signer_me": "Io",
+  "ds_converting_pdf": "Conversione del documento in PDF...",
+  "ds_tab_self_sign": "Firma da solo",
+  "ds_tab_send_others": "Invia ad altri",
+  "ds_free_badge": "Gratis",
+  "ds_self_place_hint": "Seleziona uno strumento, clicca sul PDF per posizionare firma o data e firma localmente — 100% gratis e privato.",
+  "ds_team_multi_title": "Firma multi-parte ed esterna",
+  "ds_team_multi_desc": "Invita i membri del team tramite notifiche e invia link P2P di firma con un clic ai clienti esterni — incluso in Direct Team Pro (5 posti). La firma personale è sempre gratuita.",
+  "ds_team_multi_mobile_desc": "Gli inviti multi-parte e i link esterni richiedono uno spazio Team attivo. Puoi comunque firmare localmente gratis.",
+  "ds_back_to_self_sign": "Usa firma personale gratuita",
+  "ds_edit_fields": "Modifica campi",
+  "ds_self_signed_saved": "PDF firmato salvato direttamente sul tuo disco!",
+  "ds_self_signed_download": "PDF firmato localmente! Scarica la tua copia qui sotto."
 }

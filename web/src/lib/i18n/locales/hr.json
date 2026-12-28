@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "Preskoči i završi",
   "pdf_quick_view": "Otvori u brzom pregledniku",
   "pdfcraft_unsaved_desc": "Imate nespremljene izmjene u ovom PDF-u. Pritisnite Ctrl+S u PDFCraftu za spremanje ili zatvorite bez spremanja.",
-  "close_without_saving": "Zatvori bez spremanja"
+  "close_without_saving": "Zatvori bez spremanja",
+  "ds_context_sign": "Potpiši...",
+  "ds_signer_me": "Ja",
+  "ds_converting_pdf": "Pretvaranje dokumenta u PDF...",
+  "ds_tab_self_sign": "Potpiši sam",
+  "ds_tab_send_others": "Pošalji na potpis",
+  "ds_free_badge": "Besplatno",
+  "ds_self_place_hint": "Odaberi alat, klikni na PDF za potpis ili datum i potpiši lokalno — 100% besplatno i privatno.",
+  "ds_team_multi_title": "Višestrano i vanjsko potpisivanje",
+  "ds_team_multi_desc": "Pozovi članove tima putem obavijesti i pošalji vanjske P2P poveznice za potpis jednim klikom — uključeno u Direct Team Pro (5 mjesta). Vlastito potpisivanje je uvijek besplatno.",
+  "ds_team_multi_mobile_desc": "Višestrani pozivi i vanjske poveznice zahtijevaju aktivan Team prostor. Dokumente i dalje možeš besplatno potpisati lokalno.",
+  "ds_back_to_self_sign": "Koristi besplatan vlastiti potpis",
+  "ds_edit_fields": "Uredi polja",
+  "ds_self_signed_saved": "Potpisani PDF spremljen izravno na tvoj disk!",
+  "ds_self_signed_download": "PDF je lokalno potpisan! Preuzmi kopiju ispod."
 }

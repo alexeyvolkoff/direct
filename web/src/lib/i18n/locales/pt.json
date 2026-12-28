@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "Pular e concluir",
   "pdf_quick_view": "Abrir no visualizador rápido",
   "pdfcraft_unsaved_desc": "Há alterações não salvas neste PDF. Pressione Ctrl+S no PDFCraft para salvar ou feche sem salvar.",
-  "close_without_saving": "Fechar sem salvar"
+  "close_without_saving": "Fechar sem salvar",
+  "ds_context_sign": "Assinar...",
+  "ds_signer_me": "Eu",
+  "ds_converting_pdf": "Convertendo documento para PDF...",
+  "ds_tab_self_sign": "Assinar eu mesmo",
+  "ds_tab_send_others": "Enviar para outros",
+  "ds_free_badge": "Grátis",
+  "ds_self_place_hint": "Escolha uma ferramenta, clique no PDF para posicionar sua assinatura ou data e assine localmente — 100% grátis e privado.",
+  "ds_team_multi_title": "Assinatura multiparte e externa",
+  "ds_team_multi_desc": "Convide membros da equipe via notificações e envie links P2P de assinatura em um clique para clientes externos — incluído no Direct Team Pro (5 assentos). Assinar por conta própria é sempre grátis.",
+  "ds_team_multi_mobile_desc": "Convites multiparte e links externos exigem um espaço Team ativo. Você ainda pode assinar documentos localmente de graça.",
+  "ds_back_to_self_sign": "Usar assinatura própria grátis",
+  "ds_edit_fields": "Editar campos",
+  "ds_self_signed_saved": "PDF assinado salvo diretamente na sua unidade!",
+  "ds_self_signed_download": "PDF assinado localmente! Baixe sua cópia abaixo."
 }

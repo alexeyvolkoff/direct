@@ -2412,5 +2412,19 @@
   "onboarding_btn_skip_finish": "Preskočiť a dokončiť",
   "pdf_quick_view": "Otvoriť v rýchlom prehliadači",
   "pdfcraft_unsaved_desc": "V tomto PDF sú neuložené zmeny. Stlačte Ctrl+S v PDFCraft na uloženie alebo zavrite bez uloženia.",
-  "close_without_saving": "Zavrieť bez uloženia"
+  "close_without_saving": "Zavrieť bez uloženia",
+  "ds_context_sign": "Podpísať...",
+  "ds_signer_me": "Ja",
+  "ds_converting_pdf": "Konvertovanie dokumentu do PDF...",
+  "ds_tab_self_sign": "Podpísať sám",
+  "ds_tab_send_others": "Poslať na podpis",
+  "ds_free_badge": "Zadarmo",
+  "ds_self_place_hint": "Vyberte nástroj, kliknite na PDF pre umiestnenie podpisu alebo dátumu a podpíšte lokálne — 100 % zadarmo a súkromne.",
+  "ds_team_multi_title": "Viacstranné a externé podpisovanie",
+  "ds_team_multi_desc": "Pozvite členov tímu cez upozornenia a posielajte externým klientom P2P odkazy na podpis jedným kliknutím — súčasť Direct Team Pro (5 miest). Vlastný podpis je vždy zadarmo.",
+  "ds_team_multi_mobile_desc": "Viacstranné pozvánky a externé odkazy vyžadujú aktívny priestor Team. Dokumenty môžete stále zadarmo podpísať lokálne.",
+  "ds_back_to_self_sign": "Použiť bezplatný vlastný podpis",
+  "ds_edit_fields": "Upraviť polia",
+  "ds_self_signed_saved": "Podpísané PDF bolo uložené priamo na váš disk!",
+  "ds_self_signed_download": "PDF podpísané lokálne! Stiahnite si kópiu nižšie."
 }

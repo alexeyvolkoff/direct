@@ -456,19 +456,34 @@
   let shareTargetDevice = null;
   let directSignState = null;
 
+  const SIGNABLE_DOC_EXT_RE = /\.(pdf|docx|doc|odt|rtf|xlsx|pptx)$/i;
+
+  function isSignableDocument(item) {
+    if (!item || item.isDevice || item.type === "folder" || item.isDir) return false;
+    const nm = String(item.name || item.value || item.id || "");
+    const mt = String(item.mimeType || item.customAttributes?.contentType || "").toLowerCase();
+    return mt === "application/pdf" || SIGNABLE_DOC_EXT_RE.test(nm);
+  }
+
   function openDirectSignForFile(fileObj, targetDev = null) {
     if (!fileObj) return;
     let url = fileObj.url || "";
-    const dev = targetDev || fileObj.activeDevice || shareTargetDevice || chatTargetDevice || activeDevice;
-    let cleanPath = String(fileObj.path || fileObj.id || fileObj.name || "");
-    if (dev && dev.linkId && cleanPath.startsWith(`/${dev.linkId}/`)) {
-      cleanPath = cleanPath.slice(dev.linkId.length + 2);
+    const rawId = String(fileObj.id || "");
+    const parsedId = rawId ? splitDeviceId(rawId) : null;
+    const parsedDev = parsedId ? resolveDevice(parsedId.prefix) : null;
+    const dev = targetDev || fileObj.activeDevice || parsedDev || shareTargetDevice || chatTargetDevice || activeDevice;
+    let cleanPath = String(fileObj.path || (parsedId ? parsedId.path : rawId) || fileObj.name || "");
+    if (dev && dev.prefix && cleanPath.startsWith(dev.prefix + "/")) {
+      cleanPath = cleanPath.slice(dev.prefix.length);
+    } else if (dev && dev.linkId && cleanPath.startsWith(`/${dev.linkId}/`)) {
+      cleanPath = cleanPath.slice(dev.linkId.length + 1);
     }
     directSignState = {
       mode: "prepare",
       fileUrl: url,
       fileName: fileObj.name || fileObj.value || "document.pdf",
       filePath: cleanPath,
+      parentFolderId: (parsedId && fileObj.parent) || currentFolderId || "",
       envelopeId: "",
       signerToken: "",
       nodeLinkId: (dev && dev.linkId) || "",
@@ -5917,6 +5932,14 @@
       }
     }
 
+    if (item && item.id && item.id !== "/" && !item.isDevice && !String(item.id).startsWith("/shared-") && isSignableDocument(item)) {
+      opts.push({
+        id: "sign-item",
+        text: translate("ds_context_sign", {}, "Sign..."),
+        icon: "wxi-edit"
+      });
+    }
+
     if (item && item.id && item.id !== "/" && !item.isDevice && identity && identity.type === "persistent") {
       opts.push({
         id: "share-item",
@@ -6057,6 +6080,19 @@
       const file = api.getFile(id);
       if (!file) return;
       openShareModal(file);
+    });
+
+    // Dispatched when the "Sign..." context menu item is clicked on PDF / Office docs
+    api.on("sign-item", ({ id }) => {
+      const file = api.getFile(id);
+      if (!file) return;
+      const parsed = splitDeviceId(file.id || id);
+      const dev = (parsed && resolveDevice(parsed.prefix)) || activeDevice;
+      openDirectSignForFile({
+        ...file,
+        path: (parsed && parsed.path) || file.path || file.name,
+        activeDevice: dev,
+      }, dev);
     });
 
     api.on("share-story", async ({ id, ids }) => {
@@ -8420,27 +8456,6 @@ async function blobToBase64(blob) {
         />
       {/if}
 
-      {#if directSignState}
-        <DirectSignModal
-          mode={directSignState.mode}
-          fileUrl={directSignState.fileUrl}
-          fileName={directSignState.fileName}
-          filePath={directSignState.filePath}
-          envelopeId={directSignState.envelopeId}
-          signerToken={directSignState.signerToken}
-          nodeLinkId={directSignState.nodeLinkId || ""}
-          deviceDrive={directSignState.deviceDrive || null}
-          httpDrive={directSignState.nodeLinkId ? getHttpDriveForDevice({ linkId: directSignState.nodeLinkId }) : (chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive)}
-          omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
-          ownerName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || "Direct Team"}
-          callerDid={(identity && (identity.mainPub || identity.did)) || ""}
-          {isDarkTheme}
-          isMobileApp={typeof window !== "undefined" && Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform())}
-          on:close={() => { directSignState = null; }}
-          on:signed={() => { showToast($_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!")); }}
-        />
-      {/if}
-
       <ShareStoryModal
         show={showShareStoryModal}
         {isDarkTheme}
@@ -8823,6 +8838,38 @@ async function blobToBase64(blob) {
             {/if}
           </div>
         </div>
+      {/if}
+
+      {#if directSignState}
+        <DirectSignModal
+          mode={directSignState.mode}
+          fileUrl={directSignState.fileUrl}
+          fileName={directSignState.fileName}
+          filePath={directSignState.filePath}
+          envelopeId={directSignState.envelopeId}
+          signerToken={directSignState.signerToken}
+          nodeLinkId={directSignState.nodeLinkId || ""}
+          deviceDrive={directSignState.deviceDrive || null}
+          httpDrive={directSignState.nodeLinkId ? getHttpDriveForDevice({ linkId: directSignState.nodeLinkId }) : (chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive)}
+          omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
+          ownerName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || "Direct Team"}
+          callerDid={(identity && (identity.mainPub || identity.did)) || ""}
+          {isDarkTheme}
+          isMobileApp={typeof window !== "undefined" && Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform())}
+          on:close={() => { directSignState = null; }}
+          on:signed={(e) => {
+            const detail = e?.detail || {};
+            showToast(
+              detail.isSelfSign
+                ? $_("ds_self_signed_saved", {}, "Signed PDF saved directly to your drive!")
+                : $_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!")
+            );
+            const refreshFolder = (directSignState && directSignState.parentFolderId) || currentFolderId;
+            if (detail.savedPath && fmApi && refreshFolder && isRealFileManagerFolder(refreshFolder)) {
+              try { fmApi.exec("request-data", { id: refreshFolder }); } catch (_) {}
+            }
+          }}
+        />
       {/if}
     {:else}
       {#if isSharedRoute && sharePasswordModal}

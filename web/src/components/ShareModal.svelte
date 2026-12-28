@@ -62,12 +62,13 @@
     Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 
   const MEDIA_EXT_RE = /\.(png|jpe?g|webp|gif|mp4|webm|mov|m4v)$/i;
+  const SIGNABLE_EXT_RE = /\.(pdf|docx|doc|odt|rtf|xlsx|pptx)$/i;
   $: isDirItem = !!(item?.type === "folder" || item?.isDir);
-  $: isPdfFile = (() => {
+  $: isSignableFile = (() => {
     if (!item || isDirItem) return false;
     const nm = String(item.name || item.value || item.id || "");
     const mt = String(item.mimeType || item.customAttributes?.contentType || "").toLowerCase();
-    return mt === "application/pdf" || /\.pdf$/i.test(nm);
+    return mt === "application/pdf" || SIGNABLE_EXT_RE.test(nm);
   })();
   $: isMediaFile = (() => {
     if (!item || isDirItem) return false;
@@ -630,7 +631,7 @@
           <div class="alert success">{successMsg}</div>
         {/if}
 
-        {#if isPdfFile && teamStatus?.enabled}
+        {#if isSignableFile}
           <div class="directsign-cta-bar">
             <div class="directsign-cta-text">
               <span class="option-title">✍️ {$_("ds_share_cta_title", {}, "Request e-Signature (DirectSign)")}</span>

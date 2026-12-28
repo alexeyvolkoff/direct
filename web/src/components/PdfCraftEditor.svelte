@@ -172,11 +172,13 @@
   onMount(async () => {
     window.addEventListener('message', onMessage);
     window.addEventListener('keydown', handleKeydown);
-    // Quick check that PDFCraft bundle exists on this deployment (e.g. skipped on mobile builds)
+    // Verify PDFCraft bundle exists on this deployment (skipped on mobile builds).
+    // Use GET instead of HEAD because nginx/proxy on disk.direct returns 401 to HEAD on /pdfcraft/.
     try {
-      const head = await fetch(PC_BASE + 'index.html', { method: 'HEAD' });
-      const ct = (head.headers.get('content-type') || '').toLowerCase();
-      if (!head.ok || !ct.includes('text/html')) {
+      const res = await fetch(PC_BASE + 'index.html', { method: 'GET', cache: 'force-cache' });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      const html = res.ok && ct.includes('text/html') ? await res.text() : '';
+      if (!res.ok || !ct.includes('text/html') || !/pdfcraft/i.test(html)) {
         dispatch('failed', { name: filename, path: filePath, error: 'PDFCraft bundle not available' });
         return;
       }
@@ -189,7 +191,7 @@
       if (!ready) {
         dispatch('failed', { name: filename, path: filePath, error: 'PDFCraft startup timeout' });
       }
-    }, 25000);
+    }, 45000);
   });
 
   onDestroy(() => {
