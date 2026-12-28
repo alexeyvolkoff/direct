@@ -755,7 +755,6 @@
                   on:click={() => { prepareFlow = "self"; errorMsg = ""; }}
                 >
                   <span>✍️ {$_("ds_tab_self_sign", {}, "Sign Myself")}</span>
-                  <span class="ds-free-tag">{$_("ds_free_badge", {}, "Free")}</span>
                 </button>
                 <button
                   type="button"
@@ -765,8 +764,8 @@
                   on:click={() => { prepareFlow = "team"; errorMsg = ""; }}
                 >
                   <span>📨 {$_("ds_tab_send_others", {}, "Send to Others")}</span>
-                  {#if !teamStatus?.active && !isMobileApp}
-                    <span class="ds-pro-tag">Pro</span>
+                  {#if !teamStatus?.active}
+                    <span class="ds-soon-tag">{$_("ds_soon_badge", {}, "Soon")}</span>
                   {/if}
                 </button>
               </div>
@@ -774,7 +773,7 @@
               {#if prepareFlow === "self"}
                 <section class="ds-section">
                   <h4>1. {$_("ds_place_fields", {}, "Place Fields on PDF")}</h4>
-                  <p class="ds-hint">{$_("ds_self_place_hint", {}, "Select a tool, click anywhere on the PDF to drop your signature or date, then sign locally — 100% free and private.")}</p>
+                  <p class="ds-hint">{$_("ds_self_place_hint", {}, "Select a tool, click anywhere on the PDF to drop your signature or date, then sign locally in your browser.")}</p>
                   <div class="ds-tool-grid">
                     <button type="button" class="ds-tool-btn" class:active={activeTool === "signature"} on:click={() => (activeTool = "signature")}>✍️ {$_("ds_tool_sig", {}, "Signature")}</button>
                     <button type="button" class="ds-tool-btn" class:active={activeTool === "date"} on:click={() => (activeTool = "date")}>📅 {$_("ds_tool_date", {}, "Date")}</button>
@@ -833,17 +832,11 @@
                 </button>
               {:else}
                 <div class="ds-inline-paywall">
-                  {#if teamPaywall && !isMobileApp}
-                    <span class="ds-paywall-badge">{teamPaywall.badge}</span>
-                    <h4>{$_("ds_team_multi_title", {}, "Multi-Party & External Signing")}</h4>
-                    <p>{$_("ds_team_multi_desc", {}, "Invite team members via Bell Inbox and send one-click P2P signing links to external clients — included with Direct Team Pro (5 seats). Self-signing your own documents is always free.")}</p>
-                    <button type="button" class="ds-primary-btn ds-send-btn" on:click={handleTeamUpgradeClick}>{teamPaywall.cta_label}</button>
-                  {:else}
-                    <h4>{$_("ds_team_multi_title", {}, "Multi-Party & External Signing")}</h4>
-                    <p>{$_("ds_team_multi_mobile_desc", {}, "Multi-party team invitations and external signing links require an active Team workspace. You can still self-sign documents locally for free.")}</p>
-                  {/if}
+                  <span class="ds-paywall-badge">{$_("ds_soon_badge", {}, "Soon")}</span>
+                  <h4>{$_("ds_team_multi_title", {}, "Multi-Party & External Signing")}</h4>
+                  <p>{$_("ds_team_soon_desc", {}, "Inviting team members via Bell Inbox and sending one-click P2P signing links to external clients is coming soon. In the meantime, you can sign your own documents locally right now.")}</p>
                   <button type="button" class="ds-secondary-btn ds-send-btn" on:click={() => (prepareFlow = "self")}>
-                    ← {$_("ds_back_to_self_sign", {}, "Use Free Self-Sign")}
+                    ← {$_("ds_back_to_self_sign", {}, "Back to Sign Myself")}
                   </button>
                 </div>
               {/if}
@@ -1148,27 +1141,17 @@
     color: #4c1d95;
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
   }
-  .ds-free-tag, .ds-pro-tag {
+  .ds-soon-tag {
     font-size: 9.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     padding: 1px 6px;
     border-radius: 999px;
-  }
-  .ds-free-tag {
-    background: rgba(16, 185, 129, 0.2);
-    color: #6ee7b7;
-  }
-  .ds-backdrop.light-theme .ds-free-tag {
-    background: #d1fae5;
-    color: #065f46;
-  }
-  .ds-pro-tag {
     background: rgba(168, 85, 247, 0.25);
     color: #e9d5ff;
   }
-  .ds-backdrop.light-theme .ds-pro-tag {
+  .ds-backdrop.light-theme .ds-soon-tag {
     background: #ede9fe;
     color: #6d28d9;
   }

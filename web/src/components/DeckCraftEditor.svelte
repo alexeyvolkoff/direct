@@ -15,11 +15,14 @@
    * `deckcraft:docClosed` closes the OMD viewer.
    */
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
+  import CraftLoadingOverlay from './CraftLoadingOverlay.svelte';
+  import { preloadCraftBundle } from '../lib/craft-preloader.js';
 
   export let filename = 'deck.pptx';
   export let filePath = '';
   export let bytes = null; // ArrayBuffer of the ORIGINAL file
   export let activeDevice = null;
+  export let isDarkTheme = true;
 
   const dispatch = createEventDispatcher();
 
@@ -27,7 +30,13 @@
   const DC_BASE = '/deckcraft/v0.7.0/';
 
   let frame;
+  let frameMounted = false;
   let dcReady = false;
+  let loadPhase = 'checking';
+  let loadPercent = 4;
+  let loadedBytes = 0;
+  let totalBytes = 30_500_000;
+  let abortCtrl = null;
 
   function cleanDevicePath(p) {
     if (!p || p === '~') return '/';
@@ -113,21 +122,55 @@
     }
   }
 
-  onMount(() => {
+  onMount(async () => {
     window.addEventListener('message', onMessage);
+    abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    try {
+      await preloadCraftBundle({
+        basePath: DC_BASE,
+        expectedMarker: 'deckcraft',
+        rawBytesHint: 30_500_000,
+        signal: abortCtrl?.signal || null,
+        onProgress: (p) => {
+          loadPhase = p.phase;
+          loadPercent = p.percent;
+          loadedBytes = p.loadedBytes;
+          totalBytes = p.totalBytes;
+        },
+      });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      dispatch('failed', { name: filename, path: filePath, error: (err && err.message) || 'DeckCraft bundle not available' });
+      return;
+    }
+    frameMounted = true;
   });
   onDestroy(() => {
     window.removeEventListener('message', onMessage);
+    if (abortCtrl) abortCtrl.abort();
   });
 </script>
 
 <div class="dc-wrap">
-  <iframe
-    bind:this={frame}
-    src={DC_BASE + 'index.html?host=parent'}
-    title={filename}
-    class="dc-frame"
-  ></iframe>
+  {#if !dcReady}
+    <CraftLoadingOverlay
+      appName="DeckCraft"
+      {filename}
+      phase={loadPhase}
+      percent={loadPercent}
+      {loadedBytes}
+      {totalBytes}
+      {isDarkTheme}
+    />
+  {/if}
+  {#if frameMounted}
+    <iframe
+      bind:this={frame}
+      src={DC_BASE + 'index.html?host=parent'}
+      title={filename}
+      class="dc-frame"
+    ></iframe>
+  {/if}
 </div>
 
 <style>

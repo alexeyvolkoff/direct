@@ -2425,12 +2425,17 @@
   "ds_tab_self_sign": "Sign Myself",
   "ds_tab_send_others": "Send to Others",
   "ds_free_badge": "Free",
-  "ds_self_place_hint": "Select a tool, click anywhere on the PDF to drop your signature or date, then sign locally — 100% free and private.",
+  "ds_self_place_hint": "Select a tool, click anywhere on the PDF to drop your signature or date, then sign locally in your browser.",
   "ds_team_multi_title": "Multi-Party & External Signing",
   "ds_team_multi_desc": "Invite team members via Bell Inbox and send one-click P2P signing links to external clients — included with Direct Team Pro (5 seats). Self-signing your own documents is always free.",
   "ds_team_multi_mobile_desc": "Multi-party team invitations and external signing links require an active Team workspace. You can still self-sign documents locally for free.",
-  "ds_back_to_self_sign": "Use Free Self-Sign",
+  "ds_back_to_self_sign": "Back to Sign Myself",
   "ds_edit_fields": "Edit Fields",
   "ds_self_signed_saved": "Signed PDF saved directly to your drive!",
-  "ds_self_signed_download": "PDF signed locally! Download your signed copy below."
+  "ds_self_signed_download": "PDF signed locally! Download your signed copy below.",
+  "craft_downloading_engine": "Downloading editor engine...",
+  "craft_initializing_wasm": "Starting WebAssembly engine...",
+  "craft_preparing": "Preparing editor...",
+  "ds_soon_badge": "Soon",
+  "ds_team_soon_desc": "Inviting team members via Bell Inbox and sending one-click P2P signing links to external clients is coming soon. In the meantime, you can sign your own documents locally right now."
 }

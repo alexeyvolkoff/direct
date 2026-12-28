@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "自行签名",
   "ds_tab_send_others": "发送给他人",
   "ds_free_badge": "免费",
-  "ds_self_place_hint": "选择工具，点击 PDF 任意位置放置签名或日期，即可在本地免费且私密地完成签名。",
+  "ds_self_place_hint": "选择工具，点击 PDF 任意位置放置签名或日期，即可在浏览器本地完成签名。",
   "ds_team_multi_title": "多人与外部签署",
   "ds_team_multi_desc": "通过铃铛通知邀请团队成员，并向外部客户发送一键 P2P 签署链接 — 包含在 Direct Team Pro（5 个席位）中。个人自行签名永久免费。",
   "ds_team_multi_mobile_desc": "多人团队邀请和外部签署链接需要有效的 Team 工作区。您仍可免费在本地自行签名。",
-  "ds_back_to_self_sign": "使用免费自行签名",
+  "ds_back_to_self_sign": "返回自行签名",
   "ds_edit_fields": "编辑字段",
   "ds_self_signed_saved": "已签名的 PDF 已直接保存到您的驱动器！",
-  "ds_self_signed_download": "PDF 已在本地完成签名！请在下方下载副本。"
+  "ds_self_signed_download": "PDF 已在本地完成签名！请在下方下载副本。",
+  "craft_downloading_engine": "正在下载编辑器引擎...",
+  "craft_initializing_wasm": "正在启动 WebAssembly 引擎...",
+  "craft_preparing": "正在准备编辑器...",
+  "ds_soon_badge": "即将推出",
+  "ds_team_soon_desc": "通过铃铛邀请团队成员以及向外部客户发送一键 P2P 签署链接即将推出。目前您可以先在本地自行签署文档。"
 }

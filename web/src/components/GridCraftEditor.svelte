@@ -18,11 +18,14 @@
    * browser's appearance.
    */
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
+  import CraftLoadingOverlay from './CraftLoadingOverlay.svelte';
+  import { preloadCraftBundle } from '../lib/craft-preloader.js';
 
   export let filename = 'Book.xlsx';
   export let filePath = '';
   export let bytes = null; // ArrayBuffer of the ORIGINAL file
   export let activeDevice = null;
+  export let isDarkTheme = true;
 
   const dispatch = createEventDispatcher();
 
@@ -30,7 +33,13 @@
   const GC_BASE = '/gridcraft/v0.7.0/';
 
   let frame;
+  let frameMounted = false;
   let gcReady = false;
+  let loadPhase = 'checking';
+  let loadPercent = 4;
+  let loadedBytes = 0;
+  let totalBytes = 19_000_000;
+  let abortCtrl = null;
 
   function cleanDevicePath(p) {
     if (!p || p === '~') return '/';
@@ -114,21 +123,55 @@
     }
   }
 
-  onMount(() => {
+  onMount(async () => {
     window.addEventListener('message', onMessage);
+    abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    try {
+      await preloadCraftBundle({
+        basePath: GC_BASE,
+        expectedMarker: 'gridcraft',
+        rawBytesHint: 19_000_000,
+        signal: abortCtrl?.signal || null,
+        onProgress: (p) => {
+          loadPhase = p.phase;
+          loadPercent = p.percent;
+          loadedBytes = p.loadedBytes;
+          totalBytes = p.totalBytes;
+        },
+      });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      dispatch('failed', { name: filename, path: filePath, error: (err && err.message) || 'GridCraft bundle not available' });
+      return;
+    }
+    frameMounted = true;
   });
   onDestroy(() => {
     window.removeEventListener('message', onMessage);
+    if (abortCtrl) abortCtrl.abort();
   });
 </script>
 
 <div class="gc-wrap">
-  <iframe
-    bind:this={frame}
-    src={GC_BASE + 'index.html?host=parent'}
-    title={filename}
-    class="gc-frame"
-  ></iframe>
+  {#if !gcReady}
+    <CraftLoadingOverlay
+      appName="GridCraft"
+      {filename}
+      phase={loadPhase}
+      percent={loadPercent}
+      {loadedBytes}
+      {totalBytes}
+      {isDarkTheme}
+    />
+  {/if}
+  {#if frameMounted}
+    <iframe
+      bind:this={frame}
+      src={GC_BASE + 'index.html?host=parent'}
+      title={filename}
+      class="gc-frame"
+    ></iframe>
+  {/if}
 </div>
 
 <style>

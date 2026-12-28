@@ -8798,6 +8798,7 @@ async function blobToBase64(blob) {
                 filePath={viewerFile.path || viewerFile.name}
                 bytes={viewerFile.bytes || null}
                 activeDevice={viewerFile.activeDevice || activeDevice}
+                {isDarkTheme}
                 on:close={closeViewer}
                 on:failed={handleGridCraftFailed}
                 on:save-error={(e) => showToast(`Failed to save ${e.detail?.filename || viewerFile.name}: ${e.detail?.error || ''}`)}
@@ -8808,6 +8809,7 @@ async function blobToBase64(blob) {
                 filePath={viewerFile.path || viewerFile.name}
                 bytes={viewerFile.bytes || null}
                 activeDevice={viewerFile.activeDevice || activeDevice}
+                {isDarkTheme}
                 on:close={closeViewer}
                 on:failed={handleDeckCraftFailed}
                 on:save-error={(e) => showToast(`Failed to save ${e.detail?.filename || viewerFile.name}: ${e.detail?.error || ''}`)}

@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "Firma da solo",
   "ds_tab_send_others": "Invia ad altri",
   "ds_free_badge": "Gratis",
-  "ds_self_place_hint": "Seleziona uno strumento, clicca sul PDF per posizionare firma o data e firma localmente — 100% gratis e privato.",
+  "ds_self_place_hint": "Seleziona uno strumento, clicca sul PDF per posizionare firma o data e firma localmente nel browser.",
   "ds_team_multi_title": "Firma multi-parte ed esterna",
   "ds_team_multi_desc": "Invita i membri del team tramite notifiche e invia link P2P di firma con un clic ai clienti esterni — incluso in Direct Team Pro (5 posti). La firma personale è sempre gratuita.",
   "ds_team_multi_mobile_desc": "Gli inviti multi-parte e i link esterni richiedono uno spazio Team attivo. Puoi comunque firmare localmente gratis.",
-  "ds_back_to_self_sign": "Usa firma personale gratuita",
+  "ds_back_to_self_sign": "Torna a Firma da solo",
   "ds_edit_fields": "Modifica campi",
   "ds_self_signed_saved": "PDF firmato salvato direttamente sul tuo disco!",
-  "ds_self_signed_download": "PDF firmato localmente! Scarica la tua copia qui sotto."
+  "ds_self_signed_download": "PDF firmato localmente! Scarica la tua copia qui sotto.",
+  "craft_downloading_engine": "Download del motore editor...",
+  "craft_initializing_wasm": "Avvio di WebAssembly...",
+  "craft_preparing": "Preparazione editor...",
+  "ds_soon_badge": "Presto",
+  "ds_team_soon_desc": "Invitare i membri del team e inviare link P2P di firma a clienti esterni sarà disponibile presto. Nel frattempo puoi firmare i tuoi documenti localmente."
 }

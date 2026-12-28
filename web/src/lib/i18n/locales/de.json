@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "Selbst signieren",
   "ds_tab_send_others": "An andere senden",
   "ds_free_badge": "Kostenlos",
-  "ds_self_place_hint": "Wähle ein Werkzeug, klicke auf das PDF für Unterschrift oder Datum und signiere lokal — 100 % kostenlos und privat.",
+  "ds_self_place_hint": "Wähle ein Werkzeug, klicke auf das PDF für Unterschrift oder Datum und signiere lokal im Browser.",
   "ds_team_multi_title": "Mehrparteien- & externe Signatur",
   "ds_team_multi_desc": "Lade Teammitglieder per Glocke ein und sende externe 1-Klick-P2P-Signaturlinks — enthalten in Direct Team Pro (5 Plätze). Selbstsignatur ist immer kostenlos.",
   "ds_team_multi_mobile_desc": "Mehrparteien-Einladungen und externe Signaturlinks erfordern einen aktiven Team-Arbeitsbereich. Eigene Dokumente kannst du kostenlos lokal signieren.",
-  "ds_back_to_self_sign": "Kostenlose Selbstsignatur nutzen",
+  "ds_back_to_self_sign": "Zurück zu Selbst signieren",
   "ds_edit_fields": "Felder bearbeiten",
   "ds_self_signed_saved": "Signiertes PDF direkt auf deinem Laufwerk gespeichert!",
-  "ds_self_signed_download": "PDF lokal signiert! Lade unten deine Kopie herunter."
+  "ds_self_signed_download": "PDF lokal signiert! Lade unten deine Kopie herunter.",
+  "craft_downloading_engine": "Editor-Engine wird geladen...",
+  "craft_initializing_wasm": "WebAssembly wird gestartet...",
+  "craft_preparing": "Editor wird vorbereitet...",
+  "ds_soon_badge": "Bald",
+  "ds_team_soon_desc": "Das Einladen von Teammitgliedern und externe 1-Klick-P2P-Signaturlinks kommen bald. Bis dahin kannst du deine eigenen Dokumente lokal signieren."
 }

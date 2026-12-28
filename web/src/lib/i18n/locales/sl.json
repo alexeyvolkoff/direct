@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "Podpiši sam",
   "ds_tab_send_others": "Pošlji v podpis",
   "ds_free_badge": "Brezplačno",
-  "ds_self_place_hint": "Izberi orodje, klikni na PDF za podpis ali datum in podpiši lokalno — 100 % brezplačno in zasebno.",
+  "ds_self_place_hint": "Izberi orodje, klikni na PDF za podpis ali datum in podpiši lokalno v brskalniku.",
   "ds_team_multi_title": "Večstransko in zunanje podpisovanje",
   "ds_team_multi_desc": "Povabi člane ekipe prek zvončka in pošlji zunanje P2P povezave za podpis z enim klikom — vključeno v Direct Team Pro (5 sedežev). Lastno podpisovanje je vedno brezplačno.",
   "ds_team_multi_mobile_desc": "Večstranska povabila in zunanje povezave zahtevajo aktiven prostor Team. Dokument še vedno lahko brezplačno podpišeš lokalno.",
-  "ds_back_to_self_sign": "Uporabi brezplačen lasten podpis",
+  "ds_back_to_self_sign": "Nazaj na Podpiši sam",
   "ds_edit_fields": "Uredi polja",
   "ds_self_signed_saved": "Podpisan PDF je shranjen neposredno na tvoj disk!",
-  "ds_self_signed_download": "PDF je lokalno podpisan! Prenesi kopijo spodaj."
+  "ds_self_signed_download": "PDF je lokalno podpisan! Prenesi kopijo spodaj.",
+  "craft_downloading_engine": "Prenašanje pogona urejevalnika...",
+  "craft_initializing_wasm": "Zaganjanje WebAssembly...",
+  "craft_preparing": "Priprava urejevalnika...",
+  "ds_soon_badge": "Kmalu",
+  "ds_team_soon_desc": "Povabila članov ekipe in pošiljanje zunanjih P2P povezav za podpis prihajajo kmalu. Medtem lahko svoje dokumente podpišeš lokalno."
 }

@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "Zelf ondertekenen",
   "ds_tab_send_others": "Naar anderen sturen",
   "ds_free_badge": "Gratis",
-  "ds_self_place_hint": "Kies een hulpmiddel, klik op de PDF om je handtekening of datum te plaatsen en onderteken lokaal — 100% gratis en privé.",
+  "ds_self_place_hint": "Kies een hulpmiddel, klik op de PDF om je handtekening of datum te plaatsen en onderteken lokaal in je browser.",
   "ds_team_multi_title": "Meerdere ondertekenaars & extern",
   "ds_team_multi_desc": "Nodig teamleden uit via meldingen en stuur 1-klik P2P-ondertekenlinks naar externe klanten — inbegrepen bij Direct Team Pro (5 gebruikers). Zelf ondertekenen is altijd gratis.",
   "ds_team_multi_mobile_desc": "Meerdere ondertekenaars en externe links vereisen een actieve Team-werkruimte. Zelf lokaal ondertekenen blijft gratis.",
-  "ds_back_to_self_sign": "Gratis zelf ondertekenen",
+  "ds_back_to_self_sign": "Terug naar Zelf ondertekenen",
   "ds_edit_fields": "Velden bewerken",
   "ds_self_signed_saved": "Ondertekende PDF direct op je schijf opgeslagen!",
-  "ds_self_signed_download": "PDF lokaal ondertekend! Download hieronder je kopie."
+  "ds_self_signed_download": "PDF lokaal ondertekend! Download hieronder je kopie.",
+  "craft_downloading_engine": "Editor-engine downloaden...",
+  "craft_initializing_wasm": "WebAssembly starten...",
+  "craft_preparing": "Editor voorbereiden...",
+  "ds_soon_badge": "Binnenkort",
+  "ds_team_soon_desc": "Teamleden uitnodigen en 1-klik P2P-ondertekenlinks naar externe klanten sturen komt binnenkort. Ondertussen kun je je eigen documenten lokaal ondertekenen."
 }

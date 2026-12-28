@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "Podpisz samodzielnie",
   "ds_tab_send_others": "Wyślij do podpisu",
   "ds_free_badge": "Darmowe",
-  "ds_self_place_hint": "Wybierz narzędzie, kliknij w PDF, aby umieścić podpis lub datę, a następnie podpisz lokalnie — w 100% za darmo i prywatnie.",
+  "ds_self_place_hint": "Wybierz narzędzie, kliknij w PDF, aby umieścić podpis lub datę, a następnie podpisz lokalnie w przeglądarce.",
   "ds_team_multi_title": "Podpisywanie wielostronne i zewnętrzne",
   "ds_team_multi_desc": "Zapraszaj członków zespołu przez powiadomienia i wysyłaj zewnętrznym klientom linki P2P jednym kliknięciem — w pakiecie Direct Team Pro (5 miejsc). Samodzielne podpisywanie jest zawsze darmowe.",
   "ds_team_multi_mobile_desc": "Zaproszenia zespołowe i linki zewnętrzne wymagają aktywnej przestrzeni Team. Nadal możesz bezpłatnie podpisywać dokumenty lokalnie.",
-  "ds_back_to_self_sign": "Użyj darmowego podpisu własnego",
+  "ds_back_to_self_sign": "Powrót do Podpisz samodzielnie",
   "ds_edit_fields": "Edytuj pola",
   "ds_self_signed_saved": "Podpisany PDF zapisany bezpośrednio na Twoim dysku!",
-  "ds_self_signed_download": "PDF podpisany lokalnie! Pobierz kopię poniżej."
+  "ds_self_signed_download": "PDF podpisany lokalnie! Pobierz kopię poniżej.",
+  "craft_downloading_engine": "Pobieranie silnika edytora...",
+  "craft_initializing_wasm": "Uruchamianie WebAssembly...",
+  "craft_preparing": "Przygotowywanie edytora...",
+  "ds_soon_badge": "Wkrótce",
+  "ds_team_soon_desc": "Zapraszanie członków zespołu i wysyłanie zewnętrznych linków P2P do podpisu pojawi się wkrótce. W międzyczasie możesz podpisywać własne dokumenty lokalnie."
 }

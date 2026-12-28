@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "חתימה עצמית",
   "ds_tab_send_others": "שלח לחתימה",
   "ds_free_badge": "חינם",
-  "ds_self_place_hint": "בחר כלי, לחץ על ה-PDF כדי למקם חתימה או תאריך, וחתום מקומית — 100% חינם ופרטי.",
+  "ds_self_place_hint": "בחר כלי, לחץ על ה-PDF כדי למקם חתימה או תאריך, וחתום מקומית בדפדפן.",
   "ds_team_multi_title": "חתימה מרובת משתתפים וחיצונית",
   "ds_team_multi_desc": "הזמן חברי צוות דרך ההתראות ושלח קישורי חתימה P2P בלחיצה אחת ללקוחות חיצוניים — כלול ב-Direct Team Pro (5 מושבים). חתימה עצמית תמיד חינם.",
   "ds_team_multi_mobile_desc": "הזמנות צוות וקישורי חתימה חיצוניים דורשים סביבת Team פעילה. עדיין ניתן לחתום מקומית בחינם.",
-  "ds_back_to_self_sign": "השתמש בחתימה עצמית בחינם",
+  "ds_back_to_self_sign": "חזרה לחתימה עצמית",
   "ds_edit_fields": "ערוך שדות",
   "ds_self_signed_saved": "קובץ ה-PDF החתום נשמר ישירות בכונן שלך!",
-  "ds_self_signed_download": "ה-PDF נחתם מקומית! הורד את העותק שלך למטה."
+  "ds_self_signed_download": "ה-PDF נחתם מקומית! הורד את העותק שלך למטה.",
+  "craft_downloading_engine": "מוריד את מנוע העורך...",
+  "craft_initializing_wasm": "מפעיל את WebAssembly...",
+  "craft_preparing": "מכין את העורך...",
+  "ds_soon_badge": "בקרוב",
+  "ds_team_soon_desc": "הזמנת חברי צוות ושליחת קישורי חתימה P2P ללקוחות חיצוניים יגיעו בקרוב. בינתיים ניתן לחתום על המסמכים שלך מקומית."
 }

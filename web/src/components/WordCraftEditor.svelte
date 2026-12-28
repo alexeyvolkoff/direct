@@ -18,6 +18,8 @@
    *                  {wc:"response", ok, value?}, {wc:"docClosed"}
    */
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
+  import CraftLoadingOverlay from './CraftLoadingOverlay.svelte';
+  import { preloadCraftBundle, hideWordCraftDiscordPref } from '../lib/craft-preloader.js';
 
   export let filename = 'document.docx';
   export let filePath = '';
@@ -31,7 +33,13 @@
   const WC_BASE = '/wordcraft/v0.7.0/';
 
   let frame;
+  let frameMounted = false;
   let wcReady = false;
+  let loadPhase = 'checking';
+  let loadPercent = 4;
+  let loadedBytes = 0;
+  let totalBytes = 43_000_000;
+  let abortCtrl = null;
   let saving = false;
   let lastTheme = null;
 
@@ -132,22 +140,64 @@
     sendCmd('ui.dark', { value: !!isDarkTheme });
   }
 
-  onMount(() => {
+  onMount(async () => {
     window.addEventListener('message', onMessage);
+    hideWordCraftDiscordPref();
+    abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    try {
+      await preloadCraftBundle({
+        basePath: WC_BASE,
+        expectedMarker: 'wordcraft',
+        rawBytesHint: 43_000_000,
+        signal: abortCtrl?.signal || null,
+        onProgress: (p) => {
+          loadPhase = p.phase;
+          loadPercent = p.percent;
+          loadedBytes = p.loadedBytes;
+          totalBytes = p.totalBytes;
+        },
+      });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      dispatch('failed', { name: filename, path: filePath });
+      return;
+    }
+    frameMounted = true;
   });
   onDestroy(() => {
     window.removeEventListener('message', onMessage);
+    if (abortCtrl) abortCtrl.abort();
   });
 </script>
 
-<iframe
-  bind:this={frame}
-  src={WC_BASE + 'index.html'}
-  title={filename}
-  class="wc-frame"
-></iframe>
+<div class="wc-wrap">
+  {#if !wcReady}
+    <CraftLoadingOverlay
+      appName="WordCraft"
+      {filename}
+      phase={loadPhase}
+      percent={loadPercent}
+      {loadedBytes}
+      {totalBytes}
+      {isDarkTheme}
+    />
+  {/if}
+  {#if frameMounted}
+    <iframe
+      bind:this={frame}
+      src={WC_BASE + 'index.html'}
+      title={filename}
+      class="wc-frame"
+    ></iframe>
+  {/if}
+</div>
 
 <style>
+  .wc-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
   .wc-frame {
     display: block;
     width: 100%;

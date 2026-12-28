@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "Kendim İmzala",
   "ds_tab_send_others": "Başkalarına Gönder",
   "ds_free_badge": "Ücretsiz",
-  "ds_self_place_hint": "Bir araç seçin, imza veya tarih eklemek için PDF'ye tıklayın ve yerel olarak imzalayın — %100 ücretsiz ve gizli.",
+  "ds_self_place_hint": "Bir araç seçin, imza veya tarih eklemek için PDF'ye tıklayın ve tarayıcınızda yerel olarak imzalayın.",
   "ds_team_multi_title": "Çok Taraflı ve Harici İmzalama",
   "ds_team_multi_desc": "Ekip üyelerini bildirimle davet edin ve harici müşterilere tek tıkla P2P imza bağlantıları gönderin — Direct Team Pro'ya (5 kullanıcı) dahildir. Kendi belgelerinizi imzalamak her zaman ücretsizdir.",
   "ds_team_multi_mobile_desc": "Çok taraflı davetler ve harici imza bağlantıları aktif bir Team çalışma alanı gerektirir. Belgeleri yerel olarak ücretsiz imzalamaya devam edebilirsiniz.",
-  "ds_back_to_self_sign": "Ücretsiz Kişisel İmzayı Kullan",
+  "ds_back_to_self_sign": "Kendim İmzala'ya dön",
   "ds_edit_fields": "Alanları Düzenle",
   "ds_self_signed_saved": "İmzalanan PDF doğrudan diskinize kaydedildi!",
-  "ds_self_signed_download": "PDF yerel olarak imzalandı! Kopyanızı aşağıdan indirin."
+  "ds_self_signed_download": "PDF yerel olarak imzalandı! Kopyanızı aşağıdan indirin.",
+  "craft_downloading_engine": "Düzenleyici motoru indiriliyor...",
+  "craft_initializing_wasm": "WebAssembly başlatılıyor...",
+  "craft_preparing": "Düzenleyici hazırlanıyor...",
+  "ds_soon_badge": "Yakında",
+  "ds_team_soon_desc": "Ekip üyelerini davet etme ve harici müşterilere tek tıkla P2P imza bağlantısı gönderme özelliği yakında geliyor. Şimdilik kendi belgelerinizi yerel olarak imzalayabilirsiniz."
 }

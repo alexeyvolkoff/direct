@@ -2419,12 +2419,17 @@
   "ds_tab_self_sign": "Assinar eu mesmo",
   "ds_tab_send_others": "Enviar para outros",
   "ds_free_badge": "Grátis",
-  "ds_self_place_hint": "Escolha uma ferramenta, clique no PDF para posicionar sua assinatura ou data e assine localmente — 100% grátis e privado.",
+  "ds_self_place_hint": "Escolha uma ferramenta, clique no PDF para posicionar sua assinatura ou data e assine localmente no navegador.",
   "ds_team_multi_title": "Assinatura multiparte e externa",
   "ds_team_multi_desc": "Convide membros da equipe via notificações e envie links P2P de assinatura em um clique para clientes externos — incluído no Direct Team Pro (5 assentos). Assinar por conta própria é sempre grátis.",
   "ds_team_multi_mobile_desc": "Convites multiparte e links externos exigem um espaço Team ativo. Você ainda pode assinar documentos localmente de graça.",
-  "ds_back_to_self_sign": "Usar assinatura própria grátis",
+  "ds_back_to_self_sign": "Voltar para Assinar eu mesmo",
   "ds_edit_fields": "Editar campos",
   "ds_self_signed_saved": "PDF assinado salvo diretamente na sua unidade!",
-  "ds_self_signed_download": "PDF assinado localmente! Baixe sua cópia abaixo."
+  "ds_self_signed_download": "PDF assinado localmente! Baixe sua cópia abaixo.",
+  "craft_downloading_engine": "Baixando motor do editor...",
+  "craft_initializing_wasm": "Iniciando WebAssembly...",
+  "craft_preparing": "Preparando editor...",
+  "ds_soon_badge": "Em breve",
+  "ds_team_soon_desc": "Convidar membros da equipe e enviar links P2P de assinatura para clientes externos chegará em breve. Enquanto isso, você pode assinar seus documentos localmente."
 }

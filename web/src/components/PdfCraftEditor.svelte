@@ -15,6 +15,8 @@
    */
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   import { _ } from '../lib/i18n/index.js';
+  import CraftLoadingOverlay from './CraftLoadingOverlay.svelte';
+  import { preloadCraftBundle } from '../lib/craft-preloader.js';
 
   export let filename = 'document.pdf';
   export let filePath = '';
@@ -28,7 +30,13 @@
   const PC_BASE = '/pdfcraft/v0.23.2/';
 
   let frame;
+  let frameMounted = false;
   let ready = false;
+  let loadPhase = 'checking';
+  let loadPercent = 4;
+  let loadedBytes = 0;
+  let totalBytes = 116_600_000;
+  let abortCtrl = null;
   let isDirty = false;
   let showUnsavedModal = false;
   let toastText = '';
@@ -172,20 +180,26 @@
   onMount(async () => {
     window.addEventListener('message', onMessage);
     window.addEventListener('keydown', handleKeydown);
-    // Verify PDFCraft bundle exists on this deployment (skipped on mobile builds).
-    // Use GET instead of HEAD because nginx/proxy on disk.direct returns 401 to HEAD on /pdfcraft/.
+    abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     try {
-      const res = await fetch(PC_BASE + 'index.html', { method: 'GET', cache: 'force-cache' });
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      const html = res.ok && ct.includes('text/html') ? await res.text() : '';
-      if (!res.ok || !ct.includes('text/html') || !/pdfcraft/i.test(html)) {
-        dispatch('failed', { name: filename, path: filePath, error: 'PDFCraft bundle not available' });
-        return;
-      }
-    } catch (_) {
-      dispatch('failed', { name: filename, path: filePath, error: 'PDFCraft bundle unreachable' });
+      await preloadCraftBundle({
+        basePath: PC_BASE,
+        expectedMarker: 'pdfcraft',
+        rawBytesHint: 116_600_000,
+        signal: abortCtrl?.signal || null,
+        onProgress: (p) => {
+          loadPhase = p.phase;
+          loadPercent = p.percent;
+          loadedBytes = p.loadedBytes;
+          totalBytes = p.totalBytes;
+        },
+      });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      dispatch('failed', { name: filename, path: filePath, error: (err && err.message) || 'PDFCraft bundle not available' });
       return;
     }
+    frameMounted = true;
     // Safety net if WASM/WebGL2 stalls without posting pdfcraft:failed
     startupTimer = setTimeout(() => {
       if (!ready) {
@@ -197,6 +211,7 @@
   onDestroy(() => {
     window.removeEventListener('message', onMessage);
     window.removeEventListener('keydown', handleKeydown);
+    if (abortCtrl) abortCtrl.abort();
     if (startupTimer) clearTimeout(startupTimer);
     if (toastTimer) clearTimeout(toastTimer);
   });
@@ -204,27 +219,32 @@
 
 <div class="pc-wrap {isDarkTheme ? 'dark-theme' : 'light-theme'}">
   {#if !ready}
-    <div class="pc-loading-overlay">
-      <div class="pc-spinner"></div>
-      <div class="pc-loading-title">PDFCraft · {filename}</div>
-      <button type="button" class="pc-quick-fallback-btn" on:click={handleSwitchQuickView}>
-        ⚡ {$_('pdf_quick_view', {}, 'Open in Quick Viewer')}
-      </button>
-    </div>
+    <CraftLoadingOverlay
+      appName="PDFCraft"
+      {filename}
+      phase={loadPhase}
+      percent={loadPercent}
+      {loadedBytes}
+      {totalBytes}
+      {isDarkTheme}
+      showQuickFallback={true}
+      on:fallback={handleSwitchQuickView}
+    />
   {/if}
 
-  <div class="pc-floating-bar">
+  <!-- Seamless titlebar dock aligned to PDFCraft's 37px top tab bar: cleanly replaces upstream Discord pill -->
+  <div class="pc-titlebar-dock">
     <button
       type="button"
-      class="pc-pill-btn pc-sign-btn"
-      title={$_('ds_send_for_sig', {}, 'Send for Signature')}
+      class="pc-dock-btn pc-sign-btn"
+      title={$_('ds_context_sign', {}, 'Sign...')}
       on:click={handleOpenDirectSign}
     >
       ✍️ <span>DirectSign</span>
     </button>
     <button
       type="button"
-      class="pc-pill-btn pc-close-btn"
+      class="pc-dock-btn pc-close-btn"
       title={$_('close', {}, 'Close')}
       aria-label={$_('close', {}, 'Close')}
       on:click={handleRequestClose}
@@ -239,12 +259,14 @@
     </div>
   {/if}
 
-  <iframe
-    bind:this={frame}
-    src={iframeSrc}
-    title={filename}
-    class="pc-frame"
-  ></iframe>
+  {#if frameMounted}
+    <iframe
+      bind:this={frame}
+      src={iframeSrc}
+      title={filename}
+      class="pc-frame"
+    ></iframe>
+  {/if}
 
   {#if showUnsavedModal}
     <!-- svelte-ignore a11y-click-events-have-key-events -->
@@ -283,94 +305,53 @@
     border: 0;
     background: transparent;
   }
-  .pc-loading-overlay {
+  .pc-titlebar-dock {
     position: absolute;
-    inset: 0;
-    z-index: 20;
+    top: 0;
+    right: 0;
+    height: 37px;
+    min-width: 248px;
+    padding: 0 8px 0 28px;
+    z-index: 40;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 14px;
-    background: rgba(22, 19, 31, 0.92);
-    color: #ece7f6;
-  }
-  .pc-wrap.light-theme .pc-loading-overlay {
-    background: rgba(248, 247, 252, 0.94);
-    color: #1e1b4b;
-  }
-  .pc-spinner {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    border: 3px solid rgba(168, 85, 247, 0.25);
-    border-top-color: #a855f7;
-    animation: pcSpin 0.8s linear infinite;
-  }
-  @keyframes pcSpin {
-    to { transform: rotate(360deg); }
-  }
-  .pc-loading-title {
-    font-size: 14px;
-    font-weight: 600;
-    opacity: 0.9;
-  }
-  .pc-quick-fallback-btn {
-    padding: 7px 14px;
-    border-radius: 10px;
-    border: 1px solid rgba(168, 85, 247, 0.4);
-    background: rgba(124, 58, 237, 0.16);
-    color: inherit;
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-  .pc-quick-fallback-btn:hover {
-    background: rgba(124, 58, 237, 0.28);
-  }
-  .pc-floating-bar {
-    position: absolute;
-    top: 6px;
-    right: 10px;
-    z-index: 30;
-    display: inline-flex;
-    align-items: center;
+    justify-content: flex-end;
     gap: 6px;
+    background: linear-gradient(90deg, rgba(27, 27, 32, 0) 0%, #1b1b20 22px, #1b1b20 100%);
   }
-  .pc-pill-btn {
+  .pc-wrap.light-theme .pc-titlebar-dock {
+    background: linear-gradient(90deg, rgba(241, 241, 243, 0) 0%, #f1f1f3 22px, #f1f1f3 100%);
+  }
+  .pc-dock-btn {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 8px;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 7px;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    border: 1px solid rgba(196, 184, 219, 0.28);
-    background: rgba(24, 20, 36, 0.88);
-    color: #f3effb;
-    backdrop-filter: blur(8px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-    transition: all 0.15s ease;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e8e6f0;
+    transition: background 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
   }
-  .pc-wrap.light-theme .pc-pill-btn {
-    background: rgba(255, 255, 255, 0.92);
+  .pc-wrap.light-theme .pc-dock-btn {
+    background: rgba(15, 23, 42, 0.05);
     color: #1e1b4b;
-    border-color: rgba(124, 58, 237, 0.25);
-    box-shadow: 0 3px 10px rgba(30, 27, 75, 0.12);
+    border-color: rgba(15, 23, 42, 0.14);
   }
   .pc-sign-btn {
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.92), rgba(168, 85, 247, 0.92));
+    background: linear-gradient(135deg, #7c3aed, #9333ea);
     color: #ffffff !important;
-    border-color: rgba(192, 132, 252, 0.55);
+    border-color: rgba(192, 132, 252, 0.45);
   }
   .pc-sign-btn:hover {
     filter: brightness(1.08);
   }
   .pc-close-btn {
-    width: 28px;
+    width: 26px;
     padding: 0;
     justify-content: center;
   }
