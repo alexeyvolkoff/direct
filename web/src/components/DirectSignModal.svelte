@@ -3,6 +3,7 @@
   import { fade } from "svelte/transition";
   import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
   import * as pdfjsLib from "pdfjs-dist";
+  import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
   import { _ } from "../lib/i18n/index.js";
 
   export let mode = "prepare"; // "prepare" | "sign"
@@ -11,6 +12,7 @@
   export let filePath = "";
   export let envelopeId = "";
   export let signerToken = "";
+  export let nodeLinkId = "";
   export let httpDrive = null;
   export let omdKey = "";
   export let ownerName = "";
@@ -20,9 +22,9 @@
 
   const dispatch = createEventDispatcher();
 
-  // Configure bundled pdf.js worker
-  if (typeof window !== "undefined" && pdfjsLib?.GlobalWorkerOptions) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdfjs/build/pdf.worker.mjs";
+  // Configure version-matched bundled pdf.js worker
+  if (typeof window !== "undefined" && pdfjsLib?.GlobalWorkerOptions && pdfWorkerUrl) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   }
 
   let loading = true;
@@ -203,9 +205,15 @@
           signers = [{ id: "s_ext_1", name: "Client / Signer 1", email: "", did: "", is_external: true }];
           activeSignerId = "s_ext_1";
         }
-        if (!fileUrl) throw new Error("No PDF file URL provided");
-        const pdfRes = await fetch(fileUrl);
-        if (!pdfRes.ok) throw new Error(`Failed loading PDF (HTTP ${pdfRes.status})`);
+        let pdfRes = null;
+        if (fileUrl) {
+          pdfRes = await fetch(fileUrl);
+        } else if (filePath) {
+          pdfRes = await apiFetch("/api/device_memory_file?path=" + encodeURIComponent(filePath));
+        }
+        if (!pdfRes || !pdfRes.ok) {
+          throw new Error(fileUrl || filePath ? `Failed loading PDF (HTTP ${pdfRes?.status || 500})` : "No PDF file URL provided");
+        }
         const buf = new Uint8Array(await pdfRes.arrayBuffer());
         loading = false;
         await tick();
@@ -313,7 +321,7 @@
     fields = fields.filter((f) => f.id !== fid);
   }
 
-  async function sendEnvelope() {
+  async function sendEnvelope(selfSign = false) {
     if (busy || !pdfBytes) return;
     if (fields.length === 0) {
       errorMsg = $_("ds_err_place_field", {}, "Click on the PDF to place at least one signature or date field.");
@@ -322,8 +330,25 @@
     busy = true;
     errorMsg = "";
     try {
-      const usedIds = new Set(fields.map((f) => f.signer_id));
-      const activeSigners = signers.filter((s) => usedIds.has(s.id));
+      const effectiveNodeId = (httpDrive && httpDrive.targetLinkId) || nodeLinkId || "";
+      let reqSigners;
+      let reqFields;
+      if (selfSign) {
+        const selfSigner = {
+          id: "s_self",
+          name: ownerName || "Direct User",
+          email: "",
+          did: callerDid || "",
+          is_external: false,
+        };
+        reqSigners = [selfSigner];
+        reqFields = fields.map((f) => ({ ...f, signer_id: "s_self" }));
+      } else {
+        const usedIds = new Set(fields.map((f) => f.signer_id));
+        const activeSigners = signers.filter((s) => usedIds.has(s.id));
+        reqSigners = activeSigners.length > 0 ? activeSigners : signers;
+        reqFields = fields;
+      }
       const res = await apiFetch("/sign/envelopes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -331,9 +356,10 @@
           file_name: fileName,
           file_path: filePath,
           owner_name: ownerName || "Direct Team",
+          node_link_id: effectiveNodeId,
           pdf_base64: uint8ToBase64(pdfBytes),
-          signers: activeSigners.length > 0 ? activeSigners : signers,
-          fields,
+          signers: reqSigners,
+          fields: reqFields,
         }),
       });
       if (!res || !res.ok) {
@@ -343,7 +369,26 @@
       }
       const data = await res.json();
       createdEnvelope = data.envelope;
-      statusNote = $_("ds_sent_success", {}, "Envelope created on your node! Team members were notified in their Bell Inbox; copy external links below.");
+      if (selfSign && createdEnvelope && createdEnvelope.signers && createdEnvelope.signers[0]) {
+        envelope = createdEnvelope;
+        envelopeId = createdEnvelope.id;
+        activeSigner = createdEnvelope.signers[0];
+        signerToken = activeSigner.token || "";
+        signerDisplayName = ownerName || activeSigner.name || "";
+        sigTypedName = signerDisplayName;
+        fields = Array.isArray(createdEnvelope.fields) ? createdEnvelope.fields : reqFields;
+        const todayIso = new Date().toISOString().slice(0, 10);
+        for (const f of fields) {
+          if (f.type === "date" && !fieldValues[f.id]) {
+            fieldValues[f.id] = todayIso;
+          }
+        }
+        fieldValues = { ...fieldValues };
+        mode = "sign";
+        statusNote = "";
+      } else {
+        statusNote = $_("ds_sent_success", {}, "Envelope created on your node! Team members were notified in their Bell Inbox; copy external links below.");
+      }
     } catch (err) {
       errorMsg = err?.message || String(err);
     } finally {
@@ -640,8 +685,11 @@
                 </div>
               </section>
 
-              <button type="button" class="ds-primary-btn ds-send-btn" disabled={busy || fields.length === 0} on:click={sendEnvelope}>
+              <button type="button" class="ds-primary-btn ds-send-btn" disabled={busy || fields.length === 0} on:click={() => sendEnvelope(false)}>
                 {busy ? $_("ds_sending", {}, "Creating envelope...") : `📨 ${$_("ds_send_btn", {}, "Send for Signature")} (${fields.length})`}
+              </button>
+              <button type="button" class="ds-secondary-btn ds-send-btn" disabled={busy || fields.length === 0} on:click={() => sendEnvelope(true)}>
+                ✍️ {$_("ds_self_sign_btn", {}, "Sign Myself Now")}
               </button>
             {:else}
               <section class="ds-section">

@@ -439,19 +439,22 @@
   let shareTargetDevice = null;
   let directSignState = null;
 
-  function openDirectSignForFile(fileObj) {
+  function openDirectSignForFile(fileObj, targetDev = null) {
     if (!fileObj) return;
     let url = fileObj.url || "";
-    if (!url && fileObj.id && fmHttpDrive && typeof fmHttpDrive.getFileUrl === "function") {
-      try { url = fmHttpDrive.getFileUrl(fileObj.id); } catch (_) {}
+    const dev = targetDev || shareTargetDevice || chatTargetDevice || activeDevice;
+    let cleanPath = String(fileObj.path || fileObj.id || fileObj.name || "");
+    if (dev && dev.linkId && cleanPath.startsWith(`/${dev.linkId}/`)) {
+      cleanPath = cleanPath.slice(dev.linkId.length + 2);
     }
     directSignState = {
       mode: "prepare",
       fileUrl: url,
       fileName: fileObj.name || fileObj.value || "document.pdf",
-      filePath: fileObj.id || fileObj.name || "",
+      filePath: cleanPath,
       envelopeId: "",
       signerToken: "",
+      nodeLinkId: (dev && dev.linkId) || "",
     };
   }
   let showShareStoryModal = false;
@@ -1687,6 +1690,7 @@
             filePath: "",
             envelopeId: envIdParam,
             signerToken: (spSign.get("token") || "").trim(),
+            nodeLinkId: (spSign.get("node") || "").trim(),
           };
         }
       } catch (_) {}
@@ -5193,6 +5197,7 @@
         filePath: "",
         envelopeId: String(extra.envelope_id),
         signerToken: String(extra.signer_token || ""),
+        nodeLinkId: String(extra.node_link_id || ""),
       };
       return;
     }
@@ -8294,10 +8299,11 @@ async function blobToBase64(blob) {
           on:shareRevoked={() => reloadSharedByMe()}
           on:requestSign={(e) => {
             const target = e.detail?.item || shareTargetItem;
+            const targetDev = shareTargetDevice || activeDevice;
             showShareModal = false;
             shareTargetItem = null;
             shareTargetDevice = null;
-            openDirectSignForFile(target);
+            openDirectSignForFile(target, targetDev);
           }}
         />
       {/if}
@@ -8310,7 +8316,8 @@ async function blobToBase64(blob) {
           filePath={directSignState.filePath}
           envelopeId={directSignState.envelopeId}
           signerToken={directSignState.signerToken}
-          httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
+          nodeLinkId={directSignState.nodeLinkId || ""}
+          httpDrive={directSignState.nodeLinkId ? getHttpDriveForDevice({ linkId: directSignState.nodeLinkId }) : (chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive)}
           omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
           ownerName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || "Direct Team"}
           callerDid={(identity && (identity.mainPub || identity.did)) || ""}

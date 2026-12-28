@@ -2412,5 +2412,6 @@
   "team_new_group_ph": "New group name (e.g. Legal)...",
   "team_new_group_btn": "Group",
   "team_member_added": "Team member added!",
-  "team_share_granted": "Shared with team! Bell notifications sent."
+  "team_share_granted": "Shared with team! Bell notifications sent.",
+  "ds_self_sign_btn": "Sign Myself Now"
 }
