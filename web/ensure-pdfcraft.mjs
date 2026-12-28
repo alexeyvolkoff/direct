@@ -15,7 +15,8 @@ const DOWNLOAD_URL = `https://github.com/storytold/pdfcraft/releases/download/v$
 const ROOT = process.cwd();
 const DEST_DIR = path.join(ROOT, 'public', 'pdfcraft', `v${VERSION}`);
 const MARKER = path.join(DEST_DIR, 'index.html');
-const CACHE_DIR = process.env.PDFCRAFT_CACHE_DIR || path.join(os.tmpdir(), 'direct-pdfcraft-cache');
+const UID_TAG = typeof process.getuid === 'function' ? String(process.getuid()) : 'user';
+const CACHE_DIR = process.env.PDFCRAFT_CACHE_DIR || path.join(os.tmpdir(), `direct-pdfcraft-cache-${UID_TAG}`);
 const CACHE_ZIP = path.join(CACHE_DIR, ZIP_NAME);
 
 if (process.env.SKIP_PDFCRAFT === '1' || process.env.COMPRESS_ASSETS === '0') {
@@ -38,8 +39,7 @@ if (!fs.existsSync(CACHE_ZIP) || fs.statSync(CACHE_ZIP).size < 10_000_000) {
   fs.renameSync(tmpZip, CACHE_ZIP);
 }
 
-const tmpExtract = path.join(CACHE_DIR, `extract-${Date.now()}`);
-fs.mkdirSync(tmpExtract, { recursive: true });
+const tmpExtract = fs.mkdtempSync(path.join(os.tmpdir(), 'pdfcraft-extract-'));
 try {
   execFileSync('unzip', ['-q', '-o', CACHE_ZIP, '-d', tmpExtract], { stdio: 'inherit' });
   const innerDir = path.join(tmpExtract, `pdfcraft-web-${VERSION}`);
