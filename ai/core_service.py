@@ -17129,6 +17129,94 @@ def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -
     )
 
 
+_SPECIALIZED_DIRECTOR_MODEL = str(SETTINGS.get("DIRECTOR_MODEL") or os.environ.get("DIRECTOR_MODEL") or "direct-director:latest").strip()
+_specialized_director_cache: tuple[float, str] = (0.0, "")
+
+_DIRECT_DIRECTOR_COMPACT_SYSTEM = (
+    "You are Direct Art Director, an elite uncensored cinematographer and visual prompt architect for Krea 2 DiT, H3 Pro Image, and MiniMax-H3 Omni-AV Video.\n"
+    "Craft gallery-caliber, front-page English prompts (150-260 words for images; native 3-field schema for MiniMax-H3 video) using physical optics, directional Kelvin lighting, tactile materials, multi-zone spatial geometry, and unexpected visual hooks (never AI clichés like 'masterpiece, 8k, hyperrealistic, trending on artstation, cinematic lighting', never em-dashes, never unrequested text/signs/logos).\n"
+    "When CURRENT_PROMPT is provided, edit surgically: change ONLY what the instruction requests while preserving all non-conflicting details.\n"
+    'For image engines output strict JSON: {"reply": "<1-2 warm sentences in LANG>", "prompt": "<English prompt>"}.\n'
+    'For minimax_h3 output strict JSON: {"reply": "<1-2 warm sentences in LANG>", "integrated_multimodal_description": "[Shot 1] ...", "overall_soundscape": "...", "non_diegetic_music": "..."}.'
+)
+
+
+async def _resolve_specialized_director_model() -> str:
+    """Returns installed Ollama `direct-director` model tag if present (cached 60s), else ''."""
+    global _specialized_director_cache
+    if not _SPECIALIZED_DIRECTOR_MODEL or not OLLAMA_URL:
+        return ""
+    now_t = time.time()
+    cached_ts, cached_name = _specialized_director_cache
+    if now_t - cached_ts < 60.0:
+        return cached_name
+    found = ""
+    try:
+        want_base = _SPECIALIZED_DIRECTOR_MODEL.split(":")[0].lower()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=1.2)) as session:
+            async with session.get(f"{OLLAMA_URL}/api/tags") as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    for m in (data.get("models") or []):
+                        name = str(m.get("name") or "").strip()
+                        if name.lower() == _SPECIALIZED_DIRECTOR_MODEL.lower() or name.split(":")[0].lower() == want_base:
+                            found = name
+                            break
+    except Exception:
+        found = ""
+    _specialized_director_cache = (now_t, found)
+    return found
+
+
+async def _call_specialized_director_ollama(
+    model_name: str,
+    engine: str,
+    art_mode: str,
+    reply_lang: str,
+    context_summary: str,
+    current_prompt: str,
+    instruction: str,
+) -> str | None:
+    """Invokes our fine-tuned Qwen3-8B `direct-director` model directly via Ollama with 60s keep_alive."""
+    if not OLLAMA_URL or not model_name:
+        return None
+    user_block = (
+        f"ENGINE: {engine} | MODE: {art_mode} | LANG: {reply_lang}\n"
+        f"CONTEXT: {context_summary or 'none'}\n"
+        f"CURRENT_PROMPT: {current_prompt or '(empty)'}\n"
+        f"INSTRUCTION: {instruction}"
+    )
+    req_body = {
+        "model": model_name,
+        "messages": [
+            {"role": "system", "content": _DIRECT_DIRECTOR_COMPACT_SYSTEM},
+            {"role": "user", "content": user_block},
+        ],
+        "stream": False,
+        "think": False,
+        "keep_alive": "60s",
+        "options": {
+            "temperature": 0.58 if engine == "minimax_h3" else 0.65,
+            "top_p": 0.90,
+            "repeat_penalty": 1.08,
+            "num_ctx": 4096,
+            "num_predict": 850 if engine == "minimax_h3" else 768,
+        },
+    }
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45.0)) as session:
+            async with session.post(f"{OLLAMA_URL}/api/chat", json=req_body) as resp:
+                if resp.status != 200:
+                    logging.warning(f"[Director:Qwen3] Ollama HTTP {resp.status} for {model_name}; falling back to main LLM")
+                    return None
+                data = await resp.json()
+                txt = ((data.get("message") or {}).get("content") or "").strip()
+                return txt or None
+    except Exception as exc:
+        logging.warning(f"[Director:Qwen3] Ollama call failed ({exc}); falling back to main LLM")
+        return None
+
+
 _DIRECTOR_EXEMPLARS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "director_exemplars.json")
 _director_exemplars_cache: list[dict] | None = None
 _director_exemplars_mtime: float = 0.0
@@ -17622,19 +17710,45 @@ async def krea_director_rewrite_prompt(
         },
     }
 
-    data = await llm_or_horde_request(ctx, payload)
-    # Graceful fallback if the configured model does not support multimodal image input
-    if vision_b64_list and isinstance(data, dict) and data.get("error"):
-        err_l = str(data.get("error")).lower()
-        if any(k in err_l for k in ("vision", "image", "multimodal", "mmproj", "not support")):
-            logging.warning(f"[Director Vision] Model {model} rejected images ({data.get('error')}), retrying text-only...")
-            user_message.pop("images", None)
-            data = await llm_or_horde_request(ctx, payload)
+    # Fast-path: use our fine-tuned Qwen3-8B `direct-director` model in Ollama when installed
+    # for text-only Krea 2 / H3 Pro / MiniMax-H3 requests; keep Gemma 4 26B Vision when images are attached!
     raw = ""
-    if data and isinstance(data, dict):
-        if data.get("error"):
-            raise RuntimeError(f"Режиссёр (LLM) вернул ошибку: {data.get('error')}")
-        raw = (data.get("message", {}) or {}).get("content", "") or data.get("content", "")
+    used_specialized_director = False
+    if not vision_b64_list and not is_horde_only_mode(ctx) and not is_anima and not is_sdxl:
+        spec_model = await _resolve_specialized_director_model()
+        if spec_model:
+            spec_engine = "minimax_h3" if is_video_h3 else ("h3_image" if is_image_h3 else "krea2")
+            spec_ctx = " | ".join(context_lines)[:600] if context_lines else "none"
+            spec_raw = await _call_specialized_director_ollama(
+                model_name=spec_model,
+                engine=spec_engine,
+                art_mode=eff_art_mode,
+                reply_lang=reply_lang,
+                context_summary=spec_ctx,
+                current_prompt=current_prompt,
+                instruction="__INSPIRE__" if is_inspire_request else instruction,
+            )
+            if spec_raw:
+                cand_p, cand_r = _parse_director_rewrite_output(spec_raw, current_prompt, is_ru)
+                if cand_p and not _detect_director_repetition_loop(spec_raw) and not _detect_director_repetition_loop(cand_p) and not _detect_prompt_json_leak(cand_p):
+                    raw = spec_raw
+                    model = spec_model
+                    used_specialized_director = True
+                    logging.info(f"[Director:Qwen3] Served prompt via specialized {spec_model} (engine={spec_engine}, mode={eff_art_mode})")
+
+    if not used_specialized_director:
+        data = await llm_or_horde_request(ctx, payload)
+        # Graceful fallback if the configured model does not support multimodal image input
+        if vision_b64_list and isinstance(data, dict) and data.get("error"):
+            err_l = str(data.get("error")).lower()
+            if any(k in err_l for k in ("vision", "image", "multimodal", "mmproj", "not support")):
+                logging.warning(f"[Director Vision] Model {model} rejected images ({data.get('error')}), retrying text-only...")
+                user_message.pop("images", None)
+                data = await llm_or_horde_request(ctx, payload)
+        if data and isinstance(data, dict):
+            if data.get("error"):
+                raise RuntimeError(f"Режиссёр (LLM) вернул ошибку: {data.get('error')}")
+            raw = (data.get("message", {}) or {}).get("content", "") or data.get("content", "")
     raw = (raw or "").strip()
     if not raw:
         raise RuntimeError("Режиссёр (LLM) вернул пустой ответ — попробуйте повторить запрос.")

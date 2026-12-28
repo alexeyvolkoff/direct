@@ -1,0 +1,26 @@
+FROM ./out/direct-director-q4_k_m.gguf
+
+PARAMETER temperature 0.62
+PARAMETER top_p 0.90
+PARAMETER repeat_penalty 1.08
+PARAMETER num_ctx 4096
+PARAMETER num_predict 768
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"
+
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{- range .Messages }}<|im_start|>{{ .Role }}
+{{- if eq .Role "assistant" }}
+<think>
+
+</think>
+
+{{ .Content }}{{ else }}
+{{ .Content }}{{ end }}<|im_end|>
+{{ end }}<|im_start|>assistant
+<think>
+
+</think>
+
+"""
