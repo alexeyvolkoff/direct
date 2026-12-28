@@ -1400,7 +1400,10 @@
         ? "turbo"
         : (isSdxlModel(sliders.base_model) ? "sdxl" : "dit"));
 
+  let userPickedEngineMode = false;
+
   function switchEngineMode(mode) {
+    userPickedEngineMode = true;
     if (mode === "sdxl") {
       setBaseModel(lastSdxlModel || "sdxl_realistic");
     } else if (mode === "turbo") {
@@ -8880,6 +8883,12 @@
           generationError = "";
           if (!effectiveVideo && isVideoModel(sliders.base_model)) {
             setBaseModel(lastDitModel || "realism", true);
+          } else if (
+            isSdxlModel(sliders.base_model) &&
+            !userPickedEngineMode &&
+            (studioTier === "guest_trial" || !rawSavedBaseModel)
+          ) {
+            setBaseModel(lastDitModel || "realism", true);
           } else if (rawSavedBaseModel && !isSdxlModel(rawSavedBaseModel) && sliders.base_model !== rawSavedBaseModel) {
             if ((!isVideoModel(rawSavedBaseModel) || effectiveVideo) && (!isTurboModel(rawSavedBaseModel) || effectiveTurbo)) {
               setBaseModel(rawSavedBaseModel, true);
@@ -15614,12 +15623,12 @@
   /* ===== STUDIO WELCOME SHOWCASE CAROUSEL & 3-CLICK SHOT BUILDER ===== */
   .studio-welcome-stage {
     max-width: 960px;
-    padding: 20px 18px 28px;
+    padding: 10px 16px 22px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 18px;
+    gap: 12px;
   }
 
   .welcome-stage-head {
@@ -15659,16 +15668,16 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 12px 8px 14px;
+    padding: 8px 8px 10px;
     position: relative;
   }
 
   .studio-showcase-card {
     position: relative;
-    flex: 0 0 185px;
-    width: 185px;
+    flex: 0 0 162px;
+    width: 162px;
     aspect-ratio: 3 / 4;
-    margin: 0 -16px;
+    margin: 0 -14px;
     border-radius: 16px;
     overflow: hidden;
     border: 1.5px solid rgba(196, 184, 219, 0.22);
@@ -15762,7 +15771,15 @@
     font-weight: 700;
     cursor: pointer;
     box-shadow: 0 4px 12px rgba(124, 58, 237, 0.45);
-    transition: transform 0.15s ease, filter 0.15s ease;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.15s ease, filter 0.15s ease;
+  }
+
+  .studio-showcase-card.is-center .studio-showcase-try,
+  .studio-showcase-card:hover .studio-showcase-try {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .studio-showcase-try:hover {
@@ -15771,6 +15788,10 @@
   }
 
   @media (max-width: 760px) {
+    .studio-showcase-try {
+      opacity: 1;
+      pointer-events: auto;
+    }
     .studio-showcase-fan {
       justify-content: flex-start;
       overflow-x: auto;
