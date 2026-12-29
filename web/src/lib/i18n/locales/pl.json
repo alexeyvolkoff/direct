@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Post zatwierdzony i zaplanowany!",
   "amb_published_toast": "Opublikowano!",
   "amb_copied_pack": "Opis skopiowany i zdjęcie pobrane!",
-  "amb_checkout_opened": "Płatność otwarta w nowej karcie."
+  "amb_checkout_opened": "Płatność otwarta w nowej karcie.",
+  "amb_shoot_pack": "Zrób pakiet ({count})",
+  "amb_shooting_pack": "Generuję {done}/{total}…"
 }

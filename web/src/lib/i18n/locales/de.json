@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Beitrag freigegeben & für Autopilot geplant!",
   "amb_published_toast": "Live veröffentlicht!",
   "amb_copied_pack": "Text kopiert & Foto heruntergeladen!",
-  "amb_checkout_opened": "Checkout in neuem Tab geöffnet."
+  "amb_checkout_opened": "Checkout in neuem Tab geöffnet.",
+  "amb_shoot_pack": "Paket aufnehmen ({count})",
+  "amb_shooting_pack": "Aufnahme {done}/{total}…"
 }

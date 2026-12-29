@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "¡Post aprobado y programado!",
   "amb_published_toast": "¡Publicado!",
   "amb_copied_pack": "¡Texto copiado y foto descargada!",
-  "amb_checkout_opened": "Pago abierto en una nueva pestaña."
+  "amb_checkout_opened": "Pago abierto en una nueva pestaña.",
+  "amb_shoot_pack": "Disparar pack ({count})",
+  "amb_shooting_pack": "Generando {done}/{total}…"
 }

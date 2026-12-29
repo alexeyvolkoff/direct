@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "پست تأیید و زمان‌بندی شد!",
   "amb_published_toast": "منتشر شد!",
   "amb_copied_pack": "متن کپی شد و عکس دانلود شد!",
-  "amb_checkout_opened": "صفحه پرداخت در تب جدید باز شد."
+  "amb_checkout_opened": "صفحه پرداخت در تب جدید باز شد.",
+  "amb_shoot_pack": "Shoot Pack ({count})",
+  "amb_shooting_pack": "Shooting {done}/{total}…"
 }

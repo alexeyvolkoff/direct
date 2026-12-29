@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Príspevok schválený a naplánovaný!",
   "amb_published_toast": "Publikované!",
   "amb_copied_pack": "Text skopírovaný a fotka stiahnutá!",
-  "amb_checkout_opened": "Platba otvorená v novej karte."
+  "amb_checkout_opened": "Platba otvorená v novej karte.",
+  "amb_shoot_pack": "Shoot Pack ({count})",
+  "amb_shooting_pack": "Shooting {done}/{total}…"
 }

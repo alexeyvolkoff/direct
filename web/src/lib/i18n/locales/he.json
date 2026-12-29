@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "הפוסט אושר ותוזמן!",
   "amb_published_toast": "פורסם!",
   "amb_copied_pack": "הטקסט הועתק והתמונה הורדה!",
-  "amb_checkout_opened": "התשלום נפתח בלשונית חדשה."
+  "amb_checkout_opened": "התשלום נפתח בלשונית חדשה.",
+  "amb_shoot_pack": "צלם חבילה ({count})",
+  "amb_shooting_pack": "מצלם {done}/{total}…"
 }

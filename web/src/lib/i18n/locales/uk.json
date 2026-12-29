@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Пост схвалено й заплановано!",
   "amb_published_toast": "Опубліковано!",
   "amb_copied_pack": "Текст скопійовано, фото завантажено!",
-  "amb_checkout_opened": "Оплату відкрито у новій вкладці."
+  "amb_checkout_opened": "Оплату відкрито у новій вкладці.",
+  "amb_shoot_pack": "Зняти пакет ({count})",
+  "amb_shooting_pack": "Знімаю {done}/{total}…"
 }

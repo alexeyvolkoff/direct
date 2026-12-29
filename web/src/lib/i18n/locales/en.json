@@ -2607,5 +2607,7 @@
   "amb_scheduled_toast": "Post approved & scheduled for autopilot!",
   "amb_published_toast": "Published live!",
   "amb_copied_pack": "Caption copied & photo downloaded!",
-  "amb_checkout_opened": "Checkout opened in a new tab. Subscription activates automatically after payment."
+  "amb_checkout_opened": "Checkout opened in a new tab. Subscription activates automatically after payment.",
+  "amb_shoot_pack": "Shoot Pack ({count})",
+  "amb_shooting_pack": "Shooting {done}/{total}…"
 }

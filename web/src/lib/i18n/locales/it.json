@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Post approvato e programmato!",
   "amb_published_toast": "Pubblicato!",
   "amb_copied_pack": "Testo copiato e foto scaricata!",
-  "amb_checkout_opened": "Checkout aperto in una nuova scheda."
+  "amb_checkout_opened": "Checkout aperto in una nuova scheda.",
+  "amb_shoot_pack": "Scatta pacchetto ({count})",
+  "amb_shooting_pack": "Scatto {done}/{total}…"
 }

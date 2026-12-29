@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Post goedgekeurd en ingepland!",
   "amb_published_toast": "Live gepubliceerd!",
   "amb_copied_pack": "Tekst gekopieerd en foto gedownload!",
-  "amb_checkout_opened": "Checkout geopend in nieuw tabblad."
+  "amb_checkout_opened": "Checkout geopend in nieuw tabblad.",
+  "amb_shoot_pack": "Pack schieten ({count})",
+  "amb_shooting_pack": "Genereren {done}/{total}…"
 }

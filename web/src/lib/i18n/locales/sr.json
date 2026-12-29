@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Објава одобрена и заказана!",
   "amb_published_toast": "Објављено!",
   "amb_copied_pack": "Текст копиран и слика преузета!",
-  "amb_checkout_opened": "Плаћање отворено у новој картици."
+  "amb_checkout_opened": "Плаћање отворено у новој картици.",
+  "amb_shoot_pack": "Shoot Pack ({count})",
+  "amb_shooting_pack": "Shooting {done}/{total}…"
 }

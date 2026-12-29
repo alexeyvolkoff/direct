@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Post approuvé et programmé !",
   "amb_published_toast": "Publié en ligne !",
   "amb_copied_pack": "Légende copiée et photo téléchargée !",
-  "amb_checkout_opened": "Paiement ouvert dans un nouvel onglet."
+  "amb_checkout_opened": "Paiement ouvert dans un nouvel onglet.",
+  "amb_shoot_pack": "Shooter le pack ({count})",
+  "amb_shooting_pack": "Shooting {done}/{total}…"
 }

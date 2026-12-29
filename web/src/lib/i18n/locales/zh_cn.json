@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "已通过并加入自动发布排期！",
   "amb_published_toast": "已发布上线！",
   "amb_copied_pack": "文案已复制，图片已下载！",
-  "amb_checkout_opened": "已在新标签页打开支付页面。"
+  "amb_checkout_opened": "已在新标签页打开支付页面。",
+  "amb_shoot_pack": "Shoot Pack ({count})",
+  "amb_shooting_pack": "Shooting {done}/{total}…"
 }

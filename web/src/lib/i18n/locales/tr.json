@@ -2601,5 +2601,7 @@
   "amb_scheduled_toast": "Gönderi onaylandı ve zamanlandı!",
   "amb_published_toast": "Yayınlandı!",
   "amb_copied_pack": "Metin kopyalandı ve fotoğraf indirildi!",
-  "amb_checkout_opened": "Ödeme yeni sekmede açıldı."
+  "amb_checkout_opened": "Ödeme yeni sekmede açıldı.",
+  "amb_shoot_pack": "Paketi çek ({count})",
+  "amb_shooting_pack": "Çekiliyor {done}/{total}…"
 }

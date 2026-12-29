@@ -7916,9 +7916,10 @@ async def generate_krea2_image(
                 target_loras.append(dyn_pl)
                 logging.info(f"[Krea2] Applying Custom CivitAI Persona LoRA: {plora} ({dyn_pl[0]}, weight={dyn_pl[1]})")
         elif not any(t[0].lower() == plora.lower() for t in target_loras):
-            target_loras.append((plora, 0.8))
+            plora_w = float(sliders.get("lora_strength") or 0.8) if isinstance(sliders, dict) else 0.8
+            target_loras.append((plora, plora_w))
             _register_lora_meta(plora, kind="character", name=str(persona_name or plora))
-            logging.info(f"[Krea2] Applying Persona LoRA: {plora} (weight=0.8)")
+            logging.info(f"[Krea2] Applying Persona LoRA: {plora} (weight={plora_w})")
 
     # Custom persona LoRA if requested explicitly (deduplicated against archetype/persona LoRAs)
     if sliders.get("lora"):

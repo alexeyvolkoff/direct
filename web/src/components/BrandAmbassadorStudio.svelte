@@ -74,6 +74,8 @@
   let planCount = 3;
   let planning = false;
   let shootingDraftId = "";
+  let shootingPack = false;
+  let shootPackProgress = { done: 0, total: 0 };
   let publishingDraftId = "";
   let editingDraftId = "";
   let editCaption = "";
@@ -86,9 +88,15 @@
   let mediaBlobs = {};
 
   $: selectedAmb = (statusData.ambassadors || []).find((a) => a.id === selectedAmbId) || (statusData.ambassadors || [])[0] || null;
+  $: plannedDrafts = (selectedAmb?.drafts || []).filter((d) => d && d.status === "planned");
 
   $: if (selectedAmb) {
     hydrateAmbMedia(selectedAmb);
+  }
+  $: if (statusData.personal_loras && statusData.personal_loras.length) {
+    for (const pl of statusData.personal_loras) {
+      if (pl && pl.image_url) loadPrivateImage(pl.image_url);
+    }
   }
 
   function showToast(msg) {
@@ -446,6 +454,25 @@
     }
   }
 
+  async function handleShootAllPlanned() {
+    if (!selectedAmb || shootingPack || shootingDraftId) return;
+    const queue = (selectedAmb.drafts || []).filter((d) => d && d.status === "planned");
+    if (!queue.length) return;
+    shootingPack = true;
+    shootPackProgress = { done: 0, total: queue.length };
+    errorMsg = "";
+    try {
+      for (const draft of queue) {
+        if (!shootingPack) break;
+        await handleShootDraft(draft);
+        shootPackProgress = { done: shootPackProgress.done + 1, total: queue.length };
+        if (errorMsg) break;
+      }
+    } finally {
+      shootingPack = false;
+    }
+  }
+
   async function handleScheduleDraft(draft, hoursAhead = 1) {
     if (!selectedAmb || !draft) return;
     errorMsg = "";
@@ -658,11 +685,20 @@
                 class:active={cMuseId === m.id && !cPersonalLoraId}
                 on:click={() => { cMuseId = m.id; cPersonalLoraId = ""; if (!cName) cName = m.name === "Custom Bespoke Muse" ? "" : m.name; }}
               >
-                <div class="amb-muse-tile-top">
-                  <strong>{m.name}</strong>
-                  <span class="amb-mini-badge">{m.badge}</span>
+                <div class="amb-muse-tile-row">
+                  {#if m.image_url}
+                    <img src={m.image_url} alt={m.name} class="amb-muse-avatar" loading="lazy" />
+                  {:else}
+                    <div class="amb-muse-avatar placeholder">{m.id === "muse_custom" ? "✨" : m.name.slice(0, 1)}</div>
+                  {/if}
+                  <div class="amb-muse-tile-body">
+                    <div class="amb-muse-tile-top">
+                      <strong>{m.name}</strong>
+                      <span class="amb-mini-badge">{m.badge}</span>
+                    </div>
+                    <span>{m.tagline}</span>
+                  </div>
                 </div>
-                <span>{m.tagline}</span>
               </button>
             {/each}
             {#each statusData.personal_loras || [] as pl (pl.id)}
@@ -672,11 +708,20 @@
                 class:active={cPersonalLoraId === pl.id}
                 on:click={() => { cPersonalLoraId = pl.id; cMuseId = "muse_custom"; if (!cName) cName = pl.name; }}
               >
-                <div class="amb-muse-tile-top">
-                  <strong>🔒 {pl.name}</strong>
-                  <span class="amb-mini-badge">{$_("plora_only_you", {}, "Only You")}</span>
+                <div class="amb-muse-tile-row">
+                  {#if pl.image_url && mediaBlobs[pl.image_url]}
+                    <img src={mediaBlobs[pl.image_url]} alt={pl.name} class="amb-muse-avatar" />
+                  {:else}
+                    <div class="amb-muse-avatar placeholder">🔒</div>
+                  {/if}
+                  <div class="amb-muse-tile-body">
+                    <div class="amb-muse-tile-top">
+                      <strong>🔒 {pl.name}</strong>
+                      <span class="amb-mini-badge">{$_("plora_only_you", {}, "Only You")}</span>
+                    </div>
+                    <span>{$_("plora_preset_desc", {}, "Private Personal LoRA · Bound exclusively to your DID")}</span>
+                  </div>
                 </div>
-                <span>{$_("plora_preset_desc", {}, "Private Personal LoRA · Bound exclusively to your DID")}</span>
               </button>
             {/each}
           </div>
@@ -938,9 +983,23 @@
           <option value={3}>3 {$_("amb_posts_unit", {}, "posts")}</option>
           <option value={5}>5 {$_("amb_posts_unit", {}, "posts")}</option>
         </select>
-        <button type="button" class="amb-btn-primary" disabled={planning} on:click={handlePlanCampaign}>
+        <button type="button" class="amb-btn-primary" disabled={planning || shootingPack} on:click={handlePlanCampaign}>
           {planning ? $_("amb_planning", {}, "Planning with AI Art Director…") : `✨ ${$_("amb_plan_btn", {}, "Plan Campaign")}`}
         </button>
+        {#if plannedDrafts.length > 0 || shootingPack}
+          <button
+            type="button"
+            class="amb-btn-secondary"
+            disabled={planning || (!shootingPack && !!shootingDraftId)}
+            on:click={() => { if (shootingPack) { shootingPack = false; } else { handleShootAllPlanned(); } }}
+          >
+            {#if shootingPack}
+              ⏹ {$_("amb_shooting_pack", { values: { done: shootPackProgress.done, total: shootPackProgress.total } }, `Shooting ${shootPackProgress.done}/${shootPackProgress.total}…`)}
+            {:else}
+              🎬 {$_("amb_shoot_pack", { values: { count: plannedDrafts.length } }, `Shoot Pack (${plannedDrafts.length})`)}
+            {/if}
+          </button>
+        {/if}
       </section>
 
       <!-- Campaign Queue Grid -->
@@ -1271,6 +1330,36 @@
   .amb-root.light-theme .amb-muse-tile.active {
     background: #f3e8ff;
     border-color: #7c3aed;
+  }
+  .amb-muse-tile-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+  .amb-muse-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    object-fit: cover;
+    object-position: center top;
+    flex-shrink: 0;
+    border: 1px solid rgba(196, 184, 219, 0.25);
+  }
+  .amb-muse-avatar.placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 700;
+    background: rgba(139, 92, 246, 0.16);
+  }
+  .amb-muse-tile-body {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
   .amb-muse-tile-top {
     display: flex;
