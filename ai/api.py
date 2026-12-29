@@ -6950,7 +6950,12 @@ async def get_krea_presets_endpoint(request: Request, data: Optional[KreaStatusI
     if req_mode == "work":
         include_fun = False
     presets = core_service.get_krea_presets(include_fun=include_fun, include_krea=include_krea)
-    caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
+    caller_did = (
+        request.headers.get("X-OMD-Caller-DID")
+        or request.headers.get("X-OMD-DID")
+        or ((data.settings.get("caller_did") or data.settings.get("did")) if data and isinstance(data.settings, dict) else "")
+        or ""
+    ).strip()
     if caller_did and isinstance(presets, dict):
         try:
             from extensions.personal_lora import list_personal_archetypes_for_did

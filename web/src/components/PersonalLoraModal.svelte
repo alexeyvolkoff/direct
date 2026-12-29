@@ -539,14 +539,16 @@
           {:else if activeJob && ["queued", "staging", "provisioning_gpu", "training", "saving"].includes(activeJob.status)}
             <div class="plora-progress-card">
               <div class="plora-progress-top">
-                <strong>✨ {$_("plora_training_in_progress", {}, "Training")} · {activeJob.name}</strong>
+                <strong>✨ {$_("plora_training_in_progress", {}, "Training")} · {activeJob.name}{activeJob.gpu_name ? ` (${activeJob.gpu_name})` : ""}</strong>
                 <span>{activeJob.percent || 10}%</span>
               </div>
               <div class="plora-progress-bar">
                 <div class="plora-progress-fill" style="width: {Math.max(6, Math.min(100, activeJob.percent || 10))}%"></div>
               </div>
               <p class="plora-progress-stage">
-                {#if activeJob.stage === "provisioning_gpu"}
+                {#if activeJob.detail}
+                  {activeJob.detail}
+                {:else if activeJob.stage === "provisioning_gpu"}
                   {$_("plora_stage_gpu", {}, "Provisioning ephemeral cloud GPU (auto-wiped after completion)…")}
                 {:else if activeJob.stage === "training"}
                   {$_("plora_stage_training", {}, "Training All-Weather Krea 2 LoRA (~35 min). You can close this window — we'll notify you in the Bell inbox!")}

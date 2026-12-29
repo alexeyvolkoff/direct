@@ -492,9 +492,10 @@
     try {
       const targetDev = chatTargetDevice || defaultChatTarget();
       const drv = targetDev ? getHttpDriveForDevice(targetDev) : fmHttpDrive;
-      const did = (identity && (identity.mainPub || identity.did)) || "";
+      const did = (drv && drv.didPub) || (identity && (identity.mainPub || identity.pair?.pub || identity.did)) || "";
       const k = (identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || "";
-      const cacheKey = `${targetDev?.linkId || "local"}|${did.slice(0, 16)}|${k.slice(0, 8)}`;
+      const connFlag = targetDev ? (targetDev.connected ? "1" : "0") : "L";
+      const cacheKey = `${targetDev?.linkId || "local"}|${connFlag}|${did.slice(0, 16)}|${k.slice(0, 8)}`;
       if (!force && cacheKey === _lastTeamStatusKey) return;
       _lastTeamStatusKey = cacheKey;
       const headers = {};
