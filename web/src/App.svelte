@@ -52,6 +52,8 @@
   import PairModal from "./components/PairModal.svelte";
   import ShareModal from "./components/ShareModal.svelte";
   import DirectSignModal from "./components/DirectSignModal.svelte";
+  import TeamSignConsole from "./components/TeamSignConsole.svelte";
+  import { teamAccessStore, applyTeamStatusSnapshot } from "./lib/team-access.js";
   import ShareStoryModal from "./components/ShareStoryModal.svelte";
   import AddShareModal from "./components/AddShareModal.svelte";
   import FolderPicker from "./components/FolderPicker.svelte";
@@ -70,7 +72,7 @@
     applyGatewaySkinToDom,
     applyGatewayDeepLink,
   } from "./lib/gateway-config.js";
-  import { resolveShare, loadSharedByMe, subscribeSharedByMe, loadSharedToMe, subscribeSharedToMe, addSharedToMe, removeSharedToMe, revokeShare } from "./lib/sharing.js";
+  import { parseShareLink, resolveShare, loadSharedByMe, subscribeSharedByMe, loadSharedToMe, subscribeSharedToMe, addSharedToMe, removeSharedToMe, revokeShare } from "./lib/sharing.js";
   import { publicOrigin, sharedLinkUrl, sanitizeShareUrl } from "./lib/public-origin.js";
   import { resolveAppMode, APP_MODE_CHAT, APP_MODE_IMAGINE, APP_MODE_BOOTH, isAiDomainMode, getDomainBrandTitle } from "./lib/app-mode.js";
   import { fetchNearbyDevices } from "./lib/local-discovery.js";
@@ -411,6 +413,8 @@
       clean.startsWith("/chats/") ||
       clean === "/on-my-chat" ||
       clean.startsWith("/on-my-chat/") ||
+      clean === "/sign-docs" ||
+      clean === "/team" ||
       clean === "/creations" ||
       clean === "/generator" ||
       clean === "/memory" ||
@@ -455,6 +459,104 @@
   let shareTargetItem = null;
   let shareTargetDevice = null;
   let directSignState = null;
+  let teamConsoleTab = "documents"; // "documents" | "team"
+  let teamConsoleRef = null;
+  let _lastTeamStatusKey = "";
+
+  function openTeamSignConsole(tab = "documents") {
+    if (currentApp !== "team-console") previousApp = currentApp;
+    teamConsoleTab = tab === "team" && get(teamAccessStore).showTeamConsole ? "team" : "documents";
+    currentApp = "team-console";
+    updateUrlHash(teamConsoleTab === "team" ? "#/team" : "#/sign-docs", true);
+  }
+
+  function getPersonalSignedStorageTarget() {
+    const st =
+      currentProfileData?.defaultStorage ||
+      identity?.profile?.defaultStorage ||
+      (typeof localStorage !== "undefined" ? localStorage.getItem("omd_default_storage") : "") ||
+      DEFAULT_STORAGE_PATH ||
+      "";
+    const parsed = st ? splitDeviceId(st) : null;
+    const dev =
+      (parsed && resolveDevice(parsed.prefix)) ||
+      (devices || []).find((d) => d && d.local && d.drive) ||
+      activeDevice;
+    return {
+      drive: (dev && dev.drive) || null,
+      basePath: (parsed && parsed.path) || "/OnMyChat",
+    };
+  }
+
+  async function refreshTeamAccessState(force = false) {
+    try {
+      const targetDev = chatTargetDevice || defaultChatTarget();
+      const drv = targetDev ? getHttpDriveForDevice(targetDev) : fmHttpDrive;
+      const did = (identity && (identity.mainPub || identity.did)) || "";
+      const k = (identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || "";
+      const cacheKey = `${targetDev?.linkId || "local"}|${did.slice(0, 16)}|${k.slice(0, 8)}`;
+      if (!force && cacheKey === _lastTeamStatusKey) return;
+      _lastTeamStatusKey = cacheKey;
+      const headers = {};
+      if (k) headers["Token"] = k;
+      if (did) headers["X-OMD-Caller-DID"] = did;
+      const isMob = typeof window !== "undefined" && Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+      if (isMob) headers["X-OMD-Platform"] = "mobile";
+      const fetchFn = drv && typeof drv.fetch === "function" ? (p, o) => drv.fetch(p, o) : (p, o) => fetch(p, o);
+      const lang = (typeof navigator !== "undefined" && navigator.language) || "en";
+      const res = await fetchFn(`/team/status?lang=${encodeURIComponent(lang)}`, { headers }).catch(() => null);
+      if (res && res.ok) {
+        const d = await res.json();
+        applyTeamStatusSnapshot(d);
+        updateRootFilesData();
+      }
+    } catch (_) {}
+  }
+
+  async function mountAndOpenTeamShare(shareUrl, fallbackName = "") {
+    if (!shareUrl || !identity || !identity.mainPub) {
+      showToast(translate("team_share_signin_needed", {}, "Sign in with your DID to open shared team folders."));
+      return;
+    }
+    try {
+      const parsed = parseShareLink(shareUrl);
+      if (!parsed || !parsed.address) {
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+      const resolved = await resolveShare(identity, parsed.address, parsed.password || "");
+      const rec = resolved?.record || resolved;
+      if (!rec || !rec.linkId) {
+        throw new Error("Could not resolve shared folder");
+      }
+      await addSharedToMe(identity, {
+        address: parsed.address,
+        shareId: rec.id || parsed.shareId,
+        linkId: rec.linkId,
+        path: rec.path || rec.name || "/",
+        name: rec.name || fallbackName || "Shared Folder",
+        isDir: rec.isDir !== false,
+        writable: !!rec.writable,
+        ownerPub: parsed.ownerPub || rec.ownerPub || "",
+      });
+      await reloadSharedToMe();
+      const targetId = `/shared-to-me/${rec.id || parsed.shareId}`;
+      currentApp = "filemanager";
+      currentFolderId = targetId;
+      updateUrlHash(filesHash(targetId));
+      if (fmApi) {
+        try { fmApi.exec("set-path", { id: targetId }); } catch (_) {}
+      }
+      showToast(translate("team_folder_mounted", {}, "Shared folder added to Shared to me!"));
+    } catch (err) {
+      console.warn("[App] mountAndOpenTeamShare failed:", err);
+      showToast((err && err.message) || "Failed to open shared folder");
+    }
+  }
+
+  $: if (identity && (chatTargetDevice || fmHttpDrive)) {
+    refreshTeamAccessState(false);
+  }
 
   const SIGNABLE_DOC_EXT_RE = /\.(pdf|docx|doc|odt|rtf|xlsx|pptx)$/i;
 
@@ -1667,6 +1769,14 @@
         if (currentApp !== "booth") previousApp = currentApp;
         currentApp = "booth";
         updateUrlHash("#/booth", true);
+        return;
+      }
+      if (view === "sign-docs") {
+        openTeamSignConsole("documents");
+        return;
+      }
+      if (view === "team") {
+        openTeamSignConsole("team");
         return;
       }
       openChatsApp(view);
@@ -4122,6 +4232,41 @@
         .filter(s => s && typeof s === "object" && s.id)
         .map(s => ({ ...s, type: s.type || "folder" }));
 
+      // Conditionally append Team / Documents to Sign top-level shortcuts ONLY when closed team_pro plugin is active
+      const ta = get(teamAccessStore);
+      if (ta && ta.enabled && ta.showSignConsole) {
+        cleanServiceSections.push({
+          id: "/sign-docs",
+          value: translate("sign_console_title", {}, "Documents to Sign"),
+          name: translate("sign_console_title", {}, "Documents to Sign"),
+          type: "file",
+          isDir: false,
+          open: false,
+          parent: "/",
+          isDevice: false,
+          itemType: "app",
+          mimeType: "application/x-sign-docs",
+          isRootSection: true,
+          icon: "wxi-edit"
+        });
+      }
+      if (ta && ta.enabled && ta.showTeamConsole) {
+        cleanServiceSections.push({
+          id: "/team",
+          value: translate("team_console_title", {}, "Team"),
+          name: translate("team_console_title", {}, "Team"),
+          type: "file",
+          isDir: false,
+          open: false,
+          parent: "/",
+          isDevice: false,
+          itemType: "app",
+          mimeType: "application/x-team-console",
+          isRootSection: true,
+          icon: "wxi-user"
+        });
+      }
+
       const cleanSharedToMe = sharedToMeNodes
         .filter(s => s && typeof s === "object" && s.id)
         .map(s => ({ ...s, type: s.type || (s.isDir ? "folder" : "file") }));
@@ -5253,6 +5398,10 @@
       openSupportModal("question", "tickets");
       return;
     }
+    if (extra.kind === "team_share" && extra.share_url) {
+      await mountAndOpenTeamShare(String(extra.share_url), String(extra.name || ""));
+      return;
+    }
     if (
       extra.kind === "directsign_request" ||
       extra.kind === "directsign_completed" ||
@@ -5979,6 +6128,16 @@
       const id = config && config.id;
       if (typeof id === "string") {
         if (!isRealFileManagerFolder(id)) {
+          if (id === "/sign-docs") {
+            if (isRealFileManagerFolder(currentFolderId)) lastFileManagerFolderId = currentFolderId;
+            openTeamSignConsole("documents");
+            return false;
+          }
+          if (id === "/team") {
+            if (isRealFileManagerFolder(currentFolderId)) lastFileManagerFolderId = currentFolderId;
+            openTeamSignConsole("team");
+            return false;
+          }
           if (id === "/chats" || id === "/chat" || id === "/on-my-chat" || id === "/on-my-chat/Chats" || id.startsWith("/chat/")) {
             if (isRealFileManagerFolder(currentFolderId)) {
               lastFileManagerFolderId = currentFolderId;
@@ -6271,6 +6430,16 @@
 
     api.intercept("open-file", async (config) => {
       const file = api.getFile(config.id) || config.file;
+      if (file && (file.id === "/sign-docs" || file.mimeType === "application/x-sign-docs")) {
+        if (isRealFileManagerFolder(currentFolderId)) lastFileManagerFolderId = currentFolderId;
+        openTeamSignConsole("documents");
+        return false;
+      }
+      if (file && (file.id === "/team" || file.mimeType === "application/x-team-console")) {
+        if (isRealFileManagerFolder(currentFolderId)) lastFileManagerFolderId = currentFolderId;
+        openTeamSignConsole("team");
+        return false;
+      }
       if (file && (file.id === "/chats" || file.itemType === "chat" || file.mimeType === "application/x-chat")) {
         if (isRealFileManagerFolder(currentFolderId)) {
           lastFileManagerFolderId = currentFolderId;
@@ -8029,6 +8198,14 @@ async function blobToBase64(blob) {
     if (file.mimeType === "application/x-chat" || file.id === "subapp:chat" || file.id === "/chats" || file.itemType === "chat") {
       return biIconDataUri(BI_CHAT_LEFT_TEXT_FILL, chatIconColor);
     }
+    if (file.mimeType === "application/x-sign-docs" || file.id === "/sign-docs") {
+      const svg = `<svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="${appIconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    }
+    if (file.mimeType === "application/x-team-console" || file.id === "/team") {
+      const svg = `<svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="${appIconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    }
     if (file.mimeType === APP_PROXY_MIME) {
       return resolveAppIconDataUri(file.customAttributes?.icon, appIconColor);
     }
@@ -8340,6 +8517,60 @@ async function blobToBase64(blob) {
               updateUrlHash(targetHash);
               if (currentApp === "filemanager" && fmApi) {
                 try { fmApi.exec("set-path", { id: returnFolder }); } catch (_) {}
+              }
+            }}
+          />
+        </div>
+      {/if}
+
+      {#if currentApp === 'team-console'}
+        <div class="sub-app-container">
+          <TeamSignConsole
+            bind:this={teamConsoleRef}
+            initialTab={teamConsoleTab}
+            httpDrive={chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive}
+            omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
+            callerDid={(identity && (identity.mainPub || identity.did)) || ""}
+            {isDarkTheme}
+            on:close={() => {
+              currentApp = previousApp || "filemanager";
+              previousApp = null;
+              if (currentApp === "filemanager") {
+                let returnFolder = isRealFileManagerFolder(currentFolderId) ? currentFolderId : lastFileManagerFolderId;
+                if (!isRealFileManagerFolder(returnFolder)) returnFolder = "/";
+                currentFolderId = returnFolder;
+                updateUrlHash(filesHash(returnFolder));
+                if (fmApi) {
+                  try { fmApi.exec("set-path", { id: returnFolder }); } catch (_) {}
+                }
+              }
+              refreshTeamAccessState(true);
+            }}
+            on:open-sign={(e) => {
+              const d = e?.detail || {};
+              directSignState = {
+                mode: "sign",
+                fileUrl: "",
+                fileName: d.fileName || "document.pdf",
+                filePath: "",
+                envelopeId: d.envelopeId || "",
+                signerToken: d.signerToken || "",
+                nodeLinkId: d.nodeLinkId || "",
+                deviceDrive: null,
+              };
+            }}
+            on:mount-team-share={(e) => {
+              const d = e?.detail || {};
+              if (d.shareUrl) mountAndOpenTeamShare(d.shareUrl, d.name || "");
+            }}
+            on:revoke-p2p-share={async (e) => {
+              const d = e?.detail || {};
+              if (d.shareId && identity && identity.mainPub) {
+                try {
+                  const dev = d.linkId ? deviceRegistry.get(d.linkId) : activeDevice;
+                  await revokeShare(identity, d.shareId, d.linkId || dev?.linkId || "", dev?.drive || null);
+                  reloadSharedByMe();
+                } catch (_) {}
               }
             }}
           />
@@ -8843,6 +9074,7 @@ async function blobToBase64(blob) {
       {/if}
 
       {#if directSignState}
+        {@const personalTarget = getPersonalSignedStorageTarget()}
         <DirectSignModal
           mode={directSignState.mode}
           fileUrl={directSignState.fileUrl}
@@ -8852,6 +9084,8 @@ async function blobToBase64(blob) {
           signerToken={directSignState.signerToken}
           nodeLinkId={directSignState.nodeLinkId || ""}
           deviceDrive={directSignState.deviceDrive || null}
+          personalDrive={personalTarget.drive}
+          personalBasePath={personalTarget.basePath}
           httpDrive={directSignState.nodeLinkId ? getHttpDriveForDevice({ linkId: directSignState.nodeLinkId }) : (chatTargetDevice ? getHttpDriveForDevice(chatTargetDevice) : fmHttpDrive)}
           omdKey={(identity && identity.profile && identity.profile.omd_key) || getStoredOmdKey() || ""}
           ownerName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || "Direct Team"}
@@ -8864,11 +9098,17 @@ async function blobToBase64(blob) {
             showToast(
               detail.isSelfSign
                 ? $_("ds_self_signed_saved", {}, "Signed PDF saved directly to your drive!")
-                : $_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!")
+                : detail.personalSaved
+                  ? $_("ds_signed_done_with_copy", {}, "Document signed! Saved next to original and copied to your /signed folder.")
+                  : $_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!")
             );
             const refreshFolder = (directSignState && directSignState.parentFolderId) || currentFolderId;
             if (detail.savedPath && fmApi && refreshFolder && isRealFileManagerFolder(refreshFolder)) {
               try { fmApi.exec("request-data", { id: refreshFolder }); } catch (_) {}
+            }
+            refreshTeamAccessState(true);
+            if (teamConsoleRef && typeof teamConsoleRef.refreshAll === "function") {
+              teamConsoleRef.refreshAll();
             }
           }}
         />

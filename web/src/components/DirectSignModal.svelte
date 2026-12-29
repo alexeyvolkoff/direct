@@ -13,6 +13,8 @@
   export let signerToken = "";
   export let nodeLinkId = "";
   export let deviceDrive = null;
+  export let personalDrive = null;
+  export let personalBasePath = "";
   export let httpDrive = null;
   export let omdKey = "";
   export let ownerName = "";
@@ -118,6 +120,32 @@
     if (/_signed\.pdf$/i.test(raw)) return raw;
     if (/\.[^/.]+$/.test(raw)) return raw.replace(/\.[^/.]+$/, "_signed.pdf");
     return raw + "_signed.pdf";
+  }
+
+  function buildSignedFileName(origName) {
+    const clean = String(origName || "document.pdf").trim().split("/").pop() || "document.pdf";
+    if (/_signed\.pdf$/i.test(clean)) return clean;
+    if (/\.[^/.]+$/.test(clean)) return clean.replace(/\.[^/.]+$/, "_signed.pdf");
+    return clean + "_signed.pdf";
+  }
+
+  async function savePersonalSignedCopy(stampedBytes) {
+    if (!personalDrive || typeof personalDrive.writeFileChunked !== "function") return "";
+    try {
+      let base = String(personalBasePath || "").trim().replace(/\/+$/, "");
+      if (base.startsWith("~/")) base = "/" + base.slice(2);
+      if (base && !base.startsWith("/")) base = "/" + base;
+      const signedDir = `${base}/signed`.replace(/\/{2,}/g, "/");
+      if (typeof personalDrive.createFolder === "function") {
+        await personalDrive.createFolder(signedDir).catch(() => {});
+      }
+      const target = `${signedDir}/${buildSignedFileName(fileName)}`.replace(/\/{2,}/g, "/");
+      await personalDrive.writeFileChunked(target, uint8ToBase64(stampedBytes));
+      return target;
+    } catch (err) {
+      console.warn("[DirectSign] Personal signed copy skipped:", err);
+      return "";
+    }
   }
 
   function apiFetch(path, opts = {}) {
@@ -647,10 +675,13 @@
             console.warn("[DirectSign] Local drive save skipped:", saveErr);
           }
         }
+        const personalSaved = await savePersonalSignedCopy(stampedBytes);
         statusNote = savedToDrivePath
           ? $_("ds_self_signed_saved", {}, "Signed PDF saved directly to your drive!") + ` (${savedToDrivePath.split("/").pop()})`
-          : $_("ds_self_signed_download", {}, "PDF signed locally! Download your signed copy below.");
-        dispatch("signed", { isSelfSign: true, savedPath: savedToDrivePath, sha256: completedSha });
+          : personalSaved
+            ? $_("ds_personal_copy_saved", {}, "Personal signed copy saved to your storage (/signed).")
+            : $_("ds_self_signed_download", {}, "PDF signed locally! Download your signed copy below.");
+        dispatch("signed", { isSelfSign: true, savedPath: savedToDrivePath || personalSaved, personalSaved, sha256: completedSha });
       } else {
         const submitRes = await apiFetch(`/sign/envelopes/${encodeURIComponent(envelope.id)}/submit`, {
           method: "POST",
@@ -671,8 +702,12 @@
         envelope = resData.envelope || envelope;
         completedSha = resData.signed_sha256 || "";
         completedSignedUrl = URL.createObjectURL(new Blob([stampedBytes], { type: "application/pdf" }));
-        statusNote = $_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!");
-        dispatch("signed", { envelope, sha256: completedSha });
+        // Always save a personal signed copy into this signer's own defaultStorage/signed/
+        const personalSaved = await savePersonalSignedCopy(stampedBytes);
+        statusNote = personalSaved
+          ? $_("ds_signed_done_with_copy", {}, "Document signed! Saved next to original and copied to your /signed folder.")
+          : $_("ds_signed_done", {}, "Document signed and saved directly to the owner's Direct node!");
+        dispatch("signed", { envelope, sha256: completedSha, personalSaved });
       }
     } catch (err) {
       errorMsg = err?.message || String(err);
@@ -746,29 +781,31 @@
 
           {#if mode === "prepare"}
             {#if !createdEnvelope}
-              <div class="ds-mode-tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  class="ds-mode-tab"
-                  class:active={prepareFlow === "self"}
-                  on:click={() => { prepareFlow = "self"; errorMsg = ""; }}
-                >
-                  <span>✍️ {$_("ds_tab_self_sign", {}, "Sign Myself")}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  class="ds-mode-tab"
-                  class:active={prepareFlow === "team"}
-                  on:click={() => { prepareFlow = "team"; errorMsg = ""; }}
-                >
-                  <span>📨 {$_("ds_tab_send_others", {}, "Send to Others")}</span>
-                  {#if !teamStatus?.active}
-                    <span class="ds-soon-tag">{$_("ds_soon_badge", {}, "Soon")}</span>
-                  {/if}
-                </button>
-              </div>
+              {#if teamStatus?.enabled}
+                <div class="ds-mode-tabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    class="ds-mode-tab"
+                    class:active={prepareFlow === "self"}
+                    on:click={() => { prepareFlow = "self"; errorMsg = ""; }}
+                  >
+                    <span>✍️ {$_("ds_tab_self_sign", {}, "Sign Myself")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class="ds-mode-tab"
+                    class:active={prepareFlow === "team"}
+                    on:click={() => { prepareFlow = "team"; errorMsg = ""; }}
+                  >
+                    <span>📨 {$_("ds_tab_send_others", {}, "Send to Others")}</span>
+                    {#if !teamStatus?.active}
+                      <span class="ds-soon-tag">{$_("ds_soon_badge", {}, "Soon")}</span>
+                    {/if}
+                  </button>
+                </div>
+              {/if}
 
               {#if prepareFlow === "self"}
                 <section class="ds-section">
@@ -929,7 +966,7 @@
                       on:input={(e) => (fieldValues = { ...fieldValues, [fld.id]: e.currentTarget.value })}
                     />
                   {/if}
-                {:else}
+                {:else if !fld.signed}
                   <span class="ds-field-other">{getSignerName(fld.signer_id)}</span>
                 {/if}
               </div>

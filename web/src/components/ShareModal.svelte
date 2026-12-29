@@ -253,6 +253,7 @@
     teamErr = "";
     teamMsg = "";
     try {
+      const selectedGroupIds = teamTargetType === "group" && teamTargetId ? [teamTargetId] : [];
       const res = await teamFetch("/team/members", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -260,6 +261,7 @@
           name: newMemberName.trim(),
           did: newMemberDid.trim(),
           role: "editor",
+          group_ids: selectedGroupIds,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -308,6 +310,36 @@
     try {
       const itemPath = item?.id || item?.name || "/";
       const itemName = item?.name || item?.value || "Node";
+      const linkId = activeDevice?.linkId || item?.linkId || "";
+      const wantWrite = teamPermission === "write";
+
+      // Ensure a REAL P2P opaque share exists on the storage node with the requested Read/Write permission
+      let effectiveShareUrl = shareUrl || "";
+      let effectiveShareId = existingShareId || "";
+      if (identity && identity.mainPub && linkId) {
+        const created = await createShare({
+          identity,
+          linkId,
+          path: itemPath,
+          name: itemName,
+          isDir: isDirItem,
+          mimeType: item?.mimeType || item?.customAttributes?.contentType || "",
+          size: item?.size || 0,
+          writable: wantWrite,
+          existingShareId: existingShareId && allowWrite === wantWrite ? existingShareId : null,
+          drive: deviceDrive || activeDevice?.drive || null,
+        });
+        if (created && created.shareUrl) {
+          effectiveShareUrl = created.shareUrl;
+          effectiveShareId = created.shareId || effectiveShareId;
+          shareUrl = created.shareUrl;
+          shareAddress = created.address || shareAddress;
+          existingShareId = created.shareId || existingShareId;
+          allowWrite = wantWrite;
+          dispatch("shareCreated", { shareId: created.shareId, address: created.address, shareUrl: created.shareUrl });
+        }
+      }
+
       const res = await teamFetch("/team/shares", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -315,11 +347,12 @@
           path: itemPath,
           name: itemName,
           is_dir: isDirItem,
-          link_id: activeDevice?.linkId || item?.linkId || "",
+          link_id: linkId,
+          share_id: effectiveShareId,
           target_type: teamTargetType,
           target_id: teamTargetId,
           permission: teamPermission,
-          share_url: shareUrl || "",
+          share_url: effectiveShareUrl,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -338,7 +371,15 @@
     teamBusy = true;
     teamErr = "";
     try {
-      await teamFetch(`/team/shares/${encodeURIComponent(shareId)}`, { method: "DELETE" });
+      const res = await teamFetch(`/team/shares/${encodeURIComponent(shareId)}`, { method: "DELETE" });
+      const d = res && res.ok ? await res.json().catch(() => ({})) : {};
+      const rem = d?.removed;
+      if (rem && rem.share_id && identity && identity.mainPub) {
+        try {
+          await revokeShare(identity, rem.share_id, rem.link_id || activeDevice?.linkId || "", deviceDrive || activeDevice?.drive || null);
+          dispatch("shareRevoked", { shareId: rem.share_id });
+        } catch (_) {}
+      }
       await loadTeamStatus();
     } catch (e) {
       teamErr = e?.message || String(e);

@@ -11,6 +11,7 @@
 	import { translate } from "../../i18n/index.js";
 	import { unreadCount, openNotificationsModal } from "../../notification-inbox.js";
 	import { openSupportModal, DISCORD_INVITE_URL } from "../../support-store.js";
+	import { teamAccessStore } from "../../team-access.js";
 
 	let { readonly, menuOptions, onnavigate = null } = $props();
 
@@ -296,6 +297,47 @@
 							</svg>
 							<span>{translate("media_library", {}, "Media Library")}</span>
 						</button>
+
+						{#if $teamAccessStore.showSignConsole}
+							<button
+								type="button"
+								class="wx-more-popup-item"
+								role="menuitem"
+								onclick={() => {
+									moreMenuOpen = false;
+									openApplet("sign-docs");
+								}}
+							>
+								<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+									<path d="M12 20h9" />
+									<path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+								</svg>
+								<span>{translate("sign_console_title", {}, "Documents to Sign")}</span>
+								{#if $teamAccessStore.pendingSignCount > 0}
+									<span class="wx-more-badge">{$teamAccessStore.pendingSignCount}</span>
+								{/if}
+							</button>
+						{/if}
+
+						{#if $teamAccessStore.showTeamConsole}
+							<button
+								type="button"
+								class="wx-more-popup-item"
+								role="menuitem"
+								onclick={() => {
+									moreMenuOpen = false;
+									openApplet("team");
+								}}
+							>
+								<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+									<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+									<circle cx="9" cy="7" r="4" />
+									<path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+									<path d="M16 3.13a4 4 0 0 1 0 7.75" />
+								</svg>
+								<span>{translate("team_console_title", {}, "Team")}</span>
+							</button>
+						{/if}
 
 						<div class="wx-more-popup-divider"></div>
 					{/if}
@@ -766,6 +808,21 @@
 		flex-direction: column;
 		gap: 2px;
 		z-index: 60;
+	}
+
+	.wx-more-badge {
+		margin-left: auto;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: #ef4444;
+		color: #ffffff;
+		font-size: 11px;
+		font-weight: 700;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 	}
 
 	.wx-more-popup-item {
