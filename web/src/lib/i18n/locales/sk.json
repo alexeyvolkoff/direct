@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "Prihláste sa svojím DID pre otvorenie tímových priečinkov.",
   "team_folder_mounted": "Priečinok pridaný do Zdieľané so mnou!",
   "ds_personal_copy_saved": "Osobná podpísaná kópia uložená v tvojom úložisku (/signed).",
-  "ds_signed_done_with_copy": "Dokument podpísaný! Uložený vedľa originálu aj v tvojom priečinku /signed."
+  "ds_signed_done_with_copy": "Dokument podpísaný! Uložený vedľa originálu aj v tvojom priečinku /signed.",
+  "mcp_server_url_label": "URL MCP servera (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Pripojiť ako Streamable HTTP MCP server (automatické vyhľadanie a volanie nástrojov)",
+  "mcp_key_optional_label": "Bearer token alebo 'Header: value' (voliteľné)",
+  "mcp_discover_tools": "Nájsť nástroje",
+  "mcp_discovering": "Pripájanie...",
+  "mcp_discovered_ok": "Pripojené! Nájdených nástrojov: {count}.",
+  "mcp_use_in_chat": "Aktívne v chate",
+  "mcp_tools_label": "nástrojov"
 }

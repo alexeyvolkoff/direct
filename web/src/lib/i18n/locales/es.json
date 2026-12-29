@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "Inicia sesión con tu DID para abrir carpetas del equipo.",
   "team_folder_mounted": "¡Carpeta añadida a Compartidos conmigo!",
   "ds_personal_copy_saved": "Copia personal firmada guardada en tu almacenamiento (/signed).",
-  "ds_signed_done_with_copy": "¡Documento firmado! Guardado junto al original y en tu carpeta /signed."
+  "ds_signed_done_with_copy": "¡Documento firmado! Guardado junto al original y en tu carpeta /signed.",
+  "mcp_server_url_label": "URL del servidor MCP (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Conectar como servidor MCP Streamable HTTP (descubrimiento automático e invocación en el chat)",
+  "mcp_key_optional_label": "Token Bearer o 'Header: value' (opcional)",
+  "mcp_discover_tools": "Descubrir herramientas",
+  "mcp_discovering": "Conectando...",
+  "mcp_discovered_ok": "¡Conectado! {count} herramienta(s) descubierta(s).",
+  "mcp_use_in_chat": "Activo en el chat",
+  "mcp_tools_label": "herramientas"
 }

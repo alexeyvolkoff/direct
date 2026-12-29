@@ -225,6 +225,7 @@
   let mcpSelectedPreset = "civitai";
   let mcpCustomName = "";
   let mcpCustomUrl = "";
+  let mcpCustomIsMcpHttp = true;
   let mcpKeyInput = "";
   let showMcpAddModal = false;
   let showMcpKeyToggles = {}; // appId -> boolean
@@ -232,6 +233,9 @@
   let mcpBusy = false;
   let mcpMessage = "";
   let mcpMessageType = "info";
+  let mcpDiscovering = {}; // appId -> boolean
+  let mcpDiscoverErr = {}; // appId -> string
+  let mcpExpandedTools = {}; // appId -> boolean
 
   $: mcpAppsMap = ($mcpKeysStore && $mcpKeysStore.byApp) || {};
   $: mcpAppsList = Object.values(mcpAppsMap).filter(
@@ -269,15 +273,92 @@
     mcpEditingKeys = { ...mcpEditingKeys, [appId]: val };
   }
 
+  function isPresetAppId(appId) {
+    const id = String(appId || "").toLowerCase();
+    return id === "civitai" || id.startsWith("civitai_") || id === "plane";
+  }
+
+  async function discoverMcpToolsForApp(app) {
+    if (!app || !app.url) return;
+    const appId = app.appId;
+    mcpDiscovering = { ...mcpDiscovering, [appId]: true };
+    mcpDiscoverErr = { ...mcpDiscoverErr, [appId]: "" };
+    try {
+      const drv = getActiveDrive();
+      const token = $omdKeyStore?.key || identity?.token || (typeof localStorage !== "undefined" ? localStorage.getItem("omd_key") : "") || "";
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers["Token"] = token;
+      const curKey = (mcpEditingKeys[appId] !== undefined ? mcpEditingKeys[appId] : app.key || "").trim();
+      const fetchFn = drv && typeof drv.fetch === "function" ? (p, o) => drv.fetch(p, o) : (p, o) => fetch(p, o);
+      const res = await fetchFn("/api/mcp/discover", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: app.url, key: curKey, force: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res || !res.ok) {
+        throw new Error(data.detail || `HTTP ${res?.status || 500}`);
+      }
+      const tools = Array.isArray(data.tools) ? data.tools : [];
+      await saveMcpAppKey(appId, {
+        name: app.name,
+        url: app.url,
+        key: curKey,
+        transport: "mcp_http",
+        mcpEnabled: true,
+        discoveredTools: tools,
+        disabledTools: Array.isArray(app.disabledTools) ? app.disabledTools : [],
+      });
+      mcpExpandedTools = { ...mcpExpandedTools, [appId]: true };
+      mcpMessage = $_("mcp_discovered_ok", { count: tools.length }, `Connected! Discovered ${tools.length} tool(s).`).replace("{count}", String(tools.length));
+      mcpMessageType = "success";
+      setTimeout(() => { if (mcpMessage) mcpMessage = ""; }, 5000);
+    } catch (err) {
+      mcpDiscoverErr = { ...mcpDiscoverErr, [appId]: String(err?.message || err) };
+    } finally {
+      mcpDiscovering = { ...mcpDiscovering, [appId]: false };
+    }
+  }
+
+  async function toggleMcpServerEnabled(app) {
+    try {
+      await saveMcpAppKey(app.appId, {
+        transport: "mcp_http",
+        mcpEnabled: !app.mcpEnabled,
+      });
+    } catch (err) {
+      mcpMessage = String(err?.message || err);
+      mcpMessageType = "error";
+    }
+  }
+
+  async function toggleMcpToolDisabled(app, toolName) {
+    const cur = Array.isArray(app.disabledTools) ? app.disabledTools : [];
+    const next = cur.includes(toolName) ? cur.filter((x) => x !== toolName) : [...cur, toolName];
+    try {
+      await saveMcpAppKey(app.appId, {
+        transport: "mcp_http",
+        disabledTools: next,
+      });
+    } catch (err) {
+      mcpMessage = String(err?.message || err);
+      mcpMessageType = "error";
+    }
+  }
+
   async function handleSaveMcpApp(app) {
     const val = (mcpEditingKeys[app.appId] !== undefined ? mcpEditingKeys[app.appId] : app.key || "").trim();
-    if (!val) return;
+    if (!val && app.transport !== "mcp_http") return;
     mcpBusy = true;
     try {
       await saveMcpAppKey(app.appId, {
         name: app.name,
         url: app.url,
         key: val,
+        transport: app.transport || "",
+        mcpEnabled: app.mcpEnabled,
+        discoveredTools: app.discoveredTools,
+        disabledTools: app.disabledTools,
       });
       mcpMessage = $_("key_saved_in_did", {}, "Key saved in DID graph");
       mcpMessageType = "success";
@@ -310,6 +391,7 @@
 
   function openAddMcpModal(presetId = "plane") {
     mcpSelectedPreset = presetId;
+    mcpCustomIsMcpHttp = presetId === "custom";
     const preset = (activeMcpPresets || []).find(p => p.id === presetId);
     if (preset) {
       if (presetId === "civitai" && mcpAppsMap["civitai"]) {
@@ -331,6 +413,7 @@
     mcpKeyInput = "";
     mcpCustomName = "";
     mcpCustomUrl = "";
+    mcpCustomIsMcpHttp = true;
   }
 
   async function submitAddMcpKey() {
@@ -338,6 +421,7 @@
     let name = mcpCustomName.trim();
     let url = mcpCustomUrl.trim();
     const key = mcpKeyInput.trim();
+    const isMcpHttp = mcpSelectedPreset === "custom" && mcpCustomIsMcpHttp;
 
     if (mcpSelectedPreset !== "custom") {
       const preset = (activeMcpPresets || []).find(p => p.id === mcpSelectedPreset);
@@ -363,15 +447,28 @@
       appId = name.toLowerCase().replace(/[^a-z0-9_-]/g, "_");
     }
 
-    if (!key) return;
+    if (isMcpHttp) {
+      if (!url) return;
+    } else if (!key) {
+      return;
+    }
 
     mcpBusy = true;
     try {
-      await saveMcpAppKey(appId, { name, url, key });
+      const saved = await saveMcpAppKey(appId, {
+        name,
+        url,
+        key,
+        transport: isMcpHttp ? "mcp_http" : "",
+        mcpEnabled: isMcpHttp,
+      });
       closeAddMcpModal();
       mcpMessage = $_("key_saved_in_did", {}, "Key saved in DID graph");
       mcpMessageType = "success";
       setTimeout(() => { if (mcpMessage) mcpMessage = ""; }, 4000);
+      if (isMcpHttp && saved?.url) {
+        discoverMcpToolsForApp(saved);
+      }
     } catch (err) {
       mcpMessage = String(err.message || err);
       mcpMessageType = "error";
@@ -4090,31 +4187,45 @@
                           id="mcpCustomNameInput"
                           class="omd-key-input"
                           type="text"
-                          placeholder="e.g. Linear, GitHub..."
+                          placeholder="e.g. Linear, GitHub, Context7..."
                           bind:value={mcpCustomName}
                           spellcheck="false"
                         />
                       </div>
                       <div class="form-field">
-                        <label class="field-label-sm" for="mcpCustomUrlInput">{$_("app_url_label", {}, "Service URL (optional)")}:</label>
+                        <label class="field-label-sm" for="mcpCustomUrlInput">
+                          {mcpCustomIsMcpHttp
+                            ? $_("mcp_server_url_label", {}, "MCP Server URL (Streamable HTTP)")
+                            : $_("app_url_label", {}, "Service URL (optional)")}:
+                        </label>
                         <input
                           id="mcpCustomUrlInput"
                           class="omd-key-input"
                           type="text"
-                          placeholder="https://..."
+                          placeholder={mcpCustomIsMcpHttp ? "https://mcp.example.com/mcp" : "https://..."}
                           bind:value={mcpCustomUrl}
                           spellcheck="false"
                         />
                       </div>
+                      <div class="form-field full-width">
+                        <label class="mcp-http-check-label">
+                          <input type="checkbox" bind:checked={mcpCustomIsMcpHttp} />
+                          <span>{$_("mcp_enable_streamable_http", {}, "Connect as Streamable HTTP MCP Server (auto tool discovery & chat invocation)")}</span>
+                        </label>
+                      </div>
                     {/if}
 
                     <div class="form-field full-width">
-                      <label class="field-label-sm" for="mcpKeyValInput">{$_("api_key_label", {}, "API key or token")}:</label>
+                      <label class="field-label-sm" for="mcpKeyValInput">
+                        {mcpSelectedPreset === "custom" && mcpCustomIsMcpHttp
+                          ? $_("mcp_key_optional_label", {}, "Bearer Token or 'Header: value' (optional)")
+                          : $_("api_key_label", {}, "API key or token")}:
+                      </label>
                       <input
                         id="mcpKeyValInput"
                         class="omd-key-input"
                         type="password"
-                        placeholder={(activeMcpPresets.find(x => x.id === mcpSelectedPreset)?.placeholder) || "api_key_..."}
+                        placeholder={mcpSelectedPreset === "custom" && mcpCustomIsMcpHttp ? "Bearer token or X-API-Key: ..." : ((activeMcpPresets.find(x => x.id === mcpSelectedPreset)?.placeholder) || "api_key_...")}
                         bind:value={mcpKeyInput}
                         autocomplete="off"
                         spellcheck="false"
@@ -4125,7 +4236,7 @@
                     <button
                       class="btn-primary-sm"
                       type="button"
-                      disabled={mcpBusy || !mcpKeyInput.trim() || (mcpSelectedPreset === 'custom' && !mcpCustomName.trim())}
+                      disabled={mcpBusy || (mcpSelectedPreset === 'custom' ? (!mcpCustomName.trim() || (mcpCustomIsMcpHttp ? !mcpCustomUrl.trim() : !mcpKeyInput.trim())) : !mcpKeyInput.trim())}
                       on:click={submitAddMcpKey}
                     >
                       {mcpBusy ? $_("saving", {}, "Saving…") : $_("save", {}, "Save")}
@@ -4204,7 +4315,7 @@
                           <button
                             class="btn-primary-sm"
                             type="button"
-                            disabled={mcpBusy || !currentVal.trim()}
+                            disabled={mcpBusy || (!currentVal.trim() && app.transport !== 'mcp_http')}
                             on:click={() => handleSaveMcpApp(app)}
                           >
                             {$_("save", {}, "Save")}
@@ -4219,6 +4330,69 @@
                           {$_("remove", {}, "Remove")}
                         </button>
                       </div>
+
+                      {#if !isPresetAppId(app.appId) && app.url}
+                        {@const toolsList = Array.isArray(app.discoveredTools) ? app.discoveredTools : []}
+                        {@const disabledSet = new Set(Array.isArray(app.disabledTools) ? app.disabledTools : [])}
+                        {@const enabledCount = toolsList.filter((t) => !disabledSet.has(t.name)).length}
+                        <div class="mcp-http-panel">
+                          <div class="mcp-http-bar">
+                            <button
+                              type="button"
+                              class="btn-primary-sm subtle"
+                              disabled={!!mcpDiscovering[app.appId]}
+                              on:click={() => discoverMcpToolsForApp(app)}
+                            >
+                              {mcpDiscovering[app.appId] ? $_("mcp_discovering", {}, "Discovering...") : `🔌 ${$_("mcp_discover_tools", {}, "Discover Tools")}`}
+                            </button>
+
+                            {#if app.transport === "mcp_http"}
+                              <label class="mcp-enable-toggle">
+                                <input
+                                  type="checkbox"
+                                  checked={app.mcpEnabled !== false}
+                                  on:change={() => toggleMcpServerEnabled(app)}
+                                />
+                                <span>{$_("mcp_use_in_chat", {}, "Active in Chat")}</span>
+                              </label>
+                            {/if}
+
+                            {#if toolsList.length > 0}
+                              <button
+                                type="button"
+                                class="mcp-tools-pill"
+                                on:click={() => (mcpExpandedTools = { ...mcpExpandedTools, [app.appId]: !mcpExpandedTools[app.appId] })}
+                              >
+                                🟢 {enabledCount}/{toolsList.length} {$_("mcp_tools_label", {}, "tools")} {mcpExpandedTools[app.appId] ? "▾" : "▸"}
+                              </button>
+                            {/if}
+                          </div>
+
+                          {#if mcpDiscoverErr[app.appId]}
+                            <div class="mcp-discover-err">{mcpDiscoverErr[app.appId]}</div>
+                          {/if}
+
+                          {#if mcpExpandedTools[app.appId] && toolsList.length > 0}
+                            <div class="mcp-tools-list">
+                              {#each toolsList as tool (tool.name)}
+                                <label class="mcp-tool-row">
+                                  <input
+                                    type="checkbox"
+                                    checked={!disabledSet.has(tool.name)}
+                                    on:change={() => toggleMcpToolDisabled(app, tool.name)}
+                                  />
+                                  <div class="mcp-tool-info">
+                                    <code>{tool.name}</code>
+                                    {#if tool.description}
+                                      <span>{tool.description}</span>
+                                    {/if}
+                                  </div>
+                                </label>
+                              {/each}
+                            </div>
+                          {/if}
+                        </div>
+                      {/if}
                     </div>
                   {/each}
                 {/if}
@@ -7560,5 +7734,86 @@
   .local-embed-err {
     font-size: 12px;
     color: #ef4444;
+  }
+  .mcp-http-check-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .mcp-http-panel {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(148, 163, 184, 0.24);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mcp-http-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .mcp-enable-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mcp-tools-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    background: rgba(16, 185, 129, 0.14);
+    color: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mcp-discover-err {
+    font-size: 12px;
+    color: #ef4444;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+  }
+  .mcp-tools-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 8px;
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .mcp-tool-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .mcp-tool-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .mcp-tool-info code {
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .mcp-tool-info span {
+    font-size: 11.5px;
+    opacity: 0.78;
+    line-height: 1.35;
   }
 </style>

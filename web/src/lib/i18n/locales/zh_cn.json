@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "请使用您的 DID 登录以打开团队共享文件夹。",
   "team_folder_mounted": "文件夹已添加到「共享给我」！",
   "ds_personal_copy_saved": "个人已签副本已保存到您的存储 (/signed)。",
-  "ds_signed_done_with_copy": "文件已签署！已保存在原文件旁并复制到您的 /signed 文件夹。"
+  "ds_signed_done_with_copy": "文件已签署！已保存在原文件旁并复制到您的 /signed 文件夹。",
+  "mcp_server_url_label": "MCP 服务器 URL（Streamable HTTP）",
+  "mcp_enable_streamable_http": "作为 Streamable HTTP MCP 服务器连接（自动发现并在聊天中调用工具）",
+  "mcp_key_optional_label": "Bearer 令牌或 'Header: value'（可选）",
+  "mcp_discover_tools": "发现工具",
+  "mcp_discovering": "连接中...",
+  "mcp_discovered_ok": "已连接！发现 {count} 个工具。",
+  "mcp_use_in_chat": "在聊天中启用",
+  "mcp_tools_label": "个工具"
 }

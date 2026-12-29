@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "Prijavite se z DID za odpiranje ekipnih map.",
   "team_folder_mounted": "Mapa dodana v Deljeno z mano!",
   "ds_personal_copy_saved": "Osebna podpisana kopija shranjena v tvoji shrambi (/signed).",
-  "ds_signed_done_with_copy": "Dokument podpisan! Shranjen poleg izvirnika in v tvoji mapi /signed."
+  "ds_signed_done_with_copy": "Dokument podpisan! Shranjen poleg izvirnika in v tvoji mapi /signed.",
+  "mcp_server_url_label": "URL strežnika MCP (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Poveži kot Streamable HTTP MCP strežnik (samodejno odkrivanje in klic orodij v klepetu)",
+  "mcp_key_optional_label": "Bearer žeton ali 'Header: value' (neobvezno)",
+  "mcp_discover_tools": "Odkrij orodja",
+  "mcp_discovering": "Povezovanje...",
+  "mcp_discovered_ok": "Povezano! Odkritih orodij: {count}.",
+  "mcp_use_in_chat": "Aktivno v klepetu",
+  "mcp_tools_label": "orodij"
 }

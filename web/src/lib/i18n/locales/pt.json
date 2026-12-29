@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "Entre com seu DID para abrir pastas da equipe.",
   "team_folder_mounted": "Pasta adicionada a Compartilhados comigo!",
   "ds_personal_copy_saved": "Cópia pessoal assinada salva no seu armazenamento (/signed).",
-  "ds_signed_done_with_copy": "Documento assinado! Salvo ao lado do original e na sua pasta /signed."
+  "ds_signed_done_with_copy": "Documento assinado! Salvo ao lado do original e na sua pasta /signed.",
+  "mcp_server_url_label": "URL do servidor MCP (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Conectar como servidor MCP Streamable HTTP (descoberta automática e uso no chat)",
+  "mcp_key_optional_label": "Token Bearer ou 'Header: value' (opcional)",
+  "mcp_discover_tools": "Descobrir ferramentas",
+  "mcp_discovering": "Conectando...",
+  "mcp_discovered_ok": "Conectado! {count} ferramenta(s) descoberta(s).",
+  "mcp_use_in_chat": "Ativo no chat",
+  "mcp_tools_label": "ferramentas"
 }

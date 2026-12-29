@@ -3933,6 +3933,54 @@ async def craft_convert_to_pdf_endpoint(request: Request):
     )
 
 
+@app.post("/api/mcp/discover")
+async def mcp_discover_endpoint(
+    request: Request,
+    omd_key: str | None = Depends(get_omd_key),
+):
+    """Test and discover tools from a user-configured Streamable HTTP MCP server (MCP 2025-03-26)."""
+    import mcp_http_client
+
+    ctx = get_ctx(omd_key)
+    pm = request.headers.get("X-OMD-Private-Mode")
+    role = trusted_caller_role(request)
+    is_owner = False
+    if pm not in ("0", "false") and role not in ("guest", "shared"):
+        if trusted_owner_access(request) or validated_node_owner(ctx) or trusted_private_access(request, ctx):
+            is_owner = True
+
+    body = await request.json()
+    url = str(body.get("url") or "").strip()
+    api_key = str(body.get("key") or "").strip()
+    force = bool(body.get("force", True))
+
+    try:
+        info = await mcp_http_client.discover_mcp_server(
+            url,
+            api_key,
+            allow_private=is_owner,
+            force_refresh=force,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    return {
+        "status": "ok",
+        "protocol_version": info.get("protocol_version") or mcp_http_client.MCP_PROTOCOL_VERSION,
+        "server_info": info.get("server_info") or {},
+        "tools": [
+            {
+                "name": t.get("name"),
+                "description": t.get("description") or "",
+                "inputSchema": t.get("inputSchema") or {"type": "object", "properties": {}},
+            }
+            for t in (info.get("tools") or [])
+        ],
+    }
+
+
 @app.put("/api/device_memory/{mem_id:path}")
 async def edit_device_memory(mem_id: str, request: Request, omd_key: str | None = Depends(get_omd_key)):
     """Редактирование on-device карточки (текст/заголовок/теги) — обновляет memory_card в ChromaDB и Readme.md на диске."""
@@ -5147,7 +5195,16 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                 # [LEGACY HISTORY] Backend-side history saving removed - handled by frontend/OrbitDB
                 return
 
-            elif check_intent in ("tools", "doc") and not (
+            elif (
+                check_intent in ("tools", "doc")
+                or (
+                    check_intent not in ("generate", "image", "video")
+                    and ctx.settings.get("content_mode", "work") != "fun"
+                    and (
+                        lambda: __import__("mcp_http_client").prompt_matches_external_mcp(ctx, prompt)
+                    )()
+                )
+            ) and not (
                 ctx.settings.get("content_mode", "work") == "fun"
                 and not any(
                     prompt.strip().lower().startswith(c)
@@ -5156,7 +5213,12 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                 )
             ):
                 r_tool_group, r_first_tool = core_service.parse_router_tool_hint(raw_intent)
-                logging.info(f"[MCP ROUTE] Routing to check_and_execute_mcp (group={r_tool_group or 'default'}, first_tool={r_first_tool or 'none'}). Prompt: {prompt[:50]}...")
+                allow_private_mcp = bool(
+                    request.headers.get("X-OMD-Private-Mode") not in ("0", "false")
+                    and trusted_caller_role(request) not in ("guest", "shared")
+                    and (trusted_owner_access(request) or validated_node_owner(ctx) or trusted_private_access(request, ctx))
+                )
+                logging.info(f"[MCP ROUTE] Routing to check_and_execute_mcp (group={r_tool_group or 'default'}, first_tool={r_first_tool or 'none'}, allow_private_mcp={allow_private_mcp}). Prompt: {prompt[:50]}...")
                 yield f"data: {json.dumps({'status': 'executing'})}\n\n"
                 await asyncio.sleep(0.1)
                 
@@ -5168,6 +5230,7 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
                     provided_history=provided_history,
                     router_tool_group=r_tool_group,
                     router_first_tool=r_first_tool,
+                    allow_private_mcp=allow_private_mcp,
                 ):
                     if isinstance(chunk, dict):
                         chunk_type = chunk.get("type")

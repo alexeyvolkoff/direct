@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "برای باز کردن پوشه‌های تیمی با DID خود وارد شوید.",
   "team_folder_mounted": "پوشه به «اشتراک‌گذاشته‌شده با من» اضافه شد!",
   "ds_personal_copy_saved": "نسخه شخصی امضاشده در حافظه شما (/signed) ذخیره شد.",
-  "ds_signed_done_with_copy": "سند امضا شد! کنار فایل اصلی و در پوشه /signed شما ذخیره شد."
+  "ds_signed_done_with_copy": "سند امضا شد! کنار فایل اصلی و در پوشه /signed شما ذخیره شد.",
+  "mcp_server_url_label": "آدرس سرور MCP (Streamable HTTP)",
+  "mcp_enable_streamable_http": "اتصال به عنوان سرور MCP Streamable HTTP (کشف خودکار و اجرای ابزارها در چت)",
+  "mcp_key_optional_label": "توکن Bearer یا «Header: value» (اختیاری)",
+  "mcp_discover_tools": "کشف ابزارها",
+  "mcp_discovering": "در حال اتصال...",
+  "mcp_discovered_ok": "متصل شد! {count} ابزار پیدا شد.",
+  "mcp_use_in_chat": "فعال در چت",
+  "mcp_tools_label": "ابزار"
 }

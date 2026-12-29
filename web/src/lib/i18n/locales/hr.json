@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "Prijavite se sa svojim DID-om za otvaranje timskih mapa.",
   "team_folder_mounted": "Mapa dodana u Podijeljeno sa mnom!",
   "ds_personal_copy_saved": "Osobna potpisana kopija spremljena u tvoju pohranu (/signed).",
-  "ds_signed_done_with_copy": "Dokument potpisan! Spremljen uz izvornik i u tvoju mapu /signed."
+  "ds_signed_done_with_copy": "Dokument potpisan! Spremljen uz izvornik i u tvoju mapu /signed.",
+  "mcp_server_url_label": "URL MCP poslužitelja (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Poveži kao Streamable HTTP MCP poslužitelj (automatsko otkrivanje i pozivanje alata)",
+  "mcp_key_optional_label": "Bearer token ili 'Header: value' (neobavezno)",
+  "mcp_discover_tools": "Otkrij alate",
+  "mcp_discovering": "Povezivanje...",
+  "mcp_discovered_ok": "Povezano! Otkriveno alata: {count}.",
+  "mcp_use_in_chat": "Aktivno u chatu",
+  "mcp_tools_label": "alata"
 }

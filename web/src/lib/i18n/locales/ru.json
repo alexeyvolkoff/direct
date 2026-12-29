@@ -2465,5 +2465,13 @@
   "team_share_signin_needed": "Войдите под своим DID, чтобы открыть командную папку.",
   "team_folder_mounted": "Папка добавлена в «Доступные мне»!",
   "ds_personal_copy_saved": "Личная подписанная копия сохранена в вашем хранилище (/signed).",
-  "ds_signed_done_with_copy": "Документ подписан! Сохранён рядом с оригиналом и в вашей папке /signed."
+  "ds_signed_done_with_copy": "Документ подписан! Сохранён рядом с оригиналом и в вашей папке /signed.",
+  "mcp_server_url_label": "URL MCP-сервера (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Подключить как Streamable HTTP MCP-сервер (автопоиск и вызов инструментов в чате)",
+  "mcp_key_optional_label": "Bearer-токен или «Header: value» (необязательно)",
+  "mcp_discover_tools": "Найти инструменты",
+  "mcp_discovering": "Подключение...",
+  "mcp_discovered_ok": "Подключено! Найдено инструментов: {count}.",
+  "mcp_use_in_chat": "Активен в чате",
+  "mcp_tools_label": "инстр."
 }

@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "התחבר עם ה-DID שלך כדי לפתוח תיקיות צוות.",
   "team_folder_mounted": "התיקייה נוספה אל שותפו איתי!",
   "ds_personal_copy_saved": "עותק אישי חתום נשמר באחסון שלך (/signed).",
-  "ds_signed_done_with_copy": "המסמך נחתם! נשמר לצד המקור ובתיקיית /signed שלך."
+  "ds_signed_done_with_copy": "המסמך נחתם! נשמר לצד המקור ובתיקיית /signed שלך.",
+  "mcp_server_url_label": "כתובת שרת MCP (Streamable HTTP)",
+  "mcp_enable_streamable_http": "התחבר כשרת Streamable HTTP MCP (גילוי והפעלת כלים אוטומטית בצ'אט)",
+  "mcp_key_optional_label": "טוקן Bearer או 'Header: value' (אופציונלי)",
+  "mcp_discover_tools": "גלה כלים",
+  "mcp_discovering": "מתחבר...",
+  "mcp_discovered_ok": "התחבר! נמצאו {count} כלים.",
+  "mcp_use_in_chat": "פעיל בצ'אט",
+  "mcp_tools_label": "כלים"
 }

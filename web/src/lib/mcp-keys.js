@@ -125,12 +125,16 @@ function loadLocalMirror() {
     if (!raw) return;
     const obj = JSON.parse(raw) || {};
     for (const [appId, rec] of Object.entries(obj)) {
-      if (rec && typeof rec === "object" && rec.key) {
+      if (rec && typeof rec === "object" && (rec.key || (rec.transport === "mcp_http" && rec.url))) {
         cache.set(appId, {
           appId: rec.appId || appId,
           name: rec.name || appId,
           url: rec.url || "",
-          key: String(rec.key),
+          key: String(rec.key || ""),
+          transport: rec.transport || "",
+          mcpEnabled: Boolean(rec.mcpEnabled),
+          discoveredTools: Array.isArray(rec.discoveredTools) ? rec.discoveredTools : [],
+          disabledTools: Array.isArray(rec.disabledTools) ? rec.disabledTools : [],
           updatedAt: rec.updatedAt || Date.now(),
         });
       }
@@ -204,7 +208,7 @@ async function aesDecrypt(payload) {
     const decoded = new TextDecoder().decode(decrypted);
     let parsed;
     try { parsed = JSON.parse(decoded); } catch (e) { parsed = decoded; }
-    if (parsed && typeof parsed === "object" && parsed.key) {
+    if (parsed && typeof parsed === "object" && (parsed.key || (parsed.transport === "mcp_http" && parsed.url))) {
       return parsed;
     }
     if (typeof parsed === "string") {
@@ -228,7 +232,11 @@ async function decryptEntry(entry, appId) {
         appId: rec.appId || appId,
         name: rec.name || appId,
         url: rec.url || "",
-        key: String(rec.key),
+        key: String(rec.key || ""),
+        transport: rec.transport || "",
+        mcpEnabled: Boolean(rec.mcpEnabled),
+        discoveredTools: Array.isArray(rec.discoveredTools) ? rec.discoveredTools : [],
+        disabledTools: Array.isArray(rec.disabledTools) ? rec.disabledTools : [],
         updatedAt: entry.updatedAt || rec.updatedAt || Date.now(),
       };
     }
@@ -242,12 +250,16 @@ async function decryptEntry(entry, appId) {
       if (typeof dec === "string") {
         try { parsed = JSON.parse(dec); } catch (e) { parsed = { key: dec }; }
       }
-      if (parsed && (parsed.key || typeof parsed === "string")) {
+      if (parsed && (parsed.key || typeof parsed === "string" || (parsed.transport === "mcp_http" && parsed.url))) {
         return {
           appId: parsed.appId || appId,
           name: parsed.name || appId,
           url: parsed.url || "",
-          key: String(parsed.key || parsed),
+          key: String(typeof parsed === "string" ? parsed : (parsed.key || "")),
+          transport: (typeof parsed === "object" && parsed.transport) || "",
+          mcpEnabled: Boolean(typeof parsed === "object" && parsed.mcpEnabled),
+          discoveredTools: (typeof parsed === "object" && Array.isArray(parsed.discoveredTools)) ? parsed.discoveredTools : [],
+          disabledTools: (typeof parsed === "object" && Array.isArray(parsed.disabledTools)) ? parsed.disabledTools : [],
           updatedAt: entry.updatedAt || parsed.updatedAt || Date.now(),
         };
       }
@@ -520,14 +532,37 @@ export async function saveMcpAppKey(appId, meta = {}) {
   const cleanId = cleanAppId(appId);
   if (!cleanId) throw new Error("Invalid application ID");
 
-  const keyVal = String(meta.key || "").trim();
-  if (!keyVal) throw new Error("API key cannot be empty");
+  const prev = cache.get(cleanId) || {};
+  const transport = meta.transport !== undefined ? String(meta.transport || "") : (prev.transport || "");
+  const urlVal = meta.url !== undefined ? String(meta.url || "").trim() : (prev.url || "");
+  const keyVal = meta.key !== undefined ? String(meta.key || "").trim() : (prev.key || "");
+
+  if (transport === "mcp_http") {
+    if (!urlVal) throw new Error("MCP Server URL cannot be empty");
+  } else if (!keyVal) {
+    throw new Error("API key cannot be empty");
+  }
+
+  const discoveredTools = Array.isArray(meta.discoveredTools)
+    ? meta.discoveredTools.slice(0, 60).map((t) => ({
+        name: String(t?.name || "").trim(),
+        description: String(t?.description || "").trim().slice(0, 220),
+      })).filter((t) => t.name)
+    : (Array.isArray(prev.discoveredTools) ? prev.discoveredTools : []);
+
+  const disabledTools = Array.isArray(meta.disabledTools)
+    ? meta.disabledTools.map((x) => String(x || "").trim()).filter(Boolean)
+    : (Array.isArray(prev.disabledTools) ? prev.disabledTools : []);
 
   const rec = {
     appId: cleanId,
-    name: meta.name ? String(meta.name).trim() : cleanId,
-    url: meta.url ? String(meta.url).trim() : "",
+    name: meta.name !== undefined ? (String(meta.name).trim() || cleanId) : (prev.name || cleanId),
+    url: urlVal,
     key: keyVal,
+    transport,
+    mcpEnabled: meta.mcpEnabled !== undefined ? Boolean(meta.mcpEnabled) : (transport === "mcp_http" ? (prev.mcpEnabled !== false) : false),
+    discoveredTools,
+    disabledTools,
     updatedAt: Date.now(),
   };
 
@@ -618,12 +653,26 @@ export function getAllStoredMcpApps() {
  */
 export function getMcpPayload() {
   const res = {};
+  const mcpServers = [];
   for (const [id, rec] of cache) {
     if (rec.key) {
       res[id] = rec.key;
       if (rec.url) res[`${id}_url`] = rec.url;
       if (rec.name) res[`${id}_name`] = rec.name;
     }
+    if (rec.transport === "mcp_http" && rec.mcpEnabled !== false && rec.url) {
+      mcpServers.push({
+        id,
+        name: rec.name || id,
+        url: rec.url,
+        key: rec.key || "",
+        disabled_tools: Array.isArray(rec.disabledTools) ? rec.disabledTools : [],
+        known_tools: Array.isArray(rec.discoveredTools) ? rec.discoveredTools.map((t) => t.name).filter(Boolean) : [],
+      });
+    }
+  }
+  if (mcpServers.length > 0) {
+    res.__mcp_servers = mcpServers;
   }
   return res;
 }

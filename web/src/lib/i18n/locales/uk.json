@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "Увійдіть за допомогою DID, щоб відкрити командні папки.",
   "team_folder_mounted": "Папку додано до «Спільні зі мною»!",
   "ds_personal_copy_saved": "Особисту підписану копію збережено у вашому сховищі (/signed).",
-  "ds_signed_done_with_copy": "Документ підписано! Збережено поруч із оригіналом та у вашій папці /signed."
+  "ds_signed_done_with_copy": "Документ підписано! Збережено поруч із оригіналом та у вашій папці /signed.",
+  "mcp_server_url_label": "URL MCP-сервера (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Підключити як Streamable HTTP MCP-сервер (автопошук і виклик інструментів у чаті)",
+  "mcp_key_optional_label": "Bearer-токен або «Header: value» (необов'язково)",
+  "mcp_discover_tools": "Знайти інструменти",
+  "mcp_discovering": "Підключення...",
+  "mcp_discovered_ok": "Підключено! Знайдено інструментів: {count}.",
+  "mcp_use_in_chat": "Активний у чаті",
+  "mcp_tools_label": "інстр."
 }

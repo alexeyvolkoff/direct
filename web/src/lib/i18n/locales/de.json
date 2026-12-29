@@ -2459,5 +2459,13 @@
   "team_share_signin_needed": "Melde dich mit deiner DID an, um Teamordner zu öffnen.",
   "team_folder_mounted": "Ordner zu „Für mich freigegeben“ hinzugefügt!",
   "ds_personal_copy_saved": "Persönliche signierte Kopie in deinem Speicher (/signed) gesichert.",
-  "ds_signed_done_with_copy": "Dokument signiert! Neben dem Original und in deinem Ordner /signed gespeichert."
+  "ds_signed_done_with_copy": "Dokument signiert! Neben dem Original und in deinem Ordner /signed gespeichert.",
+  "mcp_server_url_label": "MCP-Server-URL (Streamable HTTP)",
+  "mcp_enable_streamable_http": "Als Streamable-HTTP-MCP-Server verbinden (Auto-Tool-Discovery & Chat-Aufruf)",
+  "mcp_key_optional_label": "Bearer-Token oder 'Header: value' (optional)",
+  "mcp_discover_tools": "Tools erkennen",
+  "mcp_discovering": "Verbinden...",
+  "mcp_discovered_ok": "Verbunden! {count} Tool(s) erkannt.",
+  "mcp_use_in_chat": "Im Chat aktiv",
+  "mcp_tools_label": "Tools"
 }

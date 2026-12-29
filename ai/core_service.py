@@ -2161,6 +2161,7 @@ async def check_and_execute_mcp(
     provided_history: list | None = None,
     router_tool_group: str = "",
     router_first_tool: str = "",
+    allow_private_mcp: bool = False,
 ) -> AsyncGenerator[dict, None]:
     try:
         async for ev in _check_and_execute_mcp_impl(
@@ -2170,6 +2171,7 @@ async def check_and_execute_mcp(
             provided_history=provided_history,
             router_tool_group=router_tool_group,
             router_first_tool=router_first_tool,
+            allow_private_mcp=allow_private_mcp,
         ):
             yield ev
     finally:
@@ -2187,6 +2189,7 @@ async def _check_and_execute_mcp_impl(
     provided_history: list | None = None,
     router_tool_group: str = "",
     router_first_tool: str = "",
+    allow_private_mcp: bool = False,
 ) -> AsyncGenerator[dict, None]:
     if ctx is not None:
         ctx.ephemeral_files = []
@@ -2317,6 +2320,28 @@ async def _check_and_execute_mcp_impl(
             "or `<PROJECT_IDENTIFIER>-<NUMBER>` (e.g. `KVIK10-38`)."
         )
 
+    # Discover user-registered Streamable HTTP MCP servers (E2EE in DID graph -> ctx.mcp_keys.__mcp_servers)
+    external_mcp_tools: list = []
+    external_mcp_map: dict = {}
+    try:
+        import mcp_http_client
+        external_mcp_tools, external_mcp_map = await mcp_http_client.build_external_mcp_tools(
+            ctx, allow_private=bool(allow_private_mcp)
+        )
+        if external_mcp_tools:
+            ext_lines = [
+                f"  - `{t['function']['name']}`: {t['function'].get('description', '')[:140]}"
+                for t in external_mcp_tools[:40]
+            ]
+            system_instruction += (
+                "\n\n- EXTERNAL USER MCP SERVERS (Streamable HTTP):\n"
+                "The user has connected external MCP tool servers. You may call these tools directly when relevant:\n"
+                + "\n".join(ext_lines)
+            )
+            logging.info(f"[MCP HTTP] Loaded {len(external_mcp_tools)} external MCP tool(s) for user session")
+    except Exception as _ext_err:
+        logging.warning(f"[MCP HTTP] External MCP discovery failed: {_ext_err}")
+
     # Initial Turn: Mandatory [PLAN] Phase
     # We use a more permissive system prompt for the planning turn.
     messages = [
@@ -2369,6 +2394,8 @@ async def _check_and_execute_mcp_impl(
         if not has_storage:
             _REMOTE_ONLY_TOOLS = {"list_omd_files", "find_omd_file", "read_omd_file", "create_document_from_template"}
             available_tools = [t for t in available_tools if t["function"]["name"] not in _REMOTE_ONLY_TOOLS]
+        if external_mcp_tools:
+            available_tools = list(available_tools) + list(external_mcp_tools)
         if turn == 0:
              logging.info(f"[MCP ROUTER] group={r_group or 'default'} first_tool={r_first or 'none'} available_tools={len(available_tools)} has_storage={has_storage}")
              guidance += "MANDATORY: Analyze the request and create a detailed `[PLAN]` checklist. Your plan MUST cover every part of the user's request (e.g., if they ask to 'extract' or 'find amount', your plan MUST include `read_omd_file`). You may call the first tool in Turn 0 or execute it in Turn 1."
@@ -3042,8 +3069,17 @@ async def _check_and_execute_mcp_impl(
                  res = await plane_service.update_plane_issue_state(ctx, workspace=args.get("workspace", ""), project_id=args.get("project_id", ""), issue_id=args.get("issue_id", ""), state_name=args.get("state_name", ""), token=args.get("token"))
              elif name == "add_plane_issue_comment":
                  res = await plane_service.add_plane_issue_comment(ctx, workspace=args.get("workspace", ""), project_id=args.get("project_id", ""), issue_id=args.get("issue_id", ""), comment=args.get("comment", ""), token=args.get("token"))
+             elif name in external_mcp_map:
+                 import mcp_http_client
+                 srv_cfg, raw_tool_name = external_mcp_map[name]
+                 res = await mcp_http_client.call_external_mcp_tool(
+                     srv_cfg,
+                     raw_tool_name,
+                     args if isinstance(args, dict) else {},
+                     allow_private=bool(allow_private_mcp),
+                 )
              else:
-                   all_tools_reg = list(MCP_TOOLS) + list(PLANE_TOOLS)
+                   all_tools_reg = list(MCP_TOOLS) + list(PLANE_TOOLS) + list(external_mcp_tools)
                    supported_names = [t["function"]["name"] for t in all_tools_reg]
                    res = f"Error: Tool '{name}' is not supported. Supported tools are: {supported_names}. Please only call supported tools."
                    logging.warning(f"[MCP HALLUCINATION GUARD] Blocked hallucinated tool: {name}")
