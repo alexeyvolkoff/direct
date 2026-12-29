@@ -893,6 +893,16 @@
       >
         {isDarkTheme ? "☀️" : "🌙"}
       </button>
+      {#if !isNativeMobileApp && personalLoraEnabled}
+        <button
+          type="button"
+          class="booth-plora-header-pill"
+          on:click={() => { showPersonalLoraModal = true; }}
+          title={$_("plora_title", {}, "Personal LoRA Studio")}
+        >
+          🔒 {$_("plora_short_btn", {}, "My LoRA")}
+        </button>
+      {/if}
       {#if showStudioSwitch}
         <button type="button" class="booth-studio-pill" class:compact-hide={canClose} on:click={openFullStudio}>
           {$_("booth_open_studio", {}, "Full Studio")} →
@@ -1055,27 +1065,6 @@
               {$_("booth_try_another", {}, "Try Another Scene")}
             </button>
           </div>
-
-          {#if !isNativeMobileApp && personalLoraEnabled}
-            <div class="booth-plora-card" in:fly={{ y: 8, duration: 200 }}>
-              <div class="booth-plora-copy">
-                <div class="booth-plora-badge">🔒 {$_("plora_private_badge", {}, "DID-Locked · Zero Retention")}</div>
-                <h3>{$_("booth_plora_cta_title", {}, "Want 100% photographic likeness in any scene or AI video?")}</h3>
-                <p>{$_("booth_plora_cta_desc", {}, "Upload 10 selfies — train your own private Krea 2 .safetensors LoRA bound strictly to your DID. Ephemeral GPU & selfies are wiped automatically.")}</p>
-              </div>
-              <button
-                type="button"
-                class="booth-plora-btn"
-                on:click={() => { showPersonalLoraModal = true; }}
-              >
-                {#if personalLoraConfigured}
-                  ✨ {$_("booth_plora_cta_btn_price", { values: { price: `$${personalLoraPrice}` } }, `Train My Personal LoRA · $${personalLoraPrice}`)}
-                {:else}
-                  ✨ {$_("booth_plora_cta_btn", {}, "Personal LoRA Studio")}
-                {/if}
-              </button>
-            </div>
-          {/if}
         </div>
       </section>
     {:else}
@@ -1291,6 +1280,28 @@
             <span class="booth-cta-hint">{$_("booth_quota_exhausted_hint", {}, "Free daily limit reached — open Imagine Direct Studio to continue.")}</span>
           {/if}
         {/if}
+      </section>
+    {/if}
+
+    <!-- Personal LoRA Funnel CTA (always visible on web — both before & after rendering a selfie) -->
+    {#if !isNativeMobileApp && personalLoraEnabled}
+      <section class="booth-plora-card" in:fly={{ y: 8, duration: 200 }}>
+        <div class="booth-plora-copy">
+          <div class="booth-plora-badge">🔒 {$_("plora_private_badge", {}, "DID-Locked · Zero Retention")}</div>
+          <h3>{$_("booth_plora_cta_title", {}, "Want 100% photographic likeness in any scene or AI video?")}</h3>
+          <p>{$_("booth_plora_cta_desc", {}, "Upload 10 selfies — train your own private Krea 2 .safetensors LoRA bound strictly to your DID. Ephemeral GPU & selfies are wiped automatically.")}</p>
+        </div>
+        <button
+          type="button"
+          class="booth-plora-btn"
+          on:click={() => { showPersonalLoraModal = true; }}
+        >
+          {#if personalLoraConfigured}
+            ✨ {$_("booth_plora_cta_btn_price", { values: { price: `$${personalLoraPrice}` } }, `Train My Personal LoRA · $${personalLoraPrice}`)}
+          {:else}
+            ✨ {$_("booth_plora_cta_btn", {}, "Personal LoRA Studio")}
+          {/if}
+        </button>
       </section>
     {/if}
 
@@ -2783,5 +2794,28 @@
   .booth-plora-btn:hover {
     filter: brightness(1.08);
     transform: translateY(-1px);
+  }
+
+  .booth-plora-header-pill {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(167, 139, 250, 0.42);
+    background: rgba(124, 58, 237, 0.2);
+    color: #e9d5ff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: filter 0.15s ease, background 0.15s ease;
+  }
+
+  .booth-plora-header-pill:hover {
+    background: rgba(124, 58, 237, 0.34);
+  }
+
+  .booth-shell.light-theme .booth-plora-header-pill {
+    background: #f3e8ff;
+    border-color: #c4b5fd;
+    color: #5b21b6;
   }
 </style>
