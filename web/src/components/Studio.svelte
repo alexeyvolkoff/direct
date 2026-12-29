@@ -41,8 +41,10 @@
   import ShareStoryModal from "./ShareStoryModal.svelte";
   import ReportContentModal from "./ReportContentModal.svelte";
   import PersonalLoraModal from "./PersonalLoraModal.svelte";
+  import BrandAmbassadorStudio from "./BrandAmbassadorStudio.svelte";
   let reportStudioItem = null;
   let personalLoraEnabled = false;
+  let brandAmbassadorEnabled = false;
   let showPersonalLoraModal = false;
   let personalLoraDefaultTab = "vault";
   import defaultKreaPresets from "../lib/krea_presets.json";
@@ -8864,6 +8866,16 @@
             personalLoraEnabled = Boolean(d && d.enabled);
           }
         }).catch(() => {});
+
+        fetchFn("/ambassador/status", {
+          method: "GET",
+          headers: buildAuthHeaders()
+        }).then(async (res) => {
+          if (res && res.ok) {
+            const d = await res.json();
+            brandAmbassadorEnabled = Boolean(d && d.enabled);
+          }
+        }).catch(() => {});
       }
 
       const res = await fetchFn("/krea/status", {
@@ -9187,6 +9199,19 @@
           <span class="badge">{personas.length}</span>
         {/if}
       </button>
+
+      {#if !isMobileClientApp && brandAmbassadorEnabled}
+        <button
+          class="tab-btn"
+          class:active={activeTab === "ambassador"}
+          title={$_("amb_tab_label", {}, "Brand Muse")}
+          aria-label={$_("amb_tab_label", {}, "Brand Muse")}
+          on:click={() => (activeTab = "ambassador")}
+        >
+          <span aria-hidden="true">📣</span>
+          <span class="tab-label">{$_("amb_tab_label", {}, "Brand Muse")}</span>
+        </button>
+      {/if}
     </div>
     {/if}
 
@@ -9260,7 +9285,9 @@
   <div class="studio-body-split">
   <div class="studio-canvas-col" style={`--composer-h: ${Math.max(composerHeight, 130)}px;`}>
   <main class="studio-main" bind:this={studioMainEl} on:scroll={handleKreaGalleryScroll}>
-    {#if activeTab === "personas"}
+    {#if activeTab === "ambassador" && !isMobileClientApp && brandAmbassadorEnabled}
+      <BrandAmbassadorStudio {httpDrive} {omdKey} {isDarkTheme} />
+    {:else if activeTab === "personas"}
       <!-- PERSONAS VIEW -->
       <section class="personas-section" in:fade={{ duration: 150 }}>
         <div class="section-toolbar">
@@ -10350,6 +10377,7 @@
   {/if}
 
   <!-- Sticky Bottom Generation Composer with Sliders -->
+  {#if activeTab !== "ambassador"}
   <footer class="studio-composer" use:trackComposerHeight>
     {#if showShotBuilderDrawer && items.length > 0}
       <div class="shot-builder-card shot-builder-popover" transition:fade={{ duration: 120 }}>
@@ -11800,24 +11828,6 @@
             {/each}
           {/if}
           <div class="token-row">
-            <span class="token-badge token-badge-user">✍️ {$_("krea_prompt_badge", {}, "Сюжет")}</span>
-            <span class="token-text">{promptText.trim() || $_("krea_prompt_empty_hint", {}, "(пусто — введите желаемое действие или локацию)")}</span>
-          </div>
-        </div>
-      </div>
-    {/if}
-
-    {#if studioEngineMode === "video" && extendingVideoItem}
-      <div class="attached-refs-bar extend-video-bar">
-        <span class="refs-label">
-          {videoRefMode === "swap"
-            ? $_("krea_swap_video_label", {}, "🎭 Исходное видео:")
-            : $_("krea_extend_video_label_dyn", { sec: videoDuration }, `🎞 Продолжение (+${videoDuration}с):`)}
-        </span>
-        <div class="refs-list">
-          <div class="ref-chip extend-video-chip">
-            <span class="ref-chip-idx">{videoRefMode === "swap" ? "🎭" : `+${videoDuration}${$_("krea_sec_short", {}, "с")}`}</span>
-            {#if extendingVideoItem.preview}
               <img src={extendingVideoItem.preview} alt="" class="ref-chip-img" />
             {/if}
             <span class="ref-chip-title">{extendingVideoItem.name}</span>
