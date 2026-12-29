@@ -7809,7 +7809,61 @@ async def generate_krea2_image(
         and any(k in p_low_scene for k in _WIDE_NON_PORTRAIT_HINTS)
         and not any(k in p_low_scene for k in ("close-up", "closeup", "headshot"))
     )
+    # Character Archetype LoRAs (strict per-DID isolation for personal_* LoRAs)
+    authorized_personal_lora_paths: set[str] = set()
+
+    def _get_effective_caller_did() -> str:
+        did = str(getattr(ctx, "caller_did", "") or getattr(ctx, "did", "") or "").strip() if ctx is not None else ""
+        if not did:
+            try:
+                from extensions.entitlements import CURRENT_CALLER_DID
+                did = str(CURRENT_CALLER_DID.get("") or "").strip()
+            except Exception:
+                pass
+        return did
+
+    def _is_personal_lora_identifier(val: str) -> bool:
+        low = str(val or "").strip().lower().replace("\\", "/")
+        return low.startswith("personal_") or low.startswith("personal/") or "/personal/" in low
+
+    def _resolve_personal_lora_authorized(val: str) -> dict | None:
+        caller_did = _get_effective_caller_did()
+        if not caller_did:
+            return None
+        try:
+            from extensions.personal_lora import resolve_authorized_personal_lora
+            return resolve_authorized_personal_lora(val, caller_did)
+        except Exception:
+            return None
+
     for arch_id in archetype_list:
+        if _is_personal_lora_identifier(arch_id):
+            auth_pl = _resolve_personal_lora_authorized(arch_id)
+            if not auth_pl:
+                logging.warning(f"[Krea2] Blocked unauthorized/missing Personal LoRA archetype '{arch_id}'")
+                continue
+            pl_trigger = f"{auth_pl['trigger']}, {auth_pl.get('subject_class') or 'person'}".strip(" ,")
+            if pl_trigger and pl_trigger not in full_parts:
+                full_parts.append(pl_trigger)
+            if arch_id in archetype_weights and archetype_weights[arch_id] is not None:
+                a_weight = float(archetype_weights[arch_id])
+            elif sliders.get("archetype_strength") is not None:
+                a_weight = float(sliders.get("archetype_strength"))
+            else:
+                a_weight = float(auth_pl.get("strength", 0.85))
+            rel_pl = auth_pl["rel_path"]
+            authorized_personal_lora_paths.add(rel_pl.replace("\\", "/").lower())
+            target_loras.append((rel_pl, a_weight))
+            _register_lora_meta(
+                rel_pl,
+                kind="character",
+                lora_id=arch_id,
+                name=str(auth_pl.get("name") or "Personal LoRA"),
+                trigger=pl_trigger,
+                description="Private Personal LoRA",
+            )
+            logging.info(f"[Krea2] Applying Authorized Personal LoRA: {auth_pl['id']} (weight={a_weight})")
+            continue
         cfg_arch = ARCHETYPE_CONFIGS.get(arch_id) or (STYLE_CONFIGS.get("nix_comic") if arch_id == "nix_comic_lora" else None)
         if cfg_arch:
             if not is_uncensored_krea and str(cfg_arch.get("mode") or "work").lower() == "fun":
@@ -7845,7 +7899,18 @@ async def generate_krea2_image(
     # Persona LoRA if requested explicitly
     if persona_lora and str(persona_lora).strip():
         plora = str(persona_lora).strip()
-        if plora.lower().startswith("civitai_"):
+        if _is_personal_lora_identifier(plora):
+            auth_pl = _resolve_personal_lora_authorized(plora)
+            if auth_pl:
+                rel_pl = auth_pl["rel_path"]
+                authorized_personal_lora_paths.add(rel_pl.replace("\\", "/").lower())
+                if not any(t[0].lower() == rel_pl.lower() for t in target_loras):
+                    target_loras.append((rel_pl, float(auth_pl.get("strength", 0.85))))
+                    _register_lora_meta(rel_pl, kind="character", name=str(auth_pl.get("name") or persona_name or "Personal LoRA"))
+                    logging.info(f"[Krea2] Applying Authorized Personal Persona LoRA: {auth_pl['id']}")
+            else:
+                logging.warning(f"[Krea2] Blocked unauthorized Personal Persona LoRA '{plora}'")
+        elif plora.lower().startswith("civitai_"):
             dyn_pl = await _resolve_krea_civitai_item(plora, default_kind="character")
             if dyn_pl and not any(t[0].lower() == dyn_pl[0].lower() for t in target_loras):
                 target_loras.append(dyn_pl)
@@ -7858,7 +7923,19 @@ async def generate_krea2_image(
     # Custom persona LoRA if requested explicitly (deduplicated against archetype/persona LoRAs)
     if sliders.get("lora"):
         custom_lora = str(sliders.get("lora")).strip()
-        if custom_lora and not any(t[0].lower() == custom_lora.lower() for t in target_loras):
+        if _is_personal_lora_identifier(custom_lora):
+            auth_pl = _resolve_personal_lora_authorized(custom_lora)
+            if auth_pl:
+                rel_pl = auth_pl["rel_path"]
+                authorized_personal_lora_paths.add(rel_pl.replace("\\", "/").lower())
+                if not any(t[0].lower() == rel_pl.lower() for t in target_loras):
+                    custom_weight = float(sliders.get("lora_weight", auth_pl.get("strength", 0.85)))
+                    target_loras.append((rel_pl, custom_weight))
+                    _register_lora_meta(rel_pl, kind="character", name=str(auth_pl.get("name") or "Personal LoRA"))
+                    logging.info(f"[Krea2] Applying Authorized Personal Slider LoRA: {auth_pl['id']} (weight={custom_weight})")
+            else:
+                logging.warning(f"[Krea2] Blocked unauthorized Personal Slider LoRA '{custom_lora}'")
+        elif custom_lora and not any(t[0].lower() == custom_lora.lower() for t in target_loras):
             custom_weight = float(sliders.get("lora_weight", 0.7))
             target_loras.append((custom_lora, custom_weight))
             _register_lora_meta(custom_lora, kind="character")
@@ -8094,11 +8171,26 @@ async def generate_krea2_image(
     resolved_lora_chain = []
     seen_lora_names = set()
     for lora_file, strength in target_loras:
+        norm_req = str(lora_file).strip().replace("\\", "/").lower()
+        is_authorized_personal = norm_req in authorized_personal_lora_paths
+        # Defense-in-depth: NEVER allow an unverified personal/* path into ComfyUI
+        if _is_personal_lora_identifier(lora_file) and not is_authorized_personal:
+            logging.warning(f"[Krea2] Defense-in-depth blocked unverified personal LoRA '{lora_file}'")
+            continue
         matched = None
         for al in available_loras:
-            if lora_file.lower() in str(al).lower():
-                matched = al
-                break
+            al_norm = str(al).replace("\\", "/").lower()
+            if is_authorized_personal:
+                if al_norm == norm_req:
+                    matched = al
+                    break
+            else:
+                # Never allow substring matching to hit ANY user's private `personal/` directory
+                if al_norm.startswith("personal/") or "/personal/" in al_norm:
+                    continue
+                if lora_file.lower() in str(al).lower():
+                    matched = al
+                    break
         if not matched and force_local_krea:
             if os.path.isfile(os.path.join(loras_dir_local, lora_file)):
                 matched = lora_file

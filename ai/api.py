@@ -4392,6 +4392,7 @@ async def chat_endpoint(request: Request, data: ChatInput):
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     ctx.mcp_keys = data.mcp_keys or (data.settings.get("mcp_keys") if isinstance(data.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
     if data.settings:
         clean_settings = dict(data.settings)
@@ -5484,6 +5485,7 @@ async def generate_character_image(request: Request, data: GenerateInput):
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -5544,6 +5546,7 @@ async def generate_general_image(request: Request, data: GenerateInput):
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -5594,6 +5597,7 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -5828,6 +5832,7 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     is_privileged = bool(ctx.trusted_owner or ctx.private_mode)
     client_key = _booth_client_key(request, data.omd_key)
 
@@ -6004,6 +6009,7 @@ async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerate
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -6378,6 +6384,7 @@ async def generate_persona_endpoint(request: Request, data: PersonaGenerateInput
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     req_settings_mcp = data.settings.get("mcp_keys") if isinstance(data.settings, dict) else None
     ctx.mcp_keys = data.mcp_keys or req_settings_mcp or (ctx.settings.get("mcp_keys") if isinstance(ctx.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
 
@@ -6942,7 +6949,22 @@ async def get_krea_presets_endpoint(request: Request, data: Optional[KreaStatusI
         include_krea = is_priv and not core_service.is_horde_only_mode(ctx)
     if req_mode == "work":
         include_fun = False
-    return core_service.get_krea_presets(include_fun=include_fun, include_krea=include_krea)
+    presets = core_service.get_krea_presets(include_fun=include_fun, include_krea=include_krea)
+    caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
+    if caller_did and isinstance(presets, dict):
+        try:
+            from extensions.personal_lora import list_personal_archetypes_for_did
+            personal_items = list_personal_archetypes_for_did(caller_did)
+            if personal_items:
+                presets = {
+                    **presets,
+                    "archetypes": list(personal_items) + list(presets.get("archetypes") or []),
+                }
+        except ImportError:
+            pass
+        except Exception as _pl_err:
+            logging.debug(f"[Krea] Personal LoRA preset merge skipped: {_pl_err}")
+    return presets
 
 
 @app.api_route("/krea/status", methods=["GET", "POST"])
@@ -7672,6 +7694,7 @@ async def generate_character_image_prompt(request: Request, data: GenerateInput)
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)
@@ -7693,6 +7716,7 @@ async def generate_general_image_prompt(request: Request, data: GenerateInput):
     ctx = get_ctx(data.omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     if data.settings:
         clean_settings = dict(data.settings)
         p_avatar = clean_settings.pop("persona_avatar", None)

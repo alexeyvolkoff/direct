@@ -40,7 +40,11 @@
   import StoryComicView from "./StoryComicView.svelte";
   import ShareStoryModal from "./ShareStoryModal.svelte";
   import ReportContentModal from "./ReportContentModal.svelte";
+  import PersonalLoraModal from "./PersonalLoraModal.svelte";
   let reportStudioItem = null;
+  let personalLoraEnabled = false;
+  let showPersonalLoraModal = false;
+  let personalLoraDefaultTab = "vault";
   import defaultKreaPresets from "../lib/krea_presets.json";
 
   let civitaiAccounts = [];
@@ -2077,10 +2081,13 @@
     id: a.id,
     label: (!a.image_url && a.icon ? a.icon + " " : "") + a.name,
     name: a.name,
-    desc: a.is_custom ? (a.description || `${a.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${a.id}`, {}, a.description || ""),
+    desc: a.is_personal
+      ? $_("plora_preset_desc", {}, "Private Personal LoRA · Bound exclusively to your DID")
+      : (a.is_custom ? (a.description || `${a.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${a.id}`, {}, a.description || "")),
     image_url: a.image_url || "",
     base_model: a.base_model || "",
     is_custom: Boolean(a.is_custom),
+    is_personal: Boolean(a.is_personal),
     trigger: a.trigger,
     lora: a.filename,
     strength: a.strength
@@ -8847,6 +8854,18 @@
         }
       }).catch(() => {});
 
+      if (!isMobileClientApp) {
+        fetchFn("/personal-lora/status", {
+          method: "GET",
+          headers: buildAuthHeaders()
+        }).then(async (res) => {
+          if (res && res.ok) {
+            const d = await res.json();
+            personalLoraEnabled = Boolean(d && d.enabled);
+          }
+        }).catch(() => {});
+      }
+
       const res = await fetchFn("/krea/status", {
         method: "POST",
         headers: reqHeaders,
@@ -11218,6 +11237,19 @@
                 <div class="popup-menu-header">
                   <span>{$_("krea_image_style", {}, "Styles & Concepts (LoRA)")}</span>
                   <div class="popup-header-actions">
+                    {#if !isMobileClientApp && personalLoraEnabled}
+                      <button
+                        type="button"
+                        class="civitai-add-inline-btn"
+                        on:click={() => {
+                          showArchetypeDropdown = false;
+                          personalLoraDefaultTab = "train";
+                          showPersonalLoraModal = true;
+                        }}
+                      >
+                        🔒 {$_("plora_short_btn", {}, "My LoRA")}
+                      </button>
+                    {/if}
                     {#if canImportCivitaiLoras}
                       <button
                         type="button"
@@ -11381,6 +11413,19 @@
                 <div class="popup-menu-header">
                   <span>{$_("krea_appearance_lora", {}, "Characters (LoRA)")}</span>
                   <div class="popup-header-actions">
+                    {#if !isMobileClientApp && personalLoraEnabled}
+                      <button
+                        type="button"
+                        class="civitai-add-inline-btn"
+                        on:click={() => {
+                          showArchetypeDropdown = false;
+                          personalLoraDefaultTab = "train";
+                          showPersonalLoraModal = true;
+                        }}
+                      >
+                        🔒 {$_("plora_short_btn", {}, "My LoRA")}
+                      </button>
+                    {/if}
                     {#if canImportCivitaiLoras}
                       <button
                         type="button"
@@ -11442,13 +11487,15 @@
                             </svg>
                           {/if}
                         </div>
-                        {#if ap.image_url}
+                        {#if ap.image_url && !ap.is_personal}
                           <img src={ap.image_url} alt="" class="lora-thumb-row" loading="lazy" />
                         {/if}
                         <div class="option-main">
                           <span class="option-label">
                             {ap.label}
-                            {#if ap.base_model}
+                            {#if ap.is_personal}
+                              <span class="lora-base-tag">🔒 {$_("plora_only_you", {}, "Only You")}</span>
+                            {:else if ap.base_model}
                               <span class="lora-base-tag">{ap.base_model.replace(" 1.0", "")}</span>
                             {/if}
                           </span>
@@ -11464,7 +11511,7 @@
                           >✕</span>
                         {/if}
                       </button>
-                      {#if isChecked && ap.lora}
+                      {#if isChecked && (ap.lora || ap.is_personal)}
                         <!-- svelte-ignore a11y-click-events-have-key-events -->
                         <!-- svelte-ignore a11y-no-static-element-interactions -->
                         <div class="option-inline-slider-row" on:click|stopPropagation on:mousedown|stopPropagation>
@@ -14221,6 +14268,27 @@
         </div>
       </div>
     </div>
+  {/if}
+
+  {#if !isMobileClientApp && showPersonalLoraModal}
+    <PersonalLoraModal
+      open={showPersonalLoraModal}
+      {httpDrive}
+      {omdKey}
+      {isDarkTheme}
+      defaultTab={personalLoraDefaultTab}
+      on:close={() => { showPersonalLoraModal = false; }}
+      on:updated={() => { checkKreaStatus(true); }}
+      on:select={(e) => {
+        const pid = e.detail && e.detail.presetId;
+        checkKreaStatus(true);
+        if (pid) {
+          sliders = { ...sliders, archetypes: [pid], archetype: pid };
+          saveLocalSliders(sliders);
+        }
+        showPersonalLoraModal = false;
+      }}
+    />
   {/if}
 
   {#if reportStudioItem}

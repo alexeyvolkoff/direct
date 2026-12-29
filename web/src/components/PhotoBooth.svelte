@@ -14,6 +14,14 @@
     buildOpenInDirectAppUrl,
     buildOpenInExternalBrowserUrl,
   } from "../lib/social-share.js";
+  import { isNativeMobile } from "../lib/platform.js";
+  import PersonalLoraModal from "./PersonalLoraModal.svelte";
+
+  const isNativeMobileApp = isNativeMobile();
+  let personalLoraEnabled = false;
+  let personalLoraPrice = 19;
+  let personalLoraConfigured = false;
+  let showPersonalLoraModal = false;
 
   export let httpDrive = null;
   export let omdKey = "";
@@ -456,8 +464,26 @@
     }
   }
 
+  async function checkPersonalLoraSupport() {
+    if (isNativeMobileApp) return;
+    try {
+      const fetchFn = await resolveBoothFetch();
+      const res = await fetchFn("/personal-lora/status", {
+        method: "GET",
+        headers: buildBoothHeaders(false),
+      });
+      if (res && res.ok) {
+        const d = await res.json();
+        personalLoraEnabled = Boolean(d && d.enabled);
+        personalLoraConfigured = Boolean(d && d.configured);
+        if (d && d.price_usd) personalLoraPrice = Number(d.price_usd);
+      }
+    } catch (_) {}
+  }
+
   onMount(() => {
     loadPresetsFromBackend();
+    checkPersonalLoraSupport();
     if (canClose) {
       subViewToken = pushSubViewHistory("photobooth", () => {
         subViewToken = "";
@@ -1029,6 +1055,27 @@
               {$_("booth_try_another", {}, "Try Another Scene")}
             </button>
           </div>
+
+          {#if !isNativeMobileApp && personalLoraEnabled}
+            <div class="booth-plora-card" in:fly={{ y: 8, duration: 200 }}>
+              <div class="booth-plora-copy">
+                <div class="booth-plora-badge">🔒 {$_("plora_private_badge", {}, "DID-Locked · Zero Retention")}</div>
+                <h3>{$_("booth_plora_cta_title", {}, "Want 100% photographic likeness in any scene or AI video?")}</h3>
+                <p>{$_("booth_plora_cta_desc", {}, "Upload 10 selfies — train your own private Krea 2 .safetensors LoRA bound strictly to your DID. Ephemeral GPU & selfies are wiped automatically.")}</p>
+              </div>
+              <button
+                type="button"
+                class="booth-plora-btn"
+                on:click={() => { showPersonalLoraModal = true; }}
+              >
+                {#if personalLoraConfigured}
+                  ✨ {$_("booth_plora_cta_btn_price", { values: { price: `$${personalLoraPrice}` } }, `Train My Personal LoRA · $${personalLoraPrice}`)}
+                {:else}
+                  ✨ {$_("booth_plora_cta_btn", {}, "Personal LoRA Studio")}
+                {/if}
+              </button>
+            </div>
+          {/if}
         </div>
       </section>
     {:else}
@@ -1343,6 +1390,19 @@
 
   {#if toastMessage}
     <div class="booth-toast" transition:fade={{ duration: 150 }}>{toastMessage}</div>
+  {/if}
+
+  {#if !isNativeMobileApp && showPersonalLoraModal}
+    <PersonalLoraModal
+      open={showPersonalLoraModal}
+      {httpDrive}
+      {omdKey}
+      {isDarkTheme}
+      initialSelfieDataUrl={selfieDataUrl}
+      on:close={() => { showPersonalLoraModal = false; }}
+      on:open-studio={() => { showPersonalLoraModal = false; openFullStudio(); }}
+      on:select={() => { showPersonalLoraModal = false; openFullStudio(); }}
+    />
   {/if}
 </div>
 
@@ -2649,5 +2709,79 @@
     border-radius: 50%;
     background: var(--b-accent-strong);
     display: block;
+  }
+
+  .booth-plora-card {
+    margin-top: 14px;
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(147, 51, 234, 0.08));
+    border: 1px solid rgba(167, 139, 250, 0.34);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .booth-shell.light-theme .booth-plora-card {
+    background: linear-gradient(135deg, #f5f3ff, #faf5ff);
+    border-color: #d8b4fe;
+  }
+
+  .booth-plora-copy {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .booth-plora-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(139, 92, 246, 0.22);
+    color: #c4b5fd;
+    margin-bottom: 6px;
+  }
+
+  .booth-shell.light-theme .booth-plora-badge {
+    background: #ede9fe;
+    color: #6d28d9;
+  }
+
+  .booth-plora-copy h3 {
+    margin: 0 0 4px;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--b-text);
+  }
+
+  .booth-plora-copy p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--b-muted);
+  }
+
+  .booth-plora-btn {
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #7c3aed, #9333ea);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 8px 20px rgba(124, 58, 237, 0.28);
+    transition: filter 0.15s ease, transform 0.12s ease;
+  }
+
+  .booth-plora-btn:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
   }
 </style>
