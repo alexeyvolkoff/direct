@@ -11828,6 +11828,24 @@
             {/each}
           {/if}
           <div class="token-row">
+            <span class="token-badge token-badge-user">✍️ {$_("krea_prompt_badge", {}, "Сюжет")}</span>
+            <span class="token-text">{promptText.trim() || $_("krea_prompt_empty_hint", {}, "(пусто — введите желаемое действие или локацию)")}</span>
+          </div>
+        </div>
+      </div>
+    {/if}
+
+    {#if studioEngineMode === "video" && extendingVideoItem}
+      <div class="attached-refs-bar extend-video-bar">
+        <span class="refs-label">
+          {videoRefMode === "swap"
+            ? $_("krea_swap_video_label", {}, "🎭 Исходное видео:")
+            : $_("krea_extend_video_label_dyn", { sec: videoDuration }, `🎞 Продолжение (+${videoDuration}с):`)}
+        </span>
+        <div class="refs-list">
+          <div class="ref-chip extend-video-chip">
+            <span class="ref-chip-idx">{videoRefMode === "swap" ? "🎭" : `+${videoDuration}${$_("krea_sec_short", {}, "с")}`}</span>
+            {#if extendingVideoItem.preview}
               <img src={extendingVideoItem.preview} alt="" class="ref-chip-img" />
             {/if}
             <span class="ref-chip-title">{extendingVideoItem.name}</span>
@@ -12570,6 +12588,7 @@
       </div>
     </div>
   </footer>
+  {/if}
   </div>
 
   {#if !isMobileClientApp && showStudioBannerModal && studioBanner?.modal}
