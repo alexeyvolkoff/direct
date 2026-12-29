@@ -113,17 +113,58 @@ export async function preloadCraftBundle({
 }
 
 /**
- * Hide WordCraft's built-in titlebar Discord button natively via its own localStorage prefs
- * before the iframe boots (same-origin storage key `wordcraft.ui`).
+ * Derive 1–2 uppercase initials from a Direct display name / username / email.
  */
-export function hideWordCraftDiscordPref() {
+export function computeAuthorInitials(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return '';
+  const base = clean.includes('@') ? clean.split('@')[0] : clean;
+  const parts = base.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (Array.from(parts[0])[0] + Array.from(parts[1])[0]).toUpperCase();
+  }
+  return Array.from(base).slice(0, 2).join('').toUpperCase();
+}
+
+/**
+ * Sync WordCraft's native localStorage prefs (`wordcraft.ui`, camelCase schema)
+ * before the iframe boots:
+ *   - hides the built-in titlebar Discord pill (`showDiscord: false`)
+ *   - binds the logged-in Direct user's name & initials (`author`, `initials`)
+ */
+export function syncWordCraftPrefs({ authorName = '', initials = '' } = {}) {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     const raw = window.localStorage.getItem('wordcraft.ui');
     const obj = raw ? JSON.parse(raw) : {};
-    if (obj && typeof obj === 'object' && obj.show_discord !== false) {
-      obj.show_discord = false;
+    if (!obj || typeof obj !== 'object') return;
+    let changed = false;
+    if ('show_discord' in obj) {
+      delete obj.show_discord;
+      changed = true;
+    }
+    if (obj.showDiscord !== false) {
+      obj.showDiscord = false;
+      changed = true;
+    }
+    const cleanAuthor = String(authorName || '').trim();
+    if (cleanAuthor) {
+      const nextInitials = String(initials || computeAuthorInitials(cleanAuthor)).trim().slice(0, 2);
+      if (obj.author !== cleanAuthor) {
+        obj.author = cleanAuthor;
+        changed = true;
+      }
+      if (nextInitials && obj.initials !== nextInitials) {
+        obj.initials = nextInitials;
+        changed = true;
+      }
+    }
+    if (changed) {
       window.localStorage.setItem('wordcraft.ui', JSON.stringify(obj));
     }
   } catch (_) {}
+}
+
+export function hideWordCraftDiscordPref() {
+  syncWordCraftPrefs();
 }

@@ -19,12 +19,13 @@
    */
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   import CraftLoadingOverlay from './CraftLoadingOverlay.svelte';
-  import { preloadCraftBundle, hideWordCraftDiscordPref } from '../lib/craft-preloader.js';
+  import { preloadCraftBundle, syncWordCraftPrefs, computeAuthorInitials } from '../lib/craft-preloader.js';
 
   export let filename = 'document.docx';
   export let filePath = '';
   export let bytes = null; // ArrayBuffer of the ORIGINAL file
   export let activeDevice = null;
+  export let authorName = '';
   export let isDarkTheme = false;
 
   const dispatch = createEventDispatcher();
@@ -42,6 +43,7 @@
   let abortCtrl = null;
   let saving = false;
   let lastTheme = null;
+  let lastAuthor = '';
 
   function cleanDevicePath(p) {
     if (!p || p === '~') return '/';
@@ -70,12 +72,22 @@
     post({ wc: 'cmd', id, params: JSON.stringify(params || {}) });
   }
 
+  function applyAuthorIdentity(name) {
+    const clean = String(name || '').trim();
+    if (!clean) return;
+    const initials = computeAuthorInitials(clean);
+    lastAuthor = clean;
+    sendCmd('file.options', { author: clean, initials });
+  }
+
   function postOpen() {
     wcReady = true;
     if (bytes) {
       // Theme first so the first paint is already dark/light.
       sendCmd('ui.dark', { value: !!isDarkTheme });
       lastTheme = !!isDarkTheme;
+      // Bind logged-in Direct user identity (replaces default "WordCraft User" / "WU").
+      applyAuthorIdentity(authorName);
       // No transfer list: keep our copy so the viewer can reopen the same file.
       post({ wc: 'open', name: filename, bytes });
       // Close lives in WordCraft's own Quick Access Toolbar (next to Save).
@@ -140,9 +152,14 @@
     sendCmd('ui.dark', { value: !!isDarkTheme });
   }
 
+  // Follow user identity updates if profile finishes loading after mount.
+  $: if (wcReady && frame && String(authorName || '').trim() && String(authorName || '').trim() !== lastAuthor) {
+    applyAuthorIdentity(authorName);
+  }
+
   onMount(async () => {
     window.addEventListener('message', onMessage);
-    hideWordCraftDiscordPref();
+    syncWordCraftPrefs({ authorName });
     abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     try {
       await preloadCraftBundle({

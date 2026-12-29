@@ -9019,6 +9019,7 @@ async function blobToBase64(blob) {
                 filePath={viewerFile.path || viewerFile.name}
                 bytes={viewerFile.bytes || null}
                 activeDevice={viewerFile.activeDevice || activeDevice}
+                authorName={(currentProfileData && (currentProfileData.name || currentProfileData.user)) || (identity && identity.profile && (identity.profile.name || identity.profile.alias || identity.profile.user)) || ''}
                 isDarkTheme={isDarkTheme}
                 on:close={closeViewer}
                 on:failed={handleWordCraftFailed}
@@ -9029,6 +9030,7 @@ async function blobToBase64(blob) {
                 filePath={viewerFile.path || viewerFile.name}
                 bytes={viewerFile.bytes || null}
                 activeDevice={viewerFile.activeDevice || activeDevice}
+                authorName={(currentProfileData && (currentProfileData.name || currentProfileData.user)) || (identity && identity.profile && (identity.profile.name || identity.profile.alias || identity.profile.user)) || ''}
                 {isDarkTheme}
                 on:close={closeViewer}
                 on:failed={handleGridCraftFailed}
@@ -9040,6 +9042,7 @@ async function blobToBase64(blob) {
                 filePath={viewerFile.path || viewerFile.name}
                 bytes={viewerFile.bytes || null}
                 activeDevice={viewerFile.activeDevice || activeDevice}
+                authorName={(currentProfileData && (currentProfileData.name || currentProfileData.user)) || (identity && identity.profile && (identity.profile.name || identity.profile.alias || identity.profile.user)) || ''}
                 {isDarkTheme}
                 on:close={closeViewer}
                 on:failed={handleDeckCraftFailed}
@@ -9051,7 +9054,7 @@ async function blobToBase64(blob) {
                 filePath={viewerFile.path || viewerFile.name}
                 bytes={viewerFile.bytes || null}
                 activeDevice={viewerFile.activeDevice || activeDevice}
-                authorName={(identity && identity.profile && (identity.profile.name || identity.profile.alias)) || ''}
+                authorName={(currentProfileData && (currentProfileData.name || currentProfileData.user)) || (identity && identity.profile && (identity.profile.name || identity.profile.alias || identity.profile.user)) || ''}
                 {isDarkTheme}
                 on:close={closeViewer}
                 on:failed={switchPdfToQuickViewer}

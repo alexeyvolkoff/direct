@@ -22,6 +22,7 @@
   export let filePath = '';
   export let bytes = null; // ArrayBuffer of the ORIGINAL file
   export let activeDevice = null;
+  export let authorName = '';
   export let isDarkTheme = true;
 
   const dispatch = createEventDispatcher();
@@ -122,6 +123,8 @@
     }
   }
 
+  $: iframeSrc = DC_BASE + 'index.html?host=parent' + (String(authorName || '').trim() ? '&author=' + encodeURIComponent(String(authorName).trim()) : '');
+
   onMount(async () => {
     window.addEventListener('message', onMessage);
     abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -166,7 +169,7 @@
   {#if frameMounted}
     <iframe
       bind:this={frame}
-      src={DC_BASE + 'index.html?host=parent'}
+      src={iframeSrc}
       title={filename}
       class="dc-frame"
     ></iframe>
