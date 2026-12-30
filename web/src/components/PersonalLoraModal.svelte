@@ -884,7 +884,7 @@
                 <span class="plora-worker-dot"></span>
                 <span>
                   {$_("plora_worker_backend", {}, "Active trainer")}:
-                  <strong>{statusData.active_backend === "modal" ? "Modal L40S" : statusData.active_backend === "vast" ? "Vast.ai" : statusData.active_backend === "local" ? "Local" : "—"}</strong>
+                  <strong>{statusData.active_backend === "modal" ? "Modal H100" : statusData.active_backend === "vast" ? "Vast.ai" : statusData.active_backend === "local" ? "Local" : "—"}</strong>
                 </span>
               {/if}
             </div>

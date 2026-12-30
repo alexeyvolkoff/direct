@@ -546,6 +546,24 @@
       "image_url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/778210b9-96f7-420b-a549-74f102dd6303/width=256/01_nordic_fjord_cover.png"
     },
     {
+      "id": "vika",
+      "name": "Vika",
+      "description": "Slavic alt-girl all-weather muse with black wolf-cut hair & stormy grey-green eyes (Krea 2)",
+      "icon": "🖤",
+      "filename": "vika_krea2_v1.safetensors",
+      "url": "https://civitai.com/api/download/models/3540234",
+      "trigger": "vikamuse",
+      "strength": 0.9,
+      "models": [
+        "krea2"
+      ],
+      "civitai_version_id": "3540234",
+      "civitai_model_id": "3099343",
+      "civitai_name": "Vika - Slavic Alt-Girl All-Weather Muse (Krea 2)",
+      "base_model": "Krea 2",
+      "image_url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/d5fa6538-7d3a-4f3e-9942-6fc61960e5ef/width=256/01_rainy_neon_alt_cover.png"
+    },
+    {
       "id": "frieren",
       "name": "Frieren",
       "description": "Frieren from Sousou no Frieren - elven mage with green eyes",
