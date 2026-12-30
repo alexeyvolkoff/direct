@@ -2644,5 +2644,9 @@
   "plora_eta_lt_min": "کمتر از ۱ دقیقه مانده",
   "plora_ds_preview_lbl": "آخرین فریم تولیدشده",
   "amb_plan_and_shoot_btn": "طراحی و عکاسی",
-  "amb_planned_ready_hint": "{count} پیش‌نویس آماده است — برای رندر عکس‌های Krea 2 روی «Shoot Pack» بزنید."
+  "amb_planned_ready_hint": "{count} پیش‌نویس آماده است — برای رندر عکس‌های Krea 2 روی «Shoot Pack» بزنید.",
+  "plora_done_title": "مدل «{name}» آماده است!",
+  "plora_done_sub": "اختصاصی Direct DID شما · GPU موقت و عکس‌های منبع برای همیشه پاک شدند.",
+  "plora_done_use_btn": "استفاده در استودیو",
+  "plora_done_dl_btn": "دانلود .safetensors"
 }

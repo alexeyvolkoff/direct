@@ -2644,5 +2644,9 @@
   "plora_eta_lt_min": "< 1 min zostáva",
   "plora_ds_preview_lbl": "Posledný vygenerovaný záber",
   "amb_plan_and_shoot_btn": "Naplánovať a nafotiť",
-  "amb_planned_ready_hint": "Pripravených návrhov: {count} — klikni na «Shoot Pack» pre vyrenderovanie Krea 2 fotiek."
+  "amb_planned_ready_hint": "Pripravených návrhov: {count} — klikni na «Shoot Pack» pre vyrenderovanie Krea 2 fotiek.",
+  "plora_done_title": "LoRA „{name}“ je hotová!",
+  "plora_done_sub": "Viazaná výhradne na tvoje Direct DID · Dočasné GPU a zdrojové fotky natrvalo zmazané.",
+  "plora_done_use_btn": "Použiť v Štúdiu teraz",
+  "plora_done_dl_btn": "Stiahnuť .safetensors"
 }

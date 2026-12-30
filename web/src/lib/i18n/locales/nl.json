@@ -2644,5 +2644,9 @@
   "plora_eta_lt_min": "< 1 min over",
   "plora_ds_preview_lbl": "Laatst gegenereerde beeld",
   "amb_plan_and_shoot_btn": "Plannen & Shooten",
-  "amb_planned_ready_hint": "{count} concept(en) klaar — klik op «Shoot Pack» om Krea 2-foto's te renderen."
+  "amb_planned_ready_hint": "{count} concept(en) klaar — klik op «Shoot Pack» om Krea 2-foto's te renderen.",
+  "plora_done_title": "“{name}” is klaar!",
+  "plora_done_sub": "Exclusief gekoppeld aan je Direct DID · Tijdelijke GPU & bronfoto's permanent gewist.",
+  "plora_done_use_btn": "Nu gebruiken in Studio",
+  "plora_done_dl_btn": "Download .safetensors"
 }

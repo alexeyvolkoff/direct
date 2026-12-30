@@ -2650,5 +2650,9 @@
   "plora_eta_lt_min": "< 1 min left",
   "plora_ds_preview_lbl": "Latest generated frame",
   "amb_plan_and_shoot_btn": "Plan & Shoot",
-  "amb_planned_ready_hint": "{count} planned draft(s) ready — click \"Shoot Pack\" to render Krea 2 photos."
+  "amb_planned_ready_hint": "{count} planned draft(s) ready — click \"Shoot Pack\" to render Krea 2 photos.",
+  "plora_done_title": "\"{name}\" is Ready!",
+  "plora_done_sub": "Bound exclusively to your Direct DID · Ephemeral GPU & source photos permanently wiped.",
+  "plora_done_use_btn": "Use in Studio Now",
+  "plora_done_dl_btn": "Download .safetensors"
 }

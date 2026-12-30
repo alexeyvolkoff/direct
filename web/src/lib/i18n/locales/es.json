@@ -2644,5 +2644,9 @@
   "plora_eta_lt_min": "< 1 min restante",
   "plora_ds_preview_lbl": "Último fotograma generado",
   "amb_plan_and_shoot_btn": "Planear y rodar",
-  "amb_planned_ready_hint": "{count} borrador(es) listo(s) — pulsa «Shoot Pack» para renderizar en Krea 2."
+  "amb_planned_ready_hint": "{count} borrador(es) listo(s) — pulsa «Shoot Pack» para renderizar en Krea 2.",
+  "plora_done_title": "¡«{name}» está lista!",
+  "plora_done_sub": "Vinculada exclusivamente a tu Direct DID · GPU temporal y fotos borradas permanentemente.",
+  "plora_done_use_btn": "Usar ahora en Studio",
+  "plora_done_dl_btn": "Descargar .safetensors"
 }

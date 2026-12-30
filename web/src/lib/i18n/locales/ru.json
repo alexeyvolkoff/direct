@@ -2650,5 +2650,9 @@
   "plora_eta_lt_min": "< 1 мин осталось",
   "plora_ds_preview_lbl": "Последний сгенерированный кадр",
   "amb_plan_and_shoot_btn": "План и съёмка",
-  "amb_planned_ready_hint": "Готово черновиков: {count} — нажмите «Shoot Pack», чтобы отрендерить кадры в Krea 2."
+  "amb_planned_ready_hint": "Готово черновиков: {count} — нажмите «Shoot Pack», чтобы отрендерить кадры в Krea 2.",
+  "plora_done_title": "LoRA «{name}» готова!",
+  "plora_done_sub": "Привязана строго к вашему Direct DID · Временный GPU и исходные фото безвозвратно удалены.",
+  "plora_done_use_btn": "Открыть в Студии",
+  "plora_done_dl_btn": "Скачать .safetensors"
 }

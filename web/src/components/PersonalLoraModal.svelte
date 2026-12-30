@@ -109,6 +109,8 @@
   let errorMsg = "";
   let successMsg = "";
   let activeJob = null;
+  let recentlyCompletedModel = null;
+  let bodyEl = null;
   let pollTimer = null;
   let jobPreviewUrl = "";
   let jobPreviewSeq = 0;
@@ -289,12 +291,25 @@
           if (data.job.status === "ready") {
             stopPolling();
             revokeJobPreviewUrl();
-            successMsg = $_("plora_ready_msg", {}, "Your Personal LoRA is ready and bound exclusively to your DID!");
             await refreshStatus();
+            const finished = (statusData.models || []).find((m) => m && m.id === data.job.lora_id)
+              || data.job.model
+              || (statusData.models && statusData.models[0])
+              || null;
+            recentlyCompletedModel = finished;
+            activeTab = "vault";
+            successMsg = "";
+            if (bodyEl) {
+              try { bodyEl.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) {}
+            }
             dispatch("updated", { models: statusData.models });
           } else if (data.job.status === "failed") {
             stopPolling();
+            revokeJobPreviewUrl();
             errorMsg = data.job.error || $_("plora_job_failed", {}, "Training failed. Your credit has been refunded.");
+            if (bodyEl) {
+              try { bodyEl.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) {}
+            }
             await refreshStatus();
           }
         }
@@ -780,6 +795,7 @@
     activeTab = defaultTab || "train";
     errorMsg = "";
     successMsg = "";
+    recentlyCompletedModel = null;
     if (initialSelfieDataUrl && photos.length === 0) {
       photos = [{ id: "booth_seed", dataUrl: initialSelfieDataUrl, name: "booth_selfie.jpg" }];
     }
@@ -866,7 +882,7 @@
         </button>
       </nav>
 
-      <div class="plora-body">
+      <div class="plora-body" bind:this={bodyEl}>
         <div class="plora-guarantees">
           <span>🔒 {$_("plora_guar_did", {}, "Only your DID can see or invoke this LoRA")}</span>
           <span>🧹 {$_("plora_guar_wipe", {}, "Ephemeral GPU & selfies wiped automatically")}</span>
@@ -957,6 +973,38 @@
               </div>
             </div>
           {/if}
+        {/if}
+
+        {#if recentlyCompletedModel}
+          <div class="plora-done-card" transition:fly={{ y: -8, duration: 180 }}>
+            <div class="plora-done-left">
+              <div class="plora-done-thumb">
+                {#if thumbBlobUrls[recentlyCompletedModel.id]}
+                  <img src={thumbBlobUrls[recentlyCompletedModel.id]} alt={recentlyCompletedModel.name} />
+                {:else}
+                  <span>🔒</span>
+                {/if}
+              </div>
+              <div class="plora-done-info">
+                <div class="plora-done-title-row">
+                  <strong>🎉 {$_("plora_done_title", { name: recentlyCompletedModel.name }, `"${recentlyCompletedModel.name}" is Ready!`)}</strong>
+                  <code>{recentlyCompletedModel.trigger}</code>
+                </div>
+                <p>{$_("plora_done_sub", {}, "Bound exclusively to your Direct DID · Ephemeral GPU & source photos permanently wiped.")}</p>
+              </div>
+            </div>
+            <div class="plora-done-actions">
+              <button type="button" class="plora-btn-primary small" on:click={() => handleUseInStudio(recentlyCompletedModel)}>
+                🎨 {$_("plora_done_use_btn", {}, "Use in Studio Now")}
+              </button>
+              <button type="button" class="plora-btn-secondary small" on:click={() => handleDownloadModel(recentlyCompletedModel)}>
+                📥 {$_("plora_done_dl_btn", {}, "Download .safetensors")}
+              </button>
+              <button type="button" class="plora-btn-ghost small" aria-label={$_("close", {}, "Close")} on:click={() => { recentlyCompletedModel = null; }}>
+                ✕
+              </button>
+            </div>
+          </div>
         {/if}
 
         {#if errorMsg}
@@ -2593,6 +2641,74 @@
     border-radius: 999px;
     background: rgba(167, 139, 250, 0.55);
     animation: ploraCastPulse 1.6s ease-in-out infinite;
+  }
+  .plora-done-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(124, 58, 237, 0.16));
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.12);
+  }
+  .plora-backdrop.light-theme .plora-done-card {
+    background: linear-gradient(135deg, #ecfdf5, #f5f0ff);
+    border-color: #6ee7b7;
+    color: #1f1633;
+  }
+  .plora-done-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .plora-done-thumb {
+    width: 54px;
+    height: 54px;
+    border-radius: 12px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: rgba(124, 58, 237, 0.2);
+    border: 2px solid rgba(52, 211, 153, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+  .plora-done-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .plora-done-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .plora-done-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 14px;
+  }
+  .plora-done-title-row code {
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(124, 58, 237, 0.22);
+  }
+  .plora-done-info p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    opacity: 0.84;
+    line-height: 1.4;
+  }
+  .plora-done-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   @keyframes ploraCastShimmer {
     0% { background-position: 100% 0; }

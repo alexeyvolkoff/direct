@@ -2644,5 +2644,9 @@
   "plora_eta_lt_min": "פחות מדקה נותרה",
   "plora_ds_preview_lbl": "פריים אחרון שנוצר",
   "amb_plan_and_shoot_btn": "תכנן וצלם",
-  "amb_planned_ready_hint": "{count} טיוטות מוכנות — לחץ על «Shoot Pack» כדי לרנדר תמונות Krea 2."
+  "amb_planned_ready_hint": "{count} טיוטות מוכנות — לחץ על «Shoot Pack» כדי לרנדר תמונות Krea 2.",
+  "plora_done_title": "״{name}״ מוכנה!",
+  "plora_done_sub": "נעולה בלעדית ל-Direct DID שלך · ה-GPU הזמני ותמונות המקור נמחקו לצמיתות.",
+  "plora_done_use_btn": "השתמש בסטודיו עכשיו",
+  "plora_done_dl_btn": "הורד .safetensors"
 }
