@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Worker Jetonu",
   "plora_worker_rotate": "Jetonu yenile",
   "plora_worker_rotated": "Worker jetonu yenilendi. Çalışan worker'ları güncelleyin.",
-  "plora_worker_cli_lbl": "RunPod / Kendi GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / Kendi GPU CLI",
+  "plora_tab_muse": "Yapay Zeka İlhamı Oluştur",
+  "plora_muse_intro": "Fotoğraf yüklemeden yaratıcı çekimler, hikâyeler veya videolar için sıfırdan özgün bir yapay zeka karakteri oluşturun. 4 yüz deneyin, favorinizi seçin ve özel Krea 2 LoRA otomatik eğitilsin.",
+  "plora_muse_presets": "Hızlı şablonlar",
+  "plora_muse_name_label": "Karakter Adı",
+  "plora_muse_name_ph": "örn. Kira, Sora, Elena",
+  "plora_muse_app_label": "Görünüm Açıklaması (Visual Passport)",
+  "plora_muse_app_ph": "Yaş, saç kesimi ve rengi, göz rengi, yüz hatları, ten ve tarzı tarif edin…",
+  "plora_muse_err_prompt": "Önce karakterinizin görünümünü açıklayın.",
+  "plora_muse_cast_btn": "4 Yüz Oluştur (~1 dk)",
+  "plora_muse_recast_btn": "4 Yeni Yüz Oluştur",
+  "plora_muse_casting_progress": "Oluşturuluyor {done}/{total}…",
+  "plora_muse_cast_failed": "Casting başarısız oldu. Tekrar deneyin.",
+  "plora_muse_ds_frames": "Veri seti",
+  "plora_muse_train_btn": "{count} All-Weather Kare Üret ve LoRA Eğit",
+  "plora_muse_train_hint": "Farklı ışık ve açılarda kareler üretir (~4 dk) ve Colab veya Modal L40S üzerinde eğitir.",
+  "plora_muse_stage_ds": "Seçilen yüze kilitli All-Weather veri seti üretiliyor…",
+  "plora_muse_train_started": "AI Muse LoRA süreci başladı! Veri seti hazırlanıp otomatik eğitilecek."
 }

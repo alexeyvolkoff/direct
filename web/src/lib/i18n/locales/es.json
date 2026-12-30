@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Token del worker",
   "plora_worker_rotate": "Rotar token",
   "plora_worker_rotated": "Token rotado. Actualiza los workers activos.",
-  "plora_worker_cli_lbl": "CLI para RunPod / GPU propia"
+  "plora_worker_cli_lbl": "CLI para RunPod / GPU propia",
+  "plora_tab_muse": "Crear Musa IA",
+  "plora_muse_intro": "Inventa un personaje IA original desde cero para sesiones creativas, historias o vídeos, sin subir fotos. Haz un casting de 4 rostros, elige tu favorito y entrenaremos automáticamente una LoRA privada de Krea 2.",
+  "plora_muse_presets": "Inicio rápido",
+  "plora_muse_name_label": "Nombre de la musa",
+  "plora_muse_name_ph": "p. ej. Kira, Sora, Elena",
+  "plora_muse_app_label": "Descripción de apariencia (Visual Passport)",
+  "plora_muse_app_ph": "Describe edad, corte y color de cabello, ojos, rostro, piel y estilo…",
+  "plora_muse_err_prompt": "Primero describe la apariencia de tu musa IA.",
+  "plora_muse_cast_btn": "Casting de 4 rostros (~1 min)",
+  "plora_muse_recast_btn": "Generar 4 nuevos rostros",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Error en el casting. Inténtalo de nuevo.",
+  "plora_muse_ds_frames": "Dataset",
+  "plora_muse_train_btn": "Generar {count} fotos All-Weather y entrenar LoRA",
+  "plora_muse_train_hint": "Crea tomas con distinta luz y ángulos (~4 min) y entrena en tu Colab o Modal L40S.",
+  "plora_muse_stage_ds": "Generando dataset All-Weather bloqueado al rostro elegido…",
+  "plora_muse_train_started": "¡Pipeline de Musa IA iniciado! Generando dataset y entrenando automáticamente."
 }

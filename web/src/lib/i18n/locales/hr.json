@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Worker Token",
   "plora_worker_rotate": "Rotate token",
   "plora_worker_rotated": "Worker token rotated. Update running workers with the new token.",
-  "plora_worker_cli_lbl": "RunPod / Own GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / Own GPU CLI",
+  "plora_tab_muse": "Stvori AI muzu",
+  "plora_muse_intro": "Stvori originalnog AI lika od nule za kreativne sesije, priče ili videe — bez fotografija. Napravi casting 4 lica, odaberi omiljeno i automatski treniraj privatnu Krea 2 LoRA.",
+  "plora_muse_presets": "Brzi početak",
+  "plora_muse_name_label": "Ime muze",
+  "plora_muse_name_ph": "npr. Kira, Sora, Elena",
+  "plora_muse_app_label": "Opis izgleda (Visual Passport)",
+  "plora_muse_app_ph": "Opiši dob, frizuru i boju kose, oči, crte lica, ten i stil…",
+  "plora_muse_err_prompt": "Prvo opiši izgled svoje AI muze.",
+  "plora_muse_cast_btn": "Casting 4 lica (~1 min)",
+  "plora_muse_recast_btn": "Novi casting (4 lica)",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Casting nije uspio. Pokušaj ponovno.",
+  "plora_muse_ds_frames": "Skup slika",
+  "plora_muse_train_btn": "Generiraj {count} All-Weather kadrova i treniraj LoRA",
+  "plora_muse_train_hint": "Automatski generira kadrove u raznom svjetlu (~4 min) pa trenira na Colab ili Modal L40S.",
+  "plora_muse_stage_ds": "Generiranje All-Weather skupa slika za odabrano lice…",
+  "plora_muse_train_started": "Pokrenut AI Muse LoRA proces! Stvaramo dataset i krećemo s treningom."
 }

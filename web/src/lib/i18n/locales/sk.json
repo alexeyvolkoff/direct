@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Worker Token",
   "plora_worker_rotate": "Rotate token",
   "plora_worker_rotated": "Worker token rotated. Update running workers with the new token.",
-  "plora_worker_cli_lbl": "RunPod / Own GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / Own GPU CLI",
+  "plora_tab_muse": "Vytvoriť AI múzu",
+  "plora_muse_intro": "Vymysli originálnu AI postavu od nuly pre kreatívne fotenie, príbehy alebo videá — bez fotiek. Urob kasting 4 tvárí, vyber najlepšiu a automaticky natrénuj súkromnú Krea 2 LoRA.",
+  "plora_muse_presets": "Rýchly štart",
+  "plora_muse_name_label": "Meno múzy",
+  "plora_muse_name_ph": "napr. Kira, Sora, Elena",
+  "plora_muse_app_label": "Popis vzhľadu (Visual Passport)",
+  "plora_muse_app_ph": "Popíš vek, účes a farbu vlasov, oči, tvár, pleť a štýl…",
+  "plora_muse_err_prompt": "Najprv popíš vzhľad svojej AI múzy.",
+  "plora_muse_cast_btn": "Kasting 4 tvárí (~1 min)",
+  "plora_muse_recast_btn": "Nový kasting (4 tváre)",
+  "plora_muse_casting_progress": "Kasting {done}/{total}…",
+  "plora_muse_cast_failed": "Kasting zlyhal. Skús to znova.",
+  "plora_muse_ds_frames": "Dataset",
+  "plora_muse_train_btn": "Vygenerovať {count} All-Weather záberov a trénovať LoRA",
+  "plora_muse_train_hint": "Vygeneruje zábery v rôznom svetle (~4 min) a natrénuje na Colab alebo Modal L40S.",
+  "plora_muse_stage_ds": "Generovanie All-Weather datasetu pre vybranú tvár…",
+  "plora_muse_train_started": "Pipeline AI múzy spustený! Tvoríme dataset a spúšťame tréning LoRA."
 }

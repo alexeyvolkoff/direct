@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Žeton workerja",
   "plora_worker_rotate": "Zamenjaj žeton",
   "plora_worker_rotated": "Žeton zamenjan. Posodobi delujoče workerje.",
-  "plora_worker_cli_lbl": "CLI za RunPod / lasten GPU"
+  "plora_worker_cli_lbl": "CLI za RunPod / lasten GPU",
+  "plora_tab_muse": "Ustvari AI muzo",
+  "plora_muse_intro": "Izmisli si izvirnega AI lika iz nič za ustvarjalno fotografijo, zgodbe ali videe — brez fotografij. Naredi kasting 4 obrazov, izberi najljubšega in samodejno natreniraj zasebno Krea 2 LoRA.",
+  "plora_muse_presets": "Hitri začetek",
+  "plora_muse_name_label": "Ime muze",
+  "plora_muse_name_ph": "npr. Kira, Sora, Elena",
+  "plora_muse_app_label": "Opis videza (Visual Passport)",
+  "plora_muse_app_ph": "Opiši starost, pričesko in barvo las, oči, poteze obraza, polt in slog…",
+  "plora_muse_err_prompt": "Najprej opiši videz svoje AI muze.",
+  "plora_muse_cast_btn": "Kasting 4 obrazov (~1 min)",
+  "plora_muse_recast_btn": "Nov kasting (4 obrazi)",
+  "plora_muse_casting_progress": "Kasting {done}/{total}…",
+  "plora_muse_cast_failed": "Kasting ni uspel. Poskusi znova.",
+  "plora_muse_ds_frames": "Nabor",
+  "plora_muse_train_btn": "Ustvari {count} All-Weather slik in natreniraj LoRA",
+  "plora_muse_train_hint": "Samodejno ustvari kadre v različni svetlobi (~4 min) in natrenira na Colab ali Modal L40S.",
+  "plora_muse_stage_ds": "Ustvarjanje raznolikega All-Weather nabora za izbrani obraz…",
+  "plora_muse_train_started": "Cevovod AI muze zagnan! Ustvarjamo nabor in nadaljujemo s treningom LoRA."
 }

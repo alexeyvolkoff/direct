@@ -467,6 +467,7 @@ def save_subscription(
     device_label: str = "",
     user_agent: str = "",
     is_owner: bool = False,
+    caller_did: str = "",
 ) -> dict[str, Any]:
     """Saves or updates either a browser Web Push subscription or a Capacitor Native Push subscription."""
     if not isinstance(subscription, dict):
@@ -496,6 +497,7 @@ def save_subscription(
                 "relay_url": relay_url,
                 "public_origin": public_origin,
                 "user_id": user_id or existing.get("user_id") or "",
+                "did": _normalize_did(caller_did) or _normalize_did(existing.get("did") or ""),
                 "omd_key_hash": _hash_key(omd_key) or existing.get("omd_key_hash") or "",
                 "default_storage": default_storage.strip() if default_storage and default_storage.strip() else (existing.get("default_storage") or ""),
                 "device_label": (device_label or existing.get("device_label") or f"{platform.upper()} App")[:120],
@@ -526,6 +528,7 @@ def save_subscription(
             },
             "expirationTime": subscription.get("expirationTime"),
             "user_id": user_id or existing.get("user_id") or "",
+            "did": _normalize_did(caller_did) or _normalize_did(existing.get("did") or ""),
             "omd_key_hash": _hash_key(omd_key) or existing.get("omd_key_hash") or "",
             "default_storage": default_storage.strip() if default_storage and default_storage.strip() else (existing.get("default_storage") or ""),
             "device_label": (device_label or existing.get("device_label") or "")[:120],
@@ -554,14 +557,30 @@ def remove_subscription(endpoint: str) -> bool:
     return False
 
 
-def list_subscriptions(owner_only: bool = False, user_id: str = "", omd_key: str = "") -> list[dict[str, Any]]:
+def list_subscriptions(
+    owner_only: bool = False,
+    user_id: str = "",
+    omd_key: str = "",
+    target_did: str = "",
+    target_dids: Optional[list[str]] = None,
+) -> list[dict[str, Any]]:
     key_hash = _hash_key(omd_key)
+    norm_dids = {
+        _normalize_did(d)
+        for d in ([target_did] + list(target_dids or []))
+        if _normalize_did(d)
+    }
     with _lock:
         subs = list(_load_subscriptions_unlocked().values())
     out = []
     for s in subs:
         if owner_only and not s.get("is_owner"):
             continue
+        if norm_dids:
+            sub_did = _normalize_did(s.get("did") or "")
+            sub_uid = _normalize_did(s.get("user_id") or "")
+            if sub_did not in norm_dids and sub_uid not in norm_dids:
+                continue
         if user_id and s.get("user_id") != user_id:
             if not (key_hash and s.get("omd_key_hash") == key_hash):
                 continue
@@ -740,7 +759,13 @@ async def send_custom_push(
         sub = all_map.get(target_endpoint)
         targets = [sub] if sub else []
     else:
-        targets = list_subscriptions(owner_only=owner_only, user_id=user_id, omd_key=omd_key)
+        targets = list_subscriptions(
+            owner_only=owner_only,
+            user_id=user_id,
+            omd_key=omd_key,
+            target_did=target_did,
+            target_dids=target_dids,
+        )
 
     effective_inbox_storage = fallback_storage or next(
         (str(s.get("default_storage") or "").strip() for s in targets if s.get("default_storage")),

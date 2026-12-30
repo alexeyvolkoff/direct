@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Token Worker",
   "plora_worker_rotate": "Ruota token",
   "plora_worker_rotated": "Token aggiornato. Aggiorna i worker attivi.",
-  "plora_worker_cli_lbl": "CLI RunPod / GPU propria"
+  "plora_worker_cli_lbl": "CLI RunPod / GPU propria",
+  "plora_tab_muse": "Crea Musa IA",
+  "plora_muse_intro": "Inventa un personaggio IA originale da zero per scatti creativi, storie o video senza caricare foto. Fai il casting di 4 volti, scegli il preferito e addestra automaticamente una LoRA Krea 2 privata.",
+  "plora_muse_presets": "Avvio rapido",
+  "plora_muse_name_label": "Nome della musa",
+  "plora_muse_name_ph": "es. Kira, Sora, Elena",
+  "plora_muse_app_label": "Descrizione aspetto (Visual Passport)",
+  "plora_muse_app_ph": "Descrivi età, taglio e colore capelli, occhi, viso, pelle e stile…",
+  "plora_muse_err_prompt": "Descrivi prima l'aspetto della tua musa IA.",
+  "plora_muse_cast_btn": "Casting 4 volti (~1 min)",
+  "plora_muse_recast_btn": "Nuovo casting (4 volti)",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Casting non riuscito. Riprova.",
+  "plora_muse_ds_frames": "Dataset",
+  "plora_muse_train_btn": "Genera {count} scatti All-Weather e addestra LoRA",
+  "plora_muse_train_hint": "Genera scatti con luci e angolazioni diverse (~4 min), poi addestra su Colab o Modal L40S.",
+  "plora_muse_stage_ds": "Generazione del dataset All-Weather per il volto scelto…",
+  "plora_muse_train_started": "Pipeline Musa IA avviata! Generazione dataset e addestramento automatico."
 }

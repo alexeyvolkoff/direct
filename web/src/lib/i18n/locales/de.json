@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Worker-Token",
   "plora_worker_rotate": "Token rotieren",
   "plora_worker_rotated": "Worker-Token erneuert. Aktualisiere laufende Worker.",
-  "plora_worker_cli_lbl": "RunPod / Eigene GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / Eigene GPU CLI",
+  "plora_tab_muse": "KI-Muse erstellen",
+  "plora_muse_intro": "Erfinde eine originelle KI-Figur von Grund auf für kreative Shootings, Stories oder Videos — ganz ohne Fotos. Caste 4 Gesichter, wähle deinen Favoriten und trainiere automatisch eine private Krea-2-LoRA.",
+  "plora_muse_presets": "Schnellstart",
+  "plora_muse_name_label": "Name der Muse",
+  "plora_muse_name_ph": "z. B. Kira, Sora, Elena",
+  "plora_muse_app_label": "Aussehen-Beschreibung (Visual Passport)",
+  "plora_muse_app_ph": "Beschreibe Alter, Frisur & Haarfarbe, Augen, Gesichtszüge, Hautton und Stil…",
+  "plora_muse_err_prompt": "Bitte beschreibe zuerst das Aussehen deiner KI-Muse.",
+  "plora_muse_cast_btn": "4 Gesichter casten (~1 Min.)",
+  "plora_muse_recast_btn": "4 neue Gesichter casten",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Casting fehlgeschlagen. Bitte erneut versuchen.",
+  "plora_muse_ds_frames": "Datensatz",
+  "plora_muse_train_btn": "{count} All-Weather-Bilder erzeugen & LoRA trainieren",
+  "plora_muse_train_hint": "Erstellt automatisch verschiedene Licht-/Winkel-Aufnahmen (~4 Min.) und trainiert auf Colab oder Modal L40S.",
+  "plora_muse_stage_ds": "Erzeuge vielfältigen All-Weather-Datensatz für das gewählte Gesicht…",
+  "plora_muse_train_started": "KI-Muse-LoRA-Pipeline gestartet! Datensatz wird erstellt und danach automatisch trainiert."
 }

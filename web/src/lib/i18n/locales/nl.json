@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Worker-token",
   "plora_worker_rotate": "Token vernieuwen",
   "plora_worker_rotated": "Worker-token vernieuwd. Werk actieve workers bij.",
-  "plora_worker_cli_lbl": "RunPod / eigen GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / eigen GPU CLI",
+  "plora_tab_muse": "AI-muze maken",
+  "plora_muse_intro": "Verzin een origineel AI-personage vanaf nul voor creatieve shoots, verhalen of video's — geen foto's nodig. Cast 4 gezichten, kies je favoriet en train automatisch een privé Krea 2 LoRA.",
+  "plora_muse_presets": "Snelle start",
+  "plora_muse_name_label": "Naam van muze",
+  "plora_muse_name_ph": "bijv. Kira, Sora, Elena",
+  "plora_muse_app_label": "Uiterlijkbeschrijving (Visual Passport)",
+  "plora_muse_app_ph": "Beschrijf leeftijd, kapsel & haarkleur, ogen, gezicht, huid en sfeer…",
+  "plora_muse_err_prompt": "Beschrijf eerst het uiterlijk van je AI-muze.",
+  "plora_muse_cast_btn": "4 gezichten casten (~1 min)",
+  "plora_muse_recast_btn": "4 nieuwe gezichten casten",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Casting mislukt. Probeer opnieuw.",
+  "plora_muse_ds_frames": "Dataset",
+  "plora_muse_train_btn": "{count} All-Weather foto's maken & LoRA trainen",
+  "plora_muse_train_hint": "Maakt automatisch diverse licht-/hoekopnamen (~4 min) en traint op Colab of Modal L40S.",
+  "plora_muse_stage_ds": "All-Weather dataset genereren voor het gekozen gezicht…",
+  "plora_muse_train_started": "AI-muze LoRA-pijplijn gestart! Dataset wordt gebouwd en automatisch getraind."
 }

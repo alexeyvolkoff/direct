@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "אסימון עובד",
   "plora_worker_rotate": "החלף אסימון",
   "plora_worker_rotated": "האסימון הוחלף. עדכן עובדים פעילים.",
-  "plora_worker_cli_lbl": "פקודת RunPod / GPU אישי"
+  "plora_worker_cli_lbl": "פקודת RunPod / GPU אישי",
+  "plora_tab_muse": "צור מוזה AI",
+  "plora_muse_intro": "המצא דמות AI מקורית מאפס לצילומים יצירתיים, סיפורים או וידאו — בלי להעלות תמונות. צור אודישן של 4 פנים, בחר את האהובה עליך ואמן אוטומטית LoRA פרטי של Krea 2.",
+  "plora_muse_presets": "התחלה מהירה",
+  "plora_muse_name_label": "שם המוזה",
+  "plora_muse_name_ph": "למשל Kira, Sora, Elena",
+  "plora_muse_app_label": "תיאור מראה (Visual Passport)",
+  "plora_muse_app_ph": "תאר גיל, תספורת וצבע שיער, עיניים, תווי פנים, גוון עור וסגנון…",
+  "plora_muse_err_prompt": "תאר קודם את המראה של מוזת ה-AI שלך.",
+  "plora_muse_cast_btn": "אודישן ל-4 פנים (~דקה)",
+  "plora_muse_recast_btn": "צור 4 פנים חדשות",
+  "plora_muse_casting_progress": "מייצר {done}/{total}…",
+  "plora_muse_cast_failed": "האודישן נכשל. נסה שוב.",
+  "plora_muse_ds_frames": "מערך תמונות",
+  "plora_muse_train_btn": "צור {count} תמונות All-Weather ואמן LoRA",
+  "plora_muse_train_hint": "יוצר צילומים בתאורה וזוויות מגוונות (~4 דק') ומאמן על Colab או Modal L40S.",
+  "plora_muse_stage_ds": "יוצר מערך תמונות All-Weather נעול לפנים שנבחרו…",
+  "plora_muse_train_started": "תהליך AI Muse LoRA החל! בונה מערך תמונות וממשיך אוטומטית לאימון."
 }

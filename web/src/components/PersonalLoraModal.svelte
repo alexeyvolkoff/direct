@@ -51,6 +51,57 @@
   let isDragOver = false;
   let fileInputEl;
 
+  // Synthetic AI Muse Factory state (decoupled from Brand Muse campaigns)
+  const MUSE_STARTER_PRESETS = [
+    {
+      id: "alt_kira",
+      label: "🖤 Alt Muse",
+      name: "Kira",
+      subjectClass: "woman",
+      baseSeed: 88001,
+      prompt:
+        "a striking 21-year-old Slavic alternative young woman with messy layered jet-black wolf-cut hair falling to her collarbone with wispy choppy bangs framing her forehead and delicate face-framing strands, captivating large pale stormy grey-green eyes with crisp thin black winged eyeliner and natural dark lashes, delicate heart-shaped face with defined cheekbones, petite slightly upturned nose with a tiny delicate silver nose stud, plush natural muted berry-rose lips, fair luminous porcelain skin with authentic fine pores and soft cool pink blush across her nose bridge and cheeks, subtle ironic cool-girl charm, slender feminine figure",
+    },
+    {
+      id: "tokyo_street",
+      label: "🏙️ Tokyo Street",
+      name: "Sora",
+      subjectClass: "woman",
+      baseSeed: null,
+      prompt:
+        "a 22-year-old Japanese editorial fashion model with a sleek chin-length jet-black hime bob haircut, dark expressive almond eyes with minimal clean makeup, sculpted cheekbones, natural soft satin skin with authentic pores, effortless understated Tokyo streetwear charisma, slender build",
+    },
+    {
+      id: "med_curly",
+      label: "☀️ Mediterranean",
+      name: "Elena",
+      subjectClass: "woman",
+      baseSeed: null,
+      prompt:
+        "a 24-year-old Mediterranean woman with voluminous dark espresso wavy curls framing her shoulders, warm sunlit olive skin with light freckles, expressive deep hazel-brown eyes, natural full eyebrows, warm genuine smile, timeless Italian cinema beauty",
+    },
+    {
+      id: "noir_lead",
+      label: "🎬 Cinematic Male",
+      name: "Marcus",
+      subjectClass: "man",
+      baseSeed: null,
+      prompt:
+        "a charismatic 28-year-old European man with tousled dark brown hair, sharp jawline with light neat stubble, calm steel-blue eyes, weathered natural skin texture with subtle laugh lines, effortless indie cinema presence",
+    },
+  ];
+  let museName = "";
+  let museSubjectClass = "woman";
+  let museAppearance = "";
+  let museBaseSeed = null;
+  let museDatasetSize = 12;
+  let castingBusy = false;
+  let castSession = null;
+  let castPollTimer = null;
+  let castBlobUrls = {};
+  let selectedCandidateIdx = -1;
+  let startingMuseTrain = false;
+
   let submittingJob = false;
   let startingCheckout = false;
   let errorMsg = "";
@@ -483,8 +534,165 @@
     } catch (_) {}
   }
 
+  function stopCastPolling() {
+    if (castPollTimer) {
+      clearInterval(castPollTimer);
+      castPollTimer = null;
+    }
+  }
+
+  function revokeCastBlobUrls() {
+    for (const u of Object.values(castBlobUrls)) {
+      try { URL.revokeObjectURL(u); } catch (_) {}
+    }
+    castBlobUrls = {};
+  }
+
+  function applyMusePreset(preset) {
+    if (!preset) return;
+    museName = preset.name;
+    museSubjectClass = preset.subjectClass;
+    museAppearance = preset.prompt;
+    museBaseSeed = preset.baseSeed || null;
+  }
+
+  async function hydrateCastImages(cast) {
+    if (!cast || !cast.cast_id || !Array.isArray(cast.candidates)) return;
+    const fetchFn = getFetchFn();
+    const headers = buildHeaders(false);
+    for (const cand of cast.candidates) {
+      const k = `${cast.cast_id}:${cand.index}`;
+      if (castBlobUrls[k]) continue;
+      try {
+        const res = await fetchFn(`/personal-lora/muse/cast/${encodeURIComponent(cast.cast_id)}/img/${cand.index}`, {
+          method: "GET",
+          headers,
+        });
+        if (res && res.ok) {
+          const blob = await res.blob();
+          castBlobUrls = { ...castBlobUrls, [k]: URL.createObjectURL(blob) };
+        }
+      } catch (_) {}
+    }
+  }
+
+  async function pollCastSession(castId) {
+    try {
+      const fetchFn = getFetchFn();
+      const res = await fetchFn(`/personal-lora/muse/cast/${encodeURIComponent(castId)}`, {
+        method: "GET",
+        headers: buildHeaders(false),
+      });
+      if (!res || !res.ok) return;
+      const data = await res.json();
+      const c = data.cast;
+      if (!c) return;
+      castSession = c;
+      await hydrateCastImages(c);
+      if (c.candidates && c.candidates.length > 0 && selectedCandidateIdx < 0) {
+        selectedCandidateIdx = 0;
+      }
+      if (c.status === "ready") {
+        castingBusy = false;
+        stopCastPolling();
+      } else if (c.status === "failed") {
+        castingBusy = false;
+        stopCastPolling();
+        errorMsg = c.error || $_("plora_muse_cast_failed", {}, "Casting failed. Please try again.");
+      }
+    } catch (_) {}
+  }
+
+  async function handleStartCast(forceFreshSeeds = false) {
+    if (castingBusy || startingMuseTrain) return;
+    errorMsg = "";
+    successMsg = "";
+    if (!museAppearance.trim() || museAppearance.trim().length < 12) {
+      errorMsg = $_("plora_muse_err_prompt", {}, "Describe your AI muse's appearance first (hair, eyes, vibe).");
+      return;
+    }
+    castingBusy = true;
+    selectedCandidateIdx = -1;
+    stopCastPolling();
+    revokeCastBlobUrls();
+    castSession = null;
+    try {
+      const fetchFn = getFetchFn();
+      const payload = {
+        name: museName.trim(),
+        subject_class: museSubjectClass,
+        appearance_prompt: museAppearance.trim(),
+        count: 4,
+      };
+      if (!forceFreshSeeds && museBaseSeed) {
+        payload.base_seed = Number(museBaseSeed);
+      }
+      const res = await fetchFn("/personal-lora/muse/cast", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      castSession = {
+        cast_id: data.cast_id,
+        status: "casting",
+        total: data.total || 4,
+        completed: 0,
+        candidates: [],
+      };
+      castPollTimer = setInterval(() => pollCastSession(data.cast_id), 2500);
+      await pollCastSession(data.cast_id);
+    } catch (err) {
+      castingBusy = false;
+      errorMsg = String((err && err.message) || err);
+    }
+  }
+
+  async function handleStartMuseTraining() {
+    if (startingMuseTrain || !castSession || selectedCandidateIdx < 0) return;
+    const cand = (castSession.candidates || []).find((c) => c.index === selectedCandidateIdx);
+    if (!cand) return;
+    errorMsg = "";
+    successMsg = "";
+    startingMuseTrain = true;
+    try {
+      const fetchFn = getFetchFn();
+      const res = await fetchFn("/personal-lora/muse/train", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          name: museName.trim() || "My AI Muse",
+          subject_class: museSubjectClass,
+          appearance_prompt: museAppearance.trim(),
+          seed: Number(cand.seed),
+          cast_id: castSession.cast_id,
+          candidate_index: Number(cand.index),
+          dataset_size: Number(museDatasetSize || 12),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      activeJob = {
+        job_id: data.job_id,
+        name: museName.trim() || "My AI Muse",
+        status: "staging",
+        stage: "generating_dataset",
+        percent: 4,
+        detail: $_("plora_muse_stage_ds", {}, "Generating All-Weather dataset…"),
+      };
+      successMsg = $_("plora_muse_train_started", {}, "AI Muse LoRA pipeline started! Building All-Weather dataset then training automatically.");
+      startPollingJob(data.job_id);
+    } catch (err) {
+      errorMsg = String((err && err.message) || err);
+    } finally {
+      startingMuseTrain = false;
+    }
+  }
+
   function close() {
     stopPolling();
+    stopCastPolling();
     dispatch("close");
   }
 
@@ -501,6 +709,7 @@
     refreshStatus();
   } else {
     stopPolling();
+    stopCastPolling();
   }
 
   onMount(() => {
@@ -511,7 +720,9 @@
     window.removeEventListener("keydown", handleKeydown);
     if (workerCopiedTimer) clearTimeout(workerCopiedTimer);
     stopPolling();
+    stopCastPolling();
     revokeThumbUrls();
+    revokeCastBlobUrls();
   });
 </script>
 
@@ -549,7 +760,17 @@
           class:active={activeTab === "train"}
           on:click={() => { activeTab = "train"; }}
         >
-          ✨ {$_("plora_tab_train", {}, "Train from 10 Selfies")}
+          📸 {$_("plora_tab_train", {}, "Train from 10 Selfies")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "muse"}
+          class="plora-tab"
+          class:active={activeTab === "muse"}
+          on:click={() => { activeTab = "muse"; }}
+        >
+          🎭 {$_("plora_tab_muse", {}, "Create AI Muse")}
         </button>
         <button
           type="button"
@@ -584,7 +805,7 @@
                 <span class="plora-worker-dot"></span>
                 <span>
                   {$_("plora_worker_backend", {}, "Active trainer")}:
-                  <strong>{statusData.active_backend === "modal" ? "Modal H100" : statusData.active_backend === "vast" ? "Vast.ai" : statusData.active_backend === "local" ? "Local" : "—"}</strong>
+                  <strong>{statusData.active_backend === "modal" ? "Modal L40S" : statusData.active_backend === "vast" ? "Vast.ai" : statusData.active_backend === "local" ? "Local" : "—"}</strong>
                 </span>
               {/if}
             </div>
@@ -828,6 +1049,195 @@
                 </div>
               {/if}
             </div>
+          {/if}
+        {:else if activeTab === "muse"}
+          <!-- Decoupled Synthetic AI Muse Factory Tab -->
+          {#if !statusData.has_did}
+            <div class="plora-did-gate">
+              <div class="plora-did-gate-icon">🔑</div>
+              <h3>{$_("plora_signin_title", {}, "Connect your Direct DID first")}</h3>
+              <p>{$_("plora_signin_desc", {}, "Your Personal LoRA is cryptographically bound to your DID so no other user can ever access it. Open Studio to create or unlock your DID in seconds.")}</p>
+              <button type="button" class="plora-btn-primary" on:click={() => { dispatch("open-studio"); close(); }}>
+                {$_("plora_open_studio_signin", {}, "Open Studio to Sign In")} →
+              </button>
+            </div>
+          {:else if activeJob && ["queued", "staging", "provisioning_gpu", "training", "saving"].includes(activeJob.status)}
+            <div class="plora-progress-card">
+              <div class="plora-progress-top">
+                <strong>🎭 {$_("plora_training_in_progress", {}, "Training")} · {activeJob.name}{activeJob.gpu_name ? ` (${activeJob.gpu_name})` : ""}</strong>
+                <span>{activeJob.percent || 5}%</span>
+              </div>
+              <div class="plora-progress-bar">
+                <div class="plora-progress-fill" style="width: {Math.max(5, Math.min(100, activeJob.percent || 5))}%"></div>
+              </div>
+              <p class="plora-progress-stage">
+                {#if activeJob.detail}
+                  {activeJob.detail}
+                {:else if activeJob.stage === "generating_dataset"}
+                  {$_("plora_muse_stage_ds", {}, "Generating diverse All-Weather dataset frames locked to your chosen face…")}
+                {:else if activeJob.stage === "provisioning_gpu"}
+                  {$_("plora_stage_gpu", {}, "Provisioning ephemeral cloud GPU (auto-wiped after completion)…")}
+                {:else if activeJob.stage === "training"}
+                  {$_("plora_stage_training", {}, "Training All-Weather Krea 2 LoRA (~30 min). You can close this window — we'll notify you in the Bell inbox!")}
+                {:else}
+                  {$_("plora_stage_saving", {}, "Encrypting & binding .safetensors to your private DID vault and wiping GPU…")}
+                {/if}
+              </p>
+            </div>
+          {:else}
+            <div class="plora-muse-intro">
+              <p>{$_("plora_muse_intro", {}, "Invent an original AI character from scratch for creative studio shoots, stories, or videos — no photos needed. Cast 4 faces, pick your favorite, and we'll generate an All-Weather dataset and train a private Krea 2 LoRA automatically.")}</p>
+              <div class="plora-preset-row">
+                <span class="plora-preset-lbl">{$_("plora_muse_presets", {}, "Quick starters")}:</span>
+                {#each MUSE_STARTER_PRESETS as preset (preset.id)}
+                  <button
+                    type="button"
+                    class="plora-chip small"
+                    on:click={() => applyMusePreset(preset)}
+                  >
+                    {preset.label}
+                  </button>
+                {/each}
+              </div>
+            </div>
+
+            <div class="plora-form-grid">
+              <div class="plora-field">
+                <label for="plora-muse-name">{$_("plora_muse_name_label", {}, "Muse Name")}</label>
+                <input
+                  id="plora-muse-name"
+                  type="text"
+                  maxlength="48"
+                  bind:value={museName}
+                  placeholder={$_("plora_muse_name_ph", {}, "e.g. Kira, Sora, Elena")}
+                />
+              </div>
+
+              <div class="plora-field">
+                <span class="plora-label">{$_("plora_class_label", {}, "Subject Class")}</span>
+                <div class="plora-class-row">
+                  {#each [["woman", $_("plora_class_woman", {}, "Woman")], ["man", $_("plora_class_man", {}, "Man")], ["person", $_("plora_class_person", {}, "Person")]] as [val, lbl]}
+                    <button
+                      type="button"
+                      class="plora-chip"
+                      class:active={museSubjectClass === val}
+                      on:click={() => { museSubjectClass = val; }}
+                    >
+                      {lbl}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            </div>
+
+            <div class="plora-field">
+              <label for="plora-muse-app">{$_("plora_muse_app_label", {}, "Appearance Description (Visual Passport)")}</label>
+              <textarea
+                id="plora-muse-app"
+                rows="3"
+                maxlength="1500"
+                class="plora-textarea"
+                bind:value={museAppearance}
+                on:input={() => { museBaseSeed = null; }}
+                placeholder={$_("plora_muse_app_ph", {}, "Describe age, hair cut & color, eye color, face shape, skin tone, subtle vibe…")}
+              ></textarea>
+            </div>
+
+            <div class="plora-muse-cast-bar">
+              {#if statusData.can_train}
+                <button
+                  type="button"
+                  class="plora-btn-secondary"
+                  disabled={castingBusy || startingMuseTrain || museAppearance.trim().length < 12}
+                  on:click={() => handleStartCast(Boolean(castSession))}
+                >
+                  {#if castingBusy}
+                    ⏳ {$_("plora_muse_casting_progress", { values: { done: castSession?.completed || 0, total: castSession?.total || 4 } }, `Casting ${castSession?.completed || 0}/${castSession?.total || 4}…`)}
+                  {:else if castSession && castSession.candidates && castSession.candidates.length > 0}
+                    🎲 {$_("plora_muse_recast_btn", {}, "Cast 4 New Faces")}
+                  {:else}
+                    🎲 {$_("plora_muse_cast_btn", {}, "Cast 4 Faces (~1 min)")}
+                  {/if}
+                </button>
+              {:else if statusData.configured}
+                <button type="button" class="plora-btn-primary" disabled={startingCheckout} on:click={handleStartCheckout}>
+                  ✨ {$_("plora_unlock_btn", { values: { price: `$${statusData.price_usd || 19}` } }, `Unlock Personal LoRA — $${statusData.price_usd || 19} (One-Time)`)}
+                </button>
+              {:else}
+                <div class="plora-soon-box">
+                  <div class="plora-soon-row">
+                    <span class="plora-soon-pill">{$_("soon", {}, "Soon")}</span>
+                    <strong>{$_("plora_soon_title", {}, "1-Click Cloud LoRA Training ($19 one-time) launches Jan 2027")}</strong>
+                  </div>
+                </div>
+              {/if}
+
+              {#if castSession && castSession.candidates && castSession.candidates.length > 0}
+                <div class="plora-ds-size">
+                  <span>{$_("plora_muse_ds_frames", {}, "Dataset")}:</span>
+                  {#each [10, 12, 15] as n}
+                    <button
+                      type="button"
+                      class="plora-chip small"
+                      class:active={museDatasetSize === n}
+                      on:click={() => { museDatasetSize = n; }}
+                    >
+                      {n}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+
+            {#if castSession}
+              <div class="plora-cast-grid">
+                {#each Array(castSession.total || 4) as _, idx}
+                  {@const cand = (castSession.candidates || []).find((c) => c.index === idx)}
+                  {@const blobUrl = cand ? castBlobUrls[`${castSession.cast_id}:${cand.index}`] : ""}
+                  <button
+                    type="button"
+                    class="plora-cast-card"
+                    class:selected={cand && selectedCandidateIdx === cand.index}
+                    class:loading={!cand || !blobUrl}
+                    disabled={!cand}
+                    on:click={() => { if (cand) selectedCandidateIdx = cand.index; }}
+                  >
+                    {#if blobUrl}
+                      <img src={blobUrl} alt={`Candidate #${idx + 1}`} />
+                      <span class="plora-cast-seed">#{idx + 1} · {cand.seed}</span>
+                      {#if selectedCandidateIdx === cand.index}
+                        <span class="plora-cast-check">✓</span>
+                      {/if}
+                    {:else}
+                      <div class="plora-cast-skeleton">
+                        <span>{castingBusy ? "✨" : "…"}</span>
+                        <small>#{idx + 1}</small>
+                      </div>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+
+              {#if castSession.candidates && castSession.candidates.length > 0 && statusData.can_train}
+                <div class="plora-cta-row">
+                  <button
+                    type="button"
+                    class="plora-btn-primary"
+                    disabled={castingBusy || startingMuseTrain || selectedCandidateIdx < 0}
+                    on:click={handleStartMuseTraining}
+                  >
+                    {#if startingMuseTrain}
+                      {$_("plora_starting", {}, "Starting training…")}
+                    {:else}
+                      🚀 {$_("plora_muse_train_btn", { values: { count: museDatasetSize } }, `Generate ${museDatasetSize} All-Weather Frames & Train LoRA`)}
+                    {/if}
+                  </button>
+                  <span class="plora-credit-note">
+                    {$_("plora_muse_train_hint", {}, "Auto-builds 12 varied lighting/angle shots (~4 min) then trains on your Colab worker or Modal L40S.")}
+                  </span>
+                </div>
+              {/if}
+            {/if}
           {/if}
         {:else}
           <!-- My Private LoRAs Vault Tab -->
@@ -1660,5 +2070,143 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
+  }
+  /* Synthetic AI Muse Factory */
+  .plora-muse-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .plora-muse-intro p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    opacity: 0.84;
+  }
+  .plora-preset-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .plora-preset-lbl {
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: 0.72;
+  }
+  .plora-chip.small {
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+  .plora-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid rgba(196, 184, 219, 0.22);
+    background: rgba(255, 255, 255, 0.05);
+    color: inherit;
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .plora-backdrop.light-theme .plora-textarea {
+    background: #ffffff;
+    border-color: #d8cee8;
+    color: #1f1633;
+  }
+  .plora-muse-cast-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .plora-ds-size {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    opacity: 0.85;
+  }
+  .plora-cast-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 640px) {
+    .plora-cast-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .plora-cast-card {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    border-radius: 12px;
+    overflow: hidden;
+    padding: 0;
+    border: 2px solid rgba(196, 184, 219, 0.2);
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    color: inherit;
+  }
+  .plora-backdrop.light-theme .plora-cast-card {
+    background: #f5f2fb;
+    border-color: #dfd5ef;
+  }
+  .plora-cast-card:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: rgba(167, 139, 250, 0.65);
+  }
+  .plora-cast-card.selected {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.3);
+  }
+  .plora-cast-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .plora-cast-seed {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(10, 8, 18, 0.72);
+    color: #ede9fe;
+    backdrop-filter: blur(4px);
+  }
+  .plora-cast-check {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #9333ea;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+  .plora-cast-skeleton {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 18px;
+    opacity: 0.65;
   }
 </style>

@@ -8696,6 +8696,7 @@ async def push_subscribe_endpoint(request: Request, data: PushSubscribeInput):
             device_label=data.device_label or "",
             user_agent=request.headers.get("User-Agent", ""),
             is_owner=is_owner,
+            caller_did=(request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-Caller-DID") or "").strip(),
         )
         return {
             "status": "ok",

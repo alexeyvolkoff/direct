@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Token workera",
   "plora_worker_rotate": "Odnów token",
   "plora_worker_rotated": "Token odnowiony. Zaktualizuj działające workery.",
-  "plora_worker_cli_lbl": "CLI dla RunPod / własnego GPU"
+  "plora_worker_cli_lbl": "CLI dla RunPod / własnego GPU",
+  "plora_tab_muse": "Stwórz Muzę AI",
+  "plora_muse_intro": "Wymyśl oryginalną postać AI od zera do kreatywnych sesji, historii i wideo — bez zdjęć. Zrób casting 4 twarzy, wybierz najlepszą, a studio wygeneruje dataset All-Weather i wytrenuje prywatną LoRA Krea 2.",
+  "plora_muse_presets": "Szybki start",
+  "plora_muse_name_label": "Imię muzy",
+  "plora_muse_name_ph": "np. Kira, Sora, Elena",
+  "plora_muse_app_label": "Opis wyglądu (Visual Passport)",
+  "plora_muse_app_ph": "Opisz wiek, fryzurę i kolor włosów, oczy, rysy twarzy, cerę i klimat…",
+  "plora_muse_err_prompt": "Najpierw opisz wygląd swojej muzy AI.",
+  "plora_muse_cast_btn": "Casting 4 twarzy (~1 min)",
+  "plora_muse_recast_btn": "Wylosuj 4 nowe twarze",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Casting nie powiódł się. Spróbuj ponownie.",
+  "plora_muse_ds_frames": "Dataset",
+  "plora_muse_train_btn": "Wygeneruj {count} kadrów All-Weather i trenuj LoRA",
+  "plora_muse_train_hint": "Tworzy ujęcia w różnym świetle (~4 min), a potem trenuje na Colab lub Modal L40S.",
+  "plora_muse_stage_ds": "Generowanie zestawu All-Weather dla wybranej twarzy…",
+  "plora_muse_train_started": "Proces Muzy AI uruchomiony! Budujemy dataset i uruchamiamy trening LoRA."
 }

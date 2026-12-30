@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Jeton Worker",
   "plora_worker_rotate": "Renouveler le jeton",
   "plora_worker_rotated": "Jeton renouvelé. Mettez à jour vos workers actifs.",
-  "plora_worker_cli_lbl": "CLI RunPod / GPU perso"
+  "plora_worker_cli_lbl": "CLI RunPod / GPU perso",
+  "plora_tab_muse": "Créer une Muse IA",
+  "plora_muse_intro": "Inventez un personnage IA original de zéro pour vos créations, histoires ou vidéos — sans photo. Faites un casting de 4 visages, choisissez votre préféré et entraînez automatiquement un LoRA Krea 2 privé.",
+  "plora_muse_presets": "Modèles rapides",
+  "plora_muse_name_label": "Nom de la muse",
+  "plora_muse_name_ph": "ex. Kira, Sora, Elena",
+  "plora_muse_app_label": "Description physique (Visual Passport)",
+  "plora_muse_app_ph": "Décrivez âge, coupe et couleur de cheveux, yeux, traits, peau et style…",
+  "plora_muse_err_prompt": "Décrivez d'abord l'apparence de votre muse IA.",
+  "plora_muse_cast_btn": "Casting 4 visages (~1 min)",
+  "plora_muse_recast_btn": "Caster 4 nouveaux visages",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Échec du casting. Veuillez réessayer.",
+  "plora_muse_ds_frames": "Jeu de données",
+  "plora_muse_train_btn": "Générer {count} vues All-Weather et entraîner le LoRA",
+  "plora_muse_train_hint": "Crée des prises variées (~4 min) puis entraîne sur votre worker Colab ou Modal L40S.",
+  "plora_muse_stage_ds": "Génération du jeu de données All-Weather pour le visage choisi…",
+  "plora_muse_train_started": "Pipeline Muse IA lancé ! Génération du dataset puis entraînement automatique."
 }

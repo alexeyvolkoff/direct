@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Токен воркера",
   "plora_worker_rotate": "Оновити токен",
   "plora_worker_rotated": "Токен воркера оновлено. Оновіть запущені воркери.",
-  "plora_worker_cli_lbl": "CLI для RunPod / власного ПК"
+  "plora_worker_cli_lbl": "CLI для RunPod / власного ПК",
+  "plora_tab_muse": "Створити AI-музу",
+  "plora_muse_intro": "Створіть оригінального AI-персонажа з нуля для творчості, історій та відео — без фото. Проведіть кастинг 4 облич, оберіть найкраще — студія сама збере All-Weather датасет і навчить приватну Krea 2 LoRA.",
+  "plora_muse_presets": "Швидкий старт",
+  "plora_muse_name_label": "Ім'я музи",
+  "plora_muse_name_ph": "напр. Kira, Sora, Elena",
+  "plora_muse_app_label": "Опис зовнішності (Visual Passport)",
+  "plora_muse_app_ph": "Опишіть вік, зачіску, колір волосся й очей, риси обличчя та стиль…",
+  "plora_muse_err_prompt": "Спочатку опишіть зовнішність AI-музи (волосся, очі, стиль).",
+  "plora_muse_cast_btn": "Кастинг 4 облич (~1 хв)",
+  "plora_muse_recast_btn": "Новий кастинг (4 обличчя)",
+  "plora_muse_casting_progress": "Кастинг {done}/{total}…",
+  "plora_muse_cast_failed": "Кастинг не вдався. Спробуйте ще раз.",
+  "plora_muse_ds_frames": "Датасет",
+  "plora_muse_train_btn": "Згенерувати {count} All-Weather кадрів і навчити LoRA",
+  "plora_muse_train_hint": "Автоматично створить кадри в різному освітленні (~4 хв) і навчить на Colab або Modal L40S.",
+  "plora_muse_stage_ds": "Генерація різнопланового All-Weather датасету для обраного обличчя…",
+  "plora_muse_train_started": "Конвеєр AI-музи запущено! Генеруємо датасет і переходимо до навчання LoRA."
 }

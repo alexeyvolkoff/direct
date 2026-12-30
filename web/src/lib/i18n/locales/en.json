@@ -2619,5 +2619,22 @@
   "plora_worker_token_lbl": "Worker Token",
   "plora_worker_rotate": "Rotate token",
   "plora_worker_rotated": "Worker token rotated. Update running workers with the new token.",
-  "plora_worker_cli_lbl": "RunPod / Own GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / Own GPU CLI",
+  "plora_tab_muse": "Create AI Muse",
+  "plora_muse_intro": "Invent an original AI character from scratch for creative studio shoots, stories, or videos — no photos needed. Cast 4 faces, pick your favorite, and we'll generate an All-Weather dataset and train a private Krea 2 LoRA automatically.",
+  "plora_muse_presets": "Quick starters",
+  "plora_muse_name_label": "Muse Name",
+  "plora_muse_name_ph": "e.g. Kira, Sora, Elena",
+  "plora_muse_app_label": "Appearance Description (Visual Passport)",
+  "plora_muse_app_ph": "Describe age, hair cut & color, eye color, face shape, skin tone, subtle vibe…",
+  "plora_muse_err_prompt": "Describe your AI muse's appearance first (hair, eyes, vibe).",
+  "plora_muse_cast_btn": "Cast 4 Faces (~1 min)",
+  "plora_muse_recast_btn": "Cast 4 New Faces",
+  "plora_muse_casting_progress": "Casting {done}/{total}…",
+  "plora_muse_cast_failed": "Casting failed. Please try again.",
+  "plora_muse_ds_frames": "Dataset",
+  "plora_muse_train_btn": "Generate {count} All-Weather Frames & Train LoRA",
+  "plora_muse_train_hint": "Auto-builds varied lighting/angle shots (~4 min) then trains on your Colab worker or Modal L40S.",
+  "plora_muse_stage_ds": "Generating diverse All-Weather dataset frames locked to your chosen face…",
+  "plora_muse_train_started": "AI Muse LoRA pipeline started! Building All-Weather dataset then training automatically."
 }

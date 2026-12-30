@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Worker Token",
   "plora_worker_rotate": "Rotate token",
   "plora_worker_rotated": "Worker token rotated. Update running workers with the new token.",
-  "plora_worker_cli_lbl": "RunPod / Own GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / Own GPU CLI",
+  "plora_tab_muse": "ساخت میوز هوش مصنوعی",
+  "plora_muse_intro": "یک شخصیت هوش مصنوعی کاملاً اصیل از صفر برای عکاسی خلاقانه، داستان یا ویدیو بسازید — بدون نیاز به عکس. ۴ چهره بسازید، بهترین را انتخاب کنید و مدل خصوصی Krea 2 LoRA به‌طور خودکار آموزش داده می‌شود.",
+  "plora_muse_presets": "شروع سریع",
+  "plora_muse_name_label": "نام شخصیت",
+  "plora_muse_name_ph": "مثلاً Kira، Sora، Elena",
+  "plora_muse_app_label": "توضیح ظاهر (Visual Passport)",
+  "plora_muse_app_ph": "سن، مدل و رنگ مو، چشم‌ها، فرم صورت، پوست و سبک را توصیف کنید…",
+  "plora_muse_err_prompt": "ابتدا ظاهر شخصیت هوش مصنوعی را توصیف کنید.",
+  "plora_muse_cast_btn": "کستینگ ۴ چهره (~۱ دقیقه)",
+  "plora_muse_recast_btn": "ساخت ۴ چهره جدید",
+  "plora_muse_casting_progress": "در حال ساخت {done}/{total}…",
+  "plora_muse_cast_failed": "کستینگ ناموفق بود. دوباره تلاش کنید.",
+  "plora_muse_ds_frames": "دیتاست",
+  "plora_muse_train_btn": "تولید {count} تصویر All-Weather و آموزش LoRA",
+  "plora_muse_train_hint": "تصاویر متنوع نوری می‌سازد (~۴ دقیقه) و روی Colab یا Modal L40S آموزش می‌دهد.",
+  "plora_muse_stage_ds": "در حال ساخت دیتاست All-Weather برای چهره انتخاب‌شده…",
+  "plora_muse_train_started": "فرایند ساخت LoRA آغاز شد! دیتاست ساخته و آموزش خودکار اجرا می‌شود."
 }

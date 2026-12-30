@@ -2613,5 +2613,22 @@
   "plora_worker_token_lbl": "Worker Token",
   "plora_worker_rotate": "Rotate token",
   "plora_worker_rotated": "Worker token rotated. Update running workers with the new token.",
-  "plora_worker_cli_lbl": "RunPod / Own GPU CLI"
+  "plora_worker_cli_lbl": "RunPod / Own GPU CLI",
+  "plora_tab_muse": "创建 AI 缪斯",
+  "plora_muse_intro": "无需照片，从零打造原创 AI 角色用于创意摄影、故事或视频。先试镜生成 4 张面孔，选出最喜欢的一张，系统自动生成全天候数据集并训练专属 Krea 2 LoRA。",
+  "plora_muse_presets": "快速模板",
+  "plora_muse_name_label": "缪斯名称",
+  "plora_muse_name_ph": "例如 Kira, Sora, Elena",
+  "plora_muse_app_label": "外貌描述（视觉护照）",
+  "plora_muse_app_ph": "描述年龄、发型发色、眼睛、脸型、肤色与整体气质…",
+  "plora_muse_err_prompt": "请先描述 AI 缪斯的外貌特征。",
+  "plora_muse_cast_btn": "试镜 4 张面孔（约 1 分钟）",
+  "plora_muse_recast_btn": "重新试镜 4 张面孔",
+  "plora_muse_casting_progress": "试镜中 {done}/{total}…",
+  "plora_muse_cast_failed": "试镜失败，请重试。",
+  "plora_muse_ds_frames": "数据集",
+  "plora_muse_train_btn": "生成 {count} 张全天候图集并训练 LoRA",
+  "plora_muse_train_hint": "自动生成多光影/多角度图集（约 4 分钟），随后在 Colab 或 Modal L40S 上训练。",
+  "plora_muse_stage_ds": "正在为选定面孔生成全天候训练图集…",
+  "plora_muse_train_started": "AI 缪斯 LoRA 流程已启动！生成图集后将自动开始训练。"
 }
