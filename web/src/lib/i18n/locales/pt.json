@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "Legenda copiada e foto baixada!",
   "amb_checkout_opened": "Pagamento aberto em nova aba.",
   "amb_shoot_pack": "Gerar pacote ({count})",
-  "amb_shooting_pack": "Gerando {done}/{total}…"
+  "amb_shooting_pack": "Gerando {done}/{total}…",
+  "plora_worker_online": "Worker Colab / GPU própria online",
+  "plora_worker_backend": "Treinador ativo",
+  "plora_worker_connect_btn": "Conectar Colab / GPU própria",
+  "plora_worker_desc": "Use seu Google Colab Pro (A100/L4), RunPod ou GPU local sem custo extra. Enquanto conectado, os treinos vão automaticamente para seu worker com cache no Drive e retenção zero.",
+  "plora_worker_open_colab": "Abrir no Google Colab",
+  "plora_worker_node_url": "URL do nó Direct",
+  "plora_worker_token_lbl": "Token do Worker",
+  "plora_worker_rotate": "Girar token",
+  "plora_worker_rotated": "Token atualizado. Atualize os workers em execução.",
+  "plora_worker_cli_lbl": "CLI RunPod / GPU própria"
 }

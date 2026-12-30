@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "Légende copiée et photo téléchargée !",
   "amb_checkout_opened": "Paiement ouvert dans un nouvel onglet.",
   "amb_shoot_pack": "Shooter le pack ({count})",
-  "amb_shooting_pack": "Shooting {done}/{total}…"
+  "amb_shooting_pack": "Shooting {done}/{total}…",
+  "plora_worker_online": "Worker Colab / GPU perso en ligne",
+  "plora_worker_backend": "Entraîneur actif",
+  "plora_worker_connect_btn": "Connecter Colab / GPU perso",
+  "plora_worker_desc": "Utilisez votre Google Colab Pro (A100/L4), RunPod ou GPU local sans surcoût. Tant qu'il est connecté, les entraînements passent automatiquement par votre worker avec cache Drive et zéro rétention.",
+  "plora_worker_open_colab": "Ouvrir dans Google Colab",
+  "plora_worker_node_url": "URL du nœud Direct",
+  "plora_worker_token_lbl": "Jeton Worker",
+  "plora_worker_rotate": "Renouveler le jeton",
+  "plora_worker_rotated": "Jeton renouvelé. Mettez à jour vos workers actifs.",
+  "plora_worker_cli_lbl": "CLI RunPod / GPU perso"
 }

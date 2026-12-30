@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "Besedilo kopirano in slika prenesena!",
   "amb_checkout_opened": "Plačilo odprto v novem zavihku.",
   "amb_shoot_pack": "Posnemi paket ({count})",
-  "amb_shooting_pack": "Snemam {done}/{total}…"
+  "amb_shooting_pack": "Snemam {done}/{total}…",
+  "plora_worker_online": "Colab / lasten GPU worker na spletu",
+  "plora_worker_backend": "Aktivni trener",
+  "plora_worker_connect_btn": "Poveži Colab / lasten GPU",
+  "plora_worker_desc": "Uporabi svoj Google Colab Pro (A100/L4), RunPod ali domači GPU brez dodatnih stroškov. Dokler je povezan, se učenja samodejno usmerijo na tvoj worker s predpomnilnikom na Drive in brez shranjevanja selfijev.",
+  "plora_worker_open_colab": "Odpri v Google Colab",
+  "plora_worker_node_url": "URL vozlišča Direct",
+  "plora_worker_token_lbl": "Žeton workerja",
+  "plora_worker_rotate": "Zamenjaj žeton",
+  "plora_worker_rotated": "Žeton zamenjan. Posodobi delujoče workerje.",
+  "plora_worker_cli_lbl": "CLI za RunPod / lasten GPU"
 }

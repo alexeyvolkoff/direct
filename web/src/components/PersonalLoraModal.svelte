@@ -28,9 +28,20 @@
     credits: 0,
     can_train: false,
     can_import: false,
+    active_backend: "none",
+    workers: [],
+    colab_url: "",
     models: [],
     jobs: [],
   };
+
+  // Owner-only Colab / BYO GPU Pull-Worker panel
+  let showWorkerPanel = false;
+  let workerToken = "";
+  let workerTokenVisible = false;
+  let loadingWorkerToken = false;
+  let workerCopiedKey = "";
+  let workerCopiedTimer = null;
 
   // Training wizard state
   let photos = []; // [{ id, dataUrl, name }]
@@ -423,6 +434,55 @@
     close();
   }
 
+  function getWorkerNodeUrl() {
+    if (typeof window !== "undefined" && window.location && window.location.origin) {
+      return window.location.origin;
+    }
+    return "https://ai-agent.direct";
+  }
+
+  async function fetchWorkerToken(rotate = false) {
+    loadingWorkerToken = true;
+    errorMsg = "";
+    try {
+      const fetchFn = getFetchFn();
+      const res = await fetchFn(`/personal-lora/worker/token${rotate ? "?rotate=1" : ""}`, {
+        method: "POST",
+        headers: buildHeaders(false),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      workerToken = data.token || "";
+      if (Array.isArray(data.workers)) {
+        statusData = { ...statusData, workers: data.workers };
+      }
+      if (rotate) {
+        successMsg = $_("plora_worker_rotated", {}, "Worker token rotated. Update running workers with the new token.");
+      }
+    } catch (err) {
+      errorMsg = String((err && err.message) || err);
+    } finally {
+      loadingWorkerToken = false;
+    }
+  }
+
+  async function toggleWorkerPanel() {
+    showWorkerPanel = !showWorkerPanel;
+    if (showWorkerPanel && !workerToken) {
+      await fetchWorkerToken(false);
+    }
+  }
+
+  async function copyWorkerField(key, value) {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      workerCopiedKey = key;
+      if (workerCopiedTimer) clearTimeout(workerCopiedTimer);
+      workerCopiedTimer = setTimeout(() => { workerCopiedKey = ""; }, 2200);
+    } catch (_) {}
+  }
+
   function close() {
     stopPolling();
     dispatch("close");
@@ -449,6 +509,7 @@
 
   onDestroy(() => {
     window.removeEventListener("keydown", handleKeydown);
+    if (workerCopiedTimer) clearTimeout(workerCopiedTimer);
     stopPolling();
     revokeThumbUrls();
   });
@@ -511,6 +572,92 @@
           <span>🧹 {$_("plora_guar_wipe", {}, "Ephemeral GPU & selfies wiped automatically")}</span>
           <span>💾 {$_("plora_guar_own", {}, "Download .safetensors anytime")}</span>
         </div>
+
+        {#if statusData.is_owner}
+          <div class="plora-worker-bar">
+            <div class="plora-worker-status">
+              {#if statusData.workers && statusData.workers.length > 0}
+                <span class="plora-worker-dot online"></span>
+                <strong>{$_("plora_worker_online", {}, "BYO / Colab Worker Online")}:</strong>
+                <span>{statusData.workers[0].label} ({statusData.workers[0].vram_gb} GB)</span>
+              {:else}
+                <span class="plora-worker-dot"></span>
+                <span>
+                  {$_("plora_worker_backend", {}, "Active trainer")}:
+                  <strong>{statusData.active_backend === "modal" ? "Modal H100" : statusData.active_backend === "vast" ? "Vast.ai" : statusData.active_backend === "local" ? "Local" : "—"}</strong>
+                </span>
+              {/if}
+            </div>
+            <button type="button" class="plora-btn-secondary small" on:click={toggleWorkerPanel}>
+              ⚡ {showWorkerPanel ? $_("close", {}, "Close") : $_("plora_worker_connect_btn", {}, "Connect Colab / Own GPU")}
+            </button>
+          </div>
+
+          {#if showWorkerPanel}
+            <div class="plora-worker-panel" transition:fly={{ y: -6, duration: 150 }}>
+              <p class="plora-worker-desc">
+                {$_("plora_worker_desc", {}, "Use your own Google Colab Pro (A100/L4), RunPod, or home GPU at $0 extra cloud cost. While connected, training jobs route to your worker automatically with Drive-cached weights and zero selfie retention.")}
+              </p>
+
+              <div class="plora-worker-actions-top">
+                <a
+                  class="plora-btn-primary small plora-link-btn"
+                  href={statusData.colab_url || "https://colab.research.google.com/github/alexeyvolkoff/direct/blob/main/ai/tools/Direct_Personal_LoRA_Colab.ipynb"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  🚀 {$_("plora_worker_open_colab", {}, "Open in Google Colab")} ↗
+                </a>
+                <button type="button" class="plora-btn-ghost small" disabled={loadingWorkerToken} on:click={() => refreshStatus()}>
+                  🔄 {$_("refresh", {}, "Refresh")}
+                </button>
+              </div>
+
+              <div class="plora-worker-fields">
+                <div class="plora-worker-row">
+                  <span class="plora-worker-lbl">{$_("plora_worker_node_url", {}, "Direct Node URL")}</span>
+                  <div class="plora-worker-copy">
+                    <code>{getWorkerNodeUrl()}</code>
+                    <button type="button" class="plora-btn-secondary small" on:click={() => copyWorkerField("url", getWorkerNodeUrl())}>
+                      {workerCopiedKey === "url" ? "✓" : $_("copy", {}, "Copy")}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="plora-worker-row">
+                  <span class="plora-worker-lbl">{$_("plora_worker_token_lbl", {}, "Worker Token")}</span>
+                  <div class="plora-worker-copy">
+                    <code>{loadingWorkerToken ? "…" : (workerTokenVisible ? workerToken : (workerToken ? `${workerToken.slice(0, 10)}••••••••••••` : "—"))}</code>
+                    <button type="button" class="plora-btn-ghost small" on:click={() => { workerTokenVisible = !workerTokenVisible; }}>
+                      {workerTokenVisible ? "🙈" : "👁️"}
+                    </button>
+                    <button type="button" class="plora-btn-secondary small" disabled={!workerToken} on:click={() => copyWorkerField("tok", workerToken)}>
+                      {workerCopiedKey === "tok" ? "✓" : $_("copy", {}, "Copy")}
+                    </button>
+                    <button type="button" class="plora-btn-ghost small" disabled={loadingWorkerToken} on:click={() => fetchWorkerToken(true)} title={$_("plora_worker_rotate", {}, "Rotate token")}>
+                      ♻️
+                    </button>
+                  </div>
+                </div>
+
+                <div class="plora-worker-row">
+                  <span class="plora-worker-lbl">{$_("plora_worker_cli_lbl", {}, "RunPod / Own GPU CLI")}</span>
+                  <div class="plora-worker-copy">
+                    <code class="cli">curl -fsSL https://raw.githubusercontent.com/alexeyvolkoff/direct/main/ai/tools/direct_lora_worker.py -o direct_lora_worker.py &amp;&amp; python3 direct_lora_worker.py --server-url {getWorkerNodeUrl()} --token {workerTokenVisible ? workerToken : "<TOKEN>"} --provider byo</code>
+                    <button
+                      type="button"
+                      class="plora-btn-secondary small"
+                      disabled={!workerToken}
+                      on:click={() => copyWorkerField("cli", `curl -fsSL https://raw.githubusercontent.com/alexeyvolkoff/direct/main/ai/tools/direct_lora_worker.py -o direct_lora_worker.py && python3 direct_lora_worker.py --server-url ${getWorkerNodeUrl()} --token ${workerToken} --provider byo`)}
+                    >
+                      {workerCopiedKey === "cli" ? "✓" : $_("copy", {}, "Copy")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          {/if}
+        {/if}
 
         {#if errorMsg}
           <div class="plora-alert is-error" role="alert">
@@ -1230,6 +1377,107 @@
   .plora-backdrop.light-theme .plora-soon-box {
     background: #f5f3ff;
     border-color: #ddd6fe;
+  }
+  .plora-worker-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: rgba(139, 92, 246, 0.09);
+    border: 1px solid rgba(167, 139, 250, 0.24);
+    font-size: 12px;
+  }
+  .plora-backdrop.light-theme .plora-worker-bar {
+    background: #f5f3ff;
+    border-color: #d8cee8;
+  }
+  .plora-worker-status {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .plora-worker-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #a78bfa;
+    display: inline-block;
+  }
+  .plora-worker-dot.online {
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+  }
+  .plora-worker-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(196, 184, 219, 0.2);
+  }
+  .plora-backdrop.light-theme .plora-worker-panel {
+    background: #faf8ff;
+    border-color: #dfd5ef;
+  }
+  .plora-worker-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    opacity: 0.85;
+  }
+  .plora-worker-actions-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .plora-link-btn {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .plora-worker-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .plora-worker-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .plora-worker-lbl {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+  .plora-worker-copy {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .plora-worker-copy code {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 6px 9px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(196, 184, 219, 0.16);
+  }
+  .plora-backdrop.light-theme .plora-worker-copy code {
+    background: #ffffff;
+    border-color: #d8cee8;
+    color: #2e1065;
   }
   .plora-soon-row {
     display: flex;

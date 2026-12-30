@@ -2609,5 +2609,15 @@
   "amb_copied_pack": "Текст скопирован, фото скачано!",
   "amb_checkout_opened": "Оплата открыта в новой вкладке. Подписка активируется автоматически.",
   "amb_shoot_pack": "Снять пакет ({count})",
-  "amb_shooting_pack": "Снимаю {done}/{total}…"
+  "amb_shooting_pack": "Снимаю {done}/{total}…",
+  "plora_worker_online": "Воркер Colab / свой GPU онлайн",
+  "plora_worker_backend": "Активный тренер",
+  "plora_worker_connect_btn": "Подключить Colab / свой GPU",
+  "plora_worker_desc": "Используйте свой Google Colab Pro (A100/L4), RunPod или домашнюю видеокарту за $0 доп. расходов. Пока воркер онлайн, обучение автоматически уходит на него с кэшем весов на Drive и без сохранения селфи.",
+  "plora_worker_open_colab": "Открыть в Google Colab",
+  "plora_worker_node_url": "URL вашей Direct-ноды",
+  "plora_worker_token_lbl": "Токен воркера",
+  "plora_worker_rotate": "Обновить токен",
+  "plora_worker_rotated": "Токен воркера обновлён. Подставьте новый токен в запущенные воркеры.",
+  "plora_worker_cli_lbl": "CLI для RunPod / своего ПК"
 }

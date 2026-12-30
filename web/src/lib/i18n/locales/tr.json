@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "Metin kopyalandı ve fotoğraf indirildi!",
   "amb_checkout_opened": "Ödeme yeni sekmede açıldı.",
   "amb_shoot_pack": "Paketi çek ({count})",
-  "amb_shooting_pack": "Çekiliyor {done}/{total}…"
+  "amb_shooting_pack": "Çekiliyor {done}/{total}…",
+  "plora_worker_online": "Colab / Kendi GPU Worker Çevrimiçi",
+  "plora_worker_backend": "Aktif eğitici",
+  "plora_worker_connect_btn": "Colab / Kendi GPU'nu Bağla",
+  "plora_worker_desc": "Ek ücret olmadan kendi Google Colab Pro (A100/L4), RunPod veya ev GPU'nu kullan. Bağlıyken eğitim işleri Drive önbelleği ve sıfır veri saklama ile otomatik olarak worker'ına yönlendirilir.",
+  "plora_worker_open_colab": "Google Colab'da Aç",
+  "plora_worker_node_url": "Direct Düğüm URL'si",
+  "plora_worker_token_lbl": "Worker Jetonu",
+  "plora_worker_rotate": "Jetonu yenile",
+  "plora_worker_rotated": "Worker jetonu yenilendi. Çalışan worker'ları güncelleyin.",
+  "plora_worker_cli_lbl": "RunPod / Kendi GPU CLI"
 }

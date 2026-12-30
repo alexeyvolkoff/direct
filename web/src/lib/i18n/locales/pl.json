@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "Opis skopiowany i zdjęcie pobrane!",
   "amb_checkout_opened": "Płatność otwarta w nowej karcie.",
   "amb_shoot_pack": "Zrób pakiet ({count})",
-  "amb_shooting_pack": "Generuję {done}/{total}…"
+  "amb_shooting_pack": "Generuję {done}/{total}…",
+  "plora_worker_online": "Worker Colab / własne GPU online",
+  "plora_worker_backend": "Aktywny trener",
+  "plora_worker_connect_btn": "Połącz Colab / własne GPU",
+  "plora_worker_desc": "Używaj własnego Google Colab Pro (A100/L4), RunPod lub domowego GPU bez dodatkowych opłat. Gdy worker jest online, treningi trafiają do niego automatycznie z cache na Drive i zerowym przechowywaniem zdjęć.",
+  "plora_worker_open_colab": "Otwórz w Google Colab",
+  "plora_worker_node_url": "URL węzła Direct",
+  "plora_worker_token_lbl": "Token workera",
+  "plora_worker_rotate": "Odnów token",
+  "plora_worker_rotated": "Token odnowiony. Zaktualizuj działające workery.",
+  "plora_worker_cli_lbl": "CLI dla RunPod / własnego GPU"
 }

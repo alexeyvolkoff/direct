@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "متن کپی شد و عکس دانلود شد!",
   "amb_checkout_opened": "صفحه پرداخت در تب جدید باز شد.",
   "amb_shoot_pack": "Shoot Pack ({count})",
-  "amb_shooting_pack": "Shooting {done}/{total}…"
+  "amb_shooting_pack": "Shooting {done}/{total}…",
+  "plora_worker_online": "BYO / Colab Worker Online",
+  "plora_worker_backend": "Active trainer",
+  "plora_worker_connect_btn": "Connect Colab / Own GPU",
+  "plora_worker_desc": "Use your own Google Colab Pro (A100/L4), RunPod, or home GPU at $0 extra cloud cost. While connected, training jobs route to your worker automatically with Drive-cached weights and zero selfie retention.",
+  "plora_worker_open_colab": "Open in Google Colab",
+  "plora_worker_node_url": "Direct Node URL",
+  "plora_worker_token_lbl": "Worker Token",
+  "plora_worker_rotate": "Rotate token",
+  "plora_worker_rotated": "Worker token rotated. Update running workers with the new token.",
+  "plora_worker_cli_lbl": "RunPod / Own GPU CLI"
 }

@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "Tekst gekopieerd en foto gedownload!",
   "amb_checkout_opened": "Checkout geopend in nieuw tabblad.",
   "amb_shoot_pack": "Pack schieten ({count})",
-  "amb_shooting_pack": "Genereren {done}/{total}…"
+  "amb_shooting_pack": "Genereren {done}/{total}…",
+  "plora_worker_online": "Colab / eigen GPU-worker online",
+  "plora_worker_backend": "Actieve trainer",
+  "plora_worker_connect_btn": "Colab / eigen GPU koppelen",
+  "plora_worker_desc": "Gebruik je eigen Google Colab Pro (A100/L4), RunPod of thuis-GPU zonder extra kosten. Zolang verbonden gaan trainingstaken automatisch naar je worker met Drive-cache en nul opslag van selfies.",
+  "plora_worker_open_colab": "Openen in Google Colab",
+  "plora_worker_node_url": "Direct Node-URL",
+  "plora_worker_token_lbl": "Worker-token",
+  "plora_worker_rotate": "Token vernieuwen",
+  "plora_worker_rotated": "Worker-token vernieuwd. Werk actieve workers bij.",
+  "plora_worker_cli_lbl": "RunPod / eigen GPU CLI"
 }

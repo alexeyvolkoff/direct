@@ -2603,5 +2603,15 @@
   "amb_copied_pack": "הטקסט הועתק והתמונה הורדה!",
   "amb_checkout_opened": "התשלום נפתח בלשונית חדשה.",
   "amb_shoot_pack": "צלם חבילה ({count})",
-  "amb_shooting_pack": "מצלם {done}/{total}…"
+  "amb_shooting_pack": "מצלם {done}/{total}…",
+  "plora_worker_online": "עובד Colab / GPU אישי מחובר",
+  "plora_worker_backend": "מאמן פעיל",
+  "plora_worker_connect_btn": "חבר Colab / GPU אישי",
+  "plora_worker_desc": "השתמש ב-Google Colab Pro (A100/L4), RunPod או ה-GPU הביתי שלך ללא עלות ענן נוספת. בזמן החיבור משימות אימון מנותבות אוטומטית עם מטמון Drive וללא שמירת תמונות.",
+  "plora_worker_open_colab": "פתח ב-Google Colab",
+  "plora_worker_node_url": "כתובת צומת Direct",
+  "plora_worker_token_lbl": "אסימון עובד",
+  "plora_worker_rotate": "החלף אסימון",
+  "plora_worker_rotated": "האסימון הוחלף. עדכן עובדים פעילים.",
+  "plora_worker_cli_lbl": "פקודת RunPod / GPU אישי"
 }
