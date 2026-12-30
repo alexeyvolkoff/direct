@@ -197,7 +197,7 @@
     border-radius: 50%;
     background-color: var(--accent-hover, #C084FC);
     box-shadow: 0 0 8px var(--accent-hover, #C084FC);
-    animation: otaPing 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+    animation: otaPing 1.8s cubic-bezier(0, 0, 0.2, 1) 4;
   }
 
   @keyframes otaPing {

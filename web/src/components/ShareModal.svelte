@@ -728,7 +728,7 @@
                   </div>
                 {:else}
                   <div class="team-grant-row">
-                    <select class="select-styled" bind:value={teamTargetType} on:change={() => {
+                    <select class="select-styled select-input" bind:value={teamTargetType} on:change={() => {
                       teamTargetId = teamTargetType === "group"
                         ? (teamStatus.groups?.[0]?.id || "")
                         : (teamStatus.members?.[0]?.id || "");
@@ -736,7 +736,7 @@
                       <option value="group">{$_("team_target_group", {}, "Group")}</option>
                       <option value="member">{$_("team_target_member", {}, "Member")}</option>
                     </select>
-                    <select class="select-styled" bind:value={teamTargetId}>
+                    <select class="select-styled select-input" bind:value={teamTargetId}>
                       {#if teamTargetType === "group"}
                         {#each (teamStatus.groups || []) as g (g.id)}
                           <option value={g.id}>{g.name}</option>
@@ -747,7 +747,7 @@
                         {/each}
                       {/if}
                     </select>
-                    <select class="select-styled" bind:value={teamPermission}>
+                    <select class="select-styled select-input" bind:value={teamPermission}>
                       <option value="write">{$_("team_perm_edit", {}, "Edit")}</option>
                       <option value="read">{$_("team_perm_read", {}, "Read")}</option>
                     </select>
@@ -1181,6 +1181,13 @@
     color: #ffffff;
   }
 
+  .light-theme .select-input {
+    background-color: #ffffff;
+    border-color: #D8DCE8;
+    color: #151821;
+  }
+
+  .light-theme .select-input option,
   :global(.light-theme) .select-input option,
   :global(html:not(.omd-dark)) .select-input option {
     background-color: #ffffff;

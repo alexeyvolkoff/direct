@@ -70,10 +70,12 @@
     return fetch(url, opts);
   }
 
+  const _ploraThumbInFlight = new Set();
   async function hydratePersonalLoraThumbs(models) {
     const headers = buildAuthHeaders();
     for (const m of models || []) {
-      if (!m || !m.id || !m.has_thumb || personalLoraThumbs[m.id]) continue;
+      if (!m || !m.id || !m.has_thumb || personalLoraThumbs[m.id] || _ploraThumbInFlight.has(m.id)) continue;
+      _ploraThumbInFlight.add(m.id);
       try {
         const res = await _ploraFetch(`/personal-lora/models/${encodeURIComponent(m.id)}/thumb`, {
           method: "GET",
@@ -83,7 +85,9 @@
           const blob = await res.blob();
           personalLoraThumbs = { ...personalLoraThumbs, [m.id]: URL.createObjectURL(blob) };
         }
-      } catch (_) {}
+      } catch (_) {
+        _ploraThumbInFlight.delete(m.id);
+      }
     }
   }
 
@@ -2137,21 +2141,41 @@
     return a.models.includes(currentBaseCategory);
   });
 
-  $: archetypePresets = filteredArchetypes.map((a) => ({
-    id: a.id,
-    label: (!a.image_url && a.icon ? a.icon + " " : "") + a.name,
-    name: a.name,
-    desc: a.is_personal
-      ? $_("plora_preset_desc", {}, "Private Personal LoRA · Bound exclusively to your DID")
-      : (a.is_custom ? (a.description || `${a.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${a.id}`, {}, a.description || "")),
-    image_url: a.image_url || "",
-    base_model: a.base_model || "",
-    is_custom: Boolean(a.is_custom),
-    is_personal: Boolean(a.is_personal),
-    trigger: a.trigger,
-    lora: a.filename,
-    strength: a.strength
-  }));
+  $: archetypePresets = filteredArchetypes.map((a) => {
+    const resolvedPersonalId = a.personal_lora_id || (a.is_personal && String(a.id || "").startsWith("personal_") ? String(a.id).slice("personal_".length) : "");
+    const resolvedImageUrl = a.is_personal
+      ? (personalLoraThumbs[resolvedPersonalId] || (a.image_url && a.image_url.startsWith("data:") ? a.image_url : ""))
+      : (a.image_url || "");
+    return {
+      id: a.id,
+      personal_lora_id: resolvedPersonalId,
+      label: (!resolvedImageUrl && a.icon ? a.icon + " " : "") + a.name,
+      name: a.name,
+      desc: a.is_personal
+        ? $_("plora_preset_desc", {}, "Private Personal LoRA · Bound exclusively to your DID")
+        : (a.is_custom ? (a.description || `${a.base_model || "SDXL"} LoRA`) : $_(`krea_preset_desc_${a.id}`, {}, a.description || "")),
+      image_url: resolvedImageUrl,
+      base_model: a.base_model || "",
+      is_custom: Boolean(a.is_custom),
+      is_personal: Boolean(a.is_personal),
+      trigger: a.trigger,
+      lora: a.filename,
+      strength: a.strength
+    };
+  });
+
+  $: {
+    const missingPersonal = filteredArchetypes
+      .filter((a) => a.is_personal && a.image_url && !a.image_url.startsWith("data:"))
+      .map((a) => ({
+        id: a.personal_lora_id || (String(a.id || "").startsWith("personal_") ? String(a.id).slice("personal_".length) : ""),
+        has_thumb: true
+      }))
+      .filter((m) => m.id && !personalLoraThumbs[m.id]);
+    if (missingPersonal.length > 0) {
+      hydratePersonalLoraThumbs(missingPersonal);
+    }
+  }
 
   const _studioRuntime = {
     prevBaseModel: null,
@@ -11635,7 +11659,7 @@
                             </svg>
                           {/if}
                         </div>
-                        {#if ap.image_url && !ap.is_personal}
+                        {#if ap.image_url}
                           <img src={ap.image_url} alt="" class="lora-thumb-row" loading="lazy" />
                         {/if}
                         <div class="option-main">

@@ -869,7 +869,7 @@
 		gap: 3px;
 		box-shadow: 0 1px 4px rgba(88, 99, 166, 0.35);
 		transition: all 0.15s ease;
-		animation: pulseUpdate 2s infinite ease-in-out;
+		animation: pulseUpdate 2s 4 ease-in-out;
 	}
 
 	.wx-sidebar-update-badge:hover {

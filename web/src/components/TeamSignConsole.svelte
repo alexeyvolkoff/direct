@@ -835,11 +835,31 @@
     font-size: 13px;
     flex: 1;
   }
+  .tsc-form-grid select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    padding-right: 30px;
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 13px 13px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%238B80A3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    cursor: pointer;
+  }
+  .tsc-form-grid select option {
+    background-color: #1F2430;
+    color: #ffffff;
+  }
   .tsc-shell.light-theme .tsc-inline-form input,
   .tsc-shell.light-theme .tsc-form-grid input,
   .tsc-shell.light-theme .tsc-form-grid select {
-    background: #ffffff;
+    background-color: #ffffff;
     border-color: #cbd5e1;
+    color: #151821;
+  }
+  .tsc-shell.light-theme .tsc-form-grid select option {
+    background-color: #ffffff;
+    color: #151821;
   }
   .tsc-add-box h4 { margin: 0 0 4px; font-size: 13.5px; }
   .tsc-primary-btn {
