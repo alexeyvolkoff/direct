@@ -2633,5 +2633,16 @@
   "plora_muse_train_started": "Конвеєр AI-музи запущено! Генеруємо датасет і переходимо до навчання LoRA.",
   "plora_muse_zoom": "Збільшити й роздивитися обличчя",
   "plora_muse_select_face": "Обрати це обличчя",
-  "plora_muse_selected_face": "Обрано"
+  "plora_muse_selected_face": "Обрано",
+  "krea_plora_banner_title": "Фабрика приватних LoRA та AI-муз",
+  "krea_plora_banner_sub": "Навчіть приватну LoRA себе за 10 фото або створіть оригінальну AI-музу з нуля — доступ лише за вашим Direct DID.",
+  "krea_plora_btn_muse": "Створити AI-музу (LoRA)",
+  "krea_plora_btn_train": "Навчити свою LoRA",
+  "krea_plora_btn_vault": "Мої LoRA",
+  "krea_plora_use_btn": "У студію",
+  "plora_eta_min": "~{min} хв залишилось",
+  "plora_eta_lt_min": "< 1 хв залишилось",
+  "plora_ds_preview_lbl": "Останній згенерований кадр",
+  "amb_plan_and_shoot_btn": "План і зйомка",
+  "amb_planned_ready_hint": "Чернеток готово: {count} — натисніть «Shoot Pack», щоб відрендерити кадри в Krea 2."
 }

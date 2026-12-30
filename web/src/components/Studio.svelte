@@ -44,9 +44,67 @@
   import BrandAmbassadorStudio from "./BrandAmbassadorStudio.svelte";
   let reportStudioItem = null;
   let personalLoraEnabled = false;
+  let personalLoraModels = [];
+  let personalLoraRunningJob = null;
+  let personalLoraThumbs = {};
   let brandAmbassadorEnabled = false;
   let showPersonalLoraModal = false;
   let personalLoraDefaultTab = "vault";
+
+  function openPersonalLora(tab = "train") {
+    personalLoraDefaultTab = tab;
+    showPersonalLoraModal = true;
+  }
+
+  function usePersonalLoraInStudio(model) {
+    if (!model || !model.preset_id) return;
+    sliders = { ...sliders, archetypes: [model.preset_id], archetype: model.preset_id };
+    saveLocalSliders(sliders);
+    activeTab = "gallery";
+  }
+
+  function _ploraFetch(url, opts) {
+    if (httpDrive && typeof httpDrive.fetch === "function") {
+      return httpDrive.fetch(url, opts);
+    }
+    return fetch(url, opts);
+  }
+
+  async function hydratePersonalLoraThumbs(models) {
+    const headers = buildAuthHeaders();
+    for (const m of models || []) {
+      if (!m || !m.id || !m.has_thumb || personalLoraThumbs[m.id]) continue;
+      try {
+        const res = await _ploraFetch(`/personal-lora/models/${encodeURIComponent(m.id)}/thumb`, {
+          method: "GET",
+          headers,
+        });
+        if (res && res.ok) {
+          const blob = await res.blob();
+          personalLoraThumbs = { ...personalLoraThumbs, [m.id]: URL.createObjectURL(blob) };
+        }
+      } catch (_) {}
+    }
+  }
+
+  async function refreshPersonalLoraSummary() {
+    if (isMobileClientApp) return;
+    try {
+      const res = await _ploraFetch("/personal-lora/status", {
+        method: "GET",
+        headers: buildAuthHeaders(),
+      });
+      if (res && res.ok) {
+        const d = await res.json();
+        personalLoraEnabled = Boolean(d && d.enabled);
+        personalLoraModels = Array.isArray(d && d.models) ? d.models : [];
+        personalLoraRunningJob = (Array.isArray(d && d.jobs) ? d.jobs : []).find((j) =>
+          j && ["queued", "staging", "provisioning_gpu", "training", "saving"].includes(j.status)
+        ) || null;
+        hydratePersonalLoraThumbs(personalLoraModels);
+      }
+    } catch (_) {}
+  }
   import defaultKreaPresets from "../lib/krea_presets.json";
 
   let civitaiAccounts = [];
@@ -8857,15 +8915,7 @@
       }).catch(() => {});
 
       if (!isMobileClientApp) {
-        fetchFn("/personal-lora/status", {
-          method: "GET",
-          headers: buildAuthHeaders()
-        }).then(async (res) => {
-          if (res && res.ok) {
-            const d = await res.json();
-            personalLoraEnabled = Boolean(d && d.enabled);
-          }
-        }).catch(() => {});
+        refreshPersonalLoraSummary();
 
         fetchFn("/ambassador/status", {
           method: "GET",
@@ -9295,6 +9345,71 @@
     {:else if activeTab === "personas"}
       <!-- PERSONAS VIEW -->
       <section class="personas-section" in:fade={{ duration: 150 }}>
+        {#if !isMobileClientApp && personalLoraEnabled}
+          <div class="plora-personas-banner">
+            <div class="plora-personas-top">
+              <div class="plora-personas-copy">
+                <div class="plora-personas-title-row">
+                  <span class="plora-personas-badge">🔒 Krea 2 LoRA</span>
+                  <h4>{$_("krea_plora_banner_title", {}, "Private LoRA & AI Muse Factory")}</h4>
+                  {#if personalLoraRunningJob}
+                    <button
+                      type="button"
+                      class="plora-personas-live-pill"
+                      on:click={() => openPersonalLora(personalLoraRunningJob.stage === "generating_dataset" ? "muse" : "train")}
+                    >
+                      <span class="plora-live-dot"></span>
+                      {personalLoraRunningJob.name} · {personalLoraRunningJob.percent || 5}%
+                    </button>
+                  {/if}
+                </div>
+                <p>{$_("krea_plora_banner_sub", {}, "Train your private likeness from 10 selfies or cast & train an original AI Muse LoRA from scratch — locked exclusively to your Direct DID.")}</p>
+              </div>
+              <div class="plora-personas-actions">
+                <button type="button" class="plora-pbtn primary" on:click={() => openPersonalLora("muse")}>
+                  🎭 {$_("krea_plora_btn_muse", {}, "Create AI Muse (LoRA)")}
+                </button>
+                <button type="button" class="plora-pbtn secondary" on:click={() => openPersonalLora("train")}>
+                  📸 {$_("krea_plora_btn_train", {}, "Train My LoRA")}
+                </button>
+                <button type="button" class="plora-pbtn ghost" on:click={() => openPersonalLora("vault")}>
+                  🔒 {$_("krea_plora_btn_vault", {}, "My LoRAs")}
+                  {#if personalLoraModels.length > 0}
+                    <span class="plora-pbtn-count">{personalLoraModels.length}</span>
+                  {/if}
+                </button>
+              </div>
+            </div>
+
+            {#if personalLoraModels.length > 0}
+              <div class="plora-personas-strip">
+                {#each personalLoraModels as pm (pm.id)}
+                  <div class="plora-mini-card">
+                    <div class="plora-mini-thumb">
+                      {#if personalLoraThumbs[pm.id]}
+                        <img src={personalLoraThumbs[pm.id]} alt={pm.name} />
+                      {:else}
+                        <span>🔒</span>
+                      {/if}
+                    </div>
+                    <div class="plora-mini-meta">
+                      <strong>🔒 {pm.name}</strong>
+                      <code>{pm.trigger}</code>
+                    </div>
+                    <button
+                      type="button"
+                      class="plora-mini-use"
+                      on:click={() => usePersonalLoraInStudio(pm)}
+                    >
+                      🎨 {$_("krea_plora_use_btn", {}, "Use")}
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
+
         <div class="section-toolbar">
           <div class="section-desc">
             <h3>{$_("krea_personas_title", {}, "Библиотека персон")}</h3>
@@ -14311,14 +14426,16 @@
       {omdKey}
       {isDarkTheme}
       defaultTab={personalLoraDefaultTab}
-      on:close={() => { showPersonalLoraModal = false; }}
-      on:updated={() => { checkKreaStatus(true); }}
+      on:close={() => { showPersonalLoraModal = false; refreshPersonalLoraSummary(); }}
+      on:updated={() => { checkKreaStatus(true); refreshPersonalLoraSummary(); }}
       on:select={(e) => {
         const pid = e.detail && e.detail.presetId;
         checkKreaStatus(true);
+        refreshPersonalLoraSummary();
         if (pid) {
           sliders = { ...sliders, archetypes: [pid], archetype: pid };
           saveLocalSliders(sliders);
+          activeTab = "gallery";
         }
         showPersonalLoraModal = false;
       }}
@@ -24539,5 +24656,206 @@
       width: 34px;
       height: 34px;
     }
+  }
+  /* Private LoRA & AI Muse Factory banner on Personas tab */
+  .plora-personas-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.16), rgba(236, 72, 153, 0.09));
+    border: 1px solid rgba(167, 139, 250, 0.28);
+  }
+  .krea-studio-root.light-theme .plora-personas-banner {
+    background: linear-gradient(135deg, #f5f0ff, #fdf2f8);
+    border-color: #d8c8f2;
+  }
+  .plora-personas-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .plora-personas-copy {
+    flex: 1;
+    min-width: 240px;
+  }
+  .plora-personas-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .plora-personas-title-row h4 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .plora-personas-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(124, 58, 237, 0.25);
+    color: #ddd6fe;
+  }
+  .krea-studio-root.light-theme .plora-personas-badge {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .plora-personas-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .krea-studio-root.light-theme .plora-personas-live-pill {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .plora-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+  }
+  .plora-personas-copy p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    opacity: 0.82;
+  }
+  .plora-personas-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .plora-pbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: 11px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: transform 0.12s ease, opacity 0.12s ease, background 0.14s ease;
+  }
+  .plora-pbtn:hover { transform: translateY(-1px); }
+  .plora-pbtn.primary {
+    background: linear-gradient(135deg, #7c3aed, #db2777);
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.3);
+  }
+  .plora-pbtn.secondary {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(167, 139, 250, 0.38);
+    color: #ede9fe;
+  }
+  .krea-studio-root.light-theme .plora-pbtn.secondary {
+    background: #ffffff;
+    border-color: #c4b5fd;
+    color: #4c1d95;
+  }
+  .plora-pbtn.ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(196, 184, 219, 0.22);
+    color: inherit;
+  }
+  .krea-studio-root.light-theme .plora-pbtn.ghost {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: #d8cee8;
+  }
+  .plora-pbtn-count {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(124, 58, 237, 0.35);
+    color: #ffffff;
+  }
+  .plora-personas-strip {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 10px;
+    border-top: 1px solid rgba(196, 184, 219, 0.16);
+  }
+  .krea-studio-root.light-theme .plora-personas-strip {
+    border-top-color: #e4d9f5;
+  }
+  .plora-mini-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 10px 6px 6px;
+    border-radius: 12px;
+    background: rgba(15, 12, 26, 0.45);
+    border: 1px solid rgba(196, 184, 219, 0.2);
+  }
+  .krea-studio-root.light-theme .plora-mini-card {
+    background: #ffffff;
+    border-color: #dfd5ef;
+  }
+  .plora-mini-thumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    overflow: hidden;
+    background: rgba(139, 92, 246, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .plora-mini-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .plora-mini-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .plora-mini-meta code {
+    font-size: 10.5px;
+    opacity: 0.72;
+  }
+  .plora-mini-use {
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: none;
+    background: rgba(124, 58, 237, 0.28);
+    color: #ede9fe;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .plora-mini-use:hover {
+    background: #7c3aed;
+    color: #ffffff;
+  }
+  .krea-studio-root.light-theme .plora-mini-use {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .krea-studio-root.light-theme .plora-mini-use:hover {
+    background: #7c3aed;
+    color: #ffffff;
   }
 </style>

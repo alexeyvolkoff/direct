@@ -2639,5 +2639,16 @@
   "plora_muse_train_started": "Пайплайн AI-музы запущен! Собираем All-Weather датасет и переходим к обучению LoRA.",
   "plora_muse_zoom": "Увеличить и рассмотреть лицо",
   "plora_muse_select_face": "Выбрать это лицо",
-  "plora_muse_selected_face": "Выбрано"
+  "plora_muse_selected_face": "Выбрано",
+  "krea_plora_banner_title": "Фабрика личных LoRA и AI-муз",
+  "krea_plora_banner_sub": "Обучите приватную LoRA себя по 10 фото или создайте оригинальную AI-музу с нуля — доступ строго по вашему Direct DID.",
+  "krea_plora_btn_muse": "Создать AI-музу (LoRA)",
+  "krea_plora_btn_train": "Обучить свою LoRA",
+  "krea_plora_btn_vault": "Мои LoRA",
+  "krea_plora_use_btn": "В студию",
+  "plora_eta_min": "~{min} мин осталось",
+  "plora_eta_lt_min": "< 1 мин осталось",
+  "plora_ds_preview_lbl": "Последний сгенерированный кадр",
+  "amb_plan_and_shoot_btn": "План и съёмка",
+  "amb_planned_ready_hint": "Готово черновиков: {count} — нажмите «Shoot Pack», чтобы отрендерить кадры в Krea 2."
 }

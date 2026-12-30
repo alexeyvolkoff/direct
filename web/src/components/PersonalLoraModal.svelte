@@ -14,6 +14,7 @@
   const dispatch = createEventDispatcher();
 
   let activeTab = defaultTab || "train";
+  let _wasOpen = false;
   let loadingStatus = false;
   let statusData = {
     enabled: false,
@@ -109,6 +110,8 @@
   let successMsg = "";
   let activeJob = null;
   let pollTimer = null;
+  let jobPreviewUrl = "";
+  let jobPreviewSeq = 0;
 
   // Vault / import state
   let showImportBox = false;
@@ -208,6 +211,7 @@
         );
         if (running) {
           activeJob = running;
+          hydrateJobDatasetPreview(running);
           startPollingJob(running.job_id);
         }
         hydrateThumbs(data.models || []);
@@ -217,6 +221,47 @@
     } finally {
       loadingStatus = false;
     }
+  }
+
+  function revokeJobPreviewUrl() {
+    if (jobPreviewUrl) {
+      try { URL.revokeObjectURL(jobPreviewUrl); } catch (_) {}
+      jobPreviewUrl = "";
+    }
+    jobPreviewSeq = 0;
+  }
+
+  function formatEta(etaSeconds) {
+    const s = Number(etaSeconds || 0);
+    if (!s || s <= 0) return "";
+    if (s < 60) return $_("plora_eta_lt_min", {}, "< 1 min left");
+    const m = Math.max(1, Math.round(s / 60));
+    return $_("plora_eta_min", { min: m }, `~${m} min left`);
+  }
+
+  async function hydrateJobDatasetPreview(job) {
+    if (!job || !job.job_id || job.stage !== "generating_dataset") {
+      if (jobPreviewUrl) revokeJobPreviewUrl();
+      return;
+    }
+    const seq = Number(job.dataset_preview_seq || 0);
+    if (seq <= 0 || seq === jobPreviewSeq) return;
+    try {
+      const fetchFn = getFetchFn();
+      const res = await fetchFn(`/personal-lora/jobs/${encodeURIComponent(job.job_id)}/preview?seq=${seq}`, {
+        method: "GET",
+        headers: buildHeaders(false),
+      });
+      if (res && res.ok) {
+        const blob = await res.blob();
+        const nextUrl = URL.createObjectURL(blob);
+        if (jobPreviewUrl) {
+          try { URL.revokeObjectURL(jobPreviewUrl); } catch (_) {}
+        }
+        jobPreviewUrl = nextUrl;
+        jobPreviewSeq = seq;
+      }
+    } catch (_) {}
   }
 
   function stopPolling() {
@@ -240,8 +285,10 @@
         const data = await res.json();
         if (data && data.job) {
           activeJob = data.job;
+          hydrateJobDatasetPreview(data.job);
           if (data.job.status === "ready") {
             stopPolling();
+            revokeJobPreviewUrl();
             successMsg = $_("plora_ready_msg", {}, "Your Personal LoRA is ready and bound exclusively to your DID!");
             await refreshStatus();
             dispatch("updated", { models: statusData.models });
@@ -728,14 +775,17 @@
     if (e.key === "Escape") close();
   }
 
-  $: if (open) {
+  $: if (open && !_wasOpen) {
+    _wasOpen = true;
+    activeTab = defaultTab || "train";
     errorMsg = "";
     successMsg = "";
     if (initialSelfieDataUrl && photos.length === 0) {
       photos = [{ id: "booth_seed", dataUrl: initialSelfieDataUrl, name: "booth_selfie.jpg" }];
     }
     refreshStatus();
-  } else {
+  } else if (!open && _wasOpen) {
+    _wasOpen = false;
     stopPolling();
     stopCastPolling();
   }
@@ -751,6 +801,7 @@
     stopCastPolling();
     revokeThumbUrls();
     revokeCastBlobUrls();
+    revokeJobPreviewUrl();
   });
 </script>
 
@@ -936,24 +987,37 @@
             <div class="plora-progress-card">
               <div class="plora-progress-top">
                 <strong>✨ {$_("plora_training_in_progress", {}, "Training")} · {activeJob.name}{activeJob.gpu_name ? ` (${activeJob.gpu_name})` : ""}</strong>
-                <span>{activeJob.percent || 10}%</span>
+                <span class="plora-progress-metrics">
+                  {#if activeJob.eta_seconds > 0}
+                    <span class="plora-eta-pill">⏱ {formatEta(activeJob.eta_seconds)}</span>
+                  {/if}
+                  <span>{activeJob.percent || 10}%</span>
+                </span>
               </div>
               <div class="plora-progress-bar">
                 <div class="plora-progress-fill" style="width: {Math.max(6, Math.min(100, activeJob.percent || 10))}%"></div>
               </div>
-              <p class="plora-progress-stage">
-                {#if activeJob.detail}
-                  {activeJob.detail}
-                {:else if activeJob.stage === "provisioning_gpu"}
-                  {$_("plora_stage_gpu", {}, "Provisioning ephemeral cloud GPU (auto-wiped after completion)…")}
-                {:else if activeJob.stage === "training"}
-                  {$_("plora_stage_training", {}, "Training All-Weather Krea 2 LoRA (~35 min). You can close this window — we'll notify you in the Bell inbox!")}
-                {:else if activeJob.stage === "saving"}
-                  {$_("plora_stage_saving", {}, "Encrypting & binding .safetensors to your private DID vault and wiping GPU…")}
-                {:else}
-                  {$_("plora_stage_staging", {}, "Stripping EXIF metadata and preparing clean training set…")}
+              <div class="plora-progress-body">
+                {#if jobPreviewUrl && activeJob.stage === "generating_dataset"}
+                  <div class="plora-ds-preview">
+                    <img src={jobPreviewUrl} alt={$_("plora_ds_preview_lbl", {}, "Latest generated frame")} />
+                    <span>{activeJob.dataset_preview_seq || 1}/{activeJob.dataset_total || 12}</span>
+                  </div>
                 {/if}
-              </p>
+                <p class="plora-progress-stage">
+                  {#if activeJob.detail}
+                    {activeJob.detail}
+                  {:else if activeJob.stage === "provisioning_gpu"}
+                    {$_("plora_stage_gpu", {}, "Provisioning ephemeral cloud GPU (auto-wiped after completion)…")}
+                  {:else if activeJob.stage === "training"}
+                    {$_("plora_stage_training", {}, "Training All-Weather Krea 2 LoRA (~35 min). You can close this window — we'll notify you in the Bell inbox!")}
+                  {:else if activeJob.stage === "saving"}
+                    {$_("plora_stage_saving", {}, "Encrypting & binding .safetensors to your private DID vault and wiping GPU…")}
+                  {:else}
+                    {$_("plora_stage_staging", {}, "Stripping EXIF metadata and preparing clean training set…")}
+                  {/if}
+                </p>
+              </div>
             </div>
           {:else}
             <div class="plora-form-grid">
@@ -1093,24 +1157,37 @@
             <div class="plora-progress-card">
               <div class="plora-progress-top">
                 <strong>🎭 {$_("plora_training_in_progress", {}, "Training")} · {activeJob.name}{activeJob.gpu_name ? ` (${activeJob.gpu_name})` : ""}</strong>
-                <span>{activeJob.percent || 5}%</span>
+                <span class="plora-progress-metrics">
+                  {#if activeJob.eta_seconds > 0}
+                    <span class="plora-eta-pill">⏱ {formatEta(activeJob.eta_seconds)}</span>
+                  {/if}
+                  <span>{activeJob.percent || 5}%</span>
+                </span>
               </div>
               <div class="plora-progress-bar">
                 <div class="plora-progress-fill" style="width: {Math.max(5, Math.min(100, activeJob.percent || 5))}%"></div>
               </div>
-              <p class="plora-progress-stage">
-                {#if activeJob.detail}
-                  {activeJob.detail}
-                {:else if activeJob.stage === "generating_dataset"}
-                  {$_("plora_muse_stage_ds", {}, "Generating diverse All-Weather dataset frames locked to your chosen face…")}
-                {:else if activeJob.stage === "provisioning_gpu"}
-                  {$_("plora_stage_gpu", {}, "Provisioning ephemeral cloud GPU (auto-wiped after completion)…")}
-                {:else if activeJob.stage === "training"}
-                  {$_("plora_stage_training", {}, "Training All-Weather Krea 2 LoRA (~30 min). You can close this window — we'll notify you in the Bell inbox!")}
-                {:else}
-                  {$_("plora_stage_saving", {}, "Encrypting & binding .safetensors to your private DID vault and wiping GPU…")}
+              <div class="plora-progress-body">
+                {#if jobPreviewUrl && activeJob.stage === "generating_dataset"}
+                  <div class="plora-ds-preview">
+                    <img src={jobPreviewUrl} alt={$_("plora_ds_preview_lbl", {}, "Latest generated frame")} />
+                    <span>{activeJob.dataset_preview_seq || 1}/{activeJob.dataset_total || 12}</span>
+                  </div>
                 {/if}
-              </p>
+                <p class="plora-progress-stage">
+                  {#if activeJob.detail}
+                    {activeJob.detail}
+                  {:else if activeJob.stage === "generating_dataset"}
+                    {$_("plora_muse_stage_ds", {}, "Generating diverse All-Weather dataset frames locked to your chosen face…")}
+                  {:else if activeJob.stage === "provisioning_gpu"}
+                    {$_("plora_stage_gpu", {}, "Provisioning ephemeral cloud GPU (auto-wiped after completion)…")}
+                  {:else if activeJob.stage === "training"}
+                    {$_("plora_stage_training", {}, "Training All-Weather Krea 2 LoRA (~30 min). You can close this window — we'll notify you in the Bell inbox!")}
+                  {:else}
+                    {$_("plora_stage_saving", {}, "Encrypting & binding .safetensors to your private DID vault and wiping GPU…")}
+                  {/if}
+                </p>
+              </div>
             </div>
           {:else}
             <div class="plora-muse-intro">
@@ -2043,8 +2120,65 @@
   .plora-progress-top {
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 8px;
     font-size: 13.5px;
     margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .plora-progress-metrics {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+  }
+  .plora-eta-pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(124, 58, 237, 0.24);
+    color: #ddd6fe;
+  }
+  .plora-backdrop.light-theme .plora-eta-pill {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .plora-progress-body {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .plora-ds-preview {
+    position: relative;
+    width: 62px;
+    height: 78px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    border: 1px solid rgba(167, 139, 250, 0.45);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  }
+  .plora-ds-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .plora-ds-preview span {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(10, 8, 18, 0.78);
+    color: #f3e8ff;
+  }
+  .plora-progress-body .plora-progress-stage {
+    margin: 0;
   }
   .plora-progress-bar {
     height: 8px;

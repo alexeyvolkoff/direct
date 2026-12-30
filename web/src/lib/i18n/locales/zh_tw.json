@@ -2633,5 +2633,16 @@
   "plora_muse_train_started": "AI 繆斯 LoRA 流程已啟動！生成圖集後將自動開始訓練。",
   "plora_muse_zoom": "放大檢視面孔",
   "plora_muse_select_face": "選擇這張面孔",
-  "plora_muse_selected_face": "已選擇"
+  "plora_muse_selected_face": "已選擇",
+  "krea_plora_banner_title": "專屬 LoRA 與 AI 繆斯工坊",
+  "krea_plora_banner_sub": "用 10 張自拍訓練個人專屬 LoRA，或從零打造原創 AI 繆斯 LoRA — 嚴格綁定您的 Direct DID。",
+  "krea_plora_btn_muse": "建立 AI 繆斯 (LoRA)",
+  "krea_plora_btn_train": "訓練我的 LoRA",
+  "krea_plora_btn_vault": "我的 LoRA",
+  "krea_plora_use_btn": "使用",
+  "plora_eta_min": "約剩 {min} 分鐘",
+  "plora_eta_lt_min": "剩餘不到 1 分鐘",
+  "plora_ds_preview_lbl": "最新生成圖幀",
+  "amb_plan_and_shoot_btn": "規劃並拍攝",
+  "amb_planned_ready_hint": "已產生 {count} 份企劃草稿 — 點擊「Shoot Pack」立即渲染 Krea 2 照片。"
 }

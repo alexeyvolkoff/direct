@@ -2633,5 +2633,16 @@
   "plora_muse_train_started": "KI-Muse-LoRA-Pipeline gestartet! Datensatz wird erstellt und danach automatisch trainiert.",
   "plora_muse_zoom": "Gesicht vergrößern",
   "plora_muse_select_face": "Dieses Gesicht wählen",
-  "plora_muse_selected_face": "Ausgewählt"
+  "plora_muse_selected_face": "Ausgewählt",
+  "krea_plora_banner_title": "Private LoRA & KI-Muse Factory",
+  "krea_plora_banner_sub": "Trainiere dein privates Modell aus 10 Selfies oder erschaffe eine originelle KI-Muse LoRA von Grund auf — exklusiv an deine Direct-DID gebunden.",
+  "krea_plora_btn_muse": "KI-Muse erstellen (LoRA)",
+  "krea_plora_btn_train": "Meine LoRA trainieren",
+  "krea_plora_btn_vault": "Meine LoRAs",
+  "krea_plora_use_btn": "Nutzen",
+  "plora_eta_min": "~{min} Min. übrig",
+  "plora_eta_lt_min": "< 1 Min. übrig",
+  "plora_ds_preview_lbl": "Zuletzt erzeugtes Bild",
+  "amb_plan_and_shoot_btn": "Planen & Shooten",
+  "amb_planned_ready_hint": "{count} Entwürfe bereit — klicke auf «Shoot Pack», um Krea-2-Fotos zu rendern."
 }

@@ -402,8 +402,8 @@
     }
   }
 
-  async function handlePlanCampaign() {
-    if (!selectedAmb) return;
+  async function handlePlanCampaign(silentToast = false) {
+    if (!selectedAmb) return false;
     planning = true;
     errorMsg = "";
     try {
@@ -417,11 +417,23 @@
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
       replaceAmbInState(data.ambassador);
       planTopic = "";
-      showToast($_("amb_planned_toast", { count: data.added || 3 }, `AI Art Director planned ${data.added || 3} campaign posts!`));
+      if (!silentToast) {
+        showToast($_("amb_planned_toast", { count: data.added || 3 }, `AI Art Director planned ${data.added || 3} campaign posts!`));
+      }
+      return true;
     } catch (err) {
       errorMsg = String((err && err.message) || err);
+      return false;
     } finally {
       planning = false;
+    }
+  }
+
+  async function handlePlanAndShoot() {
+    if (!selectedAmb || planning || shootingPack) return;
+    const ok = await handlePlanCampaign(true);
+    if (ok) {
+      await handleShootAllPlanned();
     }
   }
 
@@ -983,8 +995,11 @@
           <option value={3}>3 {$_("amb_posts_unit", {}, "posts")}</option>
           <option value={5}>5 {$_("amb_posts_unit", {}, "posts")}</option>
         </select>
-        <button type="button" class="amb-btn-primary" disabled={planning || shootingPack} on:click={handlePlanCampaign}>
-          {planning ? $_("amb_planning", {}, "Planning with AI Art Director…") : `✨ ${$_("amb_plan_btn", {}, "Plan Campaign")}`}
+        <button type="button" class="amb-btn-primary" disabled={planning || shootingPack} on:click={handlePlanAndShoot}>
+          {planning ? $_("amb_planning", {}, "Planning with AI Art Director…") : `⚡ ${$_("amb_plan_and_shoot_btn", {}, "Plan & Shoot")}`}
+        </button>
+        <button type="button" class="amb-btn-secondary" disabled={planning || shootingPack} on:click={() => handlePlanCampaign(false)}>
+          ✨ {$_("amb_plan_btn", {}, "Plan Only")}
         </button>
         {#if plannedDrafts.length > 0 || shootingPack}
           <button
@@ -1001,6 +1016,12 @@
           </button>
         {/if}
       </section>
+
+      {#if plannedDrafts.length > 0 && !shootingPack && !planning && !shootingDraftId}
+        <div class="amb-planned-hint">
+          <span>🎬 {$_("amb_planned_ready_hint", { count: plannedDrafts.length }, `${plannedDrafts.length} planned draft(s) ready — click "Shoot Pack" to render Krea 2 photos.`)}</span>
+        </div>
+      {/if}
 
       <!-- Campaign Queue Grid -->
       {#if !selectedAmb.drafts || selectedAmb.drafts.length === 0}
@@ -1634,6 +1655,19 @@
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
+  }
+  .amb-planned-hint {
+    padding: 9px 14px;
+    border-radius: 12px;
+    font-size: 12.5px;
+    background: rgba(124, 58, 237, 0.14);
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    color: #ede9fe;
+  }
+  .amb-root.light-theme .amb-planned-hint {
+    background: #f5f0ff;
+    border-color: #d8c8f2;
+    color: #4c1d95;
   }
   .amb-plan-input {
     flex: 1;

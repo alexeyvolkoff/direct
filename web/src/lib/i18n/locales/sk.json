@@ -2633,5 +2633,16 @@
   "plora_muse_train_started": "Pipeline AI múzy spustený! Tvoríme dataset a spúšťame tréning LoRA.",
   "plora_muse_zoom": "Zväčšiť tvár",
   "plora_muse_select_face": "Vybrať túto tvár",
-  "plora_muse_selected_face": "Vybraté"
+  "plora_muse_selected_face": "Vybraté",
+  "krea_plora_banner_title": "Továreň na súkromné LoRA a AI múzy",
+  "krea_plora_banner_sub": "Natrénuj svoju súkromnú LoRA z 10 selfie alebo vytvor originálnu AI múzu od nuly — viazanú na tvoje Direct DID.",
+  "krea_plora_btn_muse": "Vytvoriť AI múzu (LoRA)",
+  "krea_plora_btn_train": "Trénovať moju LoRA",
+  "krea_plora_btn_vault": "Moje LoRA",
+  "krea_plora_use_btn": "Použiť",
+  "plora_eta_min": "~{min} min zostáva",
+  "plora_eta_lt_min": "< 1 min zostáva",
+  "plora_ds_preview_lbl": "Posledný vygenerovaný záber",
+  "amb_plan_and_shoot_btn": "Naplánovať a nafotiť",
+  "amb_planned_ready_hint": "Pripravených návrhov: {count} — klikni na «Shoot Pack» pre vyrenderovanie Krea 2 fotiek."
 }

@@ -2633,5 +2633,16 @@
   "plora_muse_train_started": "Pipeline Musa IA avviata! Generazione dataset e addestramento automatico.",
   "plora_muse_zoom": "Ingrandisci volto",
   "plora_muse_select_face": "Scegli questo volto",
-  "plora_muse_selected_face": "Selezionato"
+  "plora_muse_selected_face": "Selezionato",
+  "krea_plora_banner_title": "Fabbrica LoRA private e Muse IA",
+  "krea_plora_banner_sub": "Addestra il tuo modello privato da 10 selfie o crea una Musa IA LoRA originale da zero — protetta dal tuo Direct DID.",
+  "krea_plora_btn_muse": "Crea Musa IA (LoRA)",
+  "krea_plora_btn_train": "Addestra la mia LoRA",
+  "krea_plora_btn_vault": "Le mie LoRA",
+  "krea_plora_use_btn": "Usa",
+  "plora_eta_min": "~{min} min rimasti",
+  "plora_eta_lt_min": "< 1 min rimasto",
+  "plora_ds_preview_lbl": "Ultimo scatto generato",
+  "amb_plan_and_shoot_btn": "Pianifica e scatta",
+  "amb_planned_ready_hint": "{count} bozze pronte — clicca «Shoot Pack» per renderizzare le foto Krea 2."
 }

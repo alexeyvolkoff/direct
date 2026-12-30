@@ -2639,5 +2639,16 @@
   "plora_muse_train_started": "AI Muse LoRA pipeline started! Building All-Weather dataset then training automatically.",
   "plora_muse_zoom": "Zoom & inspect face",
   "plora_muse_select_face": "Select This Face",
-  "plora_muse_selected_face": "Selected"
+  "plora_muse_selected_face": "Selected",
+  "krea_plora_banner_title": "Private LoRA & AI Muse Factory",
+  "krea_plora_banner_sub": "Train your private likeness from 10 selfies or cast & train an original AI Muse LoRA from scratch — locked exclusively to your Direct DID.",
+  "krea_plora_btn_muse": "Create AI Muse (LoRA)",
+  "krea_plora_btn_train": "Train My LoRA",
+  "krea_plora_btn_vault": "My LoRAs",
+  "krea_plora_use_btn": "Use",
+  "plora_eta_min": "~{min} min left",
+  "plora_eta_lt_min": "< 1 min left",
+  "plora_ds_preview_lbl": "Latest generated frame",
+  "amb_plan_and_shoot_btn": "Plan & Shoot",
+  "amb_planned_ready_hint": "{count} planned draft(s) ready — click \"Shoot Pack\" to render Krea 2 photos."
 }

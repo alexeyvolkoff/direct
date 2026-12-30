@@ -2633,5 +2633,16 @@
   "plora_muse_train_started": "תהליך AI Muse LoRA החל! בונה מערך תמונות וממשיך אוטומטית לאימון.",
   "plora_muse_zoom": "הגדל פנים",
   "plora_muse_select_face": "בחר פנים אלה",
-  "plora_muse_selected_face": "נבחר"
+  "plora_muse_selected_face": "נבחר",
+  "krea_plora_banner_title": "מפעל LoRA פרטי ומוזות AI",
+  "krea_plora_banner_sub": "אמן מודל פרטי מ-10 סלפי או צור מוזת AI מקורית מאפס — נעול בלעדית ל-Direct DID שלך.",
+  "krea_plora_btn_muse": "צור מוזה AI (LoRA)",
+  "krea_plora_btn_train": "אמן את ה-LoRA שלי",
+  "krea_plora_btn_vault": "ה-LoRAs שלי",
+  "krea_plora_use_btn": "השתמש",
+  "plora_eta_min": "כ-{min} דק' נותרו",
+  "plora_eta_lt_min": "פחות מדקה נותרה",
+  "plora_ds_preview_lbl": "פריים אחרון שנוצר",
+  "amb_plan_and_shoot_btn": "תכנן וצלם",
+  "amb_planned_ready_hint": "{count} טיוטות מוכנות — לחץ על «Shoot Pack» כדי לרנדר תמונות Krea 2."
 }

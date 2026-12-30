@@ -2633,5 +2633,16 @@
   "plora_muse_train_started": "Pipeline Muse IA lancé ! Génération du dataset puis entraînement automatique.",
   "plora_muse_zoom": "Agrandir le visage",
   "plora_muse_select_face": "Choisir ce visage",
-  "plora_muse_selected_face": "Sélectionné"
+  "plora_muse_selected_face": "Sélectionné",
+  "krea_plora_banner_title": "Fabrique de LoRA privés & Muses IA",
+  "krea_plora_banner_sub": "Entraînez votre ressemblance à partir de 10 selfies ou créez une Muse IA LoRA originale de zéro — liée à votre Direct DID.",
+  "krea_plora_btn_muse": "Créer une Muse IA (LoRA)",
+  "krea_plora_btn_train": "Entraîner mon LoRA",
+  "krea_plora_btn_vault": "Mes LoRAs",
+  "krea_plora_use_btn": "Utiliser",
+  "plora_eta_min": "~{min} min restantes",
+  "plora_eta_lt_min": "< 1 min restante",
+  "plora_ds_preview_lbl": "Dernière image générée",
+  "amb_plan_and_shoot_btn": "Planifier & Shooter",
+  "amb_planned_ready_hint": "{count} brouillon(s) prêt(s) — cliquez sur « Shoot Pack » pour lancer le rendu Krea 2."
 }
