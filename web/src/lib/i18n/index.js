@@ -153,9 +153,13 @@ export function translate(key, params = {}, fallback = "") {
 
   if (typeof text !== "string") return text;
 
-  // Parameter interpolation: {name} or {{name}} or %name%
+  // Parameter interpolation: {name} or {{name}} or %name% (supports both flat {k:v} and {values:{k:v}})
   if (params && typeof params === "object") {
-    for (const [k, v] of Object.entries(params)) {
+    const flatParams = (params.values && typeof params.values === "object")
+      ? { ...params.values, ...params }
+      : params;
+    for (const [k, v] of Object.entries(flatParams)) {
+      if (k === "values" && typeof v === "object") continue;
       text = text.replace(new RegExp(`\\{\\{?\\s*${k}\\s*\\}?\}`, "g"), String(v));
       text = text.replace(new RegExp(`%${k}%`, "g"), String(v));
     }
@@ -180,7 +184,11 @@ export const _ = derived(locale, $locale => {
     }
     if (typeof text !== "string") return text;
     if (params && typeof params === "object") {
-      for (const [k, v] of Object.entries(params)) {
+      const flatParams = (params.values && typeof params.values === "object")
+        ? { ...params.values, ...params }
+        : params;
+      for (const [k, v] of Object.entries(flatParams)) {
+        if (k === "values" && typeof v === "object") continue;
         text = text.replace(new RegExp(`\\{\\{?\\s*${k}\\s*\\}?\}`, "g"), String(v));
         text = text.replace(new RegExp(`%${k}%`, "g"), String(v));
       }

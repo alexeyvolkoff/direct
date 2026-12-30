@@ -417,7 +417,7 @@
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
       replaceAmbInState(data.ambassador);
       planTopic = "";
-      showToast($_("amb_planned_toast", { values: { count: data.added || 3 } }, `AI Art Director planned ${data.added || 3} campaign posts!`));
+      showToast($_("amb_planned_toast", { count: data.added || 3 }, `AI Art Director planned ${data.added || 3} campaign posts!`));
     } catch (err) {
       errorMsg = String((err && err.message) || err);
     } finally {
@@ -994,9 +994,9 @@
             on:click={() => { if (shootingPack) { shootingPack = false; } else { handleShootAllPlanned(); } }}
           >
             {#if shootingPack}
-              ⏹ {$_("amb_shooting_pack", { values: { done: shootPackProgress.done, total: shootPackProgress.total } }, `Shooting ${shootPackProgress.done}/${shootPackProgress.total}…`)}
+              ⏹ {$_("amb_shooting_pack", { done: shootPackProgress.done, total: shootPackProgress.total }, `Shooting ${shootPackProgress.done}/${shootPackProgress.total}…`)}
             {:else}
-              🎬 {$_("amb_shoot_pack", { values: { count: plannedDrafts.length } }, `Shoot Pack (${plannedDrafts.length})`)}
+              🎬 {$_("amb_shoot_pack", { count: plannedDrafts.length }, `Shoot Pack (${plannedDrafts.length})`)}
             {/if}
           </button>
         {/if}

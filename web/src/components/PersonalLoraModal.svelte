@@ -356,7 +356,7 @@
     successMsg = "";
     const minP = statusData.min_photos || 8;
     if (photos.length < minP) {
-      errorMsg = $_("plora_need_more_photos", { values: { min: minP } }, `Please add at least ${minP} clear selfies (recommended: 10).`);
+      errorMsg = $_("plora_need_more_photos", { min: minP }, `Please add at least ${minP} clear selfies (recommended: 10).`);
       return;
     }
     if (!consentConfirmed) {
@@ -1020,7 +1020,7 @@
                 </button>
                 {#if statusData.credits > 0}
                   <span class="plora-credit-note">
-                    {$_("plora_credits_avail", { values: { count: statusData.credits } }, `${statusData.credits} training credit ready`)}
+                    {$_("plora_credits_avail", { count: statusData.credits }, `${statusData.credits} training credit ready`)}
                   </span>
                 {/if}
               {:else if statusData.configured}
@@ -1033,7 +1033,7 @@
                   {#if startingCheckout}
                     {$_("plora_opening_checkout", {}, "Opening checkout…")}
                   {:else}
-                    ✨ {$_("plora_unlock_btn", { values: { price: `$${statusData.price_usd || 19}` } }, `Unlock Personal LoRA — $${statusData.price_usd || 19} (One-Time)`)}
+                    ✨ {$_("plora_unlock_btn", { price: `$${statusData.price_usd || 19}` }, `Unlock Personal LoRA — $${statusData.price_usd || 19} (One-Time)`)}
                   {/if}
                 </button>
                 <span class="plora-credit-note">
@@ -1152,7 +1152,7 @@
                   on:click={() => handleStartCast(Boolean(castSession))}
                 >
                   {#if castingBusy}
-                    ⏳ {$_("plora_muse_casting_progress", { values: { done: castSession?.completed || 0, total: castSession?.total || 4 } }, `Casting ${castSession?.completed || 0}/${castSession?.total || 4}…`)}
+                    ⏳ {$_("plora_muse_casting_progress", { done: castSession?.completed || 0, total: castSession?.total || 4 }, `Casting ${castSession?.completed || 0}/${castSession?.total || 4}…`)}
                   {:else if castSession && castSession.candidates && castSession.candidates.length > 0}
                     🎲 {$_("plora_muse_recast_btn", {}, "Cast 4 New Faces")}
                   {:else}
@@ -1161,7 +1161,7 @@
                 </button>
               {:else if statusData.configured}
                 <button type="button" class="plora-btn-primary" disabled={startingCheckout} on:click={handleStartCheckout}>
-                  ✨ {$_("plora_unlock_btn", { values: { price: `$${statusData.price_usd || 19}` } }, `Unlock Personal LoRA — $${statusData.price_usd || 19} (One-Time)`)}
+                  ✨ {$_("plora_unlock_btn", { price: `$${statusData.price_usd || 19}` }, `Unlock Personal LoRA — $${statusData.price_usd || 19} (One-Time)`)}
                 </button>
               {:else}
                 <div class="plora-soon-box">
@@ -1194,11 +1194,13 @@
                 {#each Array(castSession.total || 4) as _, idx}
                   {@const cand = (castSession.candidates || []).find((c) => c.index === idx)}
                   {@const blobUrl = cand ? castBlobUrls[`${castSession.cast_id}:${cand.index}`] : ""}
+                  {@const isRenderingNow = castingBusy && !cand && idx === (castSession.completed || 0)}
                   <button
                     type="button"
                     class="plora-cast-card"
                     class:selected={cand && selectedCandidateIdx === cand.index}
                     class:loading={!cand || !blobUrl}
+                    class:rendering-now={isRenderingNow}
                     disabled={!cand}
                     on:click={() => { if (cand) selectedCandidateIdx = cand.index; }}
                   >
@@ -1209,9 +1211,14 @@
                         <span class="plora-cast-check">✓</span>
                       {/if}
                     {:else}
-                      <div class="plora-cast-skeleton">
-                        <span>{castingBusy ? "✨" : "…"}</span>
-                        <small>#{idx + 1}</small>
+                      <div class="plora-cast-skeleton" class:is-active={isRenderingNow}>
+                        {#if isRenderingNow}
+                          <span class="plora-cast-spinner" aria-hidden="true"></span>
+                          <small>#{idx + 1} · Krea 2</small>
+                        {:else}
+                          <span class="plora-cast-pulse-dot" aria-hidden="true"></span>
+                          <small>#{idx + 1}</small>
+                        {/if}
                       </div>
                     {/if}
                   </button>
@@ -1229,7 +1236,7 @@
                     {#if startingMuseTrain}
                       {$_("plora_starting", {}, "Starting training…")}
                     {:else}
-                      🚀 {$_("plora_muse_train_btn", { values: { count: museDatasetSize } }, `Generate ${museDatasetSize} All-Weather Frames & Train LoRA`)}
+                      🚀 {$_("plora_muse_train_btn", { count: museDatasetSize }, `Generate ${museDatasetSize} All-Weather Frames & Train LoRA`)}
                     {/if}
                   </button>
                   <span class="plora-credit-note">
@@ -2198,15 +2205,77 @@
     justify-content: center;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   }
+  .plora-cast-card.loading {
+    cursor: default;
+  }
+  .plora-cast-card.rendering-now {
+    border-color: rgba(168, 85, 247, 0.72);
+    box-shadow: 0 0 18px rgba(168, 85, 247, 0.24);
+  }
   .plora-cast-skeleton {
+    position: relative;
     width: 100%;
     height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    font-size: 18px;
-    opacity: 0.65;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(233, 213, 255, 0.78);
+    overflow: hidden;
+    background: linear-gradient(
+      110deg,
+      rgba(139, 92, 246, 0.06) 25%,
+      rgba(192, 132, 252, 0.18) 50%,
+      rgba(139, 92, 246, 0.06) 75%
+    );
+    background-size: 240% 100%;
+    animation: ploraCastShimmer 1.8s ease-in-out infinite;
+  }
+  .plora-backdrop.light-theme .plora-cast-skeleton {
+    color: #5b21b6;
+    background: linear-gradient(
+      110deg,
+      #f3eefc 25%,
+      #e6dafc 50%,
+      #f3eefc 75%
+    );
+    background-size: 240% 100%;
+  }
+  .plora-cast-skeleton.is-active {
+    background-size: 200% 100%;
+    animation: ploraCastShimmer 1.25s ease-in-out infinite;
+  }
+  .plora-cast-spinner {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 2.5px solid rgba(168, 85, 247, 0.28);
+    border-top-color: #c084fc;
+    animation: ploraCastSpin 0.85s linear infinite;
+  }
+  .plora-backdrop.light-theme .plora-cast-spinner {
+    border-color: rgba(124, 58, 237, 0.2);
+    border-top-color: #7c3aed;
+  }
+  .plora-cast-pulse-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(167, 139, 250, 0.55);
+    animation: ploraCastPulse 1.6s ease-in-out infinite;
+  }
+  @keyframes ploraCastShimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+  @keyframes ploraCastSpin {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes ploraCastPulse {
+    0%, 100% { transform: scale(0.85); opacity: 0.45; }
+    50% { transform: scale(1.25); opacity: 0.95; }
   }
 </style>
