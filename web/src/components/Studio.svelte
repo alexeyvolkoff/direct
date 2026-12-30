@@ -8873,7 +8873,12 @@
         }).then(async (res) => {
           if (res && res.ok) {
             const d = await res.json();
-            brandAmbassadorEnabled = Boolean(d && d.enabled);
+            brandAmbassadorEnabled = Boolean(
+              d && d.enabled && (d.is_owner || (d.entitlement && d.entitlement.active))
+            );
+            if (!brandAmbassadorEnabled && activeTab === "ambassador") {
+              activeTab = "gallery";
+            }
           }
         }).catch(() => {});
       }

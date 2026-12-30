@@ -7860,7 +7860,7 @@ async def generate_krea2_image(
                 lora_id=arch_id,
                 name=str(auth_pl.get("name") or "Personal LoRA"),
                 trigger=pl_trigger,
-                description="Private Personal LoRA",
+                description=f"Private Personal LoRA ({auth_pl.get('subject_class') or 'person'})",
             )
             logging.info(f"[Krea2] Applying Authorized Personal LoRA: {auth_pl['id']} (weight={a_weight})")
             continue
