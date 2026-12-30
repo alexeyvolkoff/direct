@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "צור {count} תמונות All-Weather ואמן LoRA",
   "plora_muse_train_hint": "יוצר צילומים בתאורה וזוויות מגוונות (~4 דק') ומאמן על Colab או Modal L40S.",
   "plora_muse_stage_ds": "יוצר מערך תמונות All-Weather נעול לפנים שנבחרו…",
-  "plora_muse_train_started": "תהליך AI Muse LoRA החל! בונה מערך תמונות וממשיך אוטומטית לאימון."
+  "plora_muse_train_started": "תהליך AI Muse LoRA החל! בונה מערך תמונות וממשיך אוטומטית לאימון.",
+  "plora_muse_zoom": "הגדל פנים",
+  "plora_muse_select_face": "בחר פנים אלה",
+  "plora_muse_selected_face": "נבחר"
 }

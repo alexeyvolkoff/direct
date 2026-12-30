@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "{count} All-Weather foto's maken & LoRA trainen",
   "plora_muse_train_hint": "Maakt automatisch diverse licht-/hoekopnamen (~4 min) en traint op Colab of Modal L40S.",
   "plora_muse_stage_ds": "All-Weather dataset genereren voor het gekozen gezicht…",
-  "plora_muse_train_started": "AI-muze LoRA-pijplijn gestart! Dataset wordt gebouwd en automatisch getraind."
+  "plora_muse_train_started": "AI-muze LoRA-pijplijn gestart! Dataset wordt gebouwd en automatisch getraind.",
+  "plora_muse_zoom": "Gezicht vergroten",
+  "plora_muse_select_face": "Kies dit gezicht",
+  "plora_muse_selected_face": "Geselecteerd"
 }

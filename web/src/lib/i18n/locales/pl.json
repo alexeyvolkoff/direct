@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Wygeneruj {count} kadrów All-Weather i trenuj LoRA",
   "plora_muse_train_hint": "Tworzy ujęcia w różnym świetle (~4 min), a potem trenuje na Colab lub Modal L40S.",
   "plora_muse_stage_ds": "Generowanie zestawu All-Weather dla wybranej twarzy…",
-  "plora_muse_train_started": "Proces Muzy AI uruchomiony! Budujemy dataset i uruchamiamy trening LoRA."
+  "plora_muse_train_started": "Proces Muzy AI uruchomiony! Budujemy dataset i uruchamiamy trening LoRA.",
+  "plora_muse_zoom": "Powiększ twarz",
+  "plora_muse_select_face": "Wybierz tę twarz",
+  "plora_muse_selected_face": "Wybrano"
 }

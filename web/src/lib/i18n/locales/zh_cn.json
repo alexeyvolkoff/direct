@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "生成 {count} 张全天候图集并训练 LoRA",
   "plora_muse_train_hint": "自动生成多光影/多角度图集（约 4 分钟），随后在 Colab 或 Modal L40S 上训练。",
   "plora_muse_stage_ds": "正在为选定面孔生成全天候训练图集…",
-  "plora_muse_train_started": "AI 缪斯 LoRA 流程已启动！生成图集后将自动开始训练。"
+  "plora_muse_train_started": "AI 缪斯 LoRA 流程已启动！生成图集后将自动开始训练。",
+  "plora_muse_zoom": "放大查看面孔",
+  "plora_muse_select_face": "选择这张面孔",
+  "plora_muse_selected_face": "已选择"
 }

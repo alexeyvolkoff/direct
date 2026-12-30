@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Ustvari {count} All-Weather slik in natreniraj LoRA",
   "plora_muse_train_hint": "Samodejno ustvari kadre v različni svetlobi (~4 min) in natrenira na Colab ali Modal L40S.",
   "plora_muse_stage_ds": "Ustvarjanje raznolikega All-Weather nabora za izbrani obraz…",
-  "plora_muse_train_started": "Cevovod AI muze zagnan! Ustvarjamo nabor in nadaljujemo s treningom LoRA."
+  "plora_muse_train_started": "Cevovod AI muze zagnan! Ustvarjamo nabor in nadaljujemo s treningom LoRA.",
+  "plora_muse_zoom": "Povečaj obraz",
+  "plora_muse_select_face": "Izberi ta obraz",
+  "plora_muse_selected_face": "Izbrano"
 }

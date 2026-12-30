@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "{count} All-Weather Kare Üret ve LoRA Eğit",
   "plora_muse_train_hint": "Farklı ışık ve açılarda kareler üretir (~4 dk) ve Colab veya Modal L40S üzerinde eğitir.",
   "plora_muse_stage_ds": "Seçilen yüze kilitli All-Weather veri seti üretiliyor…",
-  "plora_muse_train_started": "AI Muse LoRA süreci başladı! Veri seti hazırlanıp otomatik eğitilecek."
+  "plora_muse_train_started": "AI Muse LoRA süreci başladı! Veri seti hazırlanıp otomatik eğitilecek.",
+  "plora_muse_zoom": "Yüzü yakınlaştır",
+  "plora_muse_select_face": "Bu Yüzü Seç",
+  "plora_muse_selected_face": "Seçildi"
 }

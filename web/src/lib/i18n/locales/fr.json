@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Générer {count} vues All-Weather et entraîner le LoRA",
   "plora_muse_train_hint": "Crée des prises variées (~4 min) puis entraîne sur votre worker Colab ou Modal L40S.",
   "plora_muse_stage_ds": "Génération du jeu de données All-Weather pour le visage choisi…",
-  "plora_muse_train_started": "Pipeline Muse IA lancé ! Génération du dataset puis entraînement automatique."
+  "plora_muse_train_started": "Pipeline Muse IA lancé ! Génération du dataset puis entraînement automatique.",
+  "plora_muse_zoom": "Agrandir le visage",
+  "plora_muse_select_face": "Choisir ce visage",
+  "plora_muse_selected_face": "Sélectionné"
 }

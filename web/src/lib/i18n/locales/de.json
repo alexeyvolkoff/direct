@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "{count} All-Weather-Bilder erzeugen & LoRA trainieren",
   "plora_muse_train_hint": "Erstellt automatisch verschiedene Licht-/Winkel-Aufnahmen (~4 Min.) und trainiert auf Colab oder Modal L40S.",
   "plora_muse_stage_ds": "Erzeuge vielfältigen All-Weather-Datensatz für das gewählte Gesicht…",
-  "plora_muse_train_started": "KI-Muse-LoRA-Pipeline gestartet! Datensatz wird erstellt und danach automatisch trainiert."
+  "plora_muse_train_started": "KI-Muse-LoRA-Pipeline gestartet! Datensatz wird erstellt und danach automatisch trainiert.",
+  "plora_muse_zoom": "Gesicht vergrößern",
+  "plora_muse_select_face": "Dieses Gesicht wählen",
+  "plora_muse_selected_face": "Ausgewählt"
 }

@@ -100,6 +100,7 @@
   let castPollTimer = null;
   let castBlobUrls = {};
   let selectedCandidateIdx = -1;
+  let previewCandidateIdx = -1;
   let startingMuseTrain = false;
 
   let submittingJob = false;
@@ -690,14 +691,41 @@
     }
   }
 
+  function openCastPreview(idx) {
+    previewCandidateIdx = idx;
+  }
+
+  function stepCastPreview(delta) {
+    if (!castSession || !Array.isArray(castSession.candidates) || castSession.candidates.length === 0) return;
+    const sorted = [...castSession.candidates].sort((a, b) => a.index - b.index);
+    const pos = sorted.findIndex((c) => c.index === previewCandidateIdx);
+    const nextPos = pos < 0 ? 0 : (pos + delta + sorted.length) % sorted.length;
+    previewCandidateIdx = sorted[nextPos].index;
+  }
+
   function close() {
+    previewCandidateIdx = -1;
     stopPolling();
     stopCastPolling();
     dispatch("close");
   }
 
   function handleKeydown(e) {
-    if (open && e.key === "Escape") close();
+    if (!open) return;
+    if (previewCandidateIdx >= 0) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        previewCandidateIdx = -1;
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepCastPreview(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepCastPreview(1);
+      }
+      return;
+    }
+    if (e.key === "Escape") close();
   }
 
   $: if (open) {
@@ -1191,21 +1219,31 @@
 
             {#if castSession}
               <div class="plora-cast-grid">
-                {#each Array(castSession.total || 4) as _, idx}
+                {#each Array(castSession.total || 4) as _slot, idx}
                   {@const cand = (castSession.candidates || []).find((c) => c.index === idx)}
                   {@const blobUrl = cand ? castBlobUrls[`${castSession.cast_id}:${cand.index}`] : ""}
                   {@const isRenderingNow = castingBusy && !cand && idx === (castSession.completed || 0)}
-                  <button
-                    type="button"
+                  <!-- svelte-ignore a11y-click-events-have-key-events -->
+                  <!-- svelte-ignore a11y-no-static-element-interactions -->
+                  <div
                     class="plora-cast-card"
                     class:selected={cand && selectedCandidateIdx === cand.index}
                     class:loading={!cand || !blobUrl}
                     class:rendering-now={isRenderingNow}
-                    disabled={!cand}
                     on:click={() => { if (cand) selectedCandidateIdx = cand.index; }}
+                    on:dblclick={() => { if (cand && blobUrl) openCastPreview(cand.index); }}
                   >
                     {#if blobUrl}
                       <img src={blobUrl} alt={`Candidate #${idx + 1}`} />
+                      <button
+                        type="button"
+                        class="plora-cast-zoom"
+                        title={$_("plora_muse_zoom", {}, "Zoom & inspect face")}
+                        aria-label={$_("plora_muse_zoom", {}, "Zoom & inspect face")}
+                        on:click|stopPropagation={() => openCastPreview(cand.index)}
+                      >
+                        🔍
+                      </button>
                       <span class="plora-cast-seed">#{idx + 1} · {cand.seed}</span>
                       {#if selectedCandidateIdx === cand.index}
                         <span class="plora-cast-check">✓</span>
@@ -1221,7 +1259,7 @@
                         {/if}
                       </div>
                     {/if}
-                  </button>
+                  </div>
                 {/each}
               </div>
 
@@ -1372,6 +1410,55 @@
         {/if}
       </div>
     </div>
+
+    {#if previewCandidateIdx >= 0 && castSession}
+      {@const prevCand = (castSession.candidates || []).find((c) => c.index === previewCandidateIdx)}
+      {@const prevUrl = prevCand ? castBlobUrls[`${castSession.cast_id}:${prevCand.index}`] : ""}
+      {#if prevCand && prevUrl}
+        <!-- svelte-ignore a11y-click-events-have-key-events -->
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <div
+          class="plora-lightbox"
+          transition:fade={{ duration: 120 }}
+          on:click|stopPropagation={() => { previewCandidateIdx = -1; }}
+        >
+          <div class="plora-lightbox-inner" on:click|stopPropagation>
+            <div class="plora-lightbox-top">
+              <span class="plora-lightbox-title">#{prevCand.index + 1} · Seed {prevCand.seed}</span>
+              <div class="plora-lightbox-actions">
+                <button
+                  type="button"
+                  class="plora-btn-primary small"
+                  on:click={() => { selectedCandidateIdx = prevCand.index; previewCandidateIdx = -1; }}
+                >
+                  {#if selectedCandidateIdx === prevCand.index}
+                    ✓ {$_("plora_muse_selected_face", {}, "Selected")}
+                  {:else}
+                    ✓ {$_("plora_muse_select_face", {}, "Select This Face")}
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="plora-close"
+                  aria-label={$_("close", {}, "Close")}
+                  on:click={() => { previewCandidateIdx = -1; }}
+                >✕</button>
+              </div>
+            </div>
+
+            <div class="plora-lightbox-stage">
+              {#if (castSession.candidates || []).length > 1}
+                <button type="button" class="plora-lightbox-nav prev" on:click={() => stepCastPreview(-1)} aria-label="Previous">‹</button>
+              {/if}
+              <img src={prevUrl} alt={`Candidate #${prevCand.index + 1}`} />
+              {#if (castSession.candidates || []).length > 1}
+                <button type="button" class="plora-lightbox-nav next" on:click={() => stepCastPreview(1)} aria-label="Next">›</button>
+              {/if}
+            </div>
+          </div>
+        </div>
+      {/if}
+    {/if}
   </div>
 {/if}
 
@@ -2163,10 +2250,116 @@
     background: #f5f2fb;
     border-color: #dfd5ef;
   }
-  .plora-cast-card:hover:not(:disabled) {
+  .plora-cast-card:hover:not(.loading) {
     transform: translateY(-2px);
     border-color: rgba(167, 139, 250, 0.65);
   }
+  .plora-cast-zoom {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(12, 10, 22, 0.72);
+    color: #ffffff;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    transition: transform 0.14s ease, background 0.14s ease;
+    padding: 0;
+  }
+  .plora-cast-zoom:hover {
+    transform: scale(1.1);
+    background: rgba(124, 58, 237, 0.9);
+  }
+  .plora-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(8, 7, 15, 0.86);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .plora-lightbox-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: min(92vw, 760px);
+    max-height: 92vh;
+    padding: 14px;
+    border-radius: 18px;
+    background: #171422;
+    border: 1px solid rgba(196, 184, 219, 0.24);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  }
+  .plora-backdrop.light-theme .plora-lightbox-inner {
+    background: #ffffff;
+    border-color: #dfd5ef;
+    color: #1f1633;
+  }
+  .plora-lightbox-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .plora-lightbox-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    opacity: 0.9;
+  }
+  .plora-lightbox-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .plora-lightbox-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .plora-lightbox-stage img {
+    display: block;
+    max-width: 100%;
+    max-height: 76vh;
+    width: auto;
+    height: auto;
+    border-radius: 12px;
+    object-fit: contain;
+  }
+  .plora-lightbox-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(12, 10, 22, 0.72);
+    color: #ffffff;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+    transition: background 0.14s ease, transform 0.14s ease;
+  }
+  .plora-lightbox-nav:hover {
+    background: rgba(124, 58, 237, 0.9);
+  }
+  .plora-lightbox-nav.prev { left: 10px; }
+  .plora-lightbox-nav.next { right: 10px; }
   .plora-cast-card.selected {
     border-color: #a855f7;
     box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.3);

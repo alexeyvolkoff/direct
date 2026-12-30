@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Genera {count} scatti All-Weather e addestra LoRA",
   "plora_muse_train_hint": "Genera scatti con luci e angolazioni diverse (~4 min), poi addestra su Colab o Modal L40S.",
   "plora_muse_stage_ds": "Generazione del dataset All-Weather per il volto scelto…",
-  "plora_muse_train_started": "Pipeline Musa IA avviata! Generazione dataset e addestramento automatico."
+  "plora_muse_train_started": "Pipeline Musa IA avviata! Generazione dataset e addestramento automatico.",
+  "plora_muse_zoom": "Ingrandisci volto",
+  "plora_muse_select_face": "Scegli questo volto",
+  "plora_muse_selected_face": "Selezionato"
 }

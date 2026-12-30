@@ -2636,5 +2636,8 @@
   "plora_muse_train_btn": "Generate {count} All-Weather Frames & Train LoRA",
   "plora_muse_train_hint": "Auto-builds varied lighting/angle shots (~4 min) then trains on your Colab worker or Modal L40S.",
   "plora_muse_stage_ds": "Generating diverse All-Weather dataset frames locked to your chosen face…",
-  "plora_muse_train_started": "AI Muse LoRA pipeline started! Building All-Weather dataset then training automatically."
+  "plora_muse_train_started": "AI Muse LoRA pipeline started! Building All-Weather dataset then training automatically.",
+  "plora_muse_zoom": "Zoom & inspect face",
+  "plora_muse_select_face": "Select This Face",
+  "plora_muse_selected_face": "Selected"
 }

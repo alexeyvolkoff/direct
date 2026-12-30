@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Gerar {count} fotos All-Weather e treinar LoRA",
   "plora_muse_train_hint": "Gera fotos em várias luzes/ângulos (~4 min) e treina no seu Colab ou Modal L40S.",
   "plora_muse_stage_ds": "Gerando dataset All-Weather travado no rosto escolhido…",
-  "plora_muse_train_started": "Pipeline de Musa IA iniciado! Criando dataset e treinando automaticamente."
+  "plora_muse_train_started": "Pipeline de Musa IA iniciado! Criando dataset e treinando automaticamente.",
+  "plora_muse_zoom": "Ampliar rosto",
+  "plora_muse_select_face": "Escolher este rosto",
+  "plora_muse_selected_face": "Selecionado"
 }

@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Generiraj {count} All-Weather kadrova i treniraj LoRA",
   "plora_muse_train_hint": "Automatski generira kadrove u raznom svjetlu (~4 min) pa trenira na Colab ili Modal L40S.",
   "plora_muse_stage_ds": "Generiranje All-Weather skupa slika za odabrano lice…",
-  "plora_muse_train_started": "Pokrenut AI Muse LoRA proces! Stvaramo dataset i krećemo s treningom."
+  "plora_muse_train_started": "Pokrenut AI Muse LoRA proces! Stvaramo dataset i krećemo s treningom.",
+  "plora_muse_zoom": "Uvećaj lice",
+  "plora_muse_select_face": "Odaberi ovo lice",
+  "plora_muse_selected_face": "Odabrano"
 }

@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "تولید {count} تصویر All-Weather و آموزش LoRA",
   "plora_muse_train_hint": "تصاویر متنوع نوری می‌سازد (~۴ دقیقه) و روی Colab یا Modal L40S آموزش می‌دهد.",
   "plora_muse_stage_ds": "در حال ساخت دیتاست All-Weather برای چهره انتخاب‌شده…",
-  "plora_muse_train_started": "فرایند ساخت LoRA آغاز شد! دیتاست ساخته و آموزش خودکار اجرا می‌شود."
+  "plora_muse_train_started": "فرایند ساخت LoRA آغاز شد! دیتاست ساخته و آموزش خودکار اجرا می‌شود.",
+  "plora_muse_zoom": "بزرگ‌نمایی چهره",
+  "plora_muse_select_face": "انتخاب این چهره",
+  "plora_muse_selected_face": "انتخاب‌شده"
 }

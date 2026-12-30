@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Vygenerovať {count} All-Weather záberov a trénovať LoRA",
   "plora_muse_train_hint": "Vygeneruje zábery v rôznom svetle (~4 min) a natrénuje na Colab alebo Modal L40S.",
   "plora_muse_stage_ds": "Generovanie All-Weather datasetu pre vybranú tvár…",
-  "plora_muse_train_started": "Pipeline AI múzy spustený! Tvoríme dataset a spúšťame tréning LoRA."
+  "plora_muse_train_started": "Pipeline AI múzy spustený! Tvoríme dataset a spúšťame tréning LoRA.",
+  "plora_muse_zoom": "Zväčšiť tvár",
+  "plora_muse_select_face": "Vybrať túto tvár",
+  "plora_muse_selected_face": "Vybraté"
 }

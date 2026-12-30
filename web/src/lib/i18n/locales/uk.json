@@ -2630,5 +2630,8 @@
   "plora_muse_train_btn": "Згенерувати {count} All-Weather кадрів і навчити LoRA",
   "plora_muse_train_hint": "Автоматично створить кадри в різному освітленні (~4 хв) і навчить на Colab або Modal L40S.",
   "plora_muse_stage_ds": "Генерація різнопланового All-Weather датасету для обраного обличчя…",
-  "plora_muse_train_started": "Конвеєр AI-музи запущено! Генеруємо датасет і переходимо до навчання LoRA."
+  "plora_muse_train_started": "Конвеєр AI-музи запущено! Генеруємо датасет і переходимо до навчання LoRA.",
+  "plora_muse_zoom": "Збільшити й роздивитися обличчя",
+  "plora_muse_select_face": "Обрати це обличчя",
+  "plora_muse_selected_face": "Обрано"
 }
