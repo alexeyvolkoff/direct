@@ -366,7 +366,9 @@
         const peerOnline = Boolean(d && (d.local || d.status === "connected" || d.status === "online" || d.online || d.drive?.isConnected));
         if (peerOnline) {
           const seg = (d.prefix ? d.prefix.replace(/^\/+/, "") : "") || d.linkId || d.name || parts[0];
-          const p2pUrl = `/p2p/${seg}${encodeURI("/" + parts.slice(1).join("/"))}?resize=true&width=${size}&height=${size}`;
+          const isVideoDoc = /\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv|3gp|ogv|ts|mpg|mpeg)$/i.test(cleanDoc);
+          const thumbQuery = isVideoDoc ? `cover=${size}` : `resize=true&width=${size}&height=${size}`;
+          const p2pUrl = `/p2p/${seg}${encodeURI("/" + parts.slice(1).join("/"))}?${thumbQuery}`;
           try {
             res = await fetch(p2pUrl);
           } catch (_) {}

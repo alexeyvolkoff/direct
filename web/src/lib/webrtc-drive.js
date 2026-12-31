@@ -2026,9 +2026,16 @@ function setupP2PFetchListener() {
                     });
                 } else {
                     const isDownloadReq = /(?:^|&)download=(?:true|1)(?:&|$)/i.test(query || "");
-                    const rpcQuery = isDownloadReq
+                    let rpcQuery = isDownloadReq
                         ? (query || "").split("&").filter((p) => p && !/^download=(?:true|1)$/i.test(p)).join("&")
                         : query;
+                    const isVideoFile = /\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv|3gp|ogv|ts|mpg|mpeg)$/i.test(path || "");
+                    const isThumbReq = Boolean(rpcQuery && /(?:^|&)(?:resize=|cover=|poster\b|preview\b|thumbnail=)/i.test(rpcQuery));
+                    // Never send ?resize=true on a video file — C++ node streams the full multi-GB raw video!
+                    if (isVideoFile && /(?:^|&)resize=true/i.test(rpcQuery || "")) {
+                        const sm = (rpcQuery || "").match(/(?:width|size)=(\d+)/i);
+                        rpcQuery = `cover=${sm ? sm[1] : 480}`;
+                    }
                     let blob;
                     if (isLocal) {
                         if (typeof drive.getFileContent === "function") {
@@ -2043,6 +2050,13 @@ function setupP2PFetchListener() {
                         openRes = await drive.sendRPC('Open', { path, query: rpcQuery });
                         if (openRes.status !== 'ok') throw new Error('File not found or access denied: ' + (openRes.error || ''));
                         totalSize = openRes.result.size;
+                        const openedMime = String(openRes.result.mimeType || '').toLowerCase();
+                        // Guard against thumbnail requests accidentally streaming raw multi-hundred-MB videos into RAM
+                        if (isThumbReq && (openedMime.startsWith('video/') || totalSize > 15 * 1024 * 1024)) {
+                            try { if (openRes.handleId) drive.sendRPC('Close', { handleId: openRes.handleId }).catch(() => {}); } catch (_) {}
+                            port.postMessage({ status: 415, headers: { 'Content-Type': 'text/plain' }, blob: new Blob(['Thumbnail not available for video']) });
+                            return;
+                        }
                         mimeType = openRes.result.mimeType || 'application/octet-stream';
                         blob = await drive.getFileContent(path, totalSize, null, 0, rpcQuery, null, openRes?.handleId);
                     }
