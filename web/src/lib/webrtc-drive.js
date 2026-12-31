@@ -2025,31 +2025,40 @@ function setupP2PFetchListener() {
                         blob: chunkBlob
                     });
                 } else {
+                    const isDownloadReq = /(?:^|&)download=(?:true|1)(?:&|$)/i.test(query || "");
+                    const rpcQuery = isDownloadReq
+                        ? (query || "").split("&").filter((p) => p && !/^download=(?:true|1)$/i.test(p)).join("&")
+                        : query;
                     let blob;
                     if (isLocal) {
                         if (typeof drive.getFileContent === "function") {
-                            blob = await drive.getFileContent(path, 0, null, 0, query);
+                            blob = await drive.getFileContent(path, 0, null, 0, rpcQuery);
                         } else {
-                            const meta = await drive.open(path, query);
+                            const meta = await drive.open(path, rpcQuery);
                             if (!meta || meta.isDir) throw new Error('Path not found: ' + path);
-                            const { bytes } = await drive.readRange(path, 0, 0, query);
+                            const { bytes } = await drive.readRange(path, 0, 0, rpcQuery);
                             blob = new Blob([bytes], { type: meta.mimeType || mimeType });
                         }
                     } else {
-                        openRes = await drive.sendRPC('Open', { path, query });
+                        openRes = await drive.sendRPC('Open', { path, query: rpcQuery });
                         if (openRes.status !== 'ok') throw new Error('File not found or access denied: ' + (openRes.error || ''));
                         totalSize = openRes.result.size;
                         mimeType = openRes.result.mimeType || 'application/octet-stream';
-                        blob = await drive.getFileContent(path, totalSize, null, 0, query, null, openRes?.handleId);
+                        blob = await drive.getFileContent(path, totalSize, null, 0, rpcQuery, null, openRes?.handleId);
                     }
                     if (blob && blob.type) mimeType = blob.type;
                     console.log("[Window] Fetched blob size:", blob ? blob.size : 0, "mime:", mimeType);
+                    const resHeaders = {
+                        'Content-Type': mimeType,
+                        'Content-Length': (blob ? blob.size : totalSize).toString()
+                    };
+                    if (isDownloadReq) {
+                        const rawName = (path.split('/').pop() || 'download').replace(/["\\\r\n]/g, '_');
+                        resHeaders['Content-Disposition'] = `attachment; filename="${rawName}"; filename*=UTF-8''${encodeURIComponent(path.split('/').pop() || 'download')}`;
+                    }
                     port.postMessage({
                         status: 200,
-                        headers: {
-                            'Content-Type': mimeType,
-                            'Content-Length': (blob ? blob.size : totalSize).toString()
-                        },
+                        headers: resHeaders,
                         blob: blob
                     });
                 }

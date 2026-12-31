@@ -591,16 +591,153 @@
     return vs.downscaleImages ? baseUrl + `?resize=true&width=360&height=360` : baseUrl;
   }
 
+  let downloading = false;
+  let downloadProgress = 0;
+  let downloadError = "";
+
+  function getItemCleanPath(item) {
+    if (!shareData || !shareData.path) return "";
+    const devId = shareData.linkId || targetLinkId || "";
+    const devPrefix = devId ? (devId.startsWith("/") ? devId : "/" + devId) : "";
+    const basePath = shareData.path.startsWith("/") ? shareData.path : "/" + shareData.path;
+
+    let fullPath = basePath;
+    if (item && item !== shareData) {
+      const sub = item.subPath || (currentSubPath ? (currentSubPath + "/" + item.name) : ("/" + item.name));
+      fullPath = (basePath.endsWith("/") ? basePath.slice(0, -1) : basePath) + (sub.startsWith("/") ? sub : "/" + sub);
+    }
+
+    let urlPath = fullPath;
+    if (devPrefix && (urlPath === devPrefix || urlPath.startsWith(devPrefix + "/"))) {
+      urlPath = urlPath.slice(devPrefix.length);
+    }
+    return urlPath.startsWith("/") ? urlPath : "/" + urlPath;
+  }
+
+  async function performP2pDownload(item) {
+    if (downloading) return;
+    const target = item || activeItem || shareData;
+    if (!target) return;
+
+    const fileName = target.name || shareData?.name || "download";
+    const expectedSize = Number(target.size || (target === activeItem ? shareData?.size : 0) || 0);
+    const devId = shareData?.linkId || targetLinkId || "";
+    const cleanPath = getItemCleanPath(target);
+    const baseUrl = getItemP2pUrl(target);
+
+    downloading = true;
+    downloadProgress = 0;
+    downloadError = "";
+
+    try {
+      let blob = null;
+      let drive = (typeof window !== "undefined" && window.__omdGetDrive) ? window.__omdGetDrive(devId) : null;
+      if (!drive && typeof window !== "undefined" && window.currentP2PDrive) {
+        drive = window.currentP2PDrive;
+      }
+
+      if (drive && typeof drive.getFileContent === "function") {
+        // Wait briefly if drive is still completing WebRTC handshake
+        let waitTries = 0;
+        while (!drive.isConnected && waitTries < 30) {
+          if (typeof drive.connect === "function" && !drive._isConnecting) {
+            drive.connect().catch(() => {});
+          }
+          await new Promise((r) => setTimeout(r, 150));
+          waitTries++;
+        }
+        if (drive.isConnected) {
+          let totalSize = expectedSize;
+          let mimeType = target.mimeType || shareData?.mimeType || "application/octet-stream";
+          let handleId = null;
+          if (typeof drive.sendRPC === "function") {
+            const openRes = await drive.sendRPC("Open", { path: cleanPath, query: "" });
+            if (openRes && openRes.status === "ok" && openRes.result) {
+              if (openRes.result.size) totalSize = openRes.result.size;
+              if (openRes.result.mimeType) mimeType = openRes.result.mimeType;
+              handleId = openRes.handleId || null;
+            }
+          }
+          const rawBlob = await drive.getFileContent(
+            cleanPath,
+            totalSize,
+            (loaded, total) => {
+              const denom = total || totalSize || expectedSize;
+              if (denom > 0) {
+                downloadProgress = Math.min(99, Math.round((loaded / denom) * 100));
+              }
+            },
+            0,
+            "",
+            null,
+            handleId
+          );
+          if (rawBlob && rawBlob.size > 0) {
+            blob = rawBlob.type ? rawBlob : new Blob([rawBlob], { type: mimeType });
+          }
+        }
+      }
+
+      // Fallback to fetch(baseUrl) if direct P2P drive wasn't available
+      if (!blob && baseUrl) {
+        const res = await fetch(baseUrl, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const contentLen = Number(res.headers.get("content-length") || expectedSize || 0);
+        if (res.body && typeof res.body.getReader === "function") {
+          const reader = res.body.getReader();
+          const parts = [];
+          let received = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.byteLength) {
+              parts.push(value);
+              received += value.byteLength;
+              if (contentLen > 0) {
+                downloadProgress = Math.min(99, Math.round((received / contentLen) * 100));
+              }
+            }
+          }
+          const mime = res.headers.get("content-type") || target.mimeType || "application/octet-stream";
+          blob = new Blob(parts, { type: mime });
+        } else {
+          blob = await res.blob();
+        }
+      }
+
+      if (!blob || blob.size === 0) {
+        throw new Error("Empty file response");
+      }
+
+      downloadProgress = 100;
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = fileName;
+      a.rel = "noopener";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => {
+        try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+      }, 60000);
+    } catch (err) {
+      console.error("[SingleView] Download failed:", err);
+      downloadError = (err && err.message) ? err.message : "Download failed";
+      setTimeout(() => {
+        if (downloadError) downloadError = "";
+      }, 6000);
+    } finally {
+      downloading = false;
+      setTimeout(() => {
+        if (!downloading) downloadProgress = 0;
+      }, 1200);
+    }
+  }
+
   function downloadItem(item) {
-    const baseUrl = getItemP2pUrl(item);
-    if (!baseUrl) return;
-    const downloadUrl = baseUrl + (baseUrl.includes("?") ? "&" : "?") + "download=true";
-    const a = document.createElement("a");
-    a.href = downloadUrl;
-    a.download = item.name || "download";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    performP2pDownload(item);
   }
 
   function openImageGallery(file) {
@@ -912,12 +1049,7 @@
   }
 
   function handleDownload() {
-    const downloadLink = document.createElement("a");
-    downloadLink.href = p2pUrl + (p2pUrl.includes("?") ? "&" : "?") + "download=true";
-    downloadLink.download = (activeItem && activeItem.name) || shareData?.name || "download";
-    document.body.appendChild(downloadLink);
-    downloadLink.click();
-    document.body.removeChild(downloadLink);
+    performP2pDownload(activeItem || shareData);
   }
 </script>
 
@@ -954,13 +1086,22 @@
         <span>{copied ? $_("copied", {}, "Copied!") : $_("share_link", {}, "Share Link")}</span>
       </button>
       {#if !shareData?.isDir || previewingFile}
-        <button class="nav-btn primary" on:click={handleDownload}>
+        <button class="nav-btn primary" disabled={downloading} on:click={handleDownload}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>{$_("download", {}, "Download")} ({formatBytes(activeItem?.size || shareData?.size)})</span>
+          {#if downloading}
+            <span>{downloadProgress > 0 ? `${downloadProgress}%` : "..."}</span>
+          {:else}
+            <span>{$_("download", {}, "Download")} ({formatBytes(activeItem?.size || shareData?.size)})</span>
+          {/if}
         </button>
       {/if}
     </div>
   </header>
+  {#if downloadError}
+    <div style="padding:8px 16px;background:rgba(239,68,68,0.14);color:#fca5a5;font-size:13px;text-align:center;border-bottom:1px solid rgba(239,68,68,0.28);">
+      {downloadError}
+    </div>
+  {/if}
 
   <!-- Main Content Viewer -->
   <main class="singleview-main" class:is-comic-main={Boolean(shareData?.isDir && !previewingFile && hasSharedStoryComic)}>
