@@ -10398,12 +10398,11 @@ async def _generate_video_via_local_strataring_bf16(
     }
     ring_input_ref = ["2_shift", 0]
     accel_preset = str(SETTINGS.get("H3_ACCELERATOR_PRESET") or "Balanced").strip()
-    # On 12 GB GPUs, 8s+ HD clips (e.g. 768x1024x192f, ~18k+ tokens) push `RefKVCache`'s
-    # replay_attn (`x_dyn` + `x_full` + `comfy_kitchen.int8_linear` 1.85 GiB cat peak) over 11.5 GiB VRAM.
-    # Auto-bypass MiniMaxH3Accelerator above the safe 5s-HD pixel-frame budget so StrataRing's
-    # long-context activation savers have full VRAM headroom and long clips never OOM.
+    # With StrataRing v0.1.10+ chunked QKV/out_proj + 8192-row MLP savers, 8s HD (768x1024x192f)
+    # stays comfortably under 12 GB VRAM even with MiniMaxH3Accelerator RefKVCache active;
+    # keep the guard for 10s-15s ultra-long HD clips (> 200 frames at 768x1024).
     _pixel_frame_budget = int(width) * int(height) * int(total_frames)
-    _accel_vram_safe = _pixel_frame_budget <= (768 * 1024 * 140)
+    _accel_vram_safe = _pixel_frame_budget <= (768 * 1024 * 200)
     if assets.get("has_accelerator") and accel_preset.lower() not in ("off", "none", "false", "0") and _accel_vram_safe:
         if accel_preset not in ("Balanced", "Max Speed", "Reference Cache Only"):
             accel_preset = "Balanced"
@@ -18040,7 +18039,7 @@ async def krea_director_rewrite_prompt(
             "presence_penalty": 0.10 if is_video_h3 else 0.25,
             "frequency_penalty": 0.05 if is_video_h3 else 0.14,
             "repeat_penalty": 1.08 if is_video_h3 else 1.13,
-            "num_predict": 1000 if is_video_h3 else 750,
+            "num_predict": 2048 if is_video_h3 else 1536,
         },
     }
 

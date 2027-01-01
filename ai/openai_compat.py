@@ -874,65 +874,93 @@ async def openai_chat_request(
     url = f"{base}/v1/chat/completions"
     req_hdrs = _auth_headers(api_key, headers)
 
+    budget_bumped = False
+    dropped_schema = False
+    max_tokens_override: int | None = None
+
     for include_re in (True, False):
-        oai_payload = ollama_to_openai_payload(
-            {**payload, "stream": False},
-            resolved_model=resolved_model,
-            include_reasoning_effort=include_re,
-        )
-        timeout = aiohttp.ClientTimeout(total=timeout_s, connect=30)
-        try:
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.post(url, headers=req_hdrs, json=oai_payload) as resp:
-                    if resp.status == 400 and include_re and "reasoning_effort" in oai_payload:
-                        err_txt = await resp.text()
-                        if "reasoning_effort" in err_txt.lower() or "unknown" in err_txt.lower():
-                            logger.warning(f"[OpenAI/Strata] Server rejected reasoning_effort, retrying without it")
-                            continue
-                        logger.error(f"[OpenAI/Strata] HTTP 400 from {url}: {err_txt[:300]}")
-                        return None
-                    if resp.status == 503:
-                        err_txt = await resp.text()
-                        logger.warning(f"[OpenAI/Strata] HTTP 503 (GPU busy/loading) from {url}: {err_txt[:240]}")
-                        return {
-                            "error": f"GPU busy (HTTP 503): {err_txt[:220]}",
-                            "status_code": 503,
-                            "gpu_busy": True,
-                            "done": True,
+        while True:
+            oai_payload = ollama_to_openai_payload(
+                {**payload, "stream": False},
+                resolved_model=resolved_model,
+                include_reasoning_effort=include_re,
+            )
+            if max_tokens_override is not None:
+                oai_payload["max_tokens"] = max_tokens_override
+            if dropped_schema:
+                oai_payload.pop("response_format", None)
+            timeout = aiohttp.ClientTimeout(total=timeout_s, connect=30)
+            try:
+                async with aiohttp.ClientSession(timeout=timeout) as session:
+                    async with session.post(url, headers=req_hdrs, json=oai_payload) as resp:
+                        if resp.status == 400 and include_re and "reasoning_effort" in oai_payload:
+                            err_txt = await resp.text()
+                            if "reasoning_effort" in err_txt.lower() or "unknown" in err_txt.lower():
+                                logger.warning(f"[OpenAI/Strata] Server rejected reasoning_effort, retrying without it")
+                                break
+                            logger.error(f"[OpenAI/Strata] HTTP 400 from {url}: {err_txt[:300]}")
+                            return None
+                        if resp.status == 502 and "response_format" in oai_payload:
+                            err_txt = await resp.text()
+                            if "structured_output_failed" in err_txt.lower():
+                                if not budget_bumped:
+                                    cur_max = int(oai_payload.get("max_tokens") or 1024)
+                                    max_tokens_override = min(4096, max(2560, cur_max * 2))
+                                    budget_bumped = True
+                                    logger.warning(
+                                        f"[OpenAI/Strata] structured_output_failed (max_tokens={cur_max}); retrying with max_tokens={max_tokens_override}"
+                                    )
+                                    continue
+                                if not dropped_schema:
+                                    dropped_schema = True
+                                    logger.warning(
+                                        "[OpenAI/Strata] structured_output_failed after budget bump; retrying without response_format"
+                                    )
+                                    continue
+                            logger.error(f"[OpenAI/Strata] HTTP 502 from {url}: {err_txt[:300]}")
+                            return None
+                        if resp.status == 503:
+                            err_txt = await resp.text()
+                            logger.warning(f"[OpenAI/Strata] HTTP 503 (GPU busy/loading) from {url}: {err_txt[:240]}")
+                            return {
+                                "error": f"GPU busy (HTTP 503): {err_txt[:220]}",
+                                "status_code": 503,
+                                "gpu_busy": True,
+                                "done": True,
+                            }
+                        if resp.status != 200:
+                            err_txt = await resp.text()
+                            logger.error(f"[OpenAI/Strata] HTTP {resp.status} from {url}: {err_txt[:300]}")
+                            return None
+                        data = await resp.json()
+                        choices = data.get("choices") if isinstance(data, dict) else None
+                        if not choices or not isinstance(choices, list):
+                            return None
+                        msg = (choices[0] or {}).get("message") or {}
+                        res_msg: dict[str, Any] = {
+                            "role": msg.get("role") or "assistant",
+                            "content": msg.get("content") or "",
                         }
-                    if resp.status != 200:
-                        err_txt = await resp.text()
-                        logger.error(f"[OpenAI/Strata] HTTP {resp.status} from {url}: {err_txt[:300]}")
-                        return None
-                    data = await resp.json()
-                    choices = data.get("choices") if isinstance(data, dict) else None
-                    if not choices or not isinstance(choices, list):
-                        return None
-                    msg = (choices[0] or {}).get("message") or {}
-                    res_msg: dict[str, Any] = {
-                        "role": msg.get("role") or "assistant",
-                        "content": msg.get("content") or "",
-                    }
-                    reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
-                    if reasoning:
-                        res_msg["thinking"] = reasoning
-                    if msg.get("tool_calls"):
-                        norm_tcs = _normalize_oai_tool_calls(msg["tool_calls"])
-                        if norm_tcs:
-                            res_msg["tool_calls"] = norm_tcs
-                    usage = data.get("usage") if isinstance(data, dict) else {}
-                    return {
-                        "message": res_msg,
-                        "done": True,
-                        "done_reason": (choices[0] or {}).get("finish_reason") or "stop",
-                        "eval_count": int((usage or {}).get("completion_tokens") or 0),
-                    }
-        except aiohttp.ServerTimeoutError as exc:
-            logger.error(f"[OpenAI/Strata] Request timeout after {timeout_s}s: {exc}")
-            return None
-        except Exception as exc:
-            logger.error(f"[OpenAI/Strata] Request error ({url}): {exc}")
-            return None
+                        reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
+                        if reasoning:
+                            res_msg["thinking"] = reasoning
+                        if msg.get("tool_calls"):
+                            norm_tcs = _normalize_oai_tool_calls(msg["tool_calls"])
+                            if norm_tcs:
+                                res_msg["tool_calls"] = norm_tcs
+                        usage = data.get("usage") if isinstance(data, dict) else {}
+                        return {
+                            "message": res_msg,
+                            "done": True,
+                            "done_reason": (choices[0] or {}).get("finish_reason") or "stop",
+                            "eval_count": int((usage or {}).get("completion_tokens") or 0),
+                        }
+            except aiohttp.ServerTimeoutError as exc:
+                logger.error(f"[OpenAI/Strata] Request timeout after {timeout_s}s: {exc}")
+                return None
+            except Exception as exc:
+                logger.error(f"[OpenAI/Strata] Request error ({url}): {exc}")
+                return None
     return None
 
 
