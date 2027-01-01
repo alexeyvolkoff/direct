@@ -303,7 +303,7 @@ function rewriteLocationHeader(locationVal, linkId, slug, port, currentRealPath)
     }
 }
 
-function injectAppProxyBootstrap(htmlText, linkId, slug, realPathWithQuery) {
+function injectAppProxyBootstrap(htmlText, linkId, slug, realPathWithQuery, extraBootstrapJs = '') {
     const safeLinkId = JSON.stringify(String(linkId));
     const safeSlug = JSON.stringify(String(slug));
     const safeRealPath = JSON.stringify(String(realPathWithQuery || '/'));
@@ -312,6 +312,7 @@ function injectAppProxyBootstrap(htmlText, linkId, slug, realPathWithQuery) {
 
     const snippet = `<script data-omd-app-proxy="1">(function(){` +
         `var L=${safeLinkId},S=${safeSlug},P=${safePrefix},R=${safeRealPath};` +
+        (extraBootstrapJs || '') +
         `function reg(){try{if(navigator.serviceWorker&&navigator.serviceWorker.controller){` +
         `navigator.serviceWorker.controller.postMessage({type:"REGISTER_APP_CLIENT",linkId:L,appSlug:S});` +
         `}}catch(e){}}` +
@@ -820,8 +821,54 @@ export async function executeProxiedFetch(reqData, opts = {}) {
     }
 
     if (contentType.includes('text/html')) {
-        const htmlText = bodyStream ? await new Response(bodyStream).text() : await resp.text();
-        const injected = injectAppProxyBootstrap(htmlText, linkId, appSlug, realPath);
+        let htmlText = bodyStream ? await new Response(bodyStream).text() : await resp.text();
+        let extraBootstrapJs = '';
+
+        // Auto-authenticate Antigravity CLI Hub (owner-only): exchange #t=<bootstrapToken>
+        // via POST /auth over the P2P tunnel and inject the live sessionToken directly into
+        // window.__APP_CONFIG__.csrfToken + localStorage so Connect-RPC works immediately
+        // (even on bookmarks, reloads, or after hub restarts).
+        if (app.slug === 'antigravity') {
+            try {
+                const extractBootstrap = (a) => {
+                    const m = /[#&]t=([0-9a-fA-F_-]+)/.exec(String(a?.entryPath || ''));
+                    return m ? m[1] : '';
+                };
+                const exchangeBootstrap = async (bt) => {
+                    if (!bt) return '';
+                    const authRes = await drive.fetch('/auth', {
+                        method: 'POST',
+                        headers: [
+                            ['Host', `127.0.0.1:${app.port}`],
+                            ['Origin', localOrigin],
+                            ['Content-Type', 'application/json']
+                        ],
+                        body: JSON.stringify({ bootstrapToken: bt })
+                    });
+                    if (!authRes || !authRes.ok) return '';
+                    const authJson = await authRes.json();
+                    return authJson && authJson.sessionToken ? String(authJson.sessionToken) : '';
+                };
+
+                let bootTok = extractBootstrap(app);
+                let sessionTok = await exchangeBootstrap(bootTok);
+                if (!sessionTok) {
+                    await discoverNodeApps(linkId, { force: true });
+                    app = getProxiedApp(linkId, appSlug) || app;
+                    bootTok = extractBootstrap(app);
+                    sessionTok = await exchangeBootstrap(bootTok);
+                }
+                if (sessionTok) {
+                    const safeTok = JSON.stringify(sessionTok);
+                    htmlText = htmlText.replace(/"csrfToken"\s*:\s*"[^"]*"/, () => `"csrfToken":${safeTok}`);
+                    extraBootstrapJs = `try{localStorage.setItem("agy_session_csrf_token",${safeTok});}catch(_){}`;
+                }
+            } catch (agyAuthErr) {
+                console.warn('[AppProxy] Antigravity hub auto-auth warning:', agyAuthErr?.message || agyAuthErr);
+            }
+        }
+
+        const injected = injectAppProxyBootstrap(htmlText, linkId, appSlug, realPath, extraBootstrapJs);
         const encoded = new TextEncoder().encode(injected);
         return {
             status: resp.status,
