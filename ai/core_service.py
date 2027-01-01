@@ -18059,15 +18059,19 @@ async def krea_director_rewrite_prompt(
             "presence_penalty": 0.0 if is_video_h3 else 0.10,
             "frequency_penalty": 0.0 if is_video_h3 else 0.05,
             "repeat_penalty": 1.02 if is_video_h3 else 1.05,
-            "num_predict": 2048 if is_video_h3 else 1536,
+            "num_predict": 1150 if is_video_h3 else 900,
         },
     }
 
-    # Fast-path: use our fine-tuned Qwen3-8B `direct-director` model in Ollama when installed
-    # for text-only Krea 2 / H3 Pro / MiniMax-H3 requests; keep Gemma 4 26B Vision when images are attached!
+    # Fast-path: use our fine-tuned Qwen3-8B `direct-director` model in Ollama when installed:
+    # - Always for text-only requests
+    # - Also for surgical edits of an ALREADY-POPULATED prompt even when a reference image stays attached
+    #   (the scene/wardrobe is already grounded in `current_prompt`, avoiding Gemma 4 Vision abliteration loops & 60s timeouts!).
+    # Keep Gemma 4 26B Vision for brand-new prompts (`not current_prompt`) with attached reference image(s).
     raw = ""
     used_specialized_director = False
-    if not vision_b64_list and not is_horde_only_mode(ctx) and not is_anima and not is_sdxl:
+    _can_use_spec = (not vision_b64_list or bool(current_prompt)) and not is_horde_only_mode(ctx) and not is_anima and not is_sdxl
+    if _can_use_spec:
         spec_model = await _resolve_specialized_director_model()
         if spec_model:
             spec_engine = "minimax_h3" if is_video_h3 else ("h3_image" if is_image_h3 else "krea2")
@@ -18087,8 +18091,9 @@ async def krea_director_rewrite_prompt(
                     raw = spec_raw
                     model = spec_model
                     used_specialized_director = True
-                    logging.info(f"[Director:Qwen3] Served prompt via specialized {spec_model} (engine={spec_engine}, mode={eff_art_mode})")
+                    logging.info(f"[Director:Qwen3] Served prompt via specialized {spec_model} (engine={spec_engine}, mode={eff_art_mode}, edit={bool(current_prompt)})")
 
+    _structured_failed = False
     if not used_specialized_director:
         data = await llm_or_horde_request(ctx, payload)
         # Graceful fallback if the configured model does not support multimodal image input
@@ -18099,21 +18104,24 @@ async def krea_director_rewrite_prompt(
                 user_message.pop("images", None)
                 data = await llm_or_horde_request(ctx, payload)
         if data and isinstance(data, dict):
-            if data.get("error"):
+            if data.get("structured_output_failed"):
+                _structured_failed = True
+            elif data.get("error"):
                 raise RuntimeError(f"Режиссёр (LLM) вернул ошибку: {data.get('error')}")
-            raw = (data.get("message", {}) or {}).get("content", "") or data.get("content", "")
+            else:
+                raw = (data.get("message", {}) or {}).get("content", "") or data.get("content", "")
     raw = (raw or "").strip()
-    if not raw:
+    if not raw and not _structured_failed:
         raise RuntimeError("Режиссёр (LLM) вернул пустой ответ — попробуйте повторить запрос.")
 
-    new_prompt, reply = _parse_director_rewrite_output(raw, current_prompt, is_ru)
+    new_prompt, reply = _parse_director_rewrite_output(raw, current_prompt, is_ru) if raw else (current_prompt, "")
 
-    # Guard against phrase/n-gram/symbol repetition spirals or malformed JSON leaking into the prompt:
+    # Guard against phrase/n-gram/symbol repetition spirals, structured_output_failed, or malformed JSON leaks:
     # automatically recover cleanly via fine-tuned `direct-director` (when installed) or clean zero-penalty retry.
-    _is_rep = _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt)
-    _is_leak = _detect_prompt_json_leak(new_prompt)
+    _is_rep = _structured_failed or _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt)
+    _is_leak = bool(raw) and _detect_prompt_json_leak(new_prompt)
     if _is_rep or _is_leak:
-        _reason = "repetition_loop" if _is_rep else "json_leak"
+        _reason = "structured_output_failed" if _structured_failed else ("repetition_loop" if _is_rep else "json_leak")
         logging.warning(
             f"[Director] Invalid LLM output ({_reason}, model={model}, images={len(vision_b64_list)}, raw_preview={raw[:180]!r}) — retrying cleanly..."
         )
