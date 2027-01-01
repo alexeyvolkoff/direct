@@ -20,6 +20,7 @@
     canonicalizePlaceKey,
     filterAndCanonicalizePhotoTags,
     extractCardLandmarkAndEvent,
+    buildTimelineDayGroups,
   } from "../lib/media-albums.js";
   import DeviceIndexModal from "./DeviceIndexModal.svelte";
   import VideoViewer from "./VideoViewer.svelte";
@@ -1140,79 +1141,12 @@
 
   $: visibleMediaSlice = filteredMedia.slice(0, renderLimit);
 
-  // Group visible timeline items by Day (with dominant place in header)
-  $: timelineGroups = (() => {
-    const groups = [];
-    const locLocale = $locale || undefined;
-    let cur = null;
-
-    for (const m of visibleMediaSlice) {
-      let dayKey = "undated";
-      let monthKey = "undated";
-      let dayLabel = $_("media_undated", {}, "Undated");
-      let monthShort = "•";
-
-      if (m.takenMs > 0) {
-        const dt = new Date(m.takenMs);
-        const y = dt.getFullYear();
-        const mo = String(dt.getMonth() + 1).padStart(2, "0");
-        const d = String(dt.getDate()).padStart(2, "0");
-        dayKey = `${y}-${mo}-${d}`;
-        monthKey = `${y}-${mo}`;
-        dayLabel = dt.toLocaleDateString(locLocale, {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-          weekday: "short",
-        });
-        monthShort = dt.toLocaleDateString(locLocale, { month: "short", year: "2-digit" });
-      }
-
-      if (!cur || cur.dayKey !== dayKey) {
-        cur = {
-          dayKey,
-          monthKey,
-          monthShort,
-          dayLabel,
-          placesCount: new Map(),
-          modelsCount: new Map(),
-          topPlace: "",
-          topModel: "",
-          items: [],
-        };
-        groups.push(cur);
-      }
-      cur.items.push(m);
-      if (!m.isCreation && (m.city || m.place)) {
-        const p = m.city || m.place;
-        cur.placesCount.set(p, (cur.placesCount.get(p) || 0) + 1);
-      } else if (m.isCreation && m.modelLabel) {
-        cur.modelsCount.set(m.modelLabel, (cur.modelsCount.get(m.modelLabel) || 0) + 1);
-      }
-    }
-
-    for (const g of groups) {
-      let bestP = "";
-      let bestCnt = 0;
-      for (const [p, cnt] of g.placesCount.entries()) {
-        if (cnt > bestCnt) {
-          bestP = p;
-          bestCnt = cnt;
-        }
-      }
-      g.topPlace = bestP;
-      let bestM = "";
-      let bestMCnt = 0;
-      for (const [md, cnt] of g.modelsCount.entries()) {
-        if (cnt > bestMCnt) {
-          bestM = md;
-          bestMCnt = cnt;
-        }
-      }
-      g.topModel = bestM;
-    }
-    return groups;
-  })();
+  // Group visible timeline items by Day (auto-compacting consecutive single-item days into date ranges)
+  $: timelineGroups = buildTimelineDayGroups(visibleMediaSlice, {
+    localeStr: $locale || undefined,
+    undatedLabel: $_("media_undated", {}, "Undated"),
+    compactSingleDays: true,
+  });
 
   // Full list of Year-Month markers across ALL filteredMedia for the right-side Date Scrubber
   $: monthScrubberItems = (() => {
@@ -1247,7 +1181,9 @@
     activeScrubberKey = scrubberItem.key;
     mobileScrubberOpen = false;
     if (scrollContainerEl) {
-      const targetEl = scrollContainerEl.querySelector(`[data-month-anchor="${scrubberItem.key}"]`);
+      const targetEl =
+        scrollContainerEl.querySelector(`[data-month-anchor="${scrubberItem.key}"]`) ||
+        scrollContainerEl.querySelector(`[data-month-anchors~="${scrubberItem.key}"]`);
       if (targetEl) {
         targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
       }
@@ -2526,6 +2462,7 @@
               <section
                 class="day-group"
                 data-month-anchor={isNewMonthAnchor ? group.monthKey : undefined}
+                data-month-anchors={group.monthKeys && group.monthKeys.length ? group.monthKeys.join(" ") : undefined}
               >
                 <div class="day-sticky-header">
                   <div class="day-title-row">

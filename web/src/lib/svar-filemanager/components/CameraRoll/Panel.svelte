@@ -671,7 +671,9 @@
 		activeScrubberKey = sc.key;
 		mobileScrubberOpen = false;
 		if (scrollEl) {
-			const el = scrollEl.querySelector(`[data-cr-month="${sc.key}"]`);
+			const el =
+				scrollEl.querySelector(`[data-cr-month="${sc.key}"]`) ||
+				scrollEl.querySelector(`[data-cr-months~="${sc.key}"]`);
 			if (el) {
 				el.scrollIntoView({ behavior: "smooth", block: "start" });
 			}
@@ -1210,7 +1212,11 @@
 					<div class="wx-cr-timeline-stream">
 						{#each timelineGroups as group, gIdx (group.dayKey)}
 							{@const isNewMonth = gIdx === 0 || timelineGroups[gIdx - 1].monthKey !== group.monthKey}
-							<section class="wx-cr-day-group" data-cr-month={isNewMonth ? group.monthKey : undefined}>
+							<section
+								class="wx-cr-day-group"
+								data-cr-month={isNewMonth ? group.monthKey : undefined}
+								data-cr-months={group.monthKeys && group.monthKeys.length ? group.monthKeys.join(" ") : undefined}
+							>
 								{#if hasStoryComic && !activeAlbum && timelineGroups.length === 1}
 									<div class="wx-cr-story-footer-head">
 										<span>📎 {$i18nT("story_files_footer", {}, "Files")} · {group.items.length}</span>

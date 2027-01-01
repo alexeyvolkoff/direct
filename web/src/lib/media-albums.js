@@ -1333,8 +1333,119 @@ export async function scanDirectCreationsFolder({
 // ---------------------------------------------------------------------------
 // 5. Shared Timeline Day Groups & Year-Month Scrubber Builders
 // ---------------------------------------------------------------------------
-export function buildTimelineDayGroups(items, { localeStr = undefined, undatedLabel = "Undated" } = {}) {
-  const groups = [];
+function formatTimelineDateRange(minMs, maxMs, localeStr = undefined) {
+  const start = new Date(minMs);
+  const end = new Date(maxMs);
+  const opts = { day: "numeric", month: "short", year: "numeric" };
+  try {
+    const fmt = new Intl.DateTimeFormat(localeStr, opts);
+    if (typeof fmt.formatRange === "function") {
+      return fmt.formatRange(start, end);
+    }
+  } catch (_) {}
+  return `${start.toLocaleDateString(localeStr, opts)} – ${end.toLocaleDateString(localeStr, opts)}`;
+}
+
+function finalizeTimelineGroupMeta(g) {
+  const minRequired = g.isDateRange ? 2 : 1;
+  let bestP = "";
+  let bestCnt = 0;
+  for (const [p, cnt] of g.placesCount.entries()) {
+    if (cnt > bestCnt) {
+      bestP = p;
+      bestCnt = cnt;
+    }
+  }
+  g.topPlace = bestCnt >= minRequired ? bestP : "";
+
+  let bestM = "";
+  let bestMCnt = 0;
+  for (const [md, cnt] of g.modelsCount.entries()) {
+    if (cnt > bestMCnt) {
+      bestM = md;
+      bestMCnt = cnt;
+    }
+  }
+  g.topModel = bestMCnt >= minRequired ? bestM : "";
+  return g;
+}
+
+function mergeSingleDayRun(run, localeStr = undefined) {
+  if (run.length <= 1) return run;
+
+  // Split consecutive single-item days by year so multi-year libraries keep clear year boundaries,
+  // while merging any 1-item year tail back into its neighbor to avoid orphan single-tile rows.
+  const slices = [];
+  for (const g of run) {
+    const last = slices[slices.length - 1];
+    if (!last || last[0].year !== g.year) {
+      slices.push([g]);
+    } else {
+      last.push(g);
+    }
+  }
+  for (let i = 0; i < slices.length && slices.length > 1; ) {
+    if (slices[i].length === 1) {
+      if (i > 0) {
+        slices[i - 1].push(...slices[i]);
+        slices.splice(i, 1);
+      } else {
+        slices[1].unshift(...slices[0]);
+        slices.splice(0, 1);
+      }
+    } else {
+      i++;
+    }
+  }
+
+  return slices.map((slice) => {
+    if (slice.length === 1) return slice[0];
+    let minMs = Infinity;
+    let maxMs = -Infinity;
+    const items = [];
+    const monthKeySet = new Set();
+    const placesCount = new Map();
+    const modelsCount = new Map();
+
+    for (const g of slice) {
+      if (g.minMs < minMs) minMs = g.minMs;
+      if (g.maxMs > maxMs) maxMs = g.maxMs;
+      if (g.monthKey && g.monthKey !== "undated") monthKeySet.add(g.monthKey);
+      for (const it of g.items) items.push(it);
+      for (const [p, cnt] of g.placesCount.entries()) {
+        placesCount.set(p, (placesCount.get(p) || 0) + cnt);
+      }
+      for (const [md, cnt] of g.modelsCount.entries()) {
+        modelsCount.set(md, (modelsCount.get(md) || 0) + cnt);
+      }
+    }
+
+    const first = slice[0];
+    const last = slice[slice.length - 1];
+    return {
+      dayKey: `range:${first.dayKey}..${last.dayKey}`,
+      monthKey: first.monthKey,
+      monthKeys: Array.from(monthKeySet),
+      monthShort: first.monthShort,
+      dayLabel: formatTimelineDateRange(minMs, maxMs, localeStr),
+      year: first.year,
+      minMs,
+      maxMs,
+      isDateRange: true,
+      placesCount,
+      modelsCount,
+      topPlace: "",
+      topModel: "",
+      items,
+    };
+  });
+}
+
+export function buildTimelineDayGroups(
+  items,
+  { localeStr = undefined, undatedLabel = "Undated", compactSingleDays = true } = {}
+) {
+  const rawGroups = [];
   let cur = null;
 
   for (const m of items || []) {
@@ -1343,12 +1454,14 @@ export function buildTimelineDayGroups(items, { localeStr = undefined, undatedLa
     let monthKey = "undated";
     let dayLabel = undatedLabel;
     let monthShort = "•";
+    let year = 0;
 
     if (ts > 0) {
       const dt = new Date(ts);
       const y = dt.getFullYear();
       const mo = String(dt.getMonth() + 1).padStart(2, "0");
       const d = String(dt.getDate()).padStart(2, "0");
+      year = y;
       dayKey = `${y}-${mo}-${d}`;
       monthKey = `${y}-${mo}`;
       dayLabel = dt.toLocaleDateString(localeStr, {
@@ -1364,31 +1477,59 @@ export function buildTimelineDayGroups(items, { localeStr = undefined, undatedLa
       cur = {
         dayKey,
         monthKey,
+        monthKeys: monthKey !== "undated" ? [monthKey] : [],
         monthShort,
         dayLabel,
+        year,
+        minMs: ts,
+        maxMs: ts,
+        isDateRange: false,
         placesCount: new Map(),
+        modelsCount: new Map(),
         topPlace: "",
+        topModel: "",
         items: [],
       };
-      groups.push(cur);
+      rawGroups.push(cur);
+    }
+    if (ts > 0) {
+      if (!cur.minMs || ts < cur.minMs) cur.minMs = ts;
+      if (ts > cur.maxMs) cur.maxMs = ts;
     }
     cur.items.push(m);
-    const placeName = m.city || m.place || "";
+    const placeName = !m.isCreation ? (m.city || m.place || "") : "";
     if (placeName) {
       cur.placesCount.set(placeName, (cur.placesCount.get(placeName) || 0) + 1);
+    } else if (m.isCreation) {
+      const modelName = m.modelLabel || m.modelInfo?.label || "";
+      if (modelName) {
+        cur.modelsCount.set(modelName, (cur.modelsCount.get(modelName) || 0) + 1);
+      }
+    }
+  }
+
+  let groups = rawGroups;
+  if (compactSingleDays) {
+    groups = [];
+    let singleRun = [];
+    for (const g of rawGroups) {
+      if (g.dayKey !== "undated" && g.items.length === 1) {
+        singleRun.push(g);
+      } else {
+        if (singleRun.length) {
+          groups.push(...mergeSingleDayRun(singleRun, localeStr));
+          singleRun = [];
+        }
+        groups.push(g);
+      }
+    }
+    if (singleRun.length) {
+      groups.push(...mergeSingleDayRun(singleRun, localeStr));
     }
   }
 
   for (const g of groups) {
-    let bestP = "";
-    let bestCnt = 0;
-    for (const [p, cnt] of g.placesCount.entries()) {
-      if (cnt > bestCnt) {
-        bestP = p;
-        bestCnt = cnt;
-      }
-    }
-    g.topPlace = bestP;
+    finalizeTimelineGroupMeta(g);
   }
 
   return groups;
