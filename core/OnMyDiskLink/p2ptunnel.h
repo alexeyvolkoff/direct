@@ -41,7 +41,8 @@ public:
     // Optional Ed25519 DTLS fingerprint channel binding (for FS/RPC tunnels).
     // When set, emits a signed `dtls_bind` control frame over the DataChannel on open
     // binding (linkId, local DTLS fingerprint, remote DTLS fingerprint) to the node's key.
-    void setDtlsBindingIdentity(const QString &linkId, const QByteArray &ed25519Seed32);
+    void setDtlsBindingIdentity(const QString &linkId, const QByteArray &ed25519Seed32,
+                                const QString &altLinkId = QString());
     static QString extractDtlsFingerprint(const std::string &sdp);
     bool start();
     void handleSignaling(const QString &kind, const QByteArray &payload);
@@ -73,6 +74,7 @@ private:
     QString m_turnUser;
     QString m_turnPass;
     QString m_bindLinkId;
+    QString m_bindAltLinkId;
     QByteArray m_bindSeed32;
     std::shared_ptr<rtc::PeerConnection> m_pc;
     std::shared_ptr<rtc::DataChannel> m_dc;

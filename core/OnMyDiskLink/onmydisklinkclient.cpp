@@ -1181,11 +1181,12 @@ QString ID = message.getData()["ID"].toString();
         P2PTunnel *p2p = new P2PTunnel(P2PTunnel::Role::Answerer, this);
         applyTurnServer(p2p);
         {
-            const QString effLinkId = !m_linkId.isEmpty() ? m_linkId
-                                    : (!m_omdSettings.linkId().isEmpty() ? m_omdSettings.linkId() : m_deviceId);
+            const QString persistentId = !m_linkId.isEmpty() ? m_linkId : m_omdSettings.linkId();
+            const QString effLinkId = !m_deviceId.isEmpty() ? m_deviceId : persistentId;
+            const QString altLinkId = (!persistentId.isEmpty() && persistentId != effLinkId) ? persistentId : QString();
             const QByteArray bindSeed = ensureEd25519Seed();
             if (!effLinkId.isEmpty() && bindSeed.size() == 32) {
-                p2p->setDtlsBindingIdentity(effLinkId, bindSeed);
+                p2p->setDtlsBindingIdentity(effLinkId, bindSeed, altLinkId);
             }
         }
         m_p2pTunnels.insert(ID, p2p);

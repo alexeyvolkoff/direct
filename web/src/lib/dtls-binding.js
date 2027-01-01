@@ -137,11 +137,28 @@ export async function verifyDtlsBinding({
     return { valid: false, reason: "invalid_frame" };
   }
 
-  const linkId = String(frame.linkId || "").trim();
+  const primaryLinkId = String(frame.linkId || "").trim();
+  const altLinkId = String(frame.altLinkId || "").trim();
   const targetId = String(expectedLinkId || "").trim();
-  if (!linkId || (targetId && linkId !== targetId)) {
+  let matchedLinkId = primaryLinkId;
+  let sig = String(frame.sig || "").trim();
+
+  if (!primaryLinkId) {
     return { valid: false, reason: "link_id_mismatch" };
   }
+  if (targetId && targetId !== primaryLinkId) {
+    if (altLinkId && targetId === altLinkId && frame.altSig) {
+      matchedLinkId = altLinkId;
+      sig = String(frame.altSig || "").trim();
+    } else {
+      return {
+        valid: false,
+        reason: "link_id_mismatch",
+        details: { expectedLinkId: targetId, frameLinkId: primaryLinkId, altLinkId },
+      };
+    }
+  }
+  const linkId = matchedLinkId;
 
   const alg = String(frame.alg || "ed25519").toLowerCase();
   if (alg !== "ed25519") {
@@ -169,7 +186,6 @@ export async function verifyDtlsBinding({
   }
 
   const pubKey = String(frame.pubKey || "").trim();
-  const sig = String(frame.sig || "").trim();
   let pubBytes;
   let sigBytes;
   try {

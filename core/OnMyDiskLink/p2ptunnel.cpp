@@ -43,10 +43,13 @@ void P2PTunnel::setTurnServer(const QString &url, const QString &user, const QSt
     m_turnPass = pass;
 }
 
-void P2PTunnel::setDtlsBindingIdentity(const QString &linkId, const QByteArray &ed25519Seed32)
+void P2PTunnel::setDtlsBindingIdentity(const QString &linkId, const QByteArray &ed25519Seed32,
+                                       const QString &altLinkId)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_bindLinkId = linkId.trimmed();
+    const QString alt = altLinkId.trimmed();
+    m_bindAltLinkId = (!alt.isEmpty() && alt != m_bindLinkId) ? alt : QString();
     m_bindSeed32 = (ed25519Seed32.size() == 32) ? ed25519Seed32 : QByteArray();
 }
 
@@ -270,6 +273,7 @@ void P2PTunnel::setupCallbacks(const std::shared_ptr<rtc::DataChannel> &dc)
         std::shared_ptr<rtc::PeerConnection> pc;
         std::shared_ptr<rtc::DataChannel> chan;
         QString bindLinkId;
+        QString bindAltLinkId;
         QByteArray bindSeed;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -279,6 +283,7 @@ void P2PTunnel::setupCallbacks(const std::shared_ptr<rtc::DataChannel> &dc)
             pc = m_pc;
             chan = m_dc;
             bindLinkId = m_bindLinkId;
+            bindAltLinkId = m_bindAltLinkId;
             bindSeed = m_bindSeed32;
         }
         QString pairInfo;
@@ -330,6 +335,16 @@ void P2PTunnel::setupCallbacks(const std::shared_ptr<rtc::DataChannel> &dc)
                         bindObj[QStringLiteral("nodeFp")] = nodeFp;
                         bindObj[QStringLiteral("peerFp")] = peerFp;
                         bindObj[QStringLiteral("sig")] = SignalingV2Client::toBase64Url(sigRaw);
+                        if (!bindAltLinkId.isEmpty() && bindAltLinkId != bindLinkId) {
+                            const QByteArray altPayload = QStringLiteral("direct-dtls-bind-v1\n%1\n%2\n%3")
+                                                              .arg(bindAltLinkId, nodeFp, peerFp)
+                                                              .toUtf8();
+                            const QByteArray altSigRaw = SignalingV2Client::signEd25519(bindSeed, altPayload);
+                            if (altSigRaw.size() == 64) {
+                                bindObj[QStringLiteral("altLinkId")] = bindAltLinkId;
+                                bindObj[QStringLiteral("altSig")] = SignalingV2Client::toBase64Url(altSigRaw);
+                            }
+                        }
                         const QByteArray bindJson = QJsonDocument(bindObj).toJson(QJsonDocument::Compact);
                         chan->send(std::string(bindJson.constData(), static_cast<size_t>(bindJson.size())));
                     }
