@@ -10398,7 +10398,13 @@ async def _generate_video_via_local_strataring_bf16(
     }
     ring_input_ref = ["2_shift", 0]
     accel_preset = str(SETTINGS.get("H3_ACCELERATOR_PRESET") or "Balanced").strip()
-    if assets.get("has_accelerator") and accel_preset.lower() not in ("off", "none", "false", "0"):
+    # On 12 GB GPUs, 8s+ HD clips (e.g. 768x1024x192f, ~18k+ tokens) push `RefKVCache`'s
+    # replay_attn (`x_dyn` + `x_full` + `comfy_kitchen.int8_linear` 1.85 GiB cat peak) over 11.5 GiB VRAM.
+    # Auto-bypass MiniMaxH3Accelerator above the safe 5s-HD pixel-frame budget so StrataRing's
+    # long-context activation savers have full VRAM headroom and long clips never OOM.
+    _pixel_frame_budget = int(width) * int(height) * int(total_frames)
+    _accel_vram_safe = _pixel_frame_budget <= (768 * 1024 * 140)
+    if assets.get("has_accelerator") and accel_preset.lower() not in ("off", "none", "false", "0") and _accel_vram_safe:
         if accel_preset not in ("Balanced", "Max Speed", "Reference Cache Only"):
             accel_preset = "Balanced"
         wf["89"] = {
@@ -10410,7 +10416,14 @@ async def _generate_video_via_local_strataring_bf16(
         }
         ring_input_ref = ["89", 0]
     else:
-        accel_preset = "off"
+        if assets.get("has_accelerator") and not _accel_vram_safe:
+            logging.info(
+                f"[MiniMax-H3 StrataRing] Auto-bypassing MiniMaxH3Accelerator on long HD clip "
+                f"({width}x{height}x{total_frames}f) to keep 12 GB VRAM headroom for StrataRing long-context savers"
+            )
+            accel_preset = "off(long-clip-vram-guard)"
+        else:
+            accel_preset = "off"
 
     wf["88"] = {
         "class_type": "StrataRingOffload",
