@@ -17229,11 +17229,31 @@ _DIRECTOR_SHARED_RULES = (
 
 
 def _detect_director_repetition_loop(text: str) -> bool:
-    """Detect token/phrase repetition spirals (e.g. abliterated Gemma 4 repeating a clause
-    dozens of times without punctuation) before garbage can ever overwrite the Studio composer."""
+    """Detect token/phrase/symbol repetition spirals (e.g. abliterated Gemma 4 repeating a clause,
+    `( ... ) ( ... )` punctuation chains, or LaTeX `\\dots` garbage) before garbage can ever overwrite the Studio composer."""
     s = (text or "").strip()
-    if len(s) < 60:
+    if len(s) < 40:
         return False
+    # 0. Raw LaTeX / special-token degeneration leaks that never belong in a diffusion prompt
+    if re.search(r"\\dots|\\cdots|\[RE_SQL\]", s):
+        return True
+    # 0b. Consecutive raw character/punctuation pattern repeats (e.g. `( ... ) ( ... )` >= 5x)
+    if re.search(r"(\S.{1,23}?)\1{4,}", s):
+        return True
+    # 0c. Whitespace-delimited token repeats including punctuation (1..6 tokens >= 5x back-to-back)
+    raw_toks = s.split()
+    if len(raw_toks) >= 10:
+        for n in range(1, 7):
+            if len(raw_toks) < n * 5:
+                continue
+            run = 1
+            for i in range(n, len(raw_toks) - n + 1, n):
+                if raw_toks[i:i + n] == raw_toks[i - n:i]:
+                    run += 1
+                    if run >= 5:
+                        return True
+                else:
+                    run = 1
     words = re.findall(r"[a-zа-яё0-9']+", s.lower())
     if len(words) >= 12:
         # 1. Consecutive adjacent repeats of any 2..12-word phrase (3+ times back-to-back)
@@ -18034,11 +18054,11 @@ async def krea_director_rewrite_prompt(
         "format": director_json_schema,
         "options": {
             "num_ctx": 6144,
-            "temperature": 0.55 if is_video_h3 else 0.68,
-            "top_p": 0.90,
-            "presence_penalty": 0.10 if is_video_h3 else 0.25,
-            "frequency_penalty": 0.05 if is_video_h3 else 0.14,
-            "repeat_penalty": 1.08 if is_video_h3 else 1.13,
+            "temperature": 0.65 if is_video_h3 else 0.70,
+            "top_p": 0.95,
+            "presence_penalty": 0.0 if is_video_h3 else 0.10,
+            "frequency_penalty": 0.0 if is_video_h3 else 0.05,
+            "repeat_penalty": 1.02 if is_video_h3 else 1.05,
             "num_predict": 2048 if is_video_h3 else 1536,
         },
     }
@@ -18088,8 +18108,8 @@ async def krea_director_rewrite_prompt(
 
     new_prompt, reply = _parse_director_rewrite_output(raw, current_prompt, is_ru)
 
-    # Guard against phrase/n-gram repetition spirals or malformed JSON leaking into the prompt:
-    # automatically retry once cleanly (text-only with stricter anti-repetition penalties), and never dump garbage.
+    # Guard against phrase/n-gram/symbol repetition spirals or malformed JSON leaking into the prompt:
+    # automatically recover cleanly via fine-tuned `direct-director` (when installed) or clean zero-penalty retry.
     _is_rep = _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt)
     _is_leak = _detect_prompt_json_leak(new_prompt)
     if _is_rep or _is_leak:
@@ -18097,43 +18117,68 @@ async def krea_director_rewrite_prompt(
         logging.warning(
             f"[Director] Invalid LLM output ({_reason}, model={model}, images={len(vision_b64_list)}, raw_preview={raw[:180]!r}) — retrying cleanly..."
         )
-        retry_msg = dict(user_message)
-        retry_msg.pop("images", None)
-        retry_payload = {
-            **payload,
-            "messages": messages[:-1] + [retry_msg],
-            "options": {
-                **payload["options"],
-                "temperature": 0.45,
-                "top_p": 0.85,
-                "presence_penalty": 0.35,
-                "frequency_penalty": 0.20,
-                "repeat_penalty": 1.18,
-            },
-        }
-        retry_data = await llm_or_horde_request(ctx, retry_payload)
-        retry_raw = ""
-        if retry_data and isinstance(retry_data, dict) and not retry_data.get("error"):
-            retry_raw = ((retry_data.get("message", {}) or {}).get("content", "") or retry_data.get("content", "")).strip()
-        if retry_raw:
-            cand_prompt, cand_reply = _parse_director_rewrite_output(retry_raw, current_prompt, is_ru)
-            if (
-                not _detect_director_repetition_loop(retry_raw)
-                and not _detect_director_repetition_loop(cand_prompt)
-                and not _detect_prompt_json_leak(cand_prompt)
-            ):
-                new_prompt, reply = cand_prompt, cand_reply
-            else:
-                raise RuntimeError(
-                    "Режиссёр вернул некорректный формат ответа — попробуйте переформулировать запрос короче."
-                    if is_ru else
-                    "Director LLM returned malformed output — please retry with a shorter instruction."
+        recovered = False
+        # 1) Prefer our dedicated Qwen3-8B `direct-director` model as rock-solid recovery (never hits Gemma 4 symbol loops)
+        if not is_horde_only_mode(ctx) and not is_anima and not is_sdxl:
+            rec_spec = await _resolve_specialized_director_model()
+            if rec_spec:
+                rec_engine = "minimax_h3" if is_video_h3 else ("h3_image" if is_image_h3 else "krea2")
+                rec_ctx = " | ".join(context_lines)[:600] if context_lines else "none"
+                rec_raw = await _call_specialized_director_ollama(
+                    model_name=rec_spec,
+                    engine=rec_engine,
+                    art_mode=eff_art_mode,
+                    reply_lang=reply_lang,
+                    context_summary=rec_ctx,
+                    current_prompt=current_prompt,
+                    instruction="__INSPIRE__" if is_inspire_request else instruction,
                 )
-        else:
+                if rec_raw:
+                    cp, cr = _parse_director_rewrite_output(rec_raw, current_prompt, is_ru)
+                    if (
+                        cp
+                        and not _detect_director_repetition_loop(rec_raw)
+                        and not _detect_director_repetition_loop(cp)
+                        and not _detect_prompt_json_leak(cp)
+                    ):
+                        new_prompt, reply = cp, cr
+                        model = rec_spec
+                        recovered = True
+                        logging.info(f"[Director] Recovered cleanly via specialized {rec_spec} after {_reason}")
+
+        if not recovered:
+            retry_msg = dict(user_message)
+            retry_msg.pop("images", None)
+            retry_payload = {
+                **payload,
+                "messages": messages[:-1] + [retry_msg],
+                "options": {
+                    **payload["options"],
+                    "temperature": 0.72,
+                    "top_p": 0.95,
+                    "presence_penalty": 0.0,
+                    "frequency_penalty": 0.0,
+                    "repeat_penalty": 1.0,
+                },
+            }
+            retry_data = await llm_or_horde_request(ctx, retry_payload)
+            retry_raw = ""
+            if retry_data and isinstance(retry_data, dict) and not retry_data.get("error"):
+                retry_raw = ((retry_data.get("message", {}) or {}).get("content", "") or retry_data.get("content", "")).strip()
+            if retry_raw:
+                cand_prompt, cand_reply = _parse_director_rewrite_output(retry_raw, current_prompt, is_ru)
+                if (
+                    not _detect_director_repetition_loop(retry_raw)
+                    and not _detect_director_repetition_loop(cand_prompt)
+                    and not _detect_prompt_json_leak(cand_prompt)
+                ):
+                    new_prompt, reply = cand_prompt, cand_reply
+                    recovered = True
+        if not recovered:
             raise RuntimeError(
-                "Режиссёр зациклился при генерации промпта — попробуйте повторить запрос."
+                "Режиссёр зациклился при генерации промпта — попробуйте переформулировать запрос короче."
                 if is_ru else
-                "Director LLM hit a repetition loop — please retry."
+                "Director LLM hit a repetition loop — please retry with a shorter instruction."
             )
 
     # Strip runaway duplicate trailing sentences (preserving intentional multi-line schemas like MiniMax-H3)

@@ -645,20 +645,27 @@ def ollama_to_openai_payload(
     if is_gemma4_model:
         oai["top_k"] = 64
         oai["min_p"] = 0.05
+        has_structured_fmt = bool(payload.get("format"))
         rp_raw = opts.get("repeat_penalty")
-        rp_val = float(rp_raw) if rp_raw is not None else 1.12
-        oai["repetition_penalty"] = max(1.10, min(rp_val, 1.20))
+        if has_structured_fmt:
+            # GBNF json_schema grammar + high repetition/frequency penalties triggers
+            # symbol degeneration loops (e.g. `( ... )`, `\dots`) in Gemma 4 QAT MoE.
+            rp_val = float(rp_raw) if rp_raw is not None else 1.02
+            oai["repetition_penalty"] = max(1.0, min(rp_val, 1.08))
+        else:
+            rp_val = float(rp_raw) if rp_raw is not None else 1.12
+            oai["repetition_penalty"] = max(1.0, min(rp_val, 1.20))
         pln_raw = opts.get("repeat_last_n")
         pln_val = int(pln_raw) if pln_raw is not None and int(pln_raw) > 0 else 128
         oai["penalty_last_n"] = max(128, pln_val)
         if "presence_penalty" in opts and opts["presence_penalty"] is not None:
             pp_val = float(opts["presence_penalty"])
             if pp_val > 0.0:
-                oai["presence_penalty"] = min(pp_val, 0.35)
+                oai["presence_penalty"] = min(pp_val, 0.12 if has_structured_fmt else 0.35)
         if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
             fp_val = float(opts["frequency_penalty"])
             if fp_val > 0.0:
-                oai["frequency_penalty"] = min(fp_val, 0.20)
+                oai["frequency_penalty"] = min(fp_val, 0.08 if has_structured_fmt else 0.20)
     else:
         if "frequency_penalty" in opts and opts["frequency_penalty"] is not None:
             oai["frequency_penalty"] = float(opts["frequency_penalty"])
