@@ -10399,7 +10399,9 @@ async def _generate_video_via_local_strataring_bf16(
         },
     }
     ring_input_ref = ["2_shift", 0]
-    sol2_mode = str(SETTINGS.get("H3_SOL_ATTN2_MODE") or "4bit_sparse").strip()
+    # Sol-Attn2 4-bit sparse/dense on SM120a (without SM103a K64_bar permutation & 50-step dense warmup)
+    # introduces MPEG-like block artifacts on 8-step Turbo H3; keep opt-in via H3_SOL_ATTN2_MODE.
+    sol2_mode = str(SETTINGS.get("H3_SOL_ATTN2_MODE") or "off").strip()
     if assets.get("has_sol_attn2") and sol2_mode.lower() not in ("off", "none", "false", "0"):
         if sol2_mode not in ("4bit_sparse", "4bit_dense"):
             sol2_mode = "4bit_sparse"
