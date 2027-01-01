@@ -670,6 +670,19 @@ def ollama_to_openai_payload(
     if payload.get("tools"):
         oai["tools"] = payload["tools"]
 
+    fmt = payload.get("format")
+    if isinstance(fmt, dict) and fmt:
+        oai["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "structured_output",
+                "strict": True,
+                "schema": fmt,
+            },
+        }
+    elif isinstance(fmt, str) and fmt.strip().lower() == "json":
+        oai["response_format"] = {"type": "json_object"}
+
     if include_reasoning_effort:
         if "think" in payload and payload["think"] is not None:
             # Strata maps reasoning_effort="none" -> enable_thinking=false

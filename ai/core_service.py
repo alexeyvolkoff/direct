@@ -17303,6 +17303,41 @@ def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -
             f"non_diegetic_music: {mus}"
         )
 
+    def _extract_embedded_h3_from_text(text: str) -> tuple[str, str] | None:
+        """Recover clean 3-field MiniMax-H3 prompt if a model stuffed
+        `"integrated_multimodal_description: ..."` inside a string or prose reply."""
+        m = re.search(
+            r'(?is)(?:"?\s*,?\s*\n?\s*"?)(integrated_multimodal_description\s*:\s*[\s\S]+)$',
+            text,
+        )
+        if not m:
+            return None
+        pre = text[:m.start()].strip()
+        pre = re.sub(r'^\s*\{\s*"reply"\s*:\s*"', "", pre).strip()
+        pre = re.sub(r'["\',;\s]+$', "", pre).strip()
+        pre = re.sub(r"^(?:[*#>\-\s]*)(?:reply|ответ)\*{0,2}\s*:\s*\*{0,2}\s*", "", pre, flags=re.IGNORECASE).strip()
+        body = m.group(1)
+        m_imd = re.search(
+            r"(?is)integrated_multimodal_description\s*:\s*([\s\S]*?)(?=(?:\"?\s*,?\s*\n?\s*\"?(?:\*{0,2})overall_soundscape\*{0,2}\s*:)|(?:\"?\s*,?\s*\n?\s*\"?(?:\*{0,2})non_diegetic_music\*{0,2}\s*:)|$)",
+            body,
+        )
+        m_snd = re.search(
+            r"(?is)overall_soundscape\*{0,2}\s*:\s*([\s\S]*?)(?=(?:\"?\s*,?\s*\n?\s*\"?(?:\*{0,2})non_diegetic_music\*{0,2}\s*:)|$)",
+            body,
+        )
+        m_mus = re.search(r"(?is)non_diegetic_music\*{0,2}\s*:\s*([\s\S]*)$", body)
+        def _clean_val(s: str) -> str:
+            s = s.strip()
+            s = re.sub(r'^(?:["\']\s*:\s*["\']|["\'])', "", s)
+            s = re.sub(r'["\']\s*,?\s*\}?\s*$', "", s)
+            return s.strip()
+        imd_v = _clean_val(m_imd.group(1)) if m_imd else ""
+        if not imd_v:
+            return None
+        snd_v = _clean_val(m_snd.group(1)) if m_snd else "N/A"
+        mus_v = _clean_val(m_mus.group(1)) if m_mus else "N/A"
+        return _assemble_h3(imd_v, snd_v, mus_v), (pre or default_reply)
+
     parsed = _extract_json_object(raw)
     if parsed:
         # Native flat 4-key MiniMax-H3 JSON schema -> deterministically assemble 3-field H3 prompt
@@ -17315,6 +17350,10 @@ def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -
         if isinstance(parsed.get("prompt"), str) and parsed["prompt"].strip():
             return parsed["prompt"].strip(), str(parsed.get("reply") or "").strip()
         if isinstance(parsed.get("reply"), str) and parsed["reply"].strip():
+            # Check if a non-schema backend accidentally stuffed the H3 prompt inside `reply`
+            embedded = _extract_embedded_h3_from_text(parsed["reply"])
+            if embedded:
+                return embedded
             # Valid JSON with reply only (no prompt change) — never dump JSON into the prompt!
             return current_prompt, parsed["reply"].strip()
 
@@ -17333,13 +17372,10 @@ def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -
     if loose_prompt:
         return loose_prompt, (loose_reply or default_reply)
 
-    # Fallback 2: model broke JSON and wrote conversational reply + plain-text MiniMax-H3 block
-    m_h3_plain = re.search(r"(?im)^(?:[*#>\-\s]*)?(integrated_multimodal_description\s*:[\s\S]+)$", cleaned_raw)
-    if m_h3_plain:
-        preamble = cleaned_raw[:m_h3_plain.start()].strip()
-        preamble = re.sub(r"^(?:[*#>\-\s]*)?(?:reply|ответ)\s*:\s*", "", preamble, flags=re.IGNORECASE).strip()
-        h3_body = re.sub(r"\*{1,2}(integrated_multimodal_description|overall_soundscape|non_diegetic_music)\*{1,2}\s*:", r"\1:", m_h3_plain.group(1), flags=re.IGNORECASE).strip()
-        return h3_body, (preamble or default_reply)
+    # Fallback 2: model broke JSON and wrote conversational reply + plain-text/malformed MiniMax-H3 block
+    embedded_raw = _extract_embedded_h3_from_text(cleaned_raw)
+    if embedded_raw:
+        return embedded_raw
 
     # Fallback 3: model broke JSON and wrote "Reply ... \n\n Prompt: ..." in plain text / markdown
     m_plain_prompt = re.search(r"(?im)^(?:[*#>\-\s]*)(?:prompt|промпт)\*{0,2}\s*:\s*\*{0,2}\s*([\s\S]+)$", cleaned_raw)
@@ -17804,7 +17840,11 @@ async def krea_director_rewrite_prompt(
         + (f"- Character, voice & lore: {eff_dir_lore[:900]}\n" if eff_dir_lore else "")
         + "- In the JSON `reply` field, speak naturally in FIRST PERSON as "
         f"{eff_dir_name} — warm, imaginative, playful, and genuinely in-character, brainstorming and collaborating with the user on set (1-2 vivid sentences, never robotic).\n"
-        "- In the JSON `prompt` field, stay 100% disciplined and produce a clean, technically optimal English diffusion prompt tailored to the target engine below."
+        + (
+            "- In the JSON `integrated_multimodal_description`, `overall_soundscape`, and `non_diegetic_music` fields, stay 100% disciplined and produce a clean, technically optimal English MiniMax-H3 video+audio prompt (never put prompt text inside `reply`)."
+            if is_video_h3 else
+            "- In the JSON `prompt` field, stay 100% disciplined and produce a clean, technically optimal English diffusion prompt tailored to the target engine below (never put prompt text inside `reply`)."
+        )
     )
 
     if is_video_h3:
@@ -17945,12 +17985,41 @@ async def krea_director_rewrite_prompt(
         user_message["images"] = vision_b64_list
     messages.append(user_message)
 
+    director_json_schema = (
+        {
+            "type": "object",
+            "properties": {
+                "reply": {"type": "string"},
+                "integrated_multimodal_description": {"type": "string"},
+                "overall_soundscape": {"type": "string"},
+                "non_diegetic_music": {"type": "string"},
+            },
+            "required": [
+                "reply",
+                "integrated_multimodal_description",
+                "overall_soundscape",
+                "non_diegetic_music",
+            ],
+            "additionalProperties": False,
+        }
+        if is_video_h3
+        else {
+            "type": "object",
+            "properties": {
+                "reply": {"type": "string"},
+                "prompt": {"type": "string"},
+            },
+            "required": ["reply", "prompt"],
+            "additionalProperties": False,
+        }
+    )
+
     payload = {
         "model": model,
         "messages": messages,
         "stream": False,
         "think": False,
-        "format": "json",
+        "format": director_json_schema,
         "options": {
             "num_ctx": 6144,
             "temperature": 0.55 if is_video_h3 else 0.68,
