@@ -15414,7 +15414,7 @@ def sanitize_story_slug(raw_slug: str) -> str:
 
 
 def _extract_json_object(raw_text: str) -> dict | None:
-    """Extracts a JSON object robustly from LLM output (handles <think>, code fences, trailing commas)."""
+    """Extracts a JSON object robustly from LLM output (handles <think>, code fences, raw newlines, trailing commas)."""
     if not raw_text:
         return None
     cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw_text).strip()
@@ -15425,13 +15425,11 @@ def _extract_json_object(raw_text: str) -> dict | None:
         end = text_try.rfind("}")
         if start != -1 and end != -1 and end > start:
             snippet = text_try[start:end + 1]
-            try:
-                return json.loads(snippet)
-            except Exception:
-                # Remove trailing commas before } or ]
-                fixed = re.sub(r",\s*([}\]])", r"\1", snippet)
+            for s in (snippet, re.sub(r",\s*([}\]])", r"\1", snippet)):
                 try:
-                    return json.loads(fixed)
+                    obj = json.loads(s, strict=False)
+                    if isinstance(obj, dict):
+                        return obj
                 except Exception:
                     pass
     return None
@@ -17251,49 +17249,122 @@ def _detect_director_repetition_loop(text: str) -> bool:
 
 
 def _detect_prompt_json_leak(prompt_text: str) -> bool:
-    return bool(re.search(r"```json|\{\s*\"reply\"\s*:|\"prompt\"\s*:\s*\"", prompt_text or ""))
+    return bool(
+        re.search(
+            r'```json|\{\s*"reply"\s*:|"prompt"\s*:\s*"|"integrated_multimodal_description"\s*:\s*"|"overall_soundscape"\s*:\s*"|"non_diegetic_music"\s*:\s*"',
+            prompt_text or "",
+        )
+    )
+
+
+def _extract_loose_json_string_field(text: str, key: str) -> str:
+    """Extract a string value for `key` from truncated or slightly malformed JSON
+    (including values with unescaped inner double quotes or raw newlines)."""
+    # Match `"key": "` then capture until `"` followed by `, "<next_known_key>":` or `}` or end-of-string.
+    known_keys = r"reply|prompt|integrated_multimodal_description|overall_soundscape|non_diegetic_music"
+    pat = (
+        rf'"{re.escape(key)}"\s*:\s*"([\s\S]*?)'
+        rf'(?="\s*,\s*"(?:{known_keys})"\s*:|"\s*\}}|$)'
+    )
+    m = re.search(pat, text)
+    if not m:
+        return ""
+    val = m.group(1)
+    # Strip a dangling trailing quote if matched at end-of-string
+    if val.endswith('"') and not val.endswith('\\"'):
+        val = val[:-1]
+    try:
+        return json.loads(f'"{val}"', strict=False).strip()
+    except Exception:
+        return (
+            val.replace("\\n", "\n")
+            .replace('\\"', '"')
+            .replace("\\t", "\t")
+            .replace("\\\\", "\\")
+            .strip()
+        )
 
 
 def _parse_director_rewrite_output(raw: str, current_prompt: str, is_ru: bool) -> tuple[str, str]:
+    default_reply = "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
+
+    def _assemble_h3(imd_raw: str, snd_raw: str = "", mus_raw: str = "") -> str:
+        imd_clean = re.sub(
+            r"^(?:\[Shot\s*1\]\s*)?integrated_multimodal_description\s*:\s*",
+            "",
+            imd_raw.strip(),
+            flags=re.IGNORECASE,
+        ).strip()
+        snd = re.sub(r"^overall_soundscape\s*:\s*", "", (snd_raw or "").strip(), flags=re.IGNORECASE).strip() or "N/A"
+        mus = re.sub(r"^non_diegetic_music\s*:\s*", "", (mus_raw or "").strip(), flags=re.IGNORECASE).strip() or "N/A"
+        return (
+            f"integrated_multimodal_description: {imd_clean}\n"
+            f"overall_soundscape: {snd}\n"
+            f"non_diegetic_music: {mus}"
+        )
+
     parsed = _extract_json_object(raw)
     if parsed:
         # Native flat 4-key MiniMax-H3 JSON schema -> deterministically assemble 3-field H3 prompt
         imd = parsed.get("integrated_multimodal_description")
         if isinstance(imd, str) and imd.strip():
-            imd_clean = re.sub(
-                r"^(?:\[Shot\s*1\]\s*)?integrated_multimodal_description\s*:\s*",
-                "",
-                imd.strip(),
-                flags=re.IGNORECASE,
-            ).strip()
-            snd = str(parsed.get("overall_soundscape") or "N/A").strip() or "N/A"
-            mus = str(parsed.get("non_diegetic_music") or "N/A").strip() or "N/A"
-            assembled = (
-                f"integrated_multimodal_description: {imd_clean}\n"
-                f"overall_soundscape: {snd}\n"
-                f"non_diegetic_music: {mus}"
+            return (
+                _assemble_h3(imd, str(parsed.get("overall_soundscape") or ""), str(parsed.get("non_diegetic_music") or "")),
+                str(parsed.get("reply") or "").strip(),
             )
-            return assembled, str(parsed.get("reply") or "").strip()
         if isinstance(parsed.get("prompt"), str) and parsed["prompt"].strip():
             return parsed["prompt"].strip(), str(parsed.get("reply") or "").strip()
-    cleaned_raw = re.sub(r"<think>[\s\S]*?</think>", "", raw).strip()
-    cleaned_raw = re.sub(r"^```(?:json|text)?\s*|\s*```$", "", cleaned_raw).strip()
-    m_prompt = re.search(r'"prompt"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
-    m_reply = re.search(r'"reply"\s*:\s*"((?:\\.|[^"\\])*)', cleaned_raw)
-    if m_prompt and m_prompt.group(1).strip():
-        def _unescape_json_str(s: str) -> str:
-            try:
-                return json.loads(f'"{s}"')
-            except Exception:
-                return s.replace('\\n', '\n').replace('\\"', '"').replace('\\\\', '\\')
-        new_prompt = _unescape_json_str(m_prompt.group(1)).strip()
-        reply = _unescape_json_str(m_reply.group(1)).strip() if (m_reply and m_reply.group(1).strip()) else (
-            "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!"
-        )
-        return new_prompt, reply
+        if isinstance(parsed.get("reply"), str) and parsed["reply"].strip():
+            # Valid JSON with reply only (no prompt change) — never dump JSON into the prompt!
+            return current_prompt, parsed["reply"].strip()
+
+    cleaned_raw = re.sub(r"<think>[\s\S]*?</think>", "", raw or "").strip()
+    cleaned_raw = re.sub(r"^```(?:json|text|markdown)?\s*|\s*```$", "", cleaned_raw).strip()
+
+    # Fallback 1: loose JSON field extraction (handles truncated JSON, raw newlines, or unescaped quotes in dialogue)
+    loose_reply = _extract_loose_json_string_field(cleaned_raw, "reply")
+    loose_imd = _extract_loose_json_string_field(cleaned_raw, "integrated_multimodal_description")
+    if loose_imd:
+        loose_snd = _extract_loose_json_string_field(cleaned_raw, "overall_soundscape")
+        loose_mus = _extract_loose_json_string_field(cleaned_raw, "non_diegetic_music")
+        return _assemble_h3(loose_imd, loose_snd, loose_mus), (loose_reply or default_reply)
+
+    loose_prompt = _extract_loose_json_string_field(cleaned_raw, "prompt")
+    if loose_prompt:
+        return loose_prompt, (loose_reply or default_reply)
+
+    # Fallback 2: model broke JSON and wrote conversational reply + plain-text MiniMax-H3 block
+    m_h3_plain = re.search(r"(?im)^(?:[*#>\-\s]*)?(integrated_multimodal_description\s*:[\s\S]+)$", cleaned_raw)
+    if m_h3_plain:
+        preamble = cleaned_raw[:m_h3_plain.start()].strip()
+        preamble = re.sub(r"^(?:[*#>\-\s]*)?(?:reply|ответ)\s*:\s*", "", preamble, flags=re.IGNORECASE).strip()
+        h3_body = re.sub(r"\*{1,2}(integrated_multimodal_description|overall_soundscape|non_diegetic_music)\*{1,2}\s*:", r"\1:", m_h3_plain.group(1), flags=re.IGNORECASE).strip()
+        return h3_body, (preamble or default_reply)
+
+    # Fallback 3: model broke JSON and wrote "Reply ... \n\n Prompt: ..." in plain text / markdown
+    m_plain_prompt = re.search(r"(?im)^(?:[*#>\-\s]*)(?:prompt|промпт)\*{0,2}\s*:\s*\*{0,2}\s*([\s\S]+)$", cleaned_raw)
+    if m_plain_prompt and m_plain_prompt.group(1).strip():
+        preamble = cleaned_raw[:m_plain_prompt.start()].strip()
+        preamble = re.sub(r"^(?:[*#>\-\s]*)(?:reply|ответ)\*{0,2}\s*:\s*\*{0,2}\s*", "", preamble, flags=re.IGNORECASE).strip()
+        body = m_plain_prompt.group(1).strip().strip("`").strip()
+        return body, (preamble or default_reply)
+
+    # Fallback 4: model wrote a Russian conversational reply paragraph followed by an English prompt paragraph
+    if "\n\n" in cleaned_raw:
+        first_para, rest_paras = cleaned_raw.split("\n\n", 1)
+        fp_cyr = len(re.findall(r"[а-яёА-ЯЁ]", first_para))
+        rp_lat = len(re.findall(r"[a-zA-Z]", rest_paras))
+        rp_cyr = len(re.findall(r"[а-яёА-ЯЁ]", rest_paras))
+        if fp_cyr >= 8 and rp_lat >= 40 and rp_lat > rp_cyr * 3:
+            return rest_paras.strip(), first_para.strip()
+
+    # Never dump leaked JSON or pure Russian conversational chatter into the English diffusion prompt
+    if _detect_prompt_json_leak(cleaned_raw):
+        return current_prompt, (loose_reply or default_reply)
+
     return (
         cleaned_raw or current_prompt,
-        "Промпт обновлён и готов к съёмке!" if is_ru else "Prompt updated and ready to shoot!",
+        default_reply,
     )
 
 
@@ -17785,6 +17856,7 @@ async def krea_director_rewrite_prompt(
         context_lines.append(f"Special tags in current prompt (keep unless asked to remove): {' '.join(preserved_tags)}")
 
     messages = [{"role": "system", "content": system_prompt}]
+    recent_chat_lines: list[str] = []
     if history and isinstance(history, list):
         for h in history[-4:]:
             role = h.get("role")
@@ -17793,7 +17865,10 @@ async def krea_director_rewrite_prompt(
                 # Active prompt is already passed in CURRENT PROMPT IN COMPOSER; avoid bloating context with stale prompt snapshots
                 content = content.split("\nPrompt:", 1)[0].strip()
             if role in ("user", "assistant") and content:
-                messages.append({"role": role, "content": content[:450]})
+                speaker = "User" if role == "user" else eff_dir_name
+                recent_chat_lines.append(f"- {speaker}: {content[:320]}")
+    if recent_chat_lines:
+        context_lines.append("RECENT DIRECTOR CHAT (for continuity only; still respond in STRICT JSON ONLY):\n" + "\n".join(recent_chat_lines))
 
     # Resolve attached visual references (+ last frame of extend_video if continuing a clip)
     # so the multimodal Director LLM (Gemma4-26B-A4B Vision) sees the exact scene/outfit/colors/props
@@ -17875,6 +17950,7 @@ async def krea_director_rewrite_prompt(
         "messages": messages,
         "stream": False,
         "think": False,
+        "format": "json",
         "options": {
             "num_ctx": 6144,
             "temperature": 0.55 if is_video_h3 else 0.68,
@@ -17882,7 +17958,7 @@ async def krea_director_rewrite_prompt(
             "presence_penalty": 0.10 if is_video_h3 else 0.25,
             "frequency_penalty": 0.05 if is_video_h3 else 0.14,
             "repeat_penalty": 1.08 if is_video_h3 else 1.13,
-            "num_predict": 850 if is_video_h3 else 700,
+            "num_predict": 1000 if is_video_h3 else 750,
         },
     }
 
@@ -17931,11 +18007,14 @@ async def krea_director_rewrite_prompt(
 
     new_prompt, reply = _parse_director_rewrite_output(raw, current_prompt, is_ru)
 
-    # Guard against phrase/n-gram repetition spirals (e.g. abliterated Gemma 4 on multi-image vision):
+    # Guard against phrase/n-gram repetition spirals or malformed JSON leaking into the prompt:
     # automatically retry once cleanly (text-only with stricter anti-repetition penalties), and never dump garbage.
-    if _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt) or _detect_prompt_json_leak(new_prompt):
+    _is_rep = _detect_director_repetition_loop(raw) or _detect_director_repetition_loop(new_prompt)
+    _is_leak = _detect_prompt_json_leak(new_prompt)
+    if _is_rep or _is_leak:
+        _reason = "repetition_loop" if _is_rep else "json_leak"
         logging.warning(
-            f"[Director] Repetition loop detected in LLM output (model={model}, images={len(vision_b64_list)}) — retrying cleanly..."
+            f"[Director] Invalid LLM output ({_reason}, model={model}, images={len(vision_b64_list)}, raw_preview={raw[:180]!r}) — retrying cleanly..."
         )
         retry_msg = dict(user_message)
         retry_msg.pop("images", None)
@@ -17944,7 +18023,7 @@ async def krea_director_rewrite_prompt(
             "messages": messages[:-1] + [retry_msg],
             "options": {
                 **payload["options"],
-                "temperature": 0.55,
+                "temperature": 0.45,
                 "top_p": 0.85,
                 "presence_penalty": 0.35,
                 "frequency_penalty": 0.20,
@@ -17957,13 +18036,17 @@ async def krea_director_rewrite_prompt(
             retry_raw = ((retry_data.get("message", {}) or {}).get("content", "") or retry_data.get("content", "")).strip()
         if retry_raw:
             cand_prompt, cand_reply = _parse_director_rewrite_output(retry_raw, current_prompt, is_ru)
-            if not _detect_director_repetition_loop(retry_raw) and not _detect_director_repetition_loop(cand_prompt):
+            if (
+                not _detect_director_repetition_loop(retry_raw)
+                and not _detect_director_repetition_loop(cand_prompt)
+                and not _detect_prompt_json_leak(cand_prompt)
+            ):
                 new_prompt, reply = cand_prompt, cand_reply
             else:
                 raise RuntimeError(
-                    "Режиссёр зациклился при генерации промпта — попробуйте переформулировать запрос короче."
+                    "Режиссёр вернул некорректный формат ответа — попробуйте переформулировать запрос короче."
                     if is_ru else
-                    "Director LLM hit a repetition loop — please retry with a shorter instruction."
+                    "Director LLM returned malformed output — please retry with a shorter instruction."
                 )
         else:
             raise RuntimeError(
