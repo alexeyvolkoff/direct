@@ -10044,12 +10044,13 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
                         return {}
                     return (await r.json()).get(cls_name) or {}
 
-            unet_info, lora_info, clip_info, vae_info, crisp_vae_info, i2v_info, save_info = await asyncio.gather(
+            unet_info, lora_info, clip_info, vae_info, crisp_vae_info, accel_info, i2v_info, save_info = await asyncio.gather(
                 _fetch_info("UNETLoader"),
                 _fetch_info("LoraLoaderModelOnly"),
                 _fetch_info("CLIPLoader"),
                 _fetch_info("VAELoader"),
                 _fetch_info("MiniMaxH3CrispVAELoader"),
+                _fetch_info("MiniMaxH3Accelerator"),
                 _fetch_info("MiniMaxH3ImageToVideo"),
                 _fetch_info("SaveVideo"),
             )
@@ -10153,6 +10154,7 @@ async def _local_comfy_strataring_h3_bf16_assets() -> dict | None:
         "unet_fun_hybrid": unet_fun_hybrid,
         "clip": clip_h3,
         "video_vae": video_vae,
+        "has_accelerator": bool(accel_info),
         "crisp_video_vae": crisp_video_vae,
         "audio_vae": audio_vae,
         "lora_8step": lora_8step,
@@ -10394,10 +10396,26 @@ async def _generate_video_via_local_strataring_bf16(
             "shift_audio": shift_audio,
         },
     }
+    ring_input_ref = ["2_shift", 0]
+    accel_preset = str(SETTINGS.get("H3_ACCELERATOR_PRESET") or "Balanced").strip()
+    if assets.get("has_accelerator") and accel_preset.lower() not in ("off", "none", "false", "0"):
+        if accel_preset not in ("Balanced", "Max Speed", "Reference Cache Only"):
+            accel_preset = "Balanced"
+        wf["89"] = {
+            "class_type": "MiniMaxH3Accelerator",
+            "inputs": {
+                "model": ["2_shift", 0],
+                "preset": accel_preset,
+            },
+        }
+        ring_input_ref = ["89", 0]
+    else:
+        accel_preset = "off"
+
     wf["88"] = {
         "class_type": "StrataRingOffload",
         "inputs": {
-            "model": ["2_shift", 0],
+            "model": ring_input_ref,
             "vram_cache_mode": "pure_ring_min_vram",
             "manual_cache_gb": 0.0,
             "vram_headroom_gb": 3.0,
@@ -10642,7 +10660,7 @@ async def _generate_video_via_local_strataring_bf16(
     logging.info(
         f"[MiniMax-H3 StrataRing] Launching {'Ref2VA' if use_ref2va else 'FL2VA'}{ext_tag} {width}x{height}, "
         f"{total_frames} frames (~{round(total_frames / 24.0, 1)}s), steps={eff_steps}, sampler={sampler_name}, shift={shift_video}/{shift_audio}, "
-        f"unet={unet_name}, vae={assets.get('crisp_video_vae') or assets.get('video_vae')}, lora={turbo_lora or 'baked'}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
+        f"unet={unet_name}, vae={assets.get('crisp_video_vae') or assets.get('video_vae')}, accel={accel_preset}, lora={turbo_lora or 'baked'}, refs={len(comfy_ref_names[:3 if use_ref2va else 2])}, fun={is_uncensored}"
     )
     t0 = time.time()
     try:
