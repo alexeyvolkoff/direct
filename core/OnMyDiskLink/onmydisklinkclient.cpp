@@ -3494,6 +3494,9 @@ void OnMyDiskLinkClient::processP2PFileCommand(P2PTunnel *p2p, const QJsonObject
                     isCopy = child && child->isCopy();
                 }
                 if (child) {
+                    if (pathList.isEmpty() && child->isDir()) {
+                        child->refresh();
+                    }
                     QJsonObject item;
                     item["name"] = child->fileName();
                     item["isDir"] = child->isDir();

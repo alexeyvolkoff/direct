@@ -761,6 +761,9 @@ bool LocalResource::parseMetaTags()
             //generate cover from mime icon
             else if (makeMimeImage())
             {
+                if (isDir()) {
+                    m_customAttributes["cover"] = false;
+                }
                 m_currentBackend = &m_MemBackend;
                 m_currentBackendType = MemBackend;
             }
