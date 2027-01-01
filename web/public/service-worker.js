@@ -202,12 +202,67 @@ function sendAppProxyRequestToHost(hostClient, payload, bodyBuffer) {
     return new Promise((resolve) => {
         const mc = new MessageChannel();
         const timer = setTimeout(() => {
+            try { mc.port1.postMessage({ type: 'cancel' }); } catch (_) {}
+            try { mc.port1.close(); } catch (_) {}
             resolve({ error: 'P2P App Proxy request timed out', status: 504 });
         }, 125000);
 
         mc.port1.onmessage = (msgEvent) => {
             clearTimeout(timer);
-            resolve(msgEvent.data || {});
+            const first = msgEvent.data || {};
+            if (first.streaming) {
+                const queued = [];
+                let streamCtrl = null;
+                let ended = false;
+                let streamErr = null;
+
+                mc.port1.onmessage = (ev) => {
+                    const m = ev.data || {};
+                    if (m.type === 'chunk' && m.chunk) {
+                        const bytes = new Uint8Array(m.chunk);
+                        if (streamCtrl) {
+                            try { streamCtrl.enqueue(bytes); } catch (_) {}
+                        } else {
+                            queued.push(bytes);
+                        }
+                    } else if (m.type === 'end') {
+                        ended = true;
+                        if (streamCtrl) {
+                            try { streamCtrl.close(); } catch (_) {}
+                        }
+                        try { mc.port1.close(); } catch (_) {}
+                    } else if (m.type === 'error') {
+                        streamErr = new Error(m.error || 'P2P stream error');
+                        if (streamCtrl) {
+                            try { streamCtrl.error(streamErr); } catch (_) {}
+                        }
+                        try { mc.port1.close(); } catch (_) {}
+                    }
+                };
+
+                const stream = new ReadableStream({
+                    start(ctrl) {
+                        streamCtrl = ctrl;
+                        while (queued.length > 0) ctrl.enqueue(queued.shift());
+                        if (streamErr) ctrl.error(streamErr);
+                        else if (ended) ctrl.close();
+                    },
+                    cancel() {
+                        try { mc.port1.postMessage({ type: 'cancel' }); } catch (_) {}
+                        try { mc.port1.close(); } catch (_) {}
+                    }
+                });
+
+                resolve({
+                    status: first.status || 200,
+                    statusText: first.statusText || 'OK',
+                    headers: first.headers || {},
+                    bodyStream: stream
+                });
+                return;
+            }
+            try { mc.port1.close(); } catch (_) {}
+            resolve(first);
         };
 
         const transfer = [mc.port2];
@@ -290,7 +345,8 @@ async function handleAppProxyFetch(event, linkId, appSlug, targetPathWithQuery) 
     const status = data.status || 200;
     const resHeaders = new Headers(data.headers || {});
     const nullBody = method === 'HEAD' || status === 204 || status === 205 || status === 304;
-    return new Response(nullBody ? null : (data.bodyBuffer || new ArrayBuffer(0)), {
+    const body = nullBody ? null : (data.bodyStream || data.bodyBuffer || new ArrayBuffer(0));
+    return new Response(body, {
         status,
         statusText: data.statusText || '',
         headers: resHeaders

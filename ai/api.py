@@ -9115,6 +9115,17 @@ async def list_node_apps(request: Request):
             discovered.pop(slug, None)
             continue
         clean_item = {k: v for k, v in item.items() if k != "probe"}
+        # For local Antigravity CLI Hub (owner-only), automatically attach the live
+        # bootstrap sign-in fragment (#t=<token>) if the local runner exported it.
+        if slug == "antigravity" and str(clean_item.get("entryPath") or "/") == "/":
+            try:
+                tok_file = os.path.expanduser("~/.gemini/antigravity/hub_token")
+                if os.path.isfile(tok_file):
+                    tok_val = open(tok_file, "r", encoding="utf-8").read().strip()
+                    if tok_val and all(c in "0123456789abcdefABCDEF-_" for c in tok_val):
+                        clean_item["entryPath"] = f"/#t={tok_val}"
+            except Exception:
+                pass
         discovered[slug] = clean_item
 
     return {"apps": list(discovered.values())}

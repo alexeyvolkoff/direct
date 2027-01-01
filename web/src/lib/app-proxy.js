@@ -1,4 +1,4 @@
-import { HttpDrive } from './http-drive.js';
+import { HttpDrive, createWebRTCTransport } from './http-drive.js';
 
 export const APP_PROXY_MIME = 'application/x-web-app';
 const REGISTRY_STORAGE_KEY = 'omd_proxied_apps_v1';
@@ -86,7 +86,7 @@ export function getPortDrive(linkId, port) {
     drive = new HttpDrive({
         targetLinkId: linkId,
         port: p,
-        maxConns: 6,
+        maxConns: 16,
         connectTimeoutMs: 25000,
         headerTimeoutMs: 120000,
         isPrivateMode: true
@@ -242,16 +242,26 @@ const DROPPED_RES_HEADERS = new Set([
     'content-length',
     'transfer-encoding',
     'connection',
-    'keep-alive'
+    'keep-alive',
+    'cross-origin-opener-policy',
+    'cross-origin-embedder-policy',
+    'cross-origin-resource-policy'
 ]);
 
 function sanitizeCsp(cspValue) {
     if (!cspValue) return '';
+    // Multiple CSP headers joined by ", " must each be sanitized independently
     return String(cspValue)
-        .split(';')
-        .map((d) => d.trim())
-        .filter((d) => d && !d.toLowerCase().startsWith('frame-ancestors'))
-        .join('; ');
+        .split(',')
+        .map((policy) =>
+            policy
+                .split(';')
+                .map((d) => d.trim())
+                .filter((d) => d && !d.toLowerCase().startsWith('frame-ancestors'))
+                .join('; ')
+        )
+        .filter(Boolean)
+        .join(', ');
 }
 
 function normalizeProxySubPath(rawPath, linkId, slug) {
@@ -332,6 +342,36 @@ function injectAppProxyBootstrap(htmlText, linkId, slug, realPathWithQuery) {
         `}` +
         `PolledWS.CONNECTING=0;PolledWS.OPEN=1;PolledWS.CLOSING=2;PolledWS.CLOSED=3;PolledWS.prototype=NativeWS.prototype;` +
         `window.WebSocket=PolledWS;` +
+        `}else if(typeof WebSocket==="function"&&window.parent&&window.parent!==window){` +
+        `var NativeWS2=WebSocket;` +
+        `function P2PWS(url,protos){` +
+        `var u;try{u=new URL(String(url),location.href);}catch(_){return protos?new NativeWS2(url,protos):new NativeWS2(url);}` +
+        `if(u.host!==location.host){return protos?new NativeWS2(url,protos):new NativeWS2(url);}` +
+        `var self=new EventTarget();self.url=u.href;self.protocol="";self.extensions="";self.binaryType="blob";self.bufferedAmount=0;` +
+        `self.CONNECTING=0;self.OPEN=1;self.CLOSING=2;self.CLOSED=3;self.readyState=0;` +
+        `self.onopen=null;self.onmessage=null;self.onerror=null;self.onclose=null;` +
+        `var mc=new MessageChannel(),port=mc.port1,closed=false;` +
+        `function emit(t,ev){if(typeof self["on"+t]==="function"){try{self["on"+t](ev);}catch(_){}}self.dispatchEvent(ev);}` +
+        `port.onmessage=function(me){var m=me.data||{};` +
+        `if(m.type==="open"){self.protocol=m.protocol||"";self.readyState=1;emit("open",new Event("open"));}` +
+        `else if(m.type==="message"){var d=m.data;if(m.binary&&self.binaryType==="blob"){d=new Blob([m.data]);}emit("message",new MessageEvent("message",{data:d}));}` +
+        `else if(m.type==="error"){emit("error",new Event("error"));}` +
+        `else if(m.type==="close"){if(!closed){closed=true;self.readyState=3;emit("close",new CloseEvent("close",{code:m.code||1000,reason:m.reason||"",wasClean:!!m.wasClean}));try{port.close();}catch(_){}}}` +
+        `};` +
+        `self.send=function(data){if(self.readyState!==1)return;` +
+        `if(typeof data==="string"){port.postMessage({type:"send",binary:false,data:data});}` +
+        `else if(data instanceof ArrayBuffer){var cp=data.slice(0);port.postMessage({type:"send",binary:true,data:cp},[cp]);}` +
+        `else if(ArrayBuffer.isView(data)){var cp2=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);port.postMessage({type:"send",binary:true,data:cp2},[cp2]);}` +
+        `else if(typeof Blob!=="undefined"&&data instanceof Blob){data.arrayBuffer().then(function(ab){if(self.readyState===1)port.postMessage({type:"send",binary:true,data:ab},[ab]);});}` +
+        `};` +
+        `self.close=function(code,reason){if(closed)return;closed=true;self.readyState=2;try{port.postMessage({type:"close",code:code||1000,reason:reason||""});}catch(_){}` +
+        `self.readyState=3;emit("close",new CloseEvent("close",{code:code||1000,reason:reason||"",wasClean:true}));try{port.close();}catch(_){}};` +
+        `var protoList=Array.isArray(protos)?protos:(protos?[String(protos)]:[]);` +
+        `window.parent.postMessage({type:"OMD_APP_WS_OPEN",linkId:L,appSlug:S,path:u.pathname+u.search,protocols:protoList},"*",[mc.port2]);` +
+        `return self;` +
+        `}` +
+        `P2PWS.CONNECTING=0;P2PWS.OPEN=1;P2PWS.CLOSING=2;P2PWS.CLOSED=3;P2PWS.prototype=NativeWS2.prototype;` +
+        `window.WebSocket=P2PWS;` +
         `}}catch(e){}` +
         `function notify(){try{if(window.parent&&window.parent!==window){` +
         `window.parent.postMessage({type:"OMD_APP_PROXY_STATE",linkId:L,appSlug:S,path:location.pathname+location.search+location.hash,title:document.title||""},"*");` +
@@ -356,10 +396,253 @@ function injectAppProxyBootstrap(htmlText, linkId, slug, realPathWithQuery) {
     return snippet + htmlText;
 }
 
+// ── Generic RFC 6455 WebSocket Tunnel over Direct WebRTC P2P ────────────────
+
+function wsConcat(a, b) {
+    const out = new Uint8Array(a.length + b.length);
+    out.set(a, 0);
+    out.set(b, a.length);
+    return out;
+}
+
+function wsEncodeClientFrame(opcode, payloadBytes) {
+    const payload = payloadBytes instanceof Uint8Array ? payloadBytes : new Uint8Array(payloadBytes || 0);
+    const len = payload.length;
+    let headerLen = 2;
+    if (len >= 126 && len <= 65535) headerLen += 2;
+    else if (len > 65535) headerLen += 8;
+    const mask = new Uint8Array(4);
+    crypto.getRandomValues(mask);
+    const frame = new Uint8Array(headerLen + 4 + len);
+    frame[0] = 0x80 | (opcode & 0x0f);
+    let off = 2;
+    if (len < 126) {
+        frame[1] = 0x80 | len;
+    } else if (len <= 65535) {
+        frame[1] = 0x80 | 126;
+        frame[2] = (len >> 8) & 0xff;
+        frame[3] = len & 0xff;
+        off = 4;
+    } else {
+        frame[1] = 0x80 | 127;
+        const hi = Math.floor(len / 0x100000000);
+        const lo = len >>> 0;
+        frame[2] = (hi >>> 24) & 0xff;
+        frame[3] = (hi >>> 16) & 0xff;
+        frame[4] = (hi >>> 8) & 0xff;
+        frame[5] = hi & 0xff;
+        frame[6] = (lo >>> 24) & 0xff;
+        frame[7] = (lo >>> 16) & 0xff;
+        frame[8] = (lo >>> 8) & 0xff;
+        frame[9] = lo & 0xff;
+        off = 10;
+    }
+    frame.set(mask, off);
+    off += 4;
+    for (let i = 0; i < len; i++) {
+        frame[off + i] = payload[i] ^ mask[i & 3];
+    }
+    return frame;
+}
+
+function sendRawBytesChunked(transport, bytes) {
+    const CHUNK = 16384;
+    for (let off = 0; off < bytes.length; off += CHUNK) {
+        if (!transport.isOpen) break;
+        transport.send(bytes.slice(off, Math.min(bytes.length, off + CHUNK)));
+    }
+}
+
+async function openProxiedWebSocket(reqData, port) {
+    const { linkId, appSlug, path = '/', protocols = [] } = reqData;
+    const app = getProxiedApp(linkId, appSlug);
+    if (!app) {
+        port.postMessage({ type: 'error' });
+        port.postMessage({ type: 'close', code: 1006, reason: 'App not registered', wasClean: false });
+        return;
+    }
+
+    const realPath = normalizeProxySubPath(path || '/', linkId, appSlug);
+    const transport = createWebRTCTransport(linkId, '/api/signaling', app.port);
+    let handshakeDone = false;
+    let closed = false;
+    let rxBuf = new Uint8Array(0);
+    let fragOpcode = 0;
+    let fragChunks = [];
+    const textDecoder = new TextDecoder();
+    const textEncoder = new TextEncoder();
+
+    const finishClose = (code = 1006, reason = '', wasClean = false) => {
+        if (closed) return;
+        closed = true;
+        try { transport.close(); } catch (_) {}
+        try { port.postMessage({ type: 'close', code, reason, wasClean }); } catch (_) {}
+        try { port.close(); } catch (_) {}
+    };
+
+    const parseFrames = () => {
+        while (!closed && rxBuf.length >= 2) {
+            const b0 = rxBuf[0];
+            const b1 = rxBuf[1];
+            const fin = (b0 & 0x80) !== 0;
+            const opcode = b0 & 0x0f;
+            const masked = (b1 & 0x80) !== 0;
+            let len = b1 & 0x7f;
+            let off = 2;
+            if (len === 126) {
+                if (rxBuf.length < 4) return;
+                len = (rxBuf[2] << 8) | rxBuf[3];
+                off = 4;
+            } else if (len === 127) {
+                if (rxBuf.length < 10) return;
+                const hi = ((rxBuf[2] << 24) >>> 0) + (rxBuf[3] << 16) + (rxBuf[4] << 8) + rxBuf[5];
+                const lo = ((rxBuf[6] << 24) >>> 0) + (rxBuf[7] << 16) + (rxBuf[8] << 8) + rxBuf[9];
+                len = hi * 0x100000000 + lo;
+                off = 10;
+            }
+            const maskLen = masked ? 4 : 0;
+            if (rxBuf.length < off + maskLen + len) return;
+            const payload = rxBuf.slice(off + maskLen, off + maskLen + len);
+            if (masked) {
+                const mk = rxBuf.subarray(off, off + 4);
+                for (let i = 0; i < payload.length; i++) payload[i] ^= mk[i & 3];
+            }
+            rxBuf = rxBuf.slice(off + maskLen + len);
+
+            if (opcode === 0x8) {
+                let code = 1000;
+                let reason = '';
+                if (payload.length >= 2) {
+                    code = (payload[0] << 8) | payload[1];
+                    if (payload.length > 2) reason = textDecoder.decode(payload.subarray(2));
+                }
+                finishClose(code, reason, true);
+                return;
+            }
+            if (opcode === 0x9) {
+                try { sendRawBytesChunked(transport, wsEncodeClientFrame(0xA, payload)); } catch (_) {}
+                continue;
+            }
+            if (opcode === 0xA) continue;
+
+            if (opcode === 0x1 || opcode === 0x2) {
+                if (fin) {
+                    if (opcode === 0x1) {
+                        port.postMessage({ type: 'message', binary: false, data: textDecoder.decode(payload) });
+                    } else {
+                        const ab = payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength);
+                        port.postMessage({ type: 'message', binary: true, data: ab }, [ab]);
+                    }
+                } else {
+                    fragOpcode = opcode;
+                    fragChunks = [payload];
+                }
+            } else if (opcode === 0x0 && fragOpcode) {
+                fragChunks.push(payload);
+                if (fin) {
+                    const total = fragChunks.reduce((s, c) => s + c.length, 0);
+                    const merged = new Uint8Array(total);
+                    let p = 0;
+                    for (const c of fragChunks) { merged.set(c, p); p += c.length; }
+                    const op = fragOpcode;
+                    fragOpcode = 0;
+                    fragChunks = [];
+                    if (op === 0x1) {
+                        port.postMessage({ type: 'message', binary: false, data: textDecoder.decode(merged) });
+                    } else {
+                        port.postMessage({ type: 'message', binary: true, data: merged.buffer }, [merged.buffer]);
+                    }
+                }
+            }
+        }
+    };
+
+    const onData = (bytes) => {
+        if (closed || !bytes || bytes.length === 0) return;
+        rxBuf = wsConcat(rxBuf, bytes);
+        if (!handshakeDone) {
+            let hdrEnd = -1;
+            for (let i = 0; i < rxBuf.length - 3; i++) {
+                if (rxBuf[i] === 13 && rxBuf[i + 1] === 10 && rxBuf[i + 2] === 13 && rxBuf[i + 3] === 10) {
+                    hdrEnd = i;
+                    break;
+                }
+            }
+            if (hdrEnd < 0) return;
+            const headText = textDecoder.decode(rxBuf.subarray(0, hdrEnd));
+            rxBuf = rxBuf.slice(hdrEnd + 4);
+            const firstLine = headText.split('\r\n')[0] || '';
+            if (!/\s101\b/.test(firstLine)) {
+                port.postMessage({ type: 'error' });
+                finishClose(1006, 'WebSocket upgrade rejected', false);
+                return;
+            }
+            const protoMatch = /^sec-websocket-protocol:\s*(.+)$/im.exec(headText);
+            handshakeDone = true;
+            port.postMessage({ type: 'open', protocol: protoMatch ? protoMatch[1].trim() : '' });
+        }
+        parseFrames();
+    };
+
+    port.onmessage = (ev) => {
+        const m = ev.data || {};
+        if (m.type === 'send' && handshakeDone && !closed && transport.isOpen) {
+            try {
+                const raw = m.binary ? new Uint8Array(m.data) : textEncoder.encode(String(m.data || ''));
+                const frame = wsEncodeClientFrame(m.binary ? 0x2 : 0x1, raw);
+                sendRawBytesChunked(transport, frame);
+            } catch (_) {
+                finishClose(1006, 'Send failed', false);
+            }
+        } else if (m.type === 'close') {
+            try {
+                if (handshakeDone && transport.isOpen) {
+                    const code = m.code || 1000;
+                    const reasonBytes = textEncoder.encode(String(m.reason || ''));
+                    const closePayload = new Uint8Array(2 + reasonBytes.length);
+                    closePayload[0] = (code >> 8) & 0xff;
+                    closePayload[1] = code & 0xff;
+                    closePayload.set(reasonBytes, 2);
+                    sendRawBytesChunked(transport, wsEncodeClientFrame(0x8, closePayload));
+                }
+            } catch (_) {}
+            finishClose(m.code || 1000, m.reason || '', true);
+        }
+    };
+
+    try {
+        await transport.connect(onData, () => finishClose(1006, 'Tunnel closed', false), 25000);
+        const keyBytes = new Uint8Array(16);
+        crypto.getRandomValues(keyBytes);
+        const wsKey = btoa(String.fromCharCode(...keyBytes));
+        let req = `GET ${realPath} HTTP/1.1\r\n` +
+            `Host: 127.0.0.1:${app.port}\r\n` +
+            `Upgrade: websocket\r\n` +
+            `Connection: Upgrade\r\n` +
+            `Sec-WebSocket-Key: ${wsKey}\r\n` +
+            `Sec-WebSocket-Version: 13\r\n` +
+            `Origin: http://127.0.0.1:${app.port}\r\n`;
+        if (Array.isArray(protocols) && protocols.length > 0) {
+            req += `Sec-WebSocket-Protocol: ${protocols.join(', ')}\r\n`;
+        }
+        const cookieStr = getCookieHeaderForPath(linkId, appSlug, realPath);
+        if (cookieStr) req += `Cookie: ${cookieStr}\r\n`;
+        req += `\r\n`;
+        sendRawBytesChunked(transport, textEncoder.encode(req));
+    } catch (err) {
+        console.warn('[AppProxy] P2P WebSocket failed:', appSlug, realPath, err?.message || err);
+        port.postMessage({ type: 'error' });
+        finishClose(1006, err?.message || 'WebSocket tunnel failed', false);
+    }
+}
+
 // ── Core Proxy Request Handler ──────────────────────────────────────────────
 
-export async function executeProxiedFetch(reqData) {
+const GZIP_WORTHY_EXT_RE = /\.(?:js|mjs|cjs|css|wasm|svg|json|map|txt|xml|ttf|otf|eot)(?:$|\?)/i;
+
+export async function executeProxiedFetch(reqData, opts = {}) {
     const { linkId, appSlug, path, method = 'GET', headers = {}, bodyBuffer = null, referrer = '' } = reqData;
+    const { replyPort = null, signal = null } = opts;
     let app = getProxiedApp(linkId, appSlug);
     if (!app) {
         // Attempt on-demand node discovery if tab reloaded directly on an app URL
@@ -380,9 +663,11 @@ export async function executeProxiedFetch(reqData) {
     const realPath = normalizeProxySubPath(path || '/', linkId, appSlug);
     const localOrigin = `http://127.0.0.1:${app.port}`;
     const outHeaders = [['Host', `127.0.0.1:${app.port}`]];
+    let reqContentType = '';
 
     for (const [k, v] of Object.entries(headers || {})) {
         const kl = k.toLowerCase();
+        if (kl === 'content-type') reqContentType = String(v).toLowerCase();
         if (DROPPED_REQ_HEADERS.has(kl)) continue;
         if (kl.startsWith('x-omd-')) continue;
         let headerVal = String(v);
@@ -399,6 +684,11 @@ export async function executeProxiedFetch(reqData) {
     }
 
     const upperMethod = String(method || 'GET').toUpperCase();
+    // Request gzip on large static text/JS/CSS/WASM assets to cut WebRTC transfer by ~3x,
+    // then decompress natively in the host window via DecompressionStream('gzip').
+    if (upperMethod === 'GET' && typeof DecompressionStream === 'function' && GZIP_WORTHY_EXT_RE.test(realPath)) {
+        outHeaders.push(['Accept-Encoding', 'gzip']);
+    }
     if (upperMethod !== 'GET' && upperMethod !== 'HEAD') {
         outHeaders.push(['Origin', localOrigin]);
     }
@@ -420,7 +710,8 @@ export async function executeProxiedFetch(reqData) {
     const resp = await drive.fetch(realPath, {
         method: upperMethod,
         headers: outHeaders,
-        body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : null
+        body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : null,
+        signal: signal || undefined
     });
 
     const rawHeaders = resp._rawHeaders || [];
@@ -440,10 +731,14 @@ export async function executeProxiedFetch(reqData) {
         }
     }
 
+    const contentEncoding = (resp.headers.get('content-encoding') || '').toLowerCase();
+    const shouldDecompressGzip = contentEncoding.includes('gzip') && typeof DecompressionStream === 'function';
+
     const cleanHeaders = {};
     resp.headers.forEach((val, key) => {
         const kl = key.toLowerCase();
         if (DROPPED_RES_HEADERS.has(kl)) return;
+        if (kl === 'content-encoding' && shouldDecompressGzip) return;
         if (kl === 'content-security-policy') {
             const cleaned = sanitizeCsp(val);
             if (cleaned) cleanHeaders['Content-Security-Policy'] = cleaned;
@@ -463,8 +758,69 @@ export async function executeProxiedFetch(reqData) {
     }
 
     const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+    const bodyStream = (shouldDecompressGzip && resp.body)
+        ? resp.body.pipeThrough(new DecompressionStream('gzip'))
+        : resp.body;
+
+    // Stream long-lived server responses (SSE, Connect-RPC, gRPC-Web, NDJSON) directly over MessageChannel
+    // instead of buffering until connection close.
+    const isStreaming = Boolean(
+        replyPort &&
+        bodyStream &&
+        (
+            contentType.includes('text/event-stream') ||
+            contentType.includes('application/connect') ||
+            contentType.includes('application/grpc') ||
+            contentType.includes('application/x-ndjson') ||
+            contentType.includes('multipart/x-mixed-replace') ||
+            reqContentType.includes('application/connect') ||
+            reqContentType.includes('application/grpc')
+        )
+    );
+
+    if (isStreaming) {
+        replyPort.postMessage({
+            streaming: true,
+            status: resp.status,
+            statusText: resp.statusText || 'OK',
+            headers: cleanHeaders
+        });
+        const reader = bodyStream.getReader();
+        let canceled = false;
+        const prevOnMsg = replyPort.onmessage;
+        replyPort.onmessage = (ev) => {
+            if (ev?.data?.type === 'cancel') {
+                canceled = true;
+                try { reader.cancel(); } catch (_) {}
+            }
+            if (typeof prevOnMsg === 'function') prevOnMsg(ev);
+        };
+        try {
+            while (!canceled) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                if (value && value.byteLength > 0) {
+                    const copy = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+                    replyPort.postMessage({ type: 'chunk', chunk: copy }, [copy]);
+                }
+            }
+            if (!canceled) {
+                replyPort.postMessage({ type: 'end' });
+            }
+        } catch (streamErr) {
+            if (!canceled) {
+                try {
+                    replyPort.postMessage({ type: 'error', error: streamErr?.message || 'Stream interrupted' });
+                } catch (_) {}
+            }
+        } finally {
+            try { reader.releaseLock(); } catch (_) {}
+        }
+        return null;
+    }
+
     if (contentType.includes('text/html')) {
-        const htmlText = await resp.text();
+        const htmlText = bodyStream ? await new Response(bodyStream).text() : await resp.text();
         const injected = injectAppProxyBootstrap(htmlText, linkId, appSlug, realPath);
         const encoded = new TextEncoder().encode(injected);
         return {
@@ -475,7 +831,7 @@ export async function executeProxiedFetch(reqData) {
         };
     }
 
-    const ab = await resp.arrayBuffer();
+    const ab = bodyStream ? await new Response(bodyStream).arrayBuffer() : await resp.arrayBuffer();
     return {
         status: resp.status,
         statusText: resp.statusText || 'OK',
@@ -511,22 +867,46 @@ export function initAppProxyServiceWorkerBridge() {
     notifySwHostReady();
     navigator.serviceWorker.addEventListener('controllerchange', notifySwHostReady);
 
+    // Bidirectional WebSocket bridge for embedded /__app/ iframes
+    if (typeof window !== 'undefined') {
+        window.addEventListener('message', (event) => {
+            const data = event.data;
+            if (!data || data.type !== 'OMD_APP_WS_OPEN') return;
+            const wsPort = event.ports && event.ports[0];
+            if (!wsPort) return;
+            openProxiedWebSocket(data, wsPort);
+        });
+    }
+
     navigator.serviceWorker.addEventListener('message', async (event) => {
         const data = event.data;
         if (!data || data.type !== 'APP_PROXY_FETCH') return;
         const replyPort = event.ports && event.ports[0];
         if (!replyPort) return;
 
+        const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (abortCtrl) {
+            replyPort.onmessage = (ev) => {
+                if (ev?.data?.type === 'cancel') {
+                    try { abortCtrl.abort(); } catch (_) {}
+                }
+            };
+        }
+
         try {
-            const res = await executeProxiedFetch(data);
+            const res = await executeProxiedFetch(data, { replyPort, signal: abortCtrl ? abortCtrl.signal : null });
+            if (res === null) return; // Already streamed over replyPort
             const transfer = res.bodyBuffer instanceof ArrayBuffer ? [res.bodyBuffer] : [];
             replyPort.postMessage(res, transfer);
         } catch (err) {
+            if (err && err.name === 'AbortError') return;
             console.error('[AppProxy] P2P fetch error:', data.appSlug, data.path, err);
-            replyPort.postMessage({
-                error: (err && err.message) ? err.message : 'P2P App Proxy tunnel failed',
-                status: 502
-            });
+            try {
+                replyPort.postMessage({
+                    error: (err && err.message) ? err.message : 'P2P App Proxy tunnel failed',
+                    status: 502
+                });
+            } catch (_) {}
         }
     });
 }
