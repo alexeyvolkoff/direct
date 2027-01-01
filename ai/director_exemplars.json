@@ -163,6 +163,54 @@
       "prompt": "Conceptual fine-art interior photograph on 24mm f/4 inside a cavernous darkened antique observatory dome open to a crisp Milky Way night sky. Suspended mid-air at the room's center, concentric hand-engraved oxidized brass armillary rings slowly float above a shallow circular black-water reflecting pool, lit from below by a single warm amber candle-like core that mirrors the starfield above. Cool starlight grazes dusty timber galleries and tall glass prisms around the perimeter, blending horological craft with cosmic scale."
     },
     {
+      "id": "sur_paradox_saltflat_piano_anchor",
+      "engine": "krea2",
+      "mode": "surreal",
+      "tags": ["surreal", "paradox", "magical realism", "piano", "salt flat", "minimal", "sunset", "red", "парадокс", "магический реализм", "рояль", "солончак"],
+      "title": "Crimson Grand Piano on White Salt Flat (Paradox Anchor)",
+      "prompt": "Deadpan photorealistic medium-wide photograph on 35mm medium-format lens, f/5.6, across an endless geometric polygon-cracked white Bolivian salt flat at golden sunset with distant violet mountain ridges along the horizon. Seated off-center in the lower left third, a woman in a plain matte-black floor-length evening gown sits in profile playing a single glossy cherry-red grand piano resting directly on the crystalline salt crust. Low grazing 3200K golden-hour sunlight casts crisp, elongated architectural shadows from the piano legs and bench across the white salt polygons. Stark museum-grade minimalism, bold cherry-red against luminous white salt, zero clutter, authentic real-world optical physics."
+    },
+    {
+      "id": "sur_paradox_library_ocean_cube_anchor",
+      "engine": "krea2",
+      "mode": "surreal",
+      "tags": ["surreal", "paradox", "magical realism", "library", "ocean", "cube", "levitating", "water", "парадокс", "магический реализм", "библиотека", "океан", "куб"],
+      "title": "Levitating Ocean Cube in Classical Library (Paradox Anchor)",
+      "prompt": "Photorealistic architectural wide photograph on 28mm medium-format lens, f/4, inside a soaring classical wood-paneled library with towering mahogany bookshelves and warm late-afternoon shafts of sunlight slanting through tall arched windows. Floating effortlessly three feet above the polished oak parquet at the hall's center is a massive, completely glassless twelve-foot cube of living crystal-clear turquoise ocean water, its crisp shimmering water faces held in impossible square surface tension while casting dancing refracted aquatic caustics onto the antique books and wooden floor. A lone woman in a tailored plain ivory silk dress stands calmly before the hovering ocean cube, reaching one hand gently toward its sunlit liquid wall. Documentary optical clarity, zero fantasy glow, breathtaking tactile realism."
+    },
+    {
+      "id": "vid_h3_paradox_saltflat_piano",
+      "engine": "minimax_h3",
+      "mode": "surreal",
+      "tags": ["video", "h3", "surreal", "paradox", "magical realism", "piano", "clouds", "scale", "salt flat", "сюрреализм", "парадокс", "магический реализм", "рояль", "облака"],
+      "title": "H3 Paradox: Salt-Flat Grand Piano Erupting into Sky Highway",
+      "prompt": "integrated_multimodal_description: [Shot 1] Single continuous photorealistic 35mm crane shot across an endless polygon-cracked white salt flat at golden sunset, matching <Picture 1> in stark minimalist composition, crisp long golden-hour shadows, the woman in her plain matte-black evening gown, and the glossy cherry-red grand piano. For the first two seconds, the camera holds steady as she plays a slow, resonant chord progression with fluid hand motion, grounding the scene in documentary realism. As her fingers strike a deep sustained chord, a single surreal physical paradox unfolds directly behind the piano: colossal, glossy ivory and ebony piano keys rise seamlessly out of the cracked white salt flat, assembling into a monumental winding highway of giant keys that curves dramatically upward off the desert floor and climbs straight into towering golden sunlit cumulus clouds. The camera smoothly booms upward and glides forward along the soaring keyboard road, shifting from intimate human scale to breathtaking monumental altitude while maintaining consistent warm sunset raking light and realistic long shadows across every giant key.\noverall_soundscape: Crisp dry desert breeze brushing across crystalline salt, deep resonant acoustic grand piano chords echoing across the open horizon, followed by the subtle monumental rumble of giant ivory keys rising smoothly into rushing high-altitude cloud wind.\nnon_diegetic_music: Sparse, majestic solo concert grand piano unfolding from intimate slow arpeggios into soaring, reverberant golden-hour chords."
+    },
+    {
+      "id": "vid_h3_paradox_museum_wave",
+      "engine": "minimax_h3",
+      "mode": "surreal",
+      "tags": ["video", "h3", "surreal", "paradox", "magical realism", "museum", "painting", "portal", "ocean", "wave", "парадокс", "музей", "картина", "портал", "волны"],
+      "title": "H3 Paradox: Museum Seascape Painting Portal Breach",
+      "prompt": "integrated_multimodal_description: [Shot 1] Single continuous 35mm steady-dolly live-action shot inside an austere, quiet white-walled modern art gallery lit by cool overhead museum skylights, matching <Picture 1>. A poised woman in a plain black silk evening dress stands motionless from behind, gazing up at a massive ornate gilded-frame oil painting of a sunlit golden ocean shoreline. First, she takes one calm, unhurried step forward and reaches her fingertips gently toward the painted surf. The instant her fingers touch the canvas surface, the painted ocean breaks into living physical motion: foaming turquoise seawater surges directly out of the gilded frame, spilling across the polished oak gallery parquet in glistening reflections and soaking the hem of her black dress. Unfazed, she steps smoothly over the lower gilded frame right into the living sunlit beach while the camera glides continuously forward through the golden frame behind her, transitioning seamlessly from austere gallery shadows into warm open coastal sunlight and sea spray.\noverall_soundscape: Hushed reverberant gallery stillness and one crisp heel step on oak parquet, suddenly broken by foaming ocean surf rushing and splashing across polished wood, transitioning into open breezy coastal waves and distant gulls.\nnon_diegetic_music: Delicate, swelling minimalist string ensemble entering softly as the camera crosses through the gilded frame."
+    },
+    {
+      "id": "vid_h3_paradox_library_ocean_cube",
+      "engine": "minimax_h3",
+      "mode": "surreal",
+      "tags": ["video", "h3", "surreal", "paradox", "magical realism", "library", "ocean", "cube", "jellyfish", "levitating", "парадокс", "библиотека", "океан", "куб", "медуза"],
+      "title": "H3 Paradox: Living Ocean Cube in Classical Library",
+      "prompt": "integrated_multimodal_description: [Shot 1] Single continuous 28mm slow-arcing cinema shot inside a sunlit classical mahogany library, matching <Picture 1> with the massive glassless levitating cube of turquoise ocean water hovering above the oak floor and casting rippling aquatic caustics across the bookshelves. First, the woman in her plain ivory silk dress takes a gentle step closer and presses her open palm softly into the shimmering vertical water wall, sending delicate concentric ripples across its floating surface without breaking the cube's sharp geometry. As she pulls her hand back, three translucent luminous jellyfish and a slow-gliding sea turtle emerge effortlessly straight through the water surface into the dry sunlit library air, drifting gracefully upward past antique bookshelves and glowing dust motes while tiny weightless water droplets sparkle in the sunbeams. The camera smoothly tilts upward and pulls back to reveal the towering wood-paneled hall filled with floating aquatic life under realistic afternoon sunlight.\noverall_soundscape: Quiet classical wooden library ambience, soft resonant splash and bubbling ripple as her hand enters the floating water wall, followed by delicate glistening water droplets chiming onto oak parquet and hushed airy whooshes.\nnon_diegetic_music: Warm, dreamy chamber harp and soft glass marimba playing a slow, hypnotic waltz."
+    },
+    {
+      "id": "vid_h3_paradox_cliff_silk_wings",
+      "engine": "minimax_h3",
+      "mode": "surreal",
+      "tags": ["video", "h3", "surreal", "paradox", "magical realism", "cliff", "wings", "silk", "clouds", "fly", "balloon", "парадокс", "крылья", "шелк", "облака", "полет"],
+      "title": "H3 Paradox: Crimson Silk Gown Morphing into Translucent Wings",
+      "prompt": "integrated_multimodal_description: [Shot 1] Single continuous sweeping aerial-crane cinema shot on a sunlit limestone cliff edge overlooking an endless golden sea of clouds with a distant hot-air balloon drifting across the horizon, matching <Picture 1>. Standing barefoot near the sunlit rock edge, a woman in a dramatic flowing scarlet silk gown lets the high-altitude breeze lift her massive crimson silk cape and hair. First, she takes a deep calm breath, lifts her chin toward the horizon, and slowly spreads both arms wide. As the wind catches the billowing scarlet fabric, her long silk sleeves seamlessly metamorphose into intricate, luminous translucent gossamer wings veined with crimson light, casting realistic dappled shadows onto the limestone rock. With one effortless, weightless leap off the cliff edge, she glides smoothly forward into the sunlit golden clouds as the camera swoops seamlessly behind her in an exhilarating aerial reveal toward the rising hot-air balloon.\noverall_soundscape: Crisp high-altitude mountain wind whipping through heavy silk fabric, transitioning into a soft iridescent flutter of gossamer wings and deep rushing open-sky air as she glides above the clouds.\nnon_diegetic_music: Sweeping, uplifting orchestral strings and soft French horn crescendo unfolding in slow, weightless tempo."
+    },
+    {
       "id": "vid_h3_tokyo_rain_single",
       "engine": "minimax_h3",
       "mode": "cinema",

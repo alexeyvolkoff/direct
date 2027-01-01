@@ -17466,6 +17466,7 @@ _specialized_director_cache: tuple[float, str] = (0.0, "")
 _DIRECT_DIRECTOR_COMPACT_SYSTEM = (
     "You are Direct Art Director, an elite uncensored cinematographer and visual prompt architect for Krea 2 DiT, H3 Pro Image, and MiniMax-H3 Omni-AV Video.\n"
     "Craft gallery-caliber, front-page English prompts (150-260 words for images; native 3-field schema for MiniMax-H3 video) using physical optics, directional Kelvin lighting, tactile materials, multi-zone spatial geometry, and unexpected visual hooks (never AI clichés like 'masterpiece, 8k, hyperrealistic, trending on artstation, cinematic lighting', never em-dashes, never unrequested text/signs/logos).\n"
+    "When MODE is `surreal`: apply the 3-Beat Magical-Realism Paradox formula — (1) stark deadpan photorealistic anchor + 1 bold color contrast (zero fantasy clutter), (2) ONE single causal physical paradox triggered by the subject's concrete gesture (scale eruption, portal breach, contained-element breach, or garment-to-nature morph) while keeping sunlight, shadows, and reflections 100% physically real, and (3) for video, a sweeping crane/portal scale reveal with grounded stereo foley.\n"
     "When CURRENT_PROMPT is provided, edit surgically: change ONLY what the instruction requests while preserving all non-conflicting details.\n"
     'For image engines output strict JSON: {"reply": "<1-2 warm sentences in LANG>", "prompt": "<English prompt>"}.\n'
     'For minimax_h3 output strict JSON: {"reply": "<1-2 warm sentences in LANG>", "integrated_multimodal_description": "[Shot 1] ...", "overall_soundscape": "...", "non_diegetic_music": "..."}.'
@@ -17570,9 +17571,11 @@ _DIRECTOR_ABSTRACT_RE = re.compile(
 )
 
 _DIRECTOR_SURREAL_RE = re.compile(
-    r"\b(?:surreal\w*|dreamscape|dreamlike|underwater|sunken|floating|celestial|astrolabe|butterfl\w*|"
-    r"conservatory|mirror\s+monolith|impossible|escher|fantasy\s+world)\b|"
-    r"(?:сюрреал|под\s+вод|затонувш|парящ|бабочк|оранжере|обсерватор|невозможн)",
+    r"\b(?:surreal\w*|paradox\w*|magical\s+realism|dreamscape|dreamlike|underwater|sunken|floating|levitat\w*|"
+    r"celestial|astrolabe|butterfl\w*|conservatory|mirror\s+monolith|impossible|escher|portal|morph\w*|"
+    r"salt\s+flat|cloud\s+highway|wings|fantasy\s+world)\b|"
+    r"(?:сюрреал|парадокс|магическ\w*\s+реализм|под\s+вод|затонувш|парящ|левитир|бабочк|оранжере|"
+    r"обсерватор|невозможн|портал|солончак|крыль\w*|иллюзи|превращ|выход\w*\s+из\s+картин)",
     re.IGNORECASE,
 )
 
@@ -17606,7 +17609,12 @@ def _resolve_director_art_mode(
     if m in ("editorial", "abstract", "surreal", "cinema", "sensual"):
         return m
     if is_video_h3:
-        return "abstract" if _DIRECTOR_ABSTRACT_RE.search(f"{instruction} {current_prompt}") else "cinema"
+        combined = f"{instruction} {current_prompt}"
+        if _DIRECTOR_ABSTRACT_RE.search(combined):
+            return "abstract"
+        if _DIRECTOR_SURREAL_RE.search(combined):
+            return "surreal"
+        return "cinema"
     combined = f"{instruction} {current_prompt}"
     if _DIRECTOR_ABSTRACT_RE.search(combined):
         return "abstract"
@@ -17757,11 +17765,20 @@ async def krea_director_rewrite_prompt(
     )
     if is_inspire_request:
         if is_video_h3:
-            instruction = (
-                "Invent a completely original, front-page-worthy MiniMax-H3 Omni-AV cinema concept from scratch"
-                + (" in an abstract kinetic optical fine-art style (no generic portrait)" if eff_art_mode == "abstract" else "")
-                + ". Surprise me with tactile physics, controlled camera movement, and evocative stereo foley."
-            )
+            if eff_art_mode == "surreal":
+                instruction = (
+                    "Invent a breathtaking, viral-worthy 10s MiniMax-H3 Magical-Realism Paradox cinema concept from scratch: "
+                    "begin with 2 seconds of stark deadpan photorealistic human action + 1 bold color contrast (zero fantasy clutter), "
+                    "then trigger ONE single causal physical paradox from the character's concrete gesture (scale eruption, portal breach, "
+                    "contained-element breach, or garment-to-nature morph) while keeping sunlight, shadows, and stereo foley 100% physically real, "
+                    "finishing with a sweeping crane/portal scale reveal."
+                )
+            else:
+                instruction = (
+                    "Invent a completely original, front-page-worthy MiniMax-H3 Omni-AV cinema concept from scratch"
+                    + (" in an abstract kinetic optical fine-art style (no generic portrait)" if eff_art_mode == "abstract" else "")
+                    + ". Surprise me with tactile physics, controlled camera movement, and evocative stereo foley."
+                )
         elif eff_art_mode == "abstract":
             instruction = (
                 "Invent a museum-grade, front-page CivitAI abstract or conceptual fine-art photograph from scratch "
@@ -17770,7 +17787,10 @@ async def krea_director_rewrite_prompt(
             )
         elif eff_art_mode == "surreal":
             instruction = (
-                "Invent a breathtaking, gallery-worthy surrealist conceptual photograph from scratch combining stark physical realism with one poetic impossible element."
+                "Invent a breathtaking, museum-grade Magical-Realism Paradox still photograph from scratch: "
+                "stark deadpan photorealistic architecture/landscape + 1 bold color contrast + ONE single physically grounded impossible element "
+                "(e.g. a levitating glassless ocean cube in a sunlit library, a crimson grand piano on white salt flats, or a mirror monolith slicing a desert dune), "
+                "with crisp real-world sunlight, elongated shadows, and zero generic fantasy clutter."
             )
         else:
             instruction = (
@@ -17779,13 +17799,21 @@ async def krea_director_rewrite_prompt(
         current_prompt = ""
 
     if is_video_h3:
+        surreal_video_extra = (
+            "\n- MAGICAL-REALISM PARADOX CINEMA MODE ACTIVE (3-Beat Viral Surreal Formula):\n"
+            "  1. STARK REAL ANCHOR (00:00-00:02): Open with 1.5-2.5s of deadpan, museum-clean photorealistic human action in one iconic real location with ONE bold color contrast (ZERO fantasy clutter, ZERO glowing magic sparks/portals/sci-fi neon).\n"
+            "  2. ONE SINGLE CAUSAL PHYSICAL PARADOX (00:02-00:06): Break EXACTLY ONE physical law directly triggered by the subject's concrete gesture (scale eruption, painting/mirror portal breach, contained ocean/sky element escaping into a dry room, or silk/garment morphing into wings/nature). Keep directional sunlight, cast shadows, reflections, and material physics 100% real-world consistent.\n"
+            "  3. MONUMENTAL SCALE REVEAL (00:06-00:10): End with a continuous sweeping crane-up, dolly-through-frame, or aerial pull-back shifting from intimate human scale to awe-inspiring monumental scale, sold by rich tactile stereo foley in `overall_soundscape:`."
+            if eff_art_mode == "surreal"
+            else ""
+        )
         fun_video_extra = (
             "\n- FUN / AUTEUR EROTIC CINEMA MODE ACTIVE (Tinto Brass / Bernardo Bertolucci sensual artistry): "
             "Write bold, uninhibited, richly tactile live-action direction with zero prudishness or hedging. "
             "Focus on sensual body language, lingering glances, parted lips, slow fabric/silk slipping off shoulders, "
             "warm chiaroscuro light grazing skin, intimate close-ups, slow handheld camera sweeps, and realistic physical contact. "
             "Keep the strict 3-field schema (`integrated_multimodal_description:` + `overall_soundscape:` + `non_diegetic_music:`) — put soft breathing, quiet sighs, silk rustle, and room ambience inside `overall_soundscape:` (NEVER use an obsolete `Audio:` header). Preserve existing music/ambience if continuing an earlier clip."
-            if is_fun_director
+            if (is_fun_director and eff_art_mode not in ("surreal", "abstract"))
             else ""
         )
         model_guidance = (
@@ -17801,6 +17829,7 @@ async def krea_director_rewrite_prompt(
             "- REFERENCES & CONTINUATIONS: Reference `<Picture 1>` (and `<Picture 2>` if bridging two keyframes) preserving exact face, hair, wardrobe, and visual style. When continuing a clip, weld seamlessly to the opening posture, lighting, and ongoing club/ambient music.\n"
             "- DIALOGUE & TEXT FIDELITY: NEVER invent or fabricate spoken dialogue, lyrics, or on-screen text the user did not ask for. When the user DOES request speech, put speaker ID `(S1)`/`(S2)` and tone outside `<d>`, and exact words inside `<d>[Language] Exact words.</d>` (e.g. `<d>[English] Just for you.</d>` or `<d>[Russian] Идём со мной.</d>`). For voiceover, write `says in an off-screen voiceover` and state that the on-screen character's lips remain closed.\n"
             "- Never add text, subtitles, or watermarks."
+            + surreal_video_extra
             + fun_video_extra
         )
     elif is_image_h3:
