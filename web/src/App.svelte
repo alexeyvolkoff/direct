@@ -4569,6 +4569,20 @@
     }
   }
 
+  function clearP2PImageCache(urlPrefix = "") {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker) return;
+    const msg = { type: "CLEAR_P2P_CACHE", prefix: urlPrefix || "" };
+    try {
+      if (navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage(msg);
+        return;
+      }
+      navigator.serviceWorker.ready
+        .then((reg) => reg?.active?.postMessage(msg))
+        .catch(() => {});
+    } catch (_) {}
+  }
+
   function getPreview(file, w, h) {
     if (!file) return null;
     const vs = getViewerSettings();
@@ -4579,7 +4593,8 @@
     const devPrefix = prefix.startsWith("/") ? prefix : "/" + prefix;
     const p2pUrl = `/p2p${devPrefix}` + encodeURI(path.startsWith("/") ? path : "/" + path);
     if (file.hasCover || file.customAttributes?.cover) {
-      return p2pUrl + `?cover=${w || 240}`;
+      const coverVer = file.customAttributes?.coverVersion || file.coverVersion || "";
+      return p2pUrl + `?cover=${w || 240}` + (coverVer ? `&v=${encodeURIComponent(coverVer)}` : "");
     }
     if (!vs.downscaleImages) {
       return p2pUrl;
@@ -6413,6 +6428,9 @@
         _folderFailures.delete(failKey);
         const fullId = device.prefix + (parsed.path === "/" ? "" : parsed.path);
         if (window._folderItems) delete window._folderItems[fullId];
+        if (parsed.path === "/" && window._deviceItems) delete window._deviceItems[device.prefix];
+        const devSeg = device.prefix.startsWith("/") ? device.prefix : "/" + device.prefix;
+        clearP2PImageCache(`/p2p${devSeg}${parsed.path === "/" ? "" : parsed.path}`);
         if (typeof device.drive.clearCache === "function") {
           try { await device.drive.clearCache(); } catch (_) {}
         }
@@ -6601,6 +6619,11 @@ async function blobToBase64(blob) {
 
           const parsed = splitDeviceId(id);
           if (parsed) {
+            const devSeg = parsed.prefix.startsWith("/") ? parsed.prefix : "/" + parsed.prefix;
+            const deletedFileName = parsed.path.split("/").pop() || "";
+            const isCoverAsset = /^(?:cover|folder)\.(?:jpe?g|png|webp)$/i.test(deletedFileName) || /\.cover\.jpe?g$/i.test(deletedFileName);
+            clearP2PImageCache(`/p2p${devSeg}${parsed.path}`);
+
             const isDeviceRootShare = !parsed.path.slice(1).includes("/");
             if (isDeviceRootShare) {
               if (window._deviceItems) delete window._deviceItems[parsed.prefix];
@@ -6612,6 +6635,18 @@ async function blobToBase64(blob) {
               const parentPath = "/" + parsed.prefix + (parentRealDir === "/" ? "" : parentRealDir);
               if (window._folderItems) delete window._folderItems[parentPath];
               invalidateVideoFolderCache(parsed.prefix, parentRealDir);
+              if (isCoverAsset) {
+                // Deleting cover.jpg / folder.jpg / *.cover.jpg changes the parent folder's own cover thumbnail
+                clearP2PImageCache(`/p2p${devSeg}${parentRealDir === "/" ? "" : parentRealDir}`);
+                const grandParentRealDir = parentRealDir === "/" ? "/" : (parentRealDir.split("/").slice(0, -1).join("/") || "/");
+                const grandParentId = "/" + parsed.prefix + (grandParentRealDir === "/" ? "" : grandParentRealDir);
+                if (grandParentRealDir === "/" && window._deviceItems) delete window._deviceItems[parsed.prefix];
+                if (window._folderItems) delete window._folderItems[grandParentId];
+                if (typeof target.drive.clearCache === "function") {
+                  try { await target.drive.clearCache(); } catch (_) {}
+                }
+                fmApi?.exec("request-data", { id: grandParentId, refresh: true });
+              }
               fmApi?.exec("request-data", { id: parentPath, refresh: true });
             }
           }

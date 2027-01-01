@@ -54,7 +54,7 @@ self.translate = function(key, clientId) {
 };
 
 
-const CACHE_NAME = 'p2p-images-v11';
+const CACHE_NAME = 'p2p-images-v12';
 const APP_CLIENT_CACHE = 'omd-app-clients-v1';
 const PRESERVED_CACHES = new Set([CACHE_NAME, 'omd-sites-v1', APP_CLIENT_CACHE]);
 
@@ -697,8 +697,13 @@ self.addEventListener('message', function(event) {
                 } else {
                     const c = await caches.open(k);
                     const reqs = await c.keys();
+                    const encPrefix = encodeURI(urlPrefix);
+                    let decPrefix = urlPrefix;
+                    try { decPrefix = decodeURI(urlPrefix); } catch (_) {}
                     return Promise.all(reqs.map(r => {
-                        if (r.url.includes(urlPrefix) || r.url.includes(encodeURI(urlPrefix))) {
+                        let decUrl = r.url;
+                        try { decUrl = decodeURI(r.url); } catch (_) {}
+                        if (r.url.includes(urlPrefix) || r.url.includes(encPrefix) || decUrl.includes(decPrefix)) {
                             return c.delete(r);
                         }
                     }));
