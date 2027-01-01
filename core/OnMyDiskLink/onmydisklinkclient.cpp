@@ -1631,10 +1631,21 @@ void OnMyDiskLinkClient::writeInjectedRequestData(const QString &ID, const QByte
     }
 
     if (!m_tunnelHttpStream.contains(ID))
-        m_tunnelHttpStream.insert(ID, qMakePair(QByteArray(), (qint64)-1)); // bodyLeft<0 = head phase
-    auto &state = m_tunnelHttpStream[ID]; // [pending bytes, body-left; <0 = head phase]
+        m_tunnelHttpStream.insert(ID, qMakePair(QByteArray(), (qint64)-1)); // bodyLeft<0 (-1=head phase, -2=raw passthrough after Upgrade)
+    auto &state = m_tunnelHttpStream[ID]; // [pending bytes, body-left; -1 = head phase, -2 = raw passthrough]
     QByteArray &buf = state.first;
     qint64 &bodyLeft = state.second;
+
+    // Once an HTTP connection has sent an Upgrade header (e.g. WebSocket),
+    // pass all subsequent binary frames straight through with zero buffering.
+    if (bodyLeft == -2) {
+        if (!buf.isEmpty()) {
+            tcp->write(buf);
+            buf.clear();
+        }
+        tcp->write(data);
+        return;
+    }
 
     buf.append(data);
     while (true)
@@ -1651,6 +1662,7 @@ void OnMyDiskLinkClient::writeInjectedRequestData(const QString &ID, const QByte
             if (buf.startsWith("SSH-")) {
                 tcp->write(buf);
                 buf.clear();
+                bodyLeft = -2;
                 return;
             }
 
@@ -1663,6 +1675,7 @@ void OnMyDiskLinkClient::writeInjectedRequestData(const QString &ID, const QByte
             }
             const QByteArray head = buf.left(idx + 4);
             qint64 contentLen = 0;
+            bool isUpgrade = false;
             QString clientDid;
             const QList<QByteArray> hl = head.split('\n');
             for (const QByteArray &line : hl)
@@ -1671,6 +1684,8 @@ void OnMyDiskLinkClient::writeInjectedRequestData(const QString &ID, const QByte
                 const QByteArray lower = t.toLower();
                 if (lower.startsWith("content-length:")) {
                     contentLen = t.mid(15).trimmed().toLongLong();
+                } else if (lower.startsWith("upgrade:")) {
+                    isUpgrade = true;
                 } else if (lower.startsWith("x-omd-caller-did:") || lower.startsWith("x-omd-did:")) {
                     int colon = t.indexOf(':');
                     if (colon > 0)
@@ -1703,6 +1718,14 @@ void OnMyDiskLinkClient::writeInjectedRequestData(const QString &ID, const QByte
 
             tcp->write(injectCallerHeaders(head, effectiveUser, effectiveRole, targetOwner, clientDid, m_omdSettings.server()));
             buf = buf.mid(idx + 4);
+            if (isUpgrade) {
+                bodyLeft = -2; // switch permanently to raw pass-through for WebSocket / upgraded frames
+                if (!buf.isEmpty()) {
+                    tcp->write(buf);
+                    buf.clear();
+                }
+                return;
+            }
             if (contentLen > 0) {
                 bodyLeft = contentLen;
             } else {
