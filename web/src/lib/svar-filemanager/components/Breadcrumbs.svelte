@@ -163,6 +163,8 @@
 		if (crumb.id === "/shared-by-me" || crumb.name === "shared-by-me") return _("shared-by-me");
 		if (crumb.id === "/chats" || crumb.name === "chats" || crumb.name === "Chats") return _("chats");
 		if (crumb.id === "/terminal" || crumb.name === "terminal" || crumb.name === "Terminal") return _("terminal");
+		if (crumb.id === "/sign-docs" || crumb.name === "sign-docs") return _("sign-docs");
+		if (crumb.id === "/team" || crumb.name === "team") return _("team");
 		return crumb.name;
 	}
 </script>

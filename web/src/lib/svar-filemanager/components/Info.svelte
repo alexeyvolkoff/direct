@@ -82,6 +82,18 @@
 				item.id === "/chats"
 			) {
 				name = _("chats");
+			} else if (
+				item.mimeType === "application/x-sign-docs" ||
+				item.id === "/sign-docs" ||
+				item.name === "sign-docs"
+			) {
+				name = _("sign-docs");
+			} else if (
+				item.mimeType === "application/x-team-console" ||
+				item.id === "/team" ||
+				item.name === "team"
+			) {
+				name = _("team");
 			} else if (item.mimeType === "application/x-web-app" && item.customAttributes?.appName) {
 				name = item.customAttributes.appName;
 			} else {
@@ -98,6 +110,8 @@
 			const isAppItem =
 				item.mimeType === "application/x-terminal" ||
 				item.mimeType === "application/x-chat" ||
+				item.mimeType === "application/x-sign-docs" ||
+				item.mimeType === "application/x-team-console" ||
 				item.mimeType === "application/x-web-app" ||
 				item.itemType === "app";
 			showDownloadIcon = item.type !== "folder" && !isAppItem;

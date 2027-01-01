@@ -30,6 +30,8 @@
 			return _("terminal");
 		if (isSharedToMe) return _("shared-to-me");
 		if (isSharedByMe) return _("shared-by-me");
+		if (item.mimeType === "application/x-sign-docs" || item.id === "/sign-docs" || item.name === "sign-docs") return _("sign-docs");
+		if (item.mimeType === "application/x-team-console" || item.id === "/team" || item.name === "team") return _("team");
 		if (item.mimeType === "application/x-web-app" && item.customAttributes?.appName) {
 			return item.customAttributes.appName;
 		}
@@ -48,6 +50,8 @@
 	let isApp = $derived(
 		item.mimeType === "application/x-terminal" ||
 			item.mimeType === "application/x-chat" ||
+			item.mimeType === "application/x-sign-docs" ||
+			item.mimeType === "application/x-team-console" ||
 			item.mimeType === "application/x-code" ||
 			item.mimeType === "application/x-web-app" ||
 			(typeof item.id === "string" && item.id.startsWith("subapp:")) ||

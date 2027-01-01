@@ -22,6 +22,8 @@
 			row.id === "subapp:terminal"
 		)
 			return _("terminal");
+		if (row.mimeType === "application/x-sign-docs" || row.id === "/sign-docs" || row.name === "sign-docs") return _("sign-docs");
+		if (row.mimeType === "application/x-team-console" || row.id === "/team" || row.name === "team") return _("team");
 		if (row.mimeType === "application/x-web-app" && row.customAttributes?.appName) {
 			return row.customAttributes.appName;
 		}

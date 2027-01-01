@@ -28,6 +28,8 @@
 			return _("terminal");
 		if (folder.id === "/shared-to-me" || folder.name === "shared-to-me") return _("shared-to-me");
 		if (folder.id === "/shared-by-me" || folder.name === "shared-by-me") return _("shared-by-me");
+		if (folder.mimeType === "application/x-sign-docs" || folder.id === "/sign-docs" || folder.name === "sign-docs") return _("sign-docs");
+		if (folder.mimeType === "application/x-team-console" || folder.id === "/team" || folder.name === "team") return _("team");
 		return folder.name;
 	});
 	const open = $derived(folder.open);
