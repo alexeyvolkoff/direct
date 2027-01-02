@@ -4644,11 +4644,15 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
         ctx.settings.update(provided_settings)
         if not ctx.user_id or ctx.user_id in ("anonymous", "system", ""):
             ctx.user_id = ctx.settings.get("name") or ctx.settings.get("username") or user_context.node_owner()
+        _SAFE_LOG_SETTING_KEYS = {
+            "platform", "content_mode", "auto_intent", "ai_node", "ai_mode",
+            "ai_provider", "horde_model", "kb_id", "style", "updated",
+        }
         safe_log_settings = {
-            k: ("***" if any(s in str(k).lower() for s in ("api_key", "token", "secret", "password")) and v else v)
+            k: (v if k in _SAFE_LOG_SETTING_KEYS else "<redacted>")
             for k, v in provided_settings.items()
         }
-        logging.info(f"Applying client-provided settings for {ctx.user_id}: {safe_log_settings}")
+        logging.info(f"Applying client-provided settings (keys={len(provided_settings)}): {safe_log_settings}")
         if provided_settings.get("defaultStorage"):
             ctx.storage = provided_settings["defaultStorage"]
     else:

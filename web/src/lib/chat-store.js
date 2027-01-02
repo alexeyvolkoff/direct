@@ -29,7 +29,7 @@ function deserializeFromGun(clean) {
     if (typeof val === "string" && (val.startsWith("[") || val.startsWith("{"))) {
       try {
         const parsed = JSON.parse(val);
-        if (key === "content") {
+        if (key === "content" || key === "encMeta" || key === "encExtras") {
           if (parsed && parsed.encrypted && parsed.ciphertext) {
             clean[key] = parsed;
           }
@@ -231,7 +231,7 @@ export class ChatStore {
     }
   }
 
-  _processChatRecord(val, key) {
+  async _processChatRecord(val, key) {
     if (!val || val.deleted) {
       if (this.chatsCache.get(key)) {
         this.chatsCache.delete(key);
@@ -240,9 +240,25 @@ export class ChatStore {
       return;
     }
     try {
+      await this.ready;
       let clean = { ...val };
       delete clean._;
       clean = deserializeFromGun(clean);
+      // Drop null tombstones left behind when legacy plaintext metadata was scrubbed
+      for (const mk of ["name", "title", "file", "summary", "attached_docs", "persona", "chatinfo"]) {
+        if (clean[mk] === null) delete clean[mk];
+      }
+      if (clean.encMeta && clean.encMeta.encrypted) {
+        try {
+          const decryptedMeta = await this.crypto.decrypt(clean.encMeta);
+          if (decryptedMeta && typeof decryptedMeta === "object") {
+            clean = { ...clean, ...decryptedMeta };
+          }
+        } catch (e) {
+          console.warn("[chat-store] chat metadata decrypt failed:", key, e);
+        }
+        delete clean.encMeta;
+      }
       if (clean.chatinfo && typeof clean.chatinfo === "string") {
         try { clean.chatinfo = JSON.parse(clean.chatinfo); } catch (e) {}
       }
@@ -463,7 +479,35 @@ export class ChatStore {
     };
     this.chatsCache.set(record._id, record);
     this._notify(true);
-    const serialized = serializeForGun(record);
+
+    // E2EE chat metadata before sending to GunDB relay (scrub legacy plaintext fields when encrypted)
+    const sensitiveMeta = {
+      name: record.name,
+      title: record.title,
+      file: record.file,
+      summary: record.summary,
+      attached_docs: record.attached_docs,
+      persona: record.persona,
+    };
+    const encMeta = await this.crypto.encrypt(sensitiveMeta);
+    const wireRecord = (encMeta && encMeta.encrypted)
+      ? {
+          _id: record._id,
+          archived: record.archived,
+          auto_intent: record.auto_intent,
+          persona_id: record.persona_id,
+          updated: record.updated,
+          encMeta,
+          name: null,
+          title: null,
+          file: null,
+          summary: null,
+          attached_docs: null,
+          persona: null,
+          chatinfo: null,
+        }
+      : record;
+    const serialized = serializeForGun(wireRecord);
     return new Promise((resolve, reject) => {
       this.gun.get("chats_" + this.tokenHash).get(record._id).put(serialized, (ack) => {
         if (ack && ack.err) reject(new Error(ack.err));
@@ -559,6 +603,24 @@ export class ChatStore {
       } catch (e) {
         raw.content = raw.content?.ciphertext ? "[unable to decrypt]" : raw.content;
       }
+    }
+    for (const ek of ["image", "sources", "facts", "newFact", "thinking", "diffs"]) {
+      if (raw[ek] === null) delete raw[ek];
+    }
+    if (raw.encExtras && raw.encExtras.encrypted) {
+      try {
+        const decryptedExtras = await this.crypto.decrypt(raw.encExtras);
+        if (decryptedExtras && typeof decryptedExtras === "object") {
+          for (const ek of ["image", "sources", "facts", "newFact", "thinking", "diffs"]) {
+            if (decryptedExtras[ek] !== undefined) {
+              raw[ek] = decryptedExtras[ek];
+            }
+          }
+        }
+      } catch (e) {
+        console.warn("[chat-store] message extras decrypt failed:", nonce, e);
+      }
+      delete raw.encExtras;
     }
     if (raw.sender && !raw.role) raw.role = raw.sender;
     const hasContent = raw.content && (typeof raw.content === "string" ? raw.content.trim().length > 0 : true);
@@ -843,12 +905,30 @@ export class ChatStore {
     }
     this._setCachedMessages(chatId, cached);
 
-    // 2. Encrypt content and persist to Gun
+    // 2. Encrypt content + sensitive extras and persist to Gun
     const encryptedContent = await this.crypto.encrypt(cleanMsg.content);
-    const record = {
-      ...cleanMsg,
-      content: encryptedContent,
-    };
+    const extrasObj = {};
+    for (const ek of ["image", "sources", "facts", "newFact"]) {
+      if (cleanMsg[ek] !== undefined) extrasObj[ek] = cleanMsg[ek];
+    }
+    const hasExtras = Object.keys(extrasObj).length > 0;
+    const encExtras = hasExtras ? await this.crypto.encrypt(extrasObj) : null;
+    const record = (encExtras && encExtras.encrypted)
+      ? {
+          nonce: cleanMsg.nonce,
+          timestamp: cleanMsg.timestamp,
+          role: cleanMsg.role,
+          content: encryptedContent,
+          encExtras,
+          image: null,
+          sources: null,
+          facts: null,
+          newFact: null,
+        }
+      : {
+          ...cleanMsg,
+          content: encryptedContent,
+        };
     const serialized = serializeForGun(record);
 
     return new Promise((resolve) => {

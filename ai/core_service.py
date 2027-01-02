@@ -13222,7 +13222,12 @@ async def _perform_prompt_gen(ctx: UserContext,
 
     #post-processing of response
     async def process_response(data) -> dict: 
-        logging.info(data)
+        _msg_obj = data.get("message") if isinstance(data, dict) else {}
+        logging.info(
+            "[chat] response ready: chars=%d, has_thinking=%s",
+            len((_msg_obj or {}).get("content") or ""),
+            bool((_msg_obj or {}).get("thinking")),
+        )
         llm_response = data["message"]["content"]
         llm_response = clean_response(llm_response)
         llm_think_response = None
@@ -13291,7 +13296,7 @@ async def _perform_prompt_gen(ctx: UserContext,
                     if new_title:
                         response["new_title"] = new_title
                         chat_info["title"] = new_title
-                    logging.info(f"Chat summary generated for {chat_name}: {new_summary[:100]}...")
+                    logging.info(f"Chat summary generated for {chat_name} (chars={len(new_summary)})")
             except Exception as e:
                 logging.warning(f"Failed to generate chat summary: {e}")
 
@@ -15058,8 +15063,11 @@ async def generate_image_prompt(ctx: UserContext, instruction: str, prompt: str,
         "options": request_options,
     }
 
-    logging.info(f"[img_prompt] LLM request system:\n{messages[0]['content'][:500]}")
-    logging.info(f"[img_prompt] LLM request user:\n{messages[1]['content'][:500]}")
+    logging.info(
+        "[img_prompt] LLM request ready (system_chars=%d, user_chars=%d)",
+        len(messages[0].get("content") or ""),
+        len(messages[1].get("content") or ""),
+    )
 
     data = await llm_or_horde_request(ctx, request_payload)
 
@@ -15071,7 +15079,7 @@ async def generate_image_prompt(ctx: UserContext, instruction: str, prompt: str,
         logging.error(f"[image_prompt] LLM returned None/empty response")
         response = ""
 
-    logging.info(f"[img_prompt] RAW LLM response:\n{response}")
+    logging.info("[img_prompt] LLM response received (chars=%d)", len(response))
     logging.info(f"[img_prompt] History used: {len(history) if history else 0} messages, last {min(len(history) if history else 0, 4)} shown")
 
     # [LEGACY HISTORY] Save history removed - handled by frontend/OrbitDB
