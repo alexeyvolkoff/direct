@@ -591,111 +591,112 @@
           <p>{$_("looking_up_share", {}, "Looking up share status...")}</p>
         </div>
       {:else}
-        {#if shareUrl}
-          <!-- Generated Share Link Box -->
-          <div class="share-link-section">
-            <label class="section-label" for="share-url-input">{$_("public_p2p_link", {}, "Public P2P Link")}</label>
-            <div class="link-input-group">
-              <input
-                id="share-url-input"
-                class="link-input"
-                type="text"
-                readonly
-                value={shareUrl}
-              />
-              <button class="btn-copy" on:click={copyToClipboard}>
-                {copied ? $_("copied", {}, "Copied!") : $_("copy_link", {}, "Copy Link")}
-              </button>
-            </div>
-            <p class="link-help">{$_("share_link_help", {}, "Anyone with this link can connect directly to your node over P2P WebRTC.")}</p>
-          </div>
-        {/if}
-
-        <!-- Share Options -->
-        <div class="options-group">
-          <!-- Password Protection Toggle -->
-          <div class="option-row">
-            <div class="option-text">
-              <span class="option-title">{$_("password_protection", {}, "Password Protection")}</span>
-              <span class="option-desc">{$_("password_protection_desc", {}, "Require a password to decrypt and view this share")}</span>
-            </div>
-            <label class="switch">
-              <input type="checkbox" bind:checked={enablePassword} />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          {#if enablePassword}
-            <div class="password-input-wrap">
-              <input
-                class="text-input"
-                type="password"
-                placeholder={existingShareId ? $_("keep_or_new_password", {}, "Enter new password (or leave blank to keep)") : $_("set_share_password", {}, "Set share password")}
-                bind:value={password}
-              />
+        {#if !socialOpen}
+          {#if shareUrl}
+            <!-- Generated Share Link Box -->
+            <div class="share-link-section">
+              <label class="section-label" for="share-url-input">{$_("public_p2p_link", {}, "Public P2P Link")}</label>
+              <div class="link-input-group">
+                <input
+                  id="share-url-input"
+                  class="link-input"
+                  type="text"
+                  readonly
+                  value={shareUrl}
+                />
+                <button class="btn-copy" on:click={copyToClipboard}>
+                  {copied ? $_("copied", {}, "Copied!") : $_("copy_link", {}, "Copy Link")}
+                </button>
+              </div>
+              <p class="link-help">{$_("share_link_help", {}, "Anyone with this link can connect directly to your node over P2P WebRTC.")}</p>
             </div>
           {/if}
 
-          {#if item?.type === "folder" || item?.isDir}
-            <!-- Writable Toggle for folders -->
+          <!-- Share Options -->
+          <div class="options-group">
+            <!-- Password Protection Toggle -->
             <div class="option-row">
               <div class="option-text">
-                <span class="option-title">{$_("allow_uploads_editing", {}, "Allow Uploads & Editing")}</span>
-                <span class="option-desc">{$_("allow_uploads_desc", {}, "Grant guests permission to upload files into this folder")}</span>
+                <span class="option-title">{$_("password_protection", {}, "Password Protection")}</span>
+                <span class="option-desc">{$_("password_protection_desc", {}, "Require a password to decrypt and view this share")}</span>
               </div>
               <label class="switch">
-                <input type="checkbox" bind:checked={allowWrite} />
+                <input type="checkbox" bind:checked={enablePassword} />
                 <span class="slider"></span>
               </label>
             </div>
+
+            {#if enablePassword}
+              <div class="password-input-wrap">
+                <input
+                  class="text-input"
+                  type="password"
+                  placeholder={existingShareId ? $_("keep_or_new_password", {}, "Enter new password (or leave blank to keep)") : $_("set_share_password", {}, "Set share password")}
+                  bind:value={password}
+                />
+              </div>
+            {/if}
+
+            {#if item?.type === "folder" || item?.isDir}
+              <!-- Writable Toggle for folders -->
+              <div class="option-row">
+                <div class="option-text">
+                  <span class="option-title">{$_("allow_uploads_editing", {}, "Allow Uploads & Editing")}</span>
+                  <span class="option-desc">{$_("allow_uploads_desc", {}, "Grant guests permission to upload files into this folder")}</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" bind:checked={allowWrite} />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            {/if}
+
+            <!-- Expiration -->
+            <div class="option-row">
+              <div class="option-text">
+                <span class="option-title">{$_("link_expiration", {}, "Link Expiration")}</span>
+                <span class="option-desc">{$_("link_expiration_desc", {}, "Automatically disable access after a time limit")}</span>
+              </div>
+              <select class="select-styled select-input" bind:value={expiration}>
+                <option value="0">{$_("never_expires", {}, "Never Expires")}</option>
+                <option value="86400000">{$_("expires_1_day", {}, "1 Day (24 Hours)")}</option>
+                <option value="604800000">{$_("expires_7_days", {}, "7 Days (1 Week)")}</option>
+                <option value="2592000000">{$_("expires_30_days", {}, "30 Days (1 Month)")}</option>
+              </select>
+            </div>
+          </div>
+
+          {#if errorMsg}
+            <div class="alert error">{errorMsg}</div>
+          {/if}
+          {#if successMsg}
+            <div class="alert success">{successMsg}</div>
           {/if}
 
-          <!-- Expiration -->
-          <div class="option-row">
-            <div class="option-text">
-              <span class="option-title">{$_("link_expiration", {}, "Link Expiration")}</span>
-              <span class="option-desc">{$_("link_expiration_desc", {}, "Automatically disable access after a time limit")}</span>
+          {#if isSignableFile}
+            <div class="directsign-cta-bar">
+              <div class="directsign-cta-text">
+                <span class="option-title">✍️ {$_("ds_share_cta_title", {}, "Request e-Signature (DirectSign)")}</span>
+                <span class="option-desc">{$_("ds_share_cta_desc", {}, "Place signature fields on this PDF and invite team members or external signers")}</span>
+              </div>
+              <button
+                type="button"
+                class="btn-directsign-open"
+                on:click={() => dispatch("requestSign", { item })}
+              >
+                ✍️ {$_("ds_open_btn", {}, "Prepare & Sign")}
+              </button>
             </div>
-            <select class="select-styled select-input" bind:value={expiration}>
-              <option value="0">{$_("never_expires", {}, "Never Expires")}</option>
-              <option value="86400000">{$_("expires_1_day", {}, "1 Day (24 Hours)")}</option>
-              <option value="604800000">{$_("expires_7_days", {}, "7 Days (1 Week)")}</option>
-              <option value="2592000000">{$_("expires_30_days", {}, "30 Days (1 Month)")}</option>
-            </select>
-          </div>
-        </div>
+          {/if}
 
-        {#if errorMsg}
-          <div class="alert error">{errorMsg}</div>
-        {/if}
-        {#if successMsg}
-          <div class="alert success">{successMsg}</div>
-        {/if}
-
-        {#if isSignableFile}
-          <div class="directsign-cta-bar">
-            <div class="directsign-cta-text">
-              <span class="option-title">✍️ {$_("ds_share_cta_title", {}, "Request e-Signature (DirectSign)")}</span>
-              <span class="option-desc">{$_("ds_share_cta_desc", {}, "Place signature fields on this PDF and invite team members or external signers")}</span>
-            </div>
-            <button
-              type="button"
-              class="btn-directsign-open"
-              on:click={() => dispatch("requestSign", { item })}
-            >
-              ✍️ {$_("ds_open_btn", {}, "Prepare & Sign")}
-            </button>
-          </div>
-        {/if}
-
-        {#if teamStatus?.enabled && (teamStatus.active || (!isMobileApp && teamStatus.paywall))}
-          <div class="social-publish-section team-share-section">
-            <button
-              type="button"
-              class="social-header-btn"
-              on:click={() => { teamOpen = !teamOpen; }}
-              aria-expanded={teamOpen}
-            >
+          {#if teamStatus?.enabled && (teamStatus.active || (!isMobileApp && teamStatus.paywall))}
+            <div class="social-publish-section team-share-section">
+              <button
+                type="button"
+                class="social-header-btn"
+                on:click={() => { teamOpen = !teamOpen; }}
+                aria-expanded={teamOpen}
+              >
               <div class="social-header-left">
                 <span class="team-badge-dot"></span>
                 <div>
@@ -788,13 +789,17 @@
             {/if}
           </div>
         {/if}
+        {/if}
 
         {#if isMediaFile && socialAccounts.length > 0}
           <div class="social-publish-section">
             <button
               type="button"
               class="social-header-btn"
-              on:click={() => { socialOpen = !socialOpen; }}
+              on:click={() => {
+                socialOpen = !socialOpen;
+                if (socialOpen) teamOpen = false;
+              }}
               aria-expanded={socialOpen}
             >
               <div class="social-header-left">
@@ -890,19 +895,6 @@
                     {/if}
                   </div>
                 {/if}
-
-                <div class="social-actions">
-                  <button
-                    type="button"
-                    class="btn-social-publish"
-                    on:click={handlePublishSocial}
-                    disabled={socialPublishing || !selectedSocialAccount}
-                  >
-                    {socialPublishing
-                      ? $_("share_social_publishing", {}, "Publishing...")
-                      : $_("share_social_publish", {}, "Publish Now")}
-                  </button>
-                </div>
               </div>
             {/if}
           </div>
@@ -912,16 +904,29 @@
 
     <!-- Footer -->
     <div class="modal-footer">
-      {#if existingShareId}
+      {#if !socialOpen && existingShareId}
         <button class="btn-danger" on:click={handleRevoke} disabled={saving}>
           {saving ? $_("revoking", {}, "Revoking...") : $_("revoke_share", {}, "Revoke Link")}
         </button>
       {/if}
       <div class="footer-spacer"></div>
       <button class="btn-cancel" on:click={() => dispatch("close")}>{$_("close", {}, "Close")}</button>
-      <button class="btn-primary" on:click={handleCreateOrUpdate} disabled={saving || loading}>
-        {saving ? $_("saving", {}, "Saving...") : (existingShareId ? $_("update_share", {}, "Update Share") : $_("create_link", {}, "Create Link"))}
-      </button>
+      {#if socialOpen && isMediaFile && socialAccounts.length > 0}
+        <button
+          type="button"
+          class="btn-social-publish"
+          on:click={handlePublishSocial}
+          disabled={socialPublishing || !selectedSocialAccount}
+        >
+          {socialPublishing
+            ? $_("share_social_publishing", {}, "Publishing...")
+            : $_("share_social_publish", {}, "Publish Now")}
+        </button>
+      {:else}
+        <button class="btn-primary" on:click={handleCreateOrUpdate} disabled={saving || loading}>
+          {saving ? $_("saving", {}, "Saving...") : (existingShareId ? $_("update_share", {}, "Update Share") : $_("create_link", {}, "Create Link"))}
+        </button>
+      {/if}
     </div>
   </div>
 </div>
@@ -945,6 +950,8 @@
   .modal-card {
     width: 100%;
     max-width: 520px;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     border-radius: 16px;
     overflow: hidden;
     display: flex;
@@ -977,6 +984,7 @@
     align-items: center;
     padding: 18px 20px;
     border-bottom: 1px solid rgba(139, 128, 163, 0.15);
+    flex-shrink: 0;
   }
 
   .light-theme .modal-header {
@@ -1038,8 +1046,10 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-height: 74vh;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .loading-wrap {
@@ -1266,6 +1276,7 @@
     padding: 14px 20px;
     border-top: 1px solid rgba(139, 128, 163, 0.15);
     gap: 10px;
+    flex-shrink: 0;
   }
 
   .light-theme .modal-footer {
@@ -1467,14 +1478,8 @@
     text-decoration: underline;
   }
 
-  .social-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 2px;
-  }
-
   .btn-social-publish {
-    padding: 8px 16px;
+    padding: 9px 18px;
     background: #EC4899;
     color: #ffffff;
     border: none;
@@ -1482,6 +1487,7 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
     transition: opacity 0.15s;
   }
 
