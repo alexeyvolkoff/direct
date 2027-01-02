@@ -20,5 +20,6 @@ private, sovereign Direct Personal AI & Creative Cloud Node:
 | `WORK_MODEL` | `qwen3:8b` | Default Work mode LLM |
 | `FUN_MODEL` | `${WORK_MODEL}` | Default Creative/Fun mode LLM |
 | `ENABLE_PERSONAL_HUB` | `1` | Run personal GunDB relay on port `8765` |
+| `ENABLE_POLYSTRATA` | `0` | `1` = install self-contained PolyStrata MoE bundle (`26B-95B` MoE models on 12-16 GB GPUs) |
 | `IDLE_SLEEP_MINUTES` | `20` | Auto-stop Vast.ai GPU after N idle minutes (`0` = off) |
 | `VAST_API_KEY` | *(empty)* | Optional user Vast.ai API key enabling idle auto-stop |

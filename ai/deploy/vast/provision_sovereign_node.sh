@@ -47,6 +47,7 @@ DIRECT_OLLAMA_MODELS="${DIRECT_OLLAMA_MODELS:-qwen3:8b}"
 WORK_MODEL="${WORK_MODEL:-qwen3:8b}"
 FUN_MODEL="${FUN_MODEL:-${WORK_MODEL}}"
 ENABLE_PERSONAL_HUB="${ENABLE_PERSONAL_HUB:-1}"
+ENABLE_POLYSTRATA="${ENABLE_POLYSTRATA:-0}"
 IDLE_SLEEP_MINUTES="${IDLE_SLEEP_MINUTES:-20}"
 DIRECT_AI_PORT="${DIRECT_AI_PORT:-4000}"
 COMFY_PORT="${COMFY_PORT:-18188}"
@@ -150,6 +151,20 @@ nohup env OLLAMA_MODELS="${OLLAMA_MODELS_DIR}" OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_
         fi
     done
 ) &
+
+# ------------------------------------------------------------------------------
+# 3b. Optional PolyStrata MoE Engine (26B-95B MoE on 12-16 GB GPU, one-line installer)
+# ------------------------------------------------------------------------------
+if [ "${ENABLE_POLYSTRATA}" = "1" ]; then
+    POLY_DIR="${DIRECT_ROOT}/polystrata"
+    if [ ! -x "${POLY_DIR}/bin/polystrata" ] && ! command -v polystrata >/dev/null 2>&1; then
+        echo "[DirectSovereign] Installing PolyStrata self-contained bundle into ${POLY_DIR}..."
+        POLYSTRATA_INSTALL_DIR="${POLY_DIR}" POLYSTRATA_BIN_DIR="${POLY_DIR}/bin" \
+            curl -fsSL https://github.com/simplexai-labs/PolyStrata/releases/latest/download/polystrata-install.sh | sh || true
+    fi
+    ln -sf "${POLY_DIR}/bin/polystrata" /usr/local/bin/polystrata 2>/dev/null || true
+    echo "[DirectSovereign] PolyStrata ready in ${POLY_DIR} (run 'polystrata' in terminal to pick & serve MoE models on :8080)."
+fi
 
 # ------------------------------------------------------------------------------
 # 4. ComfyUI + StrataRing (BF16 Krea 2 / MiniMax H3 on 12-16 GB GPUs)

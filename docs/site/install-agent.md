@@ -121,6 +121,7 @@ Optional environment variables the user can adjust before clicking **Rent**:
 - `STRATARING_PRESET=krea2` (`krea2`, `zimage`, `minimax_h3`, `all`, or `none`)
 - `DIRECT_OLLAMA_MODELS=qwen3:8b` (comma-separated Ollama models)
 - `ENABLE_PERSONAL_HUB=1` (runs private GunDB sync relay on port `8765`)
+- `ENABLE_POLYSTRATA=0` (set to `1` to install self-contained PolyStrata for 26B-95B MoE models on 12-16 GB GPUs)
 - `IDLE_SLEEP_MINUTES=20` (auto-stops GPU after N idle minutes)
 - `VAST_API_KEY=<user-vast-api-key>` (required if the user wants automatic idle sleep)
 
