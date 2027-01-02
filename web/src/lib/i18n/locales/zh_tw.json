@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "溫暖自然",
   "lore_voice_rp": "電影感 RP (*動作*)",
   "lore_voice_sharp": "深邃機智",
-  "lore_voice_snappy": "簡短俐落"
+  "lore_voice_snappy": "簡短俐落",
+  "wizard_step_look": "形象與 LoRA",
+  "wizard_pick_lora_hint": "一鍵選擇 LoRA 角色（自動填入）或在下方自訂：",
+  "wizard_next_lore": "下一步：性格 →",
+  "wizard_back": "返回",
+  "wizard_passport_details": "外貌描述（文字護照）",
+  "krea_upload_photo_short": "照片"
 }

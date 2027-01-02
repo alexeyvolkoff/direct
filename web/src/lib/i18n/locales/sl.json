@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Toplo in naravno",
   "lore_voice_rp": "Filmski RP (*dejanja*)",
   "lore_voice_sharp": "Globoko in bistro",
-  "lore_voice_snappy": "Kratka sporočila"
+  "lore_voice_snappy": "Kratka sporočila",
+  "wizard_step_look": "Videz in LoRA",
+  "wizard_pick_lora_hint": "Izberi LoRA lik (1 klik) ali prilagodi spodaj:",
+  "wizard_next_lore": "Naprej: Značaj →",
+  "wizard_back": "Nazaj",
+  "wizard_passport_details": "Opis videza (Besedni potni list)",
+  "krea_upload_photo_short": "Foto"
 }

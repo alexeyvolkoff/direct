@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Teplá a prirodzená",
   "lore_voice_rp": "Filmový RP (*akcie*)",
   "lore_voice_sharp": "Hlboká a bystrá",
-  "lore_voice_snappy": "Krátke správy"
+  "lore_voice_snappy": "Krátke správy",
+  "wizard_step_look": "Vzhľad a LoRA",
+  "wizard_pick_lora_hint": "Vyber LoRA postavu (1 klik) alebo uprav nižšie:",
+  "wizard_next_lore": "Ďalej: Charakter →",
+  "wizard_back": "Späť",
+  "wizard_passport_details": "Popis vzhľadu (Slovný pas)",
+  "krea_upload_photo_short": "Foto"
 }

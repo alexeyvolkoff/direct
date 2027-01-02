@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "صمیمی و طبیعی",
   "lore_voice_rp": "RP سینمایی (*کنش‌ها*)",
   "lore_voice_sharp": "عمیق و نکته‌سنج",
-  "lore_voice_snappy": "کوتاه و سریع"
+  "lore_voice_snappy": "کوتاه و سریع",
+  "wizard_step_look": "ظاهر و LoRA",
+  "wizard_pick_lora_hint": "یک شخصیت LoRA انتخاب کن (پرکردن خودکار با ۱ کلیک) یا پایین شخصی‌سازی کن:",
+  "wizard_next_lore": "بعدی: شخصیت →",
+  "wizard_back": "بازگشت",
+  "wizard_passport_details": "توضیح ظاهر (گذرنامه متنی)",
+  "krea_upload_photo_short": "عکس"
 }

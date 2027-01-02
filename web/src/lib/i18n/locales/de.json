@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Warm & Natürlich",
   "lore_voice_rp": "Kino-RP (*Handlungen*)",
   "lore_voice_sharp": "Tiefgründig & Geistreich",
-  "lore_voice_snappy": "Kurz & Direkt"
+  "lore_voice_snappy": "Kurz & Direkt",
+  "wizard_step_look": "Look & LoRA",
+  "wizard_pick_lora_hint": "LoRA-Charakter wählen (1-Klick) oder unten anpassen:",
+  "wizard_next_lore": "Weiter: Charakter →",
+  "wizard_back": "Zurück",
+  "wizard_passport_details": "Aussehensbeschreibung (Verbaler Pass)",
+  "krea_upload_photo_short": "Foto"
 }

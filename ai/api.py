@@ -6637,111 +6637,133 @@ async def generate_persona_endpoint(request: Request, data: PersonaGenerateInput
         if (data.base_model and core_service.is_sdxl_base_model(data.base_model))
         else "sdxl_realistic"
     )
-    render_preset_out = None
-    persona_engine_out = "sdxl"
+    async def _run_persona_gen() -> dict:
+        render_preset_out = None
+        persona_engine_out = "sdxl"
 
-    # Рендерим портрет через Krea 2 / Anima (для владельца/подписчиков на Studio-типажах) или SDXL
-    b64_str = ""
-    try:
-        c_arch_models = (custom_arch_map.get(arch_key) or {}).get("models") or []
-        is_krea_or_anima_custom = is_custom_civitai_arch and any(m in c_arch_models for m in ("krea2", "anima"))
-        is_sdxl_arch = (
-            (is_custom_civitai_arch and not is_krea_or_anima_custom)
-            or (arch_key in krea_archetypes and "sdxl" in (krea_archetypes[arch_key].get("models") or []))
-        )
-        can_use_krea = allow_krea and await core_service.is_krea_available(ctx) and not is_sdxl_arch
-        if can_use_krea:
-            is_anima_arch = (
-                "anima" in c_arch_models
-                or (arch_key in krea_archetypes and "anima" in (krea_archetypes[arch_key].get("models") or []))
-                or str(data.base_model or "").lower() == "anima"
+        # Рендерим портрет через Krea 2 / Anima (для владельца/подписчиков на Studio-типажах) или SDXL
+        b64_str = ""
+        try:
+            c_arch_models = (custom_arch_map.get(arch_key) or {}).get("models") or []
+            is_krea_or_anima_custom = is_custom_civitai_arch and any(m in c_arch_models for m in ("krea2", "anima"))
+            is_sdxl_arch = (
+                (is_custom_civitai_arch and not is_krea_or_anima_custom)
+                or (arch_key in krea_archetypes and "sdxl" in (krea_archetypes[arch_key].get("models") or []))
             )
-            eff_studio_base = "anima" if is_anima_arch else (
-                data.base_model if str(data.base_model or "").lower() in ("realism", "semi_realism") else "realism"
-            )
-            persona_engine_out = "anima" if is_anima_arch else "krea2"
-            render_preset_out = {
-                "enabled": True,
-                "engine": persona_engine_out,
-                "base_model": eff_studio_base,
-                "archetypes": [arch_val] if arch_val else [],
-                "styles": selected_styles,
-                "custom_loras": custom_loras_list,
-                "use_face_ref": False,
-            }
-            res = await core_service.generate_krea2_image(
-                ctx=ctx,
-                prompt="close-up headshot portrait, looking directly at camera, soft studio rim light, natural skin detail",
-                persona_prompt=passport,
-                sliders={
+            can_use_krea = allow_krea and await core_service.is_krea_available(ctx) and not is_sdxl_arch
+            if can_use_krea:
+                is_anima_arch = (
+                    "anima" in c_arch_models
+                    or (arch_key in krea_archetypes and "anima" in (krea_archetypes[arch_key].get("models") or []))
+                    or str(data.base_model or "").lower() == "anima"
+                )
+                eff_studio_base = "anima" if is_anima_arch else (
+                    data.base_model if str(data.base_model or "").lower() in ("realism", "semi_realism") else "realism"
+                )
+                persona_engine_out = "anima" if is_anima_arch else "krea2"
+                render_preset_out = {
+                    "enabled": True,
+                    "engine": persona_engine_out,
                     "base_model": eff_studio_base,
-                    "style": style,
+                    "archetypes": [arch_val] if arch_val else [],
                     "styles": selected_styles,
+                    "custom_loras": custom_loras_list,
+                    "use_face_ref": False,
+                }
+                res = await core_service.generate_krea2_image(
+                    ctx=ctx,
+                    prompt="close-up headshot portrait, looking directly at camera, soft studio rim light, natural skin detail",
+                    persona_prompt=passport,
+                    sliders={
+                        "base_model": eff_studio_base,
+                        "style": style,
+                        "styles": selected_styles,
+                        "archetypes": [arch_val] if arch_val else [],
+                        "custom_loras": custom_loras_list,
+                        "detail": 0.5,
+                    },
+                    width=864,
+                    height=1152,
+                    steps=25 if is_anima_arch else 8,
+                    cfg=3.0 if is_anima_arch else 1.0,
+                    upload_storage=False
+                )
+                img_data = res[3]
+                b64_str = f"data:image/png;base64,{base64.b64encode(img_data).decode('utf-8')}" if img_data else ""
+            elif await core_service.is_image_generation_available(ctx):
+                sdxl_sliders = {
+                    "base_model": chosen_sdxl_base,
+                    "styles": selected_styles,
+                    "style": selected_styles[0] if selected_styles else "none",
                     "archetypes": [arch_val] if arch_val else [],
                     "custom_loras": custom_loras_list,
                     "detail": 0.5,
-                },
-                width=896,
-                height=1152,
-                steps=25 if is_anima_arch else 12,
-                cfg=3.0 if is_anima_arch else 1.5,
-                upload_storage=False
-            )
-            img_data = res[3]
-            b64_str = f"data:image/png;base64,{base64.b64encode(img_data).decode('utf-8')}" if img_data else ""
-        elif await core_service.is_image_generation_available(ctx):
-            sdxl_sliders = {
-                "base_model": chosen_sdxl_base,
-                "styles": selected_styles,
-                "style": selected_styles[0] if selected_styles else "none",
-                "archetypes": [arch_val] if arch_val else [],
-                "custom_loras": custom_loras_list,
-                "detail": 0.5,
-                "steps": 7,
-                "cfg": 1.45,
-            }
-            render_preset_out = {
-                "enabled": True,
-                "engine": "sdxl",
-                "base_model": chosen_sdxl_base,
-                "archetypes": [arch_val] if arch_val else [],
-                "styles": selected_styles,
-                "custom_loras": custom_loras_list,
-                "use_face_ref": False,
-            }
-            res = await core_service.generate_krea2_image(
-                ctx=ctx,
-                prompt="close-up headshot portrait, looking directly at camera, soft studio rim light, natural skin detail, stylish modest outfit",
-                persona_prompt=passport,
-                persona_lora=arch_lora or None,
-                sliders=sdxl_sliders,
-                width=896,
-                height=1152,
-                steps=7,
-                cfg=1.45,
-                upload_storage=False
-            )
-            img_data = res[3]
-            b64_str = f"data:image/png;base64,{base64.b64encode(img_data).decode('utf-8')}" if img_data else ""
-        else:
-            logging.info("[personas/generate] ComfyUI / Krea 2 is not available, returning text passport")
-    except Exception as e:
-        logging.error(f"Error generating persona portrait: {e}")
-        b64_str = ""
+                    "steps": 7,
+                    "cfg": 1.45,
+                }
+                render_preset_out = {
+                    "enabled": True,
+                    "engine": "sdxl",
+                    "base_model": chosen_sdxl_base,
+                    "archetypes": [arch_val] if arch_val else [],
+                    "styles": selected_styles,
+                    "custom_loras": custom_loras_list,
+                    "use_face_ref": False,
+                }
+                res = await core_service.generate_krea2_image(
+                    ctx=ctx,
+                    prompt="close-up headshot portrait, looking directly at camera, soft studio rim light, natural skin detail, stylish modest outfit",
+                    persona_prompt=passport,
+                    persona_lora=arch_lora or None,
+                    sliders=sdxl_sliders,
+                    width=896,
+                    height=1152,
+                    steps=7,
+                    cfg=1.45,
+                    upload_storage=False
+                )
+                img_data = res[3]
+                b64_str = f"data:image/png;base64,{base64.b64encode(img_data).decode('utf-8')}" if img_data else ""
+            else:
+                logging.info("[personas/generate] ComfyUI / Krea 2 is not available, returning text passport")
+        except Exception as e:
+            logging.error(f"Error generating persona portrait: {e}")
+            b64_str = ""
 
-    return {
-        "id": persona_id,
-        "name": name,
-        "title": title,
-        "prompt": passport,
-        "archetype": arch_key,
-        "lora": arch_lora,
-        "style": style,
-        "engine": persona_engine_out,
-        "render_preset": render_preset_out,
-        "avatar": b64_str,
-        "avatarData": b64_str
-    }
+        return {
+            "id": persona_id,
+            "name": name,
+            "title": title,
+            "prompt": passport,
+            "archetype": arch_key,
+            "lora": arch_lora,
+            "style": style,
+            "engine": persona_engine_out,
+            "render_preset": render_preset_out,
+            "avatar": b64_str,
+            "avatarData": b64_str
+        }
+
+    if "application/x-ndjson" in (request.headers.get("accept") or "").lower():
+        async def _persona_ndjson():
+            task = asyncio.create_task(_run_persona_gen())
+            yield json.dumps({"type": "ping"}) + "\n"
+            while not task.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(task), timeout=5.0)
+                except asyncio.TimeoutError:
+                    yield json.dumps({"type": "ping"}) + "\n"
+                except Exception:
+                    break
+            try:
+                payload = await task
+                yield json.dumps({"type": "result", "data": payload}) + "\n"
+            except Exception as exc:
+                yield json.dumps({"type": "error", "detail": str(exc)}) + "\n"
+
+        return StreamingResponse(_persona_ndjson(), media_type="application/x-ndjson")
+
+    return await _run_persona_gen()
 
 
 @app.post("/personas/describe-face")

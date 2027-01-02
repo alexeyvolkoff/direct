@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Chaleureuse & Naturelle",
   "lore_voice_rp": "RP cinématique (*actions*)",
   "lore_voice_sharp": "Profonde & Vive",
-  "lore_voice_snappy": "Court & Direct"
+  "lore_voice_snappy": "Court & Direct",
+  "wizard_step_look": "Look & LoRA",
+  "wizard_pick_lora_hint": "Choisis un personnage LoRA (1 clic) ou personnalise ci-dessous :",
+  "wizard_next_lore": "Suivant : Caractère →",
+  "wizard_back": "Retour",
+  "wizard_passport_details": "Description physique (Passeport verbal)",
+  "krea_upload_photo_short": "Photo"
 }

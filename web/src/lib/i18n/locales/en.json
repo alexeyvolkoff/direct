@@ -2710,5 +2710,11 @@
   "lore_voice_casual": "Warm & Natural",
   "lore_voice_rp": "Cinematic RP (*actions*)",
   "lore_voice_sharp": "Deep & Witty",
-  "lore_voice_snappy": "Short & Snappy"
+  "lore_voice_snappy": "Short & Snappy",
+  "wizard_step_look": "Look & LoRA",
+  "wizard_pick_lora_hint": "Pick a LoRA character (1-click autofill) or customize below:",
+  "wizard_next_lore": "Next: Personality →",
+  "wizard_back": "Back",
+  "wizard_passport_details": "Appearance description (Verbal passport)",
+  "krea_upload_photo_short": "Photo"
 }

@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Sıcak ve Doğal",
   "lore_voice_rp": "Sinematik RP (*eylemler*)",
   "lore_voice_sharp": "Derin ve Zeki",
-  "lore_voice_snappy": "Kısa ve Akıcı"
+  "lore_voice_snappy": "Kısa ve Akıcı",
+  "wizard_step_look": "Görünüm ve LoRA",
+  "wizard_pick_lora_hint": "Bir LoRA karakteri seç (tek tık) veya aşağıdan özelleştir:",
+  "wizard_next_lore": "İleri: Karakter →",
+  "wizard_back": "Geri",
+  "wizard_passport_details": "Görünüm açıklaması (Sözel pasaport)",
+  "krea_upload_photo_short": "Fotoğraf"
 }

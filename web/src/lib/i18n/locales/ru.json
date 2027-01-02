@@ -2710,5 +2710,11 @@
   "lore_voice_casual": "Тёплая и живая",
   "lore_voice_rp": "Кинематографичный RP (*действия*)",
   "lore_voice_sharp": "Глубокая и остроумная",
-  "lore_voice_snappy": "Короткие реплики"
+  "lore_voice_snappy": "Короткие реплики",
+  "wizard_step_look": "Образ и LoRA",
+  "wizard_pick_lora_hint": "Выбери LoRA персонажа (автозаполнение в 1 клик) или задай вручную:",
+  "wizard_next_lore": "Далее: Характер →",
+  "wizard_back": "Назад",
+  "wizard_passport_details": "Описание внешности (Словесный паспорт)",
+  "krea_upload_photo_short": "Фото"
 }

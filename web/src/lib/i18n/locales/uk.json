@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Тепла і жива",
   "lore_voice_rp": "Кінематографічний RP (*дії*)",
   "lore_voice_sharp": "Глибока і дотепна",
-  "lore_voice_snappy": "Короткі репліки"
+  "lore_voice_snappy": "Короткі репліки",
+  "wizard_step_look": "Образ і LoRA",
+  "wizard_pick_lora_hint": "Обери LoRA персонажа (автозаповнення в 1 клік) або задай вручну:",
+  "wizard_next_lore": "Далі: Характер →",
+  "wizard_back": "Назад",
+  "wizard_passport_details": "Опис зовнішності (Словесний паспорт)",
+  "krea_upload_photo_short": "Фото"
 }

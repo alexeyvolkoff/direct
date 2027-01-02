@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Топло и природно",
   "lore_voice_rp": "Филмски RP (*радње*)",
   "lore_voice_sharp": "Дубоко и оштроумно",
-  "lore_voice_snappy": "Кратке поруке"
+  "lore_voice_snappy": "Кратке поруке",
+  "wizard_step_look": "Изглед и LoRA",
+  "wizard_pick_lora_hint": "Изабери LoRA лик (1 клик) или прилагоди испод:",
+  "wizard_next_lore": "Даље: Карактер →",
+  "wizard_back": "Назад",
+  "wizard_passport_details": "Опис изгледа (Вербални пасош)",
+  "krea_upload_photo_short": "Фото"
 }

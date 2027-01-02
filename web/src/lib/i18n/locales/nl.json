@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "Warm & Natuurlijk",
   "lore_voice_rp": "Filmische RP (*acties*)",
   "lore_voice_sharp": "Diep & Gevat",
-  "lore_voice_snappy": "Kort & Direct"
+  "lore_voice_snappy": "Kort & Direct",
+  "wizard_step_look": "Look & LoRA",
+  "wizard_pick_lora_hint": "Kies een LoRA-personage (1 klik) of pas hieronder aan:",
+  "wizard_next_lore": "Volgende: Karakter →",
+  "wizard_back": "Terug",
+  "wizard_passport_details": "Uiterlijkbeschrijving (Verbaal paspoort)",
+  "krea_upload_photo_short": "Foto"
 }

@@ -2704,5 +2704,11 @@
   "lore_voice_casual": "חם וטבעי",
   "lore_voice_rp": "RP קולנועי (*פעולות*)",
   "lore_voice_sharp": "עמוק ושנון",
-  "lore_voice_snappy": "קצר וחד"
+  "lore_voice_snappy": "קצר וחד",
+  "wizard_step_look": "מראה ו-LoRA",
+  "wizard_pick_lora_hint": "בחר דמות LoRA (מילוי אוטומטי בקליק) או התאם אישית:",
+  "wizard_next_lore": "הבא: אופי →",
+  "wizard_back": "חזרה",
+  "wizard_passport_details": "תיאור מראה (דרכון מילולי)",
+  "krea_upload_photo_short": "תמונה"
 }
