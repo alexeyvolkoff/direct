@@ -5,6 +5,7 @@
   import lightGallery from "lightgallery";
   import { setupGalleryPagination, isJustFileName } from "../lib/gallery-pagination.js";
   import FolderPicker from "./FolderPicker.svelte";
+  import PersonaLoreBuilder from "./PersonaLoreBuilder.svelte";
   import { deviceRegistry } from "../lib/device-registry.js";
   import { profileStore } from "../lib/profile-store.js";
   import { getViewerSettings } from "../lib/viewer-settings.js";
@@ -2371,6 +2372,7 @@
   let personaFormTitle = "";
   let personaFormPrompt = "";
   let personaFormPersonality = "";
+  let personaFormLoreTraits = null;
   let personaFormAvatarData = "";
   let personaFormAvatarPreview = "";
   let personaFormCivitaiAccount = "";
@@ -2387,7 +2389,7 @@
   let avatarGenArchetype = "prompt";
 
   // Owner-only Persona Voice Individualization state
-  let personaModalTab = "profile"; // "profile" | "render" | "voice"
+  let personaModalTab = "profile"; // "profile" | "lore" | "render" | "voice"
   let personaLoraDropdownOpen = null; // null | "character" | "style"
   let personaFormVoiceEngine = "direct_chatterbox";
   let personaFormVoiceLanguage = "auto";
@@ -3685,6 +3687,7 @@
     personaFormTitle = "";
     personaFormPrompt = "";
     personaFormPersonality = "";
+    personaFormLoreTraits = null;
     personaFormAvatarData = "";
     personaFormAvatarPreview = "";
     personaFormCivitaiAccount = "";
@@ -3720,6 +3723,9 @@
     personaFormTitle = p.title || "";
     personaFormPrompt = p.prompt || "";
     personaFormPersonality = p.personality || "";
+    personaFormLoreTraits = p.lore_traits && typeof p.lore_traits === "object"
+      ? { ...p.lore_traits, interests: Array.isArray(p.lore_traits.interests) ? [...p.lore_traits.interests] : [] }
+      : null;
     personaFormAvatarData = p.avatarData || "";
     personaFormAvatarPreview = p.avatar || "";
     personaFormCivitaiAccount = p.civitai_account || "";
@@ -4056,6 +4062,7 @@
         title: personaFormTitle.trim() || "Character",
         prompt: personaFormPrompt.trim(),
         personality: personaFormPersonality.trim(),
+        ...(personaFormLoreTraits ? { lore_traits: personaFormLoreTraits } : {}),
         archetype: primaryArchId,
         lora: primaryArchPreset?.filename || existingPersona.lora || "",
         engine: resolvedPersonaEngine,
@@ -13820,6 +13827,19 @@
             type="button"
             role="tab"
             class="persona-modal-tab"
+            class:active={personaModalTab === "lore"}
+            aria-selected={personaModalTab === "lore"}
+            on:click={() => (personaModalTab = "lore")}
+          >
+            🧠 {$_("krea_persona_tab_lore", {}, "Характер и лор")}
+            {#if personaFormPersonality.trim()}
+              <span class="persona-tab-dot"></span>
+            {/if}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="persona-modal-tab"
             class:active={personaModalTab === "render"}
             aria-selected={personaModalTab === "render"}
             on:click={() => (personaModalTab = "render")}
@@ -13966,7 +13986,16 @@
             </div>
 
             <div class="modal-field">
-              <label for="p-personality">{$_("krea_persona_personality", {}, "Характер, биография и манера речи (Lore & Voice):")}</label>
+              <div class="modal-label-row">
+                <label for="p-personality">{$_("krea_persona_personality", {}, "Характер, биография и манера речи (Lore & Voice):")}</label>
+                <button
+                  type="button"
+                  class="vision-inline-link"
+                  on:click={() => (personaModalTab = "lore")}
+                >
+                  🧠 {$_("lore_builder_open_shortcut", {}, "Конструктор характера →")}
+                </button>
+              </div>
               <textarea
                 id="p-personality"
                 rows="3"
@@ -13976,6 +14005,17 @@
               ></textarea>
               <span class="field-hint">{$_("krea_personality_hint", {}, "Инжектится в контекст LLM для Режиссёра, реплик в раскадровке, постов от лица персоны и будущих диалогов в чате.")}</span>
             </div>
+          {:else if personaModalTab === "lore"}
+            <PersonaLoreBuilder
+              bind:personality={personaFormPersonality}
+              bind:traits={personaFormLoreTraits}
+              personaName={personaFormName}
+              personaTitle={personaFormTitle}
+              lightTheme={!isDarkTheme}
+              on:suggestTitle={(e) => {
+                if (!personaFormTitle.trim() && e.detail) personaFormTitle = e.detail;
+              }}
+            />
           {:else if personaModalTab === "voice" && isNodeOwner}
             <div class="modal-field persona-voice-section">
               <div class="persona-voice-header">
