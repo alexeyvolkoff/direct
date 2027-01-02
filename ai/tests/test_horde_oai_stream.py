@@ -492,4 +492,91 @@ async def test_oai_falls_back_to_legacy_after_repeated_disconnects(monkeypatch):
         await runner.cleanup()
 
 
+def test_prefer_uncensored_ranks_rp_models_before_stock():
+    models = [
+        "Qwen/Qwen4-35B-A3B",
+        "koboldcpp/Qwen3.5-35B-A3B-heretic-v2",
+        "koboldcpp/Qwen4-35B-A3B",
+        "koboldcpp/RPBizkit-Gemma4-v2-26B-A4B",
+        "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic",
+    ]
+    ranked = horde_client._prioritize_uncensored_models(models)
+    assert ranked[:3] == [
+        "koboldcpp/Qwen3.5-35B-A3B-heretic-v2",
+        "koboldcpp/RPBizkit-Gemma4-v2-26B-A4B",
+        "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic",
+    ]
+    assert ranked[3:] == ["Qwen/Qwen4-35B-A3B", "koboldcpp/Qwen4-35B-A3B"]
+
+
+@pytest.mark.asyncio
+async def test_oai_retries_on_content_filter_zero_tokens(monkeypatch):
+    seen_requests = []
+    app = web.Application()
+
+    async def handle_chat_completions(request: web.Request):
+        body = await request.json()
+        seen_requests.append(body)
+        resp = web.StreamResponse(status=200, headers={"Content-Type": "text/event-stream"})
+        await resp.prepare(request)
+
+        if len(seen_requests) == 1:
+            # Simulate a safety-filtered worker returning 0 tokens and finish_reason=content_filter
+            ev = {
+                "id": "chatcmpl-filtered-1",
+                "model": "Qwen/Qwen4-35B-A3B",
+                "x_horde": {"worker_name": "t63c-blackwell-safety", "kudos": 2.0},
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "content_filter"}],
+                "usage": {"completion_tokens": 0},
+            }
+            await resp.write(f"data: {json.dumps(ev)}\n\ndata: [DONE]\n\n".encode())
+        else:
+            ev1 = {
+                "id": "chatcmpl-ok-2",
+                "model": "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic",
+                "x_horde": {"worker_name": "UncensoredNode", "kudos": 18.0},
+                "choices": [{"index": 0, "delta": {"role": "assistant", "content": "Unfiltered reply!"}, "finish_reason": None}],
+            }
+            ev2 = {
+                "id": "chatcmpl-ok-2",
+                "model": "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic",
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                "usage": {"completion_tokens": 12},
+            }
+            await resp.write(f"data: {json.dumps(ev1)}\n\ndata: {json.dumps(ev2)}\n\ndata: [DONE]\n\n".encode())
+        await resp.write_eof()
+        return resp
+
+    app.router.add_post("/v1/chat/completions", handle_chat_completions)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+
+    monkeypatch.setattr(horde_client, "HORDE_OAI_BASE_URL", f"http://127.0.0.1:{port}/v1")
+
+    try:
+        events = []
+        payload = {"messages": [{"role": "user", "content": "let's play a cheeky roleplay"}]}
+        async for ev in horde_client.horde_generate_stream(
+            payload,
+            api_key="priority-key-123",
+            preferred_model="auto",
+            prefer_uncensored=True,
+        ):
+            events.append(ev)
+
+        assert len(seen_requests) == 2
+        retry_models = seen_requests[1].get("models") or [seen_requests[1].get("model")]
+        assert "Qwen/Qwen4-35B-A3B" not in retry_models
+        content = "".join((e.get("message") or {}).get("content", "") for e in events)
+        assert content == "Unfiltered reply!"
+        assert events[-1].get("done") is True
+        assert events[-1]["done_reason"] == "stop"
+    finally:
+        await runner.cleanup()
+
+
+
 

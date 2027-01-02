@@ -112,6 +112,25 @@ def _extract_model_param_billions(model_id: str) -> Optional[float]:
     return None
 
 
+_UNCENSORED_RP_MODEL_RE = re.compile(
+    r"(?:heretic|uncensored|abliterat|rpbizkit|meromero|rocinante|cydonia|magnum|"
+    r"stheno|behemoth|dark|lumimaid|wayfarer|neversleep|thedrummer|drummer|"
+    r"euryale|valkyrie|anubis|midnight|crimson|violet|rp(?:[-_/]|$))",
+    re.IGNORECASE,
+)
+
+
+def _is_uncensored_rp_model(model_id: str) -> bool:
+    return bool(_UNCENSORED_RP_MODEL_RE.search(model_id or ""))
+
+
+def _prioritize_uncensored_models(models: List[str]) -> List[str]:
+    """Stable partition putting uncensored/RP fine-tunes ahead of stock safety-filtered models."""
+    uncensored = [m for m in models if _is_uncensored_rp_model(m)]
+    others = [m for m in models if not _is_uncensored_rp_model(m)]
+    return uncensored + others
+
+
 def _is_tiny_or_debug_model(model_id: str) -> bool:
     low = (model_id or "").lower()
     if "debug" in low:
@@ -571,6 +590,7 @@ async def _horde_generate_oai_stream(
     client_agent: str = DEFAULT_CLIENT_AGENT,
     check_interval: float = 1.5,
     max_wait_seconds: int = 180,
+    prefer_uncensored: bool = False,
 ) -> AsyncGenerator[Dict[str, Any], None]:
     """
     Real-time SSE streaming via AI Horde's OpenAI-compatible Chat Completions endpoint
@@ -667,6 +687,8 @@ async def _horde_generate_oai_stream(
                 vision_ids = []
 
             fallback_pool = vision_ids or ranked_oai_ids or list(DEFAULT_HORDE_MODELS)
+            if prefer_uncensored and fallback_pool:
+                fallback_pool = _prioritize_uncensored_models(fallback_pool)
 
             single_card: Optional[Dict[str, Any]] = None
             if req_model:
@@ -697,6 +719,7 @@ async def _horde_generate_oai_stream(
             max_attempts = 3
             last_transport_err: Optional[Exception] = None
             received_any_delta = False
+            excluded_models: set[str] = set()
 
             for attempt in range(max_attempts):
                 req_body = _build_oai_request_body(
@@ -806,15 +829,17 @@ async def _horde_generate_oai_stream(
                                         _quarantine_faulted_model(actual_model)
 
                                     if (
-                                        attempt == 0
+                                        attempt < max_attempts - 1
                                         and not received_any_delta
                                         and e_code in ("ChatRequestFaulted", "ChatRequestNoGeneration", "HordeUnavailable")
                                         and fallback_pool
                                     ):
+                                        if actual_model:
+                                            excluded_models.add(actual_model)
                                         alt_models = [
                                             m for m in fallback_pool
-                                            if m != actual_model and not _is_model_quarantined(m)
-                                        ][:5] or [m for m in fallback_pool if m != actual_model][:5]
+                                            if m not in excluded_models and not _is_model_quarantined(m)
+                                        ][:5] or [m for m in fallback_pool if m not in excluded_models][:5]
                                         if alt_models:
                                             logging.info(
                                                 f"[Horde OAI] Worker faulted before first token on '{actual_model}'; "
@@ -926,6 +951,31 @@ async def _horde_generate_oai_stream(
                                 f"[Horde OAI] Stream finished: {worker_label}, reason={finish_reason or 'stop'}, "
                                 f"tokens={eval_count}, kudos={kudos_used}"
                             )
+
+                            # Auto-failover if a safety-filtered or misbehaving worker returned 0 tokens
+                            # (e.g. `t63c-blackwell-safety` finishing with `reason=content_filter, tokens=0`).
+                            is_filtered_or_empty = (not received_any_delta) and (
+                                (finish_reason or "").lower() == "content_filter" or eval_count == 0
+                            )
+                            if is_filtered_or_empty and attempt < max_attempts - 1 and fallback_pool:
+                                if actual_model:
+                                    excluded_models.add(actual_model)
+                                alt_models = [
+                                    m for m in fallback_pool
+                                    if m not in excluded_models and not _is_model_quarantined(m)
+                                ][:5]
+                                if alt_models:
+                                    logging.warning(
+                                        f"[Horde OAI] Filtered/empty response on {worker_label} "
+                                        f"(reason={finish_reason or 'stop'}, tokens={eval_count}); "
+                                        f"retrying on {alt_models}"
+                                    )
+                                    target_models = alt_models
+                                    single_card = None
+                                    task_terminal = False
+                                    request_id = None
+                                    yield {"status": "Орда: воркер отклонил запрос, переключение на другую ноду..."}
+                                    continue
 
                             is_fallback_model = bool(req_model and actual_model != req_model)
                             done_payload: Dict[str, Any] = {
@@ -1204,6 +1254,7 @@ async def horde_generate_stream(
     check_interval: float = 1.5,
     max_wait_seconds: int = 180,
     use_oai: Optional[bool] = None,
+    prefer_uncensored: bool = False,
 ) -> AsyncGenerator[Dict[str, Any], None]:
     """
     Submits a chat/text generation request to AI Horde and yields:
@@ -1236,6 +1287,7 @@ async def horde_generate_stream(
             client_agent=client_agent,
             check_interval=check_interval,
             max_wait_seconds=max_wait_seconds,
+            prefer_uncensored=prefer_uncensored,
         )
         if should_use_oai
         else _horde_generate_legacy_stream(

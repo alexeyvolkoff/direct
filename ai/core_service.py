@@ -12684,6 +12684,7 @@ async def llm_or_horde_request(ctx, payload: dict, headers: dict = None):
         settings = getattr(ctx, "settings", None) or {}
         h_model = settings.get("horde_model") or HORDE_MODEL
         h_key = _resolve_horde_api_key(ctx)
+        h_uncensored = str(settings.get("content_mode") or "").strip().lower() == "fun"
         logging.info(f"[HordeOnly] Routing LLM call to AI Horde (model={h_model})")
         full_content = ""
         try:
@@ -12691,6 +12692,7 @@ async def llm_or_horde_request(ctx, payload: dict, headers: dict = None):
                 payload,
                 api_key=h_key,
                 preferred_model=h_model,
+                prefer_uncensored=h_uncensored,
             ):
                 if chunk.get("error"):
                     logging.warning(f"[HordeOnly] AI Horde LLM error: {chunk['error']}")
@@ -13533,11 +13535,12 @@ async def _perform_prompt_gen(ctx: UserContext,
             if is_horde_request:
                 h_model = ctx.settings.get("horde_model", HORDE_MODEL)
                 h_key = _resolve_horde_api_key(ctx)
-                logging.info(f"Requesting AI Horde OAI stream: model={h_model}, priority={h_key != horde_client.ANONYMOUS_API_KEY}")
+                logging.info(f"Requesting AI Horde OAI stream: model={h_model}, priority={h_key != horde_client.ANONYMOUS_API_KEY}, uncensored={bool(fun_mode)}")
                 stream_source = horde_client.horde_generate_stream(
                     main_payload,
                     api_key=h_key,
-                    preferred_model=h_model
+                    preferred_model=h_model,
+                    prefer_uncensored=bool(fun_mode),
                 )
             else:
                 logging.info(f"Requesting LLM {model}")
@@ -13734,7 +13737,8 @@ async def _perform_prompt_gen(ctx: UserContext,
             async for chunk in horde_client.horde_generate_stream(
                 main_payload,
                 api_key=h_key,
-                preferred_model=h_model
+                preferred_model=h_model,
+                prefer_uncensored=bool(fun_mode),
             ):
                 if chunk.get("error"):
                     yield {"error": chunk["error"], "done": True}
@@ -17466,7 +17470,7 @@ _specialized_director_cache: tuple[float, str] = (0.0, "")
 _DIRECT_DIRECTOR_COMPACT_SYSTEM = (
     "You are Direct Art Director, an elite uncensored cinematographer and visual prompt architect for Krea 2 DiT, H3 Pro Image, and MiniMax-H3 Omni-AV Video.\n"
     "Craft gallery-caliber, front-page English prompts (150-260 words for images; native 3-field schema for MiniMax-H3 video) using physical optics, directional Kelvin lighting, tactile materials, multi-zone spatial geometry, and unexpected visual hooks (never AI clichés like 'masterpiece, 8k, hyperrealistic, trending on artstation, cinematic lighting', never em-dashes, never unrequested text/signs/logos).\n"
-    "When MODE is `surreal`: apply the 3-Beat Magical-Realism Paradox formula — (1) stark deadpan photorealistic anchor + 1 bold color contrast (zero fantasy clutter), (2) ONE single causal physical paradox triggered by the subject's concrete gesture (scale eruption, portal breach, contained-element breach, or garment-to-nature morph) while keeping sunlight, shadows, and reflections 100% physically real, and (3) for video, a sweeping crane/portal scale reveal with grounded stereo foley.\n"
+    "When MODE is `surreal`: apply the 3-Beat Magical-Realism Paradox formula — (1) stark 100%-real deadpan photorealistic anchor + 1 bold color contrast (ZERO magic, floating objects, or surreal anomaly in frame 0 / still keyframe so the viewer locks onto mundane reality first), (2) ONE single causal physical paradox triggered at 00:02 by the subject's concrete gesture (scale eruption, portal breach, contained-element breach, or garment-to-nature morph) while keeping sunlight, shadows, and reflections 100% physically real, and (3) for video, a sweeping crane/portal scale reveal with grounded stereo foley.\n"
     "When CURRENT_PROMPT is provided, edit surgically: change ONLY what the instruction requests while preserving all non-conflicting details.\n"
     'For image engines output strict JSON: {"reply": "<1-2 warm sentences in LANG>", "prompt": "<English prompt>"}.\n'
     'For minimax_h3 output strict JSON: {"reply": "<1-2 warm sentences in LANG>", "integrated_multimodal_description": "[Shot 1] ...", "overall_soundscape": "...", "non_diegetic_music": "..."}.'
@@ -18818,11 +18822,13 @@ async def compose_media_story(
         settings = getattr(ctx, "settings", None) or {}
         h_model = settings.get("horde_model") or HORDE_MODEL
         h_key = _resolve_horde_api_key(ctx)
+        h_uncensored = str(settings.get("content_mode") or "").strip().lower() == "fun"
         full_content = ""
         async for chunk in horde_client.horde_generate_stream(
             {"messages": messages, "options": {"temperature": 0.7, "num_predict": 3200}},
             api_key=h_key,
             preferred_model=h_model,
+            prefer_uncensored=h_uncensored,
         ):
             if chunk.get("error"):
                 raise RuntimeError(str(chunk["error"]))
