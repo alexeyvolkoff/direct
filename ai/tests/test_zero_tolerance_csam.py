@@ -113,19 +113,30 @@ async def test_hooked_safety_never_bypasses_csam_for_nsfw_unlocked(monkeypatch):
     assert res_ok == "SAFE"
 
 
-def test_banned_caller_did_is_detected_and_blocked():
-    banned_did = "27wdy7rJzR3IdrC3BNcFj06LCOUFB068l-KN05uwGPI.2KxZg2mitXSNo3kzqjj3umiw0uOCaFTi3qV5MUZucGo"
-    ctx = _ctx(user_id="user_eae3fe6e", caller_did=banned_did, content_mode="fun")
+def test_banned_caller_did_is_detected_and_blocked(monkeypatch):
+    banned_did = "TESTBANNED1234567890ABCDEF.XYZ9876543210"
+    monkeypatch.setattr(
+        entitlements,
+        "_load_user_groups",
+        lambda: {"users": {banned_did: {"enabled": False, "banned": True, "ban_reason": "Policy violation"}}},
+    )
+    monkeypatch.setattr(
+        entitlements,
+        "_load_muse_passes",
+        lambda: {"passes": {"muse_test_banned_key": {"enabled": False, "banned": True, "ban_reason": "Policy violation"}}},
+    )
+
+    ctx = _ctx(user_id="user_test", caller_did=banned_did, content_mode="fun")
     banned, reason = entitlements.is_caller_banned(ctx)
     assert banned is True
     assert reason
 
     # Also blocked by 16-char prefix
-    ctx_prefix = _ctx(user_id="user_eae3fe6e", caller_did="27wdy7rJzR3IdrC3", content_mode="work")
+    ctx_prefix = _ctx(user_id="user_test", caller_did="TESTBANNED123456", content_mode="work")
     banned2, _ = entitlements.is_caller_banned(ctx_prefix)
     assert banned2 is True
 
-    # Also blocked by revoked muse_judith license key
-    ctx_key = _ctx(user_id="anon", license_key="muse_judith_20a0a02e202fb70a")
+    # Also blocked by revoked license key
+    ctx_key = _ctx(user_id="anon", license_key="muse_test_banned_key")
     banned3, _ = entitlements.is_caller_banned(ctx_key)
     assert banned3 is True
