@@ -81,6 +81,9 @@ Instead of paying a monthly subscription to a shared cloud platform, you can spi
 * **Full Setup & Auto-Sleep Guide:** [Connect a Remote Cloud GPU (Vast.ai)](/vast-gpu/)
 * **Prefer not to configure anything yourself?** Give your AI coding agent (Claude Code, Antigravity, Codex, Cursor) our 1-line runbook: [**Ask Your AI Agent to Install**](/install-agent/).
 
+> **Bring Any Open-Weight Models You Want:** The template ships with official open-weight defaults (`qwen3:8b` + `Krea 2 BF16`), and because it is your own isolated pod, you can log in over SSH (or open the built-in Direct Terminal) at any time to install any other Ollama, PolyStrata, GGUF, or ComfyUI models you prefer.
+{: .tip }
+
 ### Step 4: Connect Your Own Hardware Whenever You Are Ready
 
 If you already have a desktop GPU, Mac, or mini-PC — or decide to set one up later — install the standalone [Personal AI Node](/ainode/). From that moment on, your phone and laptop connect straight to your own machine over encrypted **WebRTC P2P DataChannels**, giving you:

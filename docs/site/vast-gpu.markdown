@@ -43,7 +43,7 @@ Want a **complete personal replica of the full Direct AI Node** — local **Olla
 
 👉 [**Launch Full Sovereign Direct Node on Vast.ai**](https://cloud.vast.ai/create/?template_id=27e879f7c67ba26e3e4432baac416aec&ref_id=935935)
 
-*(Template Hash: `27e879f7c67ba26e3e4432baac416aec` — provisions automatically via `ai/deploy/vast/provision_sovereign_node.sh`. Set `VAST_API_KEY` + `IDLE_SLEEP_MINUTES=20` in env vars so GPU billing stops automatically whenever you are idle, and resume in ~20 seconds with the exact same `LinkID`!)*
+*(Template Hash: `27e879f7c67ba26e3e4432baac416aec` — provisions automatically via `ai/deploy/vast/provision_sovereign_node.sh`. Set `VAST_API_KEY` + `IDLE_SLEEP_MINUTES=20` in env vars so GPU billing stops automatically whenever you are idle, and resume in ~20 seconds with the exact same `LinkID`! The pod starts with official open-weight defaults (`qwen3:8b` + `Krea 2 BF16`), and you can log in over SSH anytime to install any other Ollama, PolyStrata, GGUF, or ComfyUI models you want.)*
 
 > **Using Claude Code, Antigravity, Codex, or Cursor?** You can also let your agent deploy and verify this node for you automatically — see [**Ask Your AI Agent to Install**](/install-agent/).
 {: .tip }
