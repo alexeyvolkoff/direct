@@ -9573,11 +9573,8 @@
                 <span>🎨 {$_("krea_to_studio", {}, "В студию")} ({selectedPersonas.length}) ➔</span>
               </button>
             {/if}
-            <button class="ai-factory-btn" on:click={openAiPersonaModal}>
-              <span class="btn-sparkle">✨</span> {$_("krea_ai_factory", {}, "AI Фабрика персон")}
-            </button>
-            <button class="create-persona-btn" on:click={openCreatePersonaModal}>
-              <span>+</span> {$_("krea_create_manual", {}, "Создать вручную")}
+            <button class="ai-factory-btn" on:click={openCreatePersonaModal}>
+              <span class="btn-sparkle">✨</span> {$_("krea_new_persona", {}, "Новая персона")}
             </button>
           </div>
         </div>
@@ -9667,7 +9664,7 @@
           <!-- New Persona Card Slot -->
           <!-- svelte-ignore a11y-click-events-have-key-events -->
           <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div class="persona-card add-new-slot" on:click={openAiPersonaModal}>
+          <div class="persona-card add-new-slot" on:click={openCreatePersonaModal}>
             <div class="add-slot-circle">✨</div>
             <span class="add-slot-label">{$_("krea_ai_factory", {}, "AI Фабрика персон")}</span>
             <span class="add-slot-hint">{$_("krea_factory_hint", {}, "Создать по типажу в 1 клик")}</span>
