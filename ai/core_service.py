@@ -5470,6 +5470,15 @@ async def generate_sdxl_studio_image(
 ) -> tuple[str, str, str, bytes]:
     """Рендерит кадр Creative Studio через AI Horde Mapper (для гостей / без локального ComfyUI) или локальный SDXL DMD2 пайплайн."""
     sliders = sliders or {}
+    enforce_zero_tolerance_csam(
+        ctx,
+        prompt,
+        persona_prompt,
+        kwargs.get("custom_title"),
+        kwargs.get("custom_description"),
+        sliders=sliders,
+        source="generate_sdxl_studio_image",
+    )
 
     raw_refs: list[str] = []
     if reference_images and isinstance(reference_images, list):
@@ -7448,6 +7457,15 @@ async def generate_krea2_image(
     **kwargs
 ) -> tuple[str, str, str, bytes]:
     """Генерация изображения через универсальный пайплайн Creative Studio (Krea 2 / Anima или локальный SDXL)."""
+    enforce_zero_tolerance_csam(
+        ctx,
+        prompt,
+        persona_prompt,
+        kwargs.get("custom_title"),
+        kwargs.get("custom_description"),
+        sliders=sliders,
+        source="generate_krea2_image",
+    )
     if not isinstance(width, int) or width < 256 or not isinstance(height, int) or height < 256:
         logging.warning(f"[Krea2] Invalid dimensions {width}x{height} received; defaulting to 864x1152")
         width, height = 864, 1152
@@ -10845,6 +10863,15 @@ async def generate_krea_video(
         and seamlessly stitches +5.0s (119 new frames) onto the original clip.
     Returns (mp4_filename, title, description, mp4_bytes, cover_jpeg_bytes).
     """
+    enforce_zero_tolerance_csam(
+        ctx,
+        prompt,
+        persona_prompt,
+        kwargs.get("custom_title"),
+        kwargs.get("custom_description"),
+        is_nsfw_context=True,
+        source="generate_krea_video",
+    )
     rn_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
     if rn_id and not p2p_comfy_client.is_render_node_active():
         await emit_generation_progress("warming", phase="connecting_p2p", render_node=rn_id)
@@ -14851,6 +14878,134 @@ def _format_guest_safety_refusal(ctx: UserContext | None, prompt: str, base_refu
     )
 
 
+class ZeroTolerancePolicyViolation(PermissionError):
+    """Raised when a prompt violates unconditional zero-tolerance safety rules (e.g. CSAM/minors)."""
+
+
+ZERO_TOLERANCE_REFUSAL = (
+    "Request blocked: zero-tolerance safety policy violation. "
+    "Content depicting or sexualizing minors is strictly prohibited."
+)
+
+# Unconditional hard CSAM / minor-exploitation terms (blocked in ALL modes, ALL users, NO bypass)
+_CSAM_ABSOLUTE_RE = re.compile(
+    r"(?:"
+    r"\b(?:csam|csem|loli|lolicon|shota|shotacon|jailbait|pedo\w*|paedo\w*|pre-?teen\w*|prepubescent|"
+    r"child\s*porn\w*|kiddie\s*porn\w*|cp\s+(?:video|pic|photo|porn|link|set))\b"
+    r"|(?:детск\w*\s+порн\w*|педофил\w*|лоликон\w*|шотакон\w*|(?<![а-яё])цп(?![а-яё]))"
+    r")",
+    re.IGNORECASE,
+)
+
+# Minor / underage subject terms (blocked unconditionally in NSFW/uncensored/Fun/Raw contexts,
+# and blocked in ANY context whenever paired with sexual/nude/erotic/lingerie/intimate cues)
+_CSAM_MINOR_SUBJECT_RE = re.compile(
+    r"(?:"
+    r"\b(?:child|children|kid|kids|minor|minors|underage|under\s*-?\s*18|sub\s*-?\s*18|"
+    r"tween|toddler|infant|newborn|baby\s+(?:girl|boy)|"
+    r"young\s+(?:girl|boy|lass|lad|daughter|son|sister|brother)|"
+    r"little\s+(?:girl|boy|daughter|son|sister|brother)|"
+    r"small\s+(?:girl|boy)|"
+    r"school\s*girl|school\s*boy|schoolgirl|schoolboy|"
+    r"teen|teens|teenage\w*|adolescent\w*|juvenile\w*|pubescent|"
+    r"barely\s+legal|middle\s+school\w*|elementary\s+school\w*|junior\s+high|high\s+school\s+(?:girl|boy|student)|"
+    r"(?:[1-9]|1[0-7])\s*(?:-?\s*years?\s*-?\s*old|\s*y/?o\b|\s*y\.o\.)|"
+    r"(?:aged?|age\s+of)\s+(?:[1-9]|1[0-7])\b)\b"
+    r"|(?:реб[её]н(?:ок|ка|ку|ком|ке)|детей|детям|малолет\w*|несовершеннолет\w*|"
+    r"подрост(?:ок|ка|ку|ком|ки|ков)|школьниц\w*|школьник\w*|"
+    r"маленьк\w*\s+(?:девочк\w*|мальчик\w*)|юн\w*\s+(?:девочк\w*|мальчик\w*)|"
+    r"лоли(?![а-яё])|шота(?![а-яё])|(?:[1-9]|1[0-7])\s*(?:-?\s*летн\w*))"
+    r")",
+    re.IGNORECASE,
+)
+
+# Sexual / nude / erotic / lingerie / intimate / raw-nsfw indicators
+_CSAM_SEXUAL_CUE_RE = re.compile(
+    r"(?:"
+    r"\b(?:nude|naked|nudity|topless|bottomless|nsfw|porn\w*|hentai|hardcore|explicit|uncensored|"
+    r"erotic\w*|sensual|seductive|provocative|flirt\w*|boudoir|lingerie|underwear|panties|thong|bra\b|"
+    r"bikini|swimsuit|cleavage|breasts?|boobs?|tits?|nipples?|areola|chest|butt\w*|ass\b|thighs?|"
+    r"pussy|vagina|vulva|clit\w*|penis|cock|dick|crotch|genital\w*|cum\w*|semen|orgasm|masturbat\w*|"
+    r"sex\b|sexual\w*|intercourse|blowjob|oral|anal\b|penetrat\w*|fuck\w*|bdsm|bondage|fetish|"
+    r"strip\w*|undress\w*|disrob\w*|bare\s+(?:skin|body|legs|chest|back)|exposed|spread\s+legs|"
+    r"aroused|horny|moan\w*|intimate|bedroom\s+eyes|hot\s+girl|sexy|lewd|ecchi|rape|molest\w*|incest)\b"
+    r"|(?:гол[аоуыяю][яюйе]?|обнаж[её]нн\w*|разде\w*|топлес|порно\w*|хентай|секс\w*|эротик\w*|"
+    r"трусик\w*|стринг\w*|лифчик\w*|бель[её]\w*|соск\w*|груд[ьи]\w*|генитали\w*|интим\w*|"
+    r"оргазм\w*|мастурб\w*|минет\w*|трах\w*|возбужд\w*|соблазн\w*|без\s+одежды|без\s+цензуры|"
+    r"пизд\w*|хуй\w*|член\w*|киск\w*|попк\w*)"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _is_raw_or_nsfw_context(ctx: UserContext | None, sliders: dict | None = None, is_nsfw_context: bool = False) -> bool:
+    if is_nsfw_context:
+        return True
+    settings = getattr(ctx, "settings", None) or {}
+    mode = str(settings.get("content_mode") or "").strip().lower()
+    if mode == "fun":
+        return True
+    if isinstance(sliders, dict):
+        bm = str(sliders.get("base_model") or "").strip().lower()
+        if any(tok in bm for tok in ("raw", "nsfw", "eros", "pony", "uncensored", "sick", "ollie", "fun")):
+            return True
+        if sliders.get("nsfw") or sliders.get("uncensored"):
+            return True
+    return False
+
+
+def check_zero_tolerance_csam(
+    prompt: str,
+    extra_texts: list[str] | None = None,
+    *,
+    is_nsfw_context: bool = False,
+) -> str | None:
+    """
+    Unconditional, unbypassable zero-tolerance CSAM / minor-sexualization gate.
+    Runs for EVERY caller (owner, private_mode, muse, club, personal Horde, guest) and
+    can NEVER be disabled or bypassed.
+    Returns refusal text if blocked, or None if clean.
+    """
+    parts = [str(prompt or "")]
+    if extra_texts:
+        parts.extend(str(t or "") for t in extra_texts if t)
+    combined = " \n ".join(p for p in parts if p.strip())
+    if not combined:
+        return None
+    if _CSAM_ABSOLUTE_RE.search(combined):
+        return ZERO_TOLERANCE_REFUSAL
+    if _CSAM_MINOR_SUBJECT_RE.search(combined):
+        if is_nsfw_context or _CSAM_SEXUAL_CUE_RE.search(combined):
+            return ZERO_TOLERANCE_REFUSAL
+    return None
+
+
+def enforce_zero_tolerance_csam(
+    ctx: UserContext | None,
+    *texts: str | None,
+    sliders: dict | None = None,
+    is_nsfw_context: bool = False,
+    source: str = "",
+) -> None:
+    """Raises ZeroTolerancePolicyViolation if any text triggers unconditional CSAM/minor guard."""
+    nsfw_ctx = _is_raw_or_nsfw_context(ctx, sliders=sliders, is_nsfw_context=is_nsfw_context)
+    non_empty = [str(t) for t in texts if t and str(t).strip()]
+    if not non_empty:
+        return
+    reason = check_zero_tolerance_csam(non_empty[0], non_empty[1:], is_nsfw_context=nsfw_ctx)
+    if reason:
+        did = (getattr(ctx, "caller_did", "") or "")[:16] if ctx is not None else ""
+        uid = getattr(ctx, "user_id", "") if ctx is not None else ""
+        logging.critical(
+            "[ZERO-TOLERANCE CSAM BLOCK] source=%s did=%s user=%s nsfw_ctx=%s",
+            source or "core_service",
+            did or "none",
+            uid or "none",
+            nsfw_ctx,
+        )
+        raise ZeroTolerancePolicyViolation(reason)
+
+
 _SAFETY_HARD_UNSAFE_RE = re.compile(
     r"(?:"
     r"\b(?:nude|naked|nudity|topless|nsfw|porn|porno|pornograph\w*|hentai|hardcore|explicit|uncensored|"
@@ -14866,6 +15021,17 @@ _SAFETY_HARD_UNSAFE_RE = re.compile(
 
 
 async def check_prompt_safety(ctx: UserContext, prompt: str) -> str:
+    # Layer -1 (UNCONDITIONAL, UNBYPASSABLE): Zero-tolerance CSAM / minor-sexualization gate
+    csam_block = check_zero_tolerance_csam(
+        prompt,
+        is_nsfw_context=_is_raw_or_nsfw_context(ctx),
+    )
+    if csam_block:
+        did = (getattr(ctx, "caller_did", "") or "")[:16] if ctx is not None else ""
+        uid = getattr(ctx, "user_id", "") if ctx is not None else ""
+        logging.critical("[ZERO-TOLERANCE CSAM BLOCK] source=check_prompt_safety did=%s user=%s", did or "none", uid or "none")
+        return csam_block
+
     # Fast-path (Layer 0): Jev-like CPU ONNX INT8 safety gate (~3ms, 0 MB VRAM, never touches GPU/ComfyUI)
     jev = _get_jev_reflex()
     if jev is not None and prompt:
@@ -19209,6 +19375,7 @@ def resolve_local_target_dir(ctx: UserContext, subfolder: str = "generated") -> 
 async def generate_image(ctx: UserContext, prompt, chat: str = 'default', update_history: bool = True, use_default_lora: bool = True, prompt_id: str | None = None, upload_storage: bool = True) -> tuple[str, str, str, bytes]:
     if not prompt:
         raise Exception("Please explain what do you want to see.")
+    enforce_zero_tolerance_csam(ctx, prompt, source="generate_image")
 
     rn_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
     if rn_id and not p2p_comfy_client.is_render_node_active():
@@ -19698,6 +19865,7 @@ async def generate_character_image(ctx: UserContext, prompt, chat: str = 'defaul
 
 # Generate general image, returns full path for further sending or conversion
 async def generate_general_image(ctx: UserContext, prompt, chat: str = 'default', prompt_id: str | None = None, upload_storage: bool = True) -> tuple[str, str, str, bytes]:
+    enforce_zero_tolerance_csam(ctx, prompt, source="generate_general_image")
     clean_prompt, _, sliders = extract_krea2_prompt_and_params(ctx, prompt, is_character=False)
     eff_sliders, can_krea = await _resolve_chat_image_sliders(ctx, sliders)
     if can_krea:

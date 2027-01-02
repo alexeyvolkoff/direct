@@ -4485,6 +4485,42 @@ def _apply_request_ai_headers(request: Request, ctx, explicit_settings: dict | N
         ctx.render_node_id = p2p_comfy_client.resolve_render_node_id(ctx=ctx)
 
 
+def _enforce_zero_tolerance_and_ban(
+    ctx,
+    *texts: str | None,
+    sliders: dict | None = None,
+    is_nsfw_context: bool = False,
+    endpoint: str = "",
+) -> None:
+    """
+    Unconditional, unbypassable security gate run BEFORE any privilege/NSFW/owner/Horde bypass:
+    1. Rejects explicitly banned caller DIDs / user_ids / license keys (HTTP 403).
+    2. Rejects any CSAM / minor-sexualization prompt via core_service.enforce_zero_tolerance_csam (HTTP 403).
+    """
+    try:
+        from extensions.entitlements import is_caller_banned
+        banned, _ban_reason = is_caller_banned(ctx)
+        if banned:
+            did = (getattr(ctx, "caller_did", "") or "")[:16] if ctx is not None else ""
+            uid = getattr(ctx, "user_id", "") if ctx is not None else ""
+            logging.warning("[BANNED CALLER BLOCK] endpoint=%s did=%s user=%s", endpoint or "api", did or "none", uid or "none")
+            raise HTTPException(status_code=403, detail="Access revoked due to policy violation.")
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+    try:
+        core_service.enforce_zero_tolerance_csam(
+            ctx,
+            *texts,
+            sliders=sliders,
+            is_nsfw_context=is_nsfw_context,
+            source=endpoint or "api",
+        )
+    except core_service.ZeroTolerancePolicyViolation as zte:
+        raise HTTPException(status_code=403, detail=str(zte))
+
+
 def _can_bypass_guest_prompt_safety(ctx) -> bool:
     if bool(getattr(ctx, "private_mode", False) or getattr(ctx, "is_unlimited", False)):
         return True
@@ -4592,6 +4628,7 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
     ctx = get_ctx(omd_key)
     ctx.private_mode = trusted_private_access(request, ctx)
     ctx.trusted_owner = trusted_owner_access(request, ctx)
+    ctx.caller_did = (request.headers.get("X-OMD-Caller-DID") or request.headers.get("X-OMD-DID") or "").strip()
     ctx.device_push = device_push
     ctx.device_fs = device_fs
     ctx.mcp_keys = mcp_keys or (provided_settings.get("mcp_keys") if provided_settings else {}) or {}
@@ -4663,6 +4700,7 @@ async def chat_stream(request: Request, prompt: str, omd_key: str | None = Depen
     if req_pub_tags and not (provided_settings and provided_settings.get("kb_id")):
         ctx.settings["kb_id"] = req_pub_tags[0]
     _apply_request_ai_headers(request, ctx, provided_settings)
+    _enforce_zero_tolerance_and_ban(ctx, prompt, endpoint="/chat")
 
     async def event_generator():
         try:
@@ -5499,6 +5537,7 @@ async def generate_character_image(request: Request, data: GenerateInput):
     ctx.mcp_keys = data.mcp_keys or (ctx.settings.get("mcp_keys") if isinstance(ctx.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
     _apply_request_ai_headers(request, ctx, data.settings)
     try:
+        _enforce_zero_tolerance_and_ban(ctx, data.prompt, endpoint="/generate/image/character")
         upload_storage_flag = _resolve_upload_storage_flag(request, ctx, data.upload_storage, data.device_push, data.settings)
         if not _can_bypass_guest_prompt_safety(ctx):
             safety = await core_service.check_prompt_safety(ctx, data.prompt)
@@ -5560,6 +5599,7 @@ async def generate_general_image(request: Request, data: GenerateInput):
     ctx.mcp_keys = data.mcp_keys or (ctx.settings.get("mcp_keys") if isinstance(ctx.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
     _apply_request_ai_headers(request, ctx, data.settings)
     try:
+        _enforce_zero_tolerance_and_ban(ctx, data.prompt, endpoint="/generate/image/general")
         upload_storage_flag = _resolve_upload_storage_flag(request, ctx, data.upload_storage, data.device_push, data.settings)
         if not _can_bypass_guest_prompt_safety(ctx):
             safety = await core_service.check_prompt_safety(ctx, data.prompt)
@@ -5611,6 +5651,15 @@ async def generate_krea2_endpoint(request: Request, data: KreaGenerateInput):
     ctx.mcp_keys = data.mcp_keys or (ctx.settings.get("mcp_keys") if isinstance(ctx.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
     _apply_request_ai_headers(request, ctx, data.settings)
     try:
+        _enforce_zero_tolerance_and_ban(
+            ctx,
+            data.prompt,
+            data.persona_prompt,
+            data.custom_title,
+            data.custom_description,
+            sliders=data.sliders if isinstance(data.sliders, dict) else None,
+            endpoint="/generate/krea2",
+        )
         upload_storage_flag = _resolve_upload_storage_flag(request, ctx, data.upload_storage, data.device_push, data.settings)
         if not _can_bypass_guest_prompt_safety(ctx):
             safety = await core_service.check_prompt_safety(ctx, data.prompt)
@@ -5840,7 +5889,8 @@ async def booth_generate_endpoint(request: Request, data: PhotoBoothGenerateInpu
     is_privileged = bool(ctx.trusted_owner or ctx.private_mode)
     client_key = _booth_client_key(request, data.omd_key)
 
-    # Always enforce SFW safety on custom user ideas in Photobooth (even before spending quota)
+    # Always enforce ban + zero-tolerance CSAM + SFW safety on Photobooth
+    _enforce_zero_tolerance_and_ban(ctx, raw_custom_idea, endpoint="/booth/generate")
     if preset_kind == "custom":
         safety = await core_service.check_prompt_safety(ctx, raw_custom_idea)
         if safety != "SAFE":
@@ -6022,6 +6072,15 @@ async def generate_krea_video_endpoint(request: Request, data: KreaVideoGenerate
         ctx.storage = ctx.settings.get("defaultStorage", "")
     ctx.mcp_keys = data.mcp_keys or (ctx.settings.get("mcp_keys") if isinstance(ctx.settings, dict) else None) or getattr(ctx, "mcp_keys", None) or {}
     try:
+        _enforce_zero_tolerance_and_ban(
+            ctx,
+            data.prompt,
+            data.persona_prompt,
+            data.custom_title,
+            data.custom_description,
+            is_nsfw_context=True,
+            endpoint="/generate/krea/video",
+        )
         if not (ctx.private_mode or ctx.is_unlimited):
             safety = await core_service.check_prompt_safety(ctx, data.prompt)
             if safety != "SAFE":
@@ -7431,6 +7490,13 @@ async def krea_autopilot_intake_endpoint(request: Request, data: CivitaiPublishI
 async def krea_director_prompt_endpoint(request: Request, data: DirectorPromptInput):
     """AI Director's Chair — Prompt Co-Pilot (rewrites or creates Krea2/Anima/SDXL prompts in natural language, with CivitAI URL auto-import)."""
     ctx = _build_krea_ctx(request, data)
+    _enforce_zero_tolerance_and_ban(
+        ctx,
+        data.instruction,
+        data.current_prompt,
+        data.persona_prompt,
+        endpoint="/krea/director/prompt",
+    )
     status = await _check_effective_krea_status(ctx)
     if not status.get("allowed"):
         raise HTTPException(status_code=403, detail=status.get("error", "Creative Studio access required"))
@@ -7478,6 +7544,13 @@ async def krea_director_prompt_endpoint(request: Request, data: DirectorPromptIn
 async def krea_director_storyboard_endpoint(request: Request, data: DirectorStoryboardInput):
     """AI Director's Chair — Multi-scene Storyboard & Visual Novel Planner."""
     ctx = _build_krea_ctx(request, data)
+    _enforce_zero_tolerance_and_ban(
+        ctx,
+        data.story_title,
+        data.setting,
+        data.idea,
+        endpoint="/krea/director/storyboard",
+    )
     status = await _check_effective_krea_status(ctx)
     if not status.get("allowed"):
         raise HTTPException(status_code=403, detail=status.get("error", "Creative Studio access required"))
