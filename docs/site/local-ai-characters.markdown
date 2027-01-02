@@ -75,10 +75,11 @@ When you want faster responses than crowdsourced queues without setting up hardw
 
 Do not own an RTX GPU, but want private **Krea 2 BF16** images, **MiniMax H3** video + stereo audio, or your own dedicated open-weight LLM running under your own rules?
 
-Instead of paying a monthly subscription to a shared cloud platform, you can spin up a private GPU container on **Vast.ai** that connects directly to your Direct app over an encrypted peer-to-peer WebRTC tunnel — no SSH tunnels, no open ports, and **zero billing once you pause or stop the pod**.
+Instead of paying a monthly subscription to a shared cloud platform, you can spin up a **complete, private Sovereign Direct Node** on **Vast.ai** (Ollama LLMs + Direct AI Chat/RAG/Voice + ComfyUI-StrataRing + your own Personal GunDB Sync Hub + automatic **Idle Auto-Sleep**). It connects directly to your browser and phone over an encrypted peer-to-peer WebRTC tunnel — no SSH tunnels, no open ports, and **GPU billing drops to zero automatically when idle** (waking back up in ~20 seconds with the exact same `LinkID`).
 
-* For image & video rendering right now, see [Connect a Remote Cloud GPU (Vast.ai)](/vast-gpu/).
-* Full one-click personal AI + Creative + Private Hub pods with auto-sleep on idle are on the roadmap so you can wake your own private node only when you need it.
+* **1-Click Launch:** [**Launch Full Sovereign Direct Node on Vast.ai**](https://cloud.vast.ai/create/?template_id=27e879f7c67ba26e3e4432baac416aec&ref_id=935935)
+* **Full Setup & Auto-Sleep Guide:** [Connect a Remote Cloud GPU (Vast.ai)](/vast-gpu/)
+* **Prefer not to configure anything yourself?** Give your AI coding agent (Claude Code, Antigravity, Codex, Cursor) our 1-line runbook: [**Ask Your AI Agent to Install**](/install-agent/).
 
 ### Step 4: Connect Your Own Hardware Whenever You Are Ready
 

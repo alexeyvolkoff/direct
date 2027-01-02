@@ -35,11 +35,22 @@ Vast.ai GPU Container (Direct Render Node)
 
 ---
 
-## 2. Step-by-Step Setup on Vast.ai (2 Minutes)
+## 2. Choose Your Vast.ai Template (2 Minutes)
 
-### Step 1: Launch the Official Direct GPU Render Node Template
+### Option A (Recommended): Full Sovereign Personal AI Node (Chat + RAG + Studio + Personal Hub, Pay-As-You-Go)
 
-Open our pre-configured SFW **Direct Render Node** template on Vast.ai:
+Want a **complete personal replica of the full Direct AI Node** — local **Ollama LLMs**, **Direct AI (`:4000` Chat, ChromaDB RAG, Voice, MCP)**, **ComfyUI + StrataRing (`:8188` Krea 2 / MiniMax H3)**, your own **Personal GunDB Sync Hub (`:8765`)**, persistent **`LinkID`** across sleep/wake cycles, and an automatic **Pay-As-You-Go Idle Auto-Sleep Watchdog**?
+
+👉 [**Launch Full Sovereign Direct Node on Vast.ai**](https://cloud.vast.ai/create/?template_id=27e879f7c67ba26e3e4432baac416aec&ref_id=935935)
+
+*(Template Hash: `27e879f7c67ba26e3e4432baac416aec` — provisions automatically via `ai/deploy/vast/provision_sovereign_node.sh`. Set `VAST_API_KEY` + `IDLE_SLEEP_MINUTES=20` in env vars so GPU billing stops automatically whenever you are idle, and resume in ~20 seconds with the exact same `LinkID`!)*
+
+> **Using Claude Code, Antigravity, Codex, or Cursor?** You can also let your agent deploy and verify this node for you automatically — see [**Ask Your AI Agent to Install**](/install-agent/).
+{: .tip }
+
+### Option B: Lightweight GPU Render Node (Studio Images & Video Only)
+
+If you only need a remote **ComfyUI + StrataRing** GPU renderer for **Imagine Direct** without Ollama or a personal hub:
 
 👉 [**Launch Direct GPU Render Node on Vast.ai**](https://cloud.vast.ai/create/?template_id=68e43ddaf204bf95853392b4f85f1a59&ref_id=935935)
 

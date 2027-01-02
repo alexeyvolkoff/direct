@@ -9135,6 +9135,69 @@ async def list_node_apps(request: Request):
     return {"apps": list(discovered.values())}
 
 
+class _VastInstanceControlReq(BaseModel):
+    action: str = "status"  # "status" | "wake" | "sleep"
+    instance_id: str
+    vast_api_key: str
+
+
+@app.post("/api/vast/instance")
+async def control_vast_instance(req: _VastInstanceControlReq):
+    """Stateless, zero-logging Wake-on-Demand / Sleep / Status proxy for a user's own Vast.ai GPU pod.
+
+    The user's Vast.ai API key stays encrypted in their client DID vault and is never logged or persisted here.
+    """
+    action = str(req.action or "status").strip().lower()
+    if action not in ("status", "wake", "sleep"):
+        raise HTTPException(status_code=400, detail="action must be 'status', 'wake', or 'sleep'")
+    inst_id = str(req.instance_id or "").strip()
+    if not inst_id.isdigit():
+        raise HTTPException(status_code=400, detail="instance_id must be numeric")
+    api_key = str(req.vast_api_key or "").strip()
+    if len(api_key) < 16:
+        raise HTTPException(status_code=400, detail="Invalid Vast.ai API key")
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+    base = f"https://console.vast.ai/api/v0/instances/{inst_id}/"
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as sess:
+            if action in ("wake", "sleep"):
+                target_state = "running" if action == "wake" else "stopped"
+                async with sess.put(base, json={"state": target_state}, headers=headers) as resp:
+                    if resp.status >= 400:
+                        txt = (await resp.text())[:240]
+                        raise HTTPException(status_code=resp.status, detail=f"Vast.ai {action} error: {txt}")
+            async with sess.get(base, headers=headers) as resp:
+                if resp.status >= 400:
+                    txt = (await resp.text())[:240]
+                    raise HTTPException(status_code=resp.status, detail=f"Vast.ai status error: {txt}")
+                data = await resp.json()
+                inst = data.get("instances") if isinstance(data, dict) else data
+                if isinstance(inst, list):
+                    inst = inst[0] if inst else {}
+                if not isinstance(inst, dict):
+                    inst = {}
+                return {
+                    "ok": True,
+                    "instance_id": inst_id,
+                    "action": action,
+                    "actual_status": inst.get("actual_status") or inst.get("cur_state") or "unknown",
+                    "intended_status": inst.get("intended_status") or "",
+                    "gpu_name": inst.get("gpu_name") or "",
+                    "dph_total": inst.get("dph_total"),
+                    "storage_cost": inst.get("storage_cost"),
+                    "public_ipaddr": inst.get("public_ipaddr") or "",
+                }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Vast.ai request failed: {type(exc).__name__}")
+
+
 if __name__ == "__main__":
     import uvicorn
     import sys

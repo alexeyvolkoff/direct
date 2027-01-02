@@ -22,6 +22,7 @@ Connect browsers, mobile devices, laptops, mini-PCs, NAS boxes, and routers into
 ### 🤖 Private AI & Knowledge Workspace
 Turn your storage into an intelligent, privacy-preserving workspace powered by **AI Agent Direct**:
 * **[Private Local-First AI Chat & Characters](/local-ai-characters/)**: Why cloud AI character platforms break trust, how client-side E2EE keeps your chats and V2 Character Cards yours, and how to start free in your browser via **AI Horde** even without a home GPU or node.
+* **[Ask Your AI Agent to Install](/install-agent/)**: Copy a single prompt into **Claude Code**, **Antigravity**, **Codex**, **OpenCode**, or **Cursor** to automatically install a local Personal AI Node or deploy a Pay-As-You-Go Sovereign GPU Node on **Vast.ai**.
 * **[Personal AI Node](/ainode/)**: Deploy the local AI service (`:4000`) with **Ollama** (CPU/CUDA/Metal), **Rockchip RKLLAMA** (NPU), **Hybrid**, **Horde AI**, or zero-GPU **Agentic P2P** inference, and configure node routing vs assistant persona in dedicated **AI Node** and **AI Assistant** settings tabs.
 * **[Semantic Search](/searchnode/)**: Search documents, photos, videos, and people by meaning across 50+ languages using the unified multimodal vector index.
 * **[Storage as Knowledge (RAG)](/rag/)**: Browse multimodal **Memory Cards** right from the sidebar, find specific people and photos with on-device facial & vision recognition, and chat with your private documents.
