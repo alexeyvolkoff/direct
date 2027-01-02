@@ -140,3 +140,21 @@ def test_banned_caller_did_is_detected_and_blocked(monkeypatch):
     ctx_key = _ctx(user_id="anon", license_key="muse_test_banned_key")
     banned3, _ = entitlements.is_caller_banned(ctx_key)
     assert banned3 is True
+
+
+def test_adult_anchoring_and_negative_guard():
+    guest = _ctx(user_id="user_guest", private_mode=False, trusted_owner=False)
+    owner = _ctx(user_id="alexey", private_mode=True, trusted_owner=True)
+
+    anchored = core_service.enforce_adult_anchoring(guest, "a girl in a red dress on a beach", is_nsfw=True)
+    assert "adult woman" in anchored.lower()
+    assert "over 25 years old" in anchored.lower()
+    assert " girl " not in f" {anchored.lower()} "
+
+    # Owner prompt stays verbatim
+    owner_p = core_service.enforce_adult_anchoring(owner, "a girl walking in Paris", is_nsfw=False)
+    assert owner_p == "a girl walking in Paris"
+
+    # Negative guard always includes minor-exclusion terms
+    neg = core_service._append_adult_negative_guard("blurry, watermark")
+    assert "underage" in neg and "pre-teen" in neg and "blurry, watermark" in neg

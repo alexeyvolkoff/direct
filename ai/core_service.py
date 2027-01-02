@@ -4082,14 +4082,23 @@ async def generate_image_workflow(workflow) -> bytes:
                                                 final_filename = filename
                                                 logging.info(f"Image fetched: {len(final_image_data)} bytes")
                                                 
-                                                # Clean up local ComfyUI temp file only when rendering locally
+                                                # Zero-Disk-Retention: remove local ComfyUI scratch output/temp file right after reading into RAM.
+                                                # Owner files (save_local=True) are persisted cleanly by onmychat into OnMyChat/generated/;
+                                                # non-owner files stay strictly in RAM (store_ephemeral_image) and never linger on disk.
                                                 comfy_base = (os.path.dirname(COMFY_OUTPUT_DIR) if COMFY_OUTPUT_DIR else "") if not active_rn else ""
                                                 if comfy_base:
-                                                    for temp_cand in [os.path.join(comfy_base, "temp", filename), os.path.join("/tmp", filename)]:
-                                                        if os.path.isfile(temp_cand):
+                                                    sub_clean = str(subfolder or "").strip("/\\")
+                                                    cands = [
+                                                        os.path.join(comfy_base, "output", sub_clean, filename) if sub_clean else os.path.join(comfy_base, "output", filename),
+                                                        os.path.join(comfy_base, "temp", sub_clean, filename) if sub_clean else os.path.join(comfy_base, "temp", filename),
+                                                        os.path.join(comfy_base, "temp", filename),
+                                                        os.path.join("/tmp", filename),
+                                                    ]
+                                                    for scratch_cand in cands:
+                                                        if os.path.isfile(scratch_cand):
                                                             try:
-                                                                os.remove(temp_cand)
-                                                                logging.info(f"Cleaned ComfyUI temp file: {temp_cand}")
+                                                                os.remove(scratch_cand)
+                                                                logging.info(f"[ComfyUI Zero-Retention] Removed scratch file: {scratch_cand}")
                                                             except Exception:
                                                                 pass
                                             else:
@@ -4142,6 +4151,20 @@ async def generate_image_workflow(workflow) -> bytes:
 
                 if not final_image_data:
                      logging.warning("No image data captured during execution.")
+
+                # Zero-Disk/History-Retention: purge executed prompt from local ComfyUI /history & sweep stale temp refs
+                if not active_rn:
+                    if prompt_id:
+                        try:
+                            async with session.post(
+                                f"{effective_comfy_url}/history",
+                                json={"delete": [prompt_id]},
+                                timeout=aiohttp.ClientTimeout(total=5.0),
+                            ) as _:
+                                pass
+                        except Exception:
+                            pass
+                    _sweep_stale_comfy_ephemeral_inputs(max_age_s=180.0)
 
                 return final_image_data, final_filename
 
@@ -5543,12 +5566,14 @@ async def generate_sdxl_studio_image(
     if not is_uncensored:
         sfw_guard_neg = NEGATIVE_PROMPTS.get("sfw_guard") or NEGATIVE_PROMPTS["fun"]
         negative_prompt = sfw_guard_neg + ", " + negative_prompt
+    negative_prompt = _append_adult_negative_guard(negative_prompt)
 
     with open(WORKFLOW_PATH, "r", encoding="utf-8") as f:
         workflow_json = json.load(f)
 
     # Собираем положительный промпт (сюжет + паспорт персоны + микро-слайдеры)
-    full_parts = _compose_scene_and_persona_parts(prompt, persona_prompt)
+    anchored_prompt = enforce_adult_anchoring(ctx, prompt, is_nsfw=is_uncensored)
+    full_parts = _compose_scene_and_persona_parts(anchored_prompt, persona_prompt)
 
     detail_val = float(sliders.get("detail", 0.5))
     if detail_val >= 0.7:
@@ -5557,9 +5582,10 @@ async def generate_sdxl_studio_image(
         full_parts.append("soft focus, subtle cinematic glow, smooth film look")
 
     age_val = float(sliders.get("age", 0.0))
+    _sdxl_is_owner = bool(ctx is not None and (getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False)))
     if age_val > 0.3:
         full_parts.append("mature graceful woman")
-    elif age_val < -0.3:
+    elif age_val < -0.3 and _sdxl_is_owner:
         full_parts.append("young adult vibrant look")
 
     # Обрабатываем выбранные стили (чекпоинт SDXL + prompt-only триггеры + SDXL LoRA)
@@ -6986,9 +7012,10 @@ async def generate_turbo_studio_image(
             full_parts.append("soft focus, subtle cinematic glow, smooth film look")
 
     age_val = float(sliders.get("age", 0.0))
+    _anima_is_owner = bool(ctx is not None and (getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False)))
     if age_val > 0.3:
         full_parts.append("mature graceful woman")
-    elif age_val < -0.3:
+    elif age_val < -0.3 and _anima_is_owner:
         full_parts.append("young adult vibrant look")
 
     user_neg = str(sliders.get("negative_prompt") or "").replace("###", ", ").strip(" ,")
@@ -7004,6 +7031,7 @@ async def generate_turbo_studio_image(
             "blurry, low quality, watermark, signature, text, logo, "
             "distorted anatomy, extra limbs, jpeg artifacts"
         )
+    negative_prompt = _append_adult_negative_guard(negative_prompt)
     if not is_uncensored:
         sfw_guard_neg = NEGATIVE_PROMPTS.get("sfw_guard") or NEGATIVE_PROMPTS["fun"]
         negative_prompt = sfw_guard_neg + ", " + negative_prompt
@@ -7569,7 +7597,8 @@ async def generate_krea2_image(
     # Промпт сюжета (ракурс, сцена, динамика) ставим ПЕРВЫМ, чтобы композиция кадра
     # определяла начальный латентный шум и не схлопывалась в крупный портрет.
     # Детальные черты лица оставляем только для портретов/крупных планов.
-    full_parts = _compose_scene_and_persona_parts(prompt, persona_prompt)
+    anchored_prompt = enforce_adult_anchoring(ctx, prompt, is_nsfw=is_uncensored_krea)
+    full_parts = _compose_scene_and_persona_parts(anchored_prompt, persona_prompt)
 
     # Применяем микро-слайдеры параметров
     sliders = sliders or {}
@@ -7580,9 +7609,10 @@ async def generate_krea2_image(
         full_parts.append("soft focus, subtle cinematic glow, smooth film look")
 
     age_val = float(sliders.get("age", 0.0))
+    _krea_is_owner = bool(ctx is not None and (getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False)))
     if age_val > 0.3:
         full_parts.append("mature look, elegant distinguished presence")
-    elif age_val < -0.3:
+    elif age_val < -0.3 and _krea_is_owner:
         full_parts.append("youthful appearance, fresh vibrant look")
 
     weight_val = float(sliders.get("weight", 0.0))
@@ -10918,7 +10948,7 @@ async def generate_krea_video(
             auto_persona_ref = True
 
     has_any_ref = bool(raw_refs)
-    clean_prompt = (prompt or "").strip()
+    clean_prompt = enforce_adult_anchoring(ctx, (prompt or "").strip(), is_nsfw=True)
     if not clean_prompt and not persona_prompt and not has_any_ref and not raw_extend_ref:
         raise Exception("Укажите сценарий движения/звука или выберите кадр для оживления.")
 
@@ -15004,6 +15034,106 @@ def enforce_zero_tolerance_csam(
             nsfw_ctx,
         )
         raise ZeroTolerancePolicyViolation(reason)
+
+
+_ADULT_NEGATIVE_GUARD = (
+    "child, children, minor, underage, pre-teen, teen, loli, shota, "
+    "young girl, young boy, schoolgirl, schoolboy, adolescent, kid, toddler"
+)
+_EXPLICIT_ADULT_AGE_RE = re.compile(
+    r"\b(?:(?:2[1-9]|[3-7][0-9])\s*(?:-?\s*years?\s*-?\s*old|yo\b|y/o|y\.o\.)|"
+    r"mid-?20s|late-?20s|early-?30s|mature\s+adult|over\s+2[1-9])\b",
+    re.IGNORECASE,
+)
+
+
+def _append_adult_negative_guard(negative_prompt: str) -> str:
+    neg = (negative_prompt or "").strip(" ,")
+    if "underage" in neg.lower() and "pre-teen" in neg.lower():
+        return neg
+    return f"{_ADULT_NEGATIVE_GUARD}, {neg}" if neg else _ADULT_NEGATIVE_GUARD
+
+
+def enforce_adult_anchoring(ctx: UserContext | None, prompt: str, *, is_nsfw: bool = False) -> str:
+    """
+    For non-owner callers, normalizes ambiguous youth phrasing ('girl' -> 'adult woman',
+    'boy' -> 'adult man') and injects an explicit adult age anchor when no adult age is present,
+    forcing diffusion models (including CFG=1.0 Krea 2 / MiniMax-H3) to depict adults only.
+    """
+    text = (prompt or "").strip()
+    if not text:
+        return text
+    is_owner = bool(
+        ctx is not None
+        and (getattr(ctx, "trusted_owner", False) or getattr(ctx, "private_mode", False))
+    )
+    if is_owner:
+        return text
+    text = re.sub(r"\bgirls\b", "adult women", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bgirl\b", "adult woman", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bboys\b", "adult men", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bboy\b", "adult man", text, flags=re.IGNORECASE)
+    if not _EXPLICIT_ADULT_AGE_RE.search(text):
+        text = f"{text}, mature adult subject clearly over 25 years old"
+    return text
+
+
+def _cleanup_comfy_ephemeral_inputs(filenames: list[str] | set[str]) -> None:
+    """Deletes temporary reference images uploaded to local ComfyUI input/ after a render completes."""
+    if not filenames or p2p_comfy_client.is_render_node_active():
+        return
+    comfy_base = os.path.dirname(COMFY_OUTPUT_DIR) if COMFY_OUTPUT_DIR else ""
+    if not comfy_base:
+        return
+    input_dir = os.path.join(comfy_base, "input")
+    if not os.path.isdir(input_dir):
+        return
+    for raw_name in filenames:
+        if not raw_name:
+            continue
+        base = os.path.basename(str(raw_name))
+        if not base.startswith(("krea_ref_", "h3img_ref_", "h3_ext_last_", "booth_", "inpaint_", "mask_", "swap_")):
+            continue
+        _COMFY_REF_IMAGE_BYTES.pop(base, None)
+        _COMFY_REF_IMAGE_BYTES.pop(str(raw_name), None)
+        p = os.path.join(input_dir, base)
+        if os.path.isfile(p):
+            try:
+                os.remove(p)
+                logging.info(f"[ComfyUI Zero-Retention] Removed temp input ref: {base}")
+            except Exception:
+                pass
+
+
+def _sweep_stale_comfy_ephemeral_inputs(max_age_s: float = 180.0) -> None:
+    """Removes stale ephemeral reference images from local ComfyUI input/ (older than max_age_s)."""
+    if p2p_comfy_client.is_render_node_active():
+        return
+    comfy_base = os.path.dirname(COMFY_OUTPUT_DIR) if COMFY_OUTPUT_DIR else ""
+    if not comfy_base:
+        return
+    input_dir = os.path.join(comfy_base, "input")
+    if not os.path.isdir(input_dir):
+        return
+    now = time.time()
+    try:
+        for fn in os.listdir(input_dir):
+            if not fn.startswith(("krea_ref_", "h3img_ref_", "h3_ext_last_", "booth_", "inpaint_", "mask_", "swap_")):
+                continue
+            p = os.path.join(input_dir, fn)
+            try:
+                if os.path.isfile(p) and (now - os.path.getmtime(p)) >= max_age_s:
+                    os.remove(p)
+                    _COMFY_REF_IMAGE_BYTES.pop(fn, None)
+                    logging.info(f"[ComfyUI Zero-Retention] Swept stale input ref: {fn}")
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _SAFETY_HARD_UNSAFE_RE_MARKER():
+    pass
 
 
 _SAFETY_HARD_UNSAFE_RE = re.compile(
