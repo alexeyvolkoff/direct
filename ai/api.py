@@ -7535,6 +7535,9 @@ async def krea_director_prompt_endpoint(request: Request, data: DirectorPromptIn
         )
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
+    except core_service.GpuBusyError as gbe:
+        logging.warning(f"GPU busy in /krea/director/prompt: {gbe}")
+        raise HTTPException(status_code=503, detail=str(gbe))
     except Exception as e:
         logging.error(f"Error in /krea/director/prompt: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -7581,6 +7584,9 @@ async def krea_director_storyboard_endpoint(request: Request, data: DirectorStor
             existing_scenes=data.existing_scenes,
             target_scene_index=data.target_scene_index,
         )
+    except core_service.GpuBusyError as gbe:
+        logging.warning(f"GPU busy in /krea/director/storyboard: {gbe}")
+        raise HTTPException(status_code=503, detail=str(gbe))
     except Exception as e:
         logging.error(f"Error in /krea/director/storyboard: {e}")
         raise HTTPException(status_code=500, detail=str(e))

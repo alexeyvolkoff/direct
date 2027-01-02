@@ -556,3 +556,94 @@ def test_director_repetition_loop_detector_and_auto_retry(monkeypatch):
     assert res["prompt"] == normal_prompt
 
 
+def test_director_prompt_raises_gpu_busy_error_on_503(monkeypatch):
+    import pytest
+    import core_service
+    from types import SimpleNamespace
+
+    async def _no_spec():
+        return ""
+
+    async def _busy_llm(ctx, payload):
+        return {
+            "error": 'GPU busy (HTTP 503): {"error": {"message": "472 MiB of VRAM free, the model needs 8500 (min_free_vram_mib)"}}',
+            "status_code": 503,
+            "gpu_busy": True,
+            "done": True,
+        }
+
+    monkeypatch.setattr(core_service, "_resolve_specialized_director_model", _no_spec)
+    monkeypatch.setattr(core_service, "llm_or_horde_request", _busy_llm)
+    ctx_ru = SimpleNamespace(user_id="owner", omd_key="tok", storage="", settings={"content_mode": "fun", "language": "ru"})
+    ctx_en = SimpleNamespace(user_id="owner", omd_key="tok", storage="", settings={"content_mode": "fun", "language": "en"})
+
+    with pytest.raises(core_service.GpuBusyError) as exc_ru:
+        asyncio.run(
+            core_service.krea_director_rewrite_prompt(
+                ctx_ru,
+                instruction="сделай сцену на крыше",
+                current_prompt="",
+                base_model="realism",
+            )
+        )
+    assert "GPU" in str(exc_ru.value)
+    assert "min_free_vram_mib" not in str(exc_ru.value)
+
+    with pytest.raises(core_service.GpuBusyError) as exc_en:
+        asyncio.run(
+            core_service.krea_director_rewrite_prompt(
+                ctx_en,
+                instruction="rooftop sunset portrait",
+                current_prompt="",
+                base_model="realism",
+            )
+        )
+    assert "GPU is currently busy" in str(exc_en.value)
+
+
+def test_specialized_director_skips_ollama_when_vram_still_low_after_eviction(monkeypatch):
+    import core_service
+
+    async def _noop(*args, **kwargs):
+        return False
+
+    monkeypatch.setattr(core_service, "OLLAMA_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(core_service, "_get_free_vram_mb_sync", lambda: 472)
+    monkeypatch.setattr(core_service, "unload_strata_models", _noop)
+    monkeypatch.setattr(core_service, "_ensure_vram_for_ollama", _noop)
+
+    post_called = [False]
+
+    class _FakeResp:
+        status = 200
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return {"models": []}
+
+    class _FakeSession:
+        def __init__(self, *a, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        def get(self, url, **kw): return _FakeResp()
+        def post(self, url, **kw):
+            post_called[0] = True
+            return _FakeResp()
+
+    monkeypatch.setattr(core_service.aiohttp, "ClientSession", _FakeSession)
+
+    res = asyncio.run(
+        core_service._call_specialized_director_ollama(
+            model_name="direct-director:latest",
+            engine="krea2",
+            art_mode="realistic",
+            reply_lang="ru",
+            context_summary="none",
+            current_prompt="",
+            instruction="test",
+        )
+    )
+    assert res is None
+    assert post_called[0] is False
+
+
+

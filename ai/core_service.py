@@ -17808,6 +17808,27 @@ async def _resolve_specialized_director_model() -> str:
     return found
 
 
+class GpuBusyError(RuntimeError):
+    """Raised when the local GPU is occupied by an active render and cannot serve an LLM request (HTTP 503)."""
+
+
+def _gpu_busy_message(is_ru: bool) -> str:
+    return (
+        "⏳ GPU сейчас занят активным рендером — попробуйте снова через несколько секунд."
+        if is_ru
+        else "⏳ GPU is currently busy with an active render — please try again in a few seconds."
+    )
+
+
+def _is_gpu_busy_response(data: object) -> bool:
+    if not isinstance(data, dict):
+        return False
+    if data.get("gpu_busy") or data.get("status_code") == 503:
+        return True
+    err = str(data.get("error") or "").lower()
+    return "gpu busy" in err or "http 503" in err or "min_free_vram_mib" in err
+
+
 async def _call_specialized_director_ollama(
     model_name: str,
     engine: str,
@@ -17826,6 +17847,27 @@ async def _call_specialized_director_ollama(
         if free_mb >= 0 and free_mb < 6500:
             await unload_strata_models()
             await _ensure_vram_for_ollama(model_name)
+            free_after = await asyncio.to_thread(_get_free_vram_mb_sync)
+            if free_after >= 0 and free_after < 4500:
+                already_loaded = False
+                try:
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2.0)) as ps_session:
+                        async with ps_session.get(f"{OLLAMA_URL}/api/ps") as ps_resp:
+                            if ps_resp.status == 200:
+                                ps_data = await ps_resp.json()
+                                for m in (ps_data.get("models") or []):
+                                    m_name = str(m.get("name") or "")
+                                    if (m_name == model_name or m_name.startswith(model_name + ":")) and float(m.get("size_vram") or 0) > 0:
+                                        already_loaded = True
+                                        break
+                except Exception:
+                    pass
+                if not already_loaded:
+                    logging.info(
+                        f"[Director:Qwen3] GPU busy ({free_after} MiB free < 4500 MiB after eviction); "
+                        f"skipping {model_name} Ollama load to avoid CUDA OOM"
+                    )
+                    return None
     except Exception as exc:
         logging.debug(f"[Director:Qwen3] VRAM pre-check skipped: {exc}")
     user_block = (
@@ -18465,6 +18507,8 @@ async def krea_director_rewrite_prompt(
                 user_message.pop("images", None)
                 data = await llm_or_horde_request(ctx, payload)
         if data and isinstance(data, dict):
+            if _is_gpu_busy_response(data):
+                raise GpuBusyError(_gpu_busy_message(is_ru))
             if data.get("structured_output_failed"):
                 _structured_failed = True
             elif data.get("error"):
@@ -18531,6 +18575,8 @@ async def krea_director_rewrite_prompt(
                 },
             }
             retry_data = await llm_or_horde_request(ctx, retry_payload)
+            if _is_gpu_busy_response(retry_data):
+                raise GpuBusyError(_gpu_busy_message(is_ru))
             retry_raw = ""
             if retry_data and isinstance(retry_data, dict) and not retry_data.get("error"):
                 retry_raw = ((retry_data.get("message", {}) or {}).get("content", "") or retry_data.get("content", "")).strip()
@@ -18725,6 +18771,8 @@ async def krea_director_storyboard(
                 "num_predict": 900,
             },
         })
+        if _is_gpu_busy_response(data):
+            raise GpuBusyError(_gpu_busy_message(is_ru))
         raw = ((data or {}).get("message", {}) or {}).get("content", "") if isinstance(data, dict) else ""
         parsed = _extract_json_object(raw) or {}
         updated_scene = {
@@ -18814,6 +18862,8 @@ async def krea_director_storyboard(
             "num_predict": 2400,
         },
     })
+    if _is_gpu_busy_response(data):
+        raise GpuBusyError(_gpu_busy_message(is_ru))
     raw = ((data or {}).get("message", {}) or {}).get("content", "") if isinstance(data, dict) else ""
     parsed = _extract_json_object(raw)
     if not parsed or not isinstance(parsed.get("scenes"), list) or len(parsed["scenes"]) == 0:
