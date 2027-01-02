@@ -2648,5 +2648,10 @@
   "plora_done_title": "「{name}」已就緒！",
   "plora_done_sub": "僅限您的 Direct DID 存取 · 臨時 GPU 與原始照片已永久清除。",
   "plora_done_use_btn": "立即在工作室使用",
-  "plora_done_dl_btn": "下載 .safetensors"
+  "plora_done_dl_btn": "下載 .safetensors",
+  "krea_story_reset_btn": "重設",
+  "krea_story_reset_hint": "清除目前的分鏡草稿與場景",
+  "krea_story_reset_confirm_title": "重設目前的分鏡（共 {count} 個場景）？已儲存的故事不會受到影響。",
+  "krea_story_reset_confirm_btn": "重設分鏡",
+  "krea_story_reset_cancel_btn": "取消"
 }

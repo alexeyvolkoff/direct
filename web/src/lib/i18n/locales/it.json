@@ -2648,5 +2648,10 @@
   "plora_done_title": "«{name}» è pronta!",
   "plora_done_sub": "Legata esclusivamente al tuo Direct DID · GPU temporanea e foto eliminate definitivamente.",
   "plora_done_use_btn": "Usa subito in Studio",
-  "plora_done_dl_btn": "Scarica .safetensors"
+  "plora_done_dl_btn": "Scarica .safetensors",
+  "krea_story_reset_btn": "Reimposta",
+  "krea_story_reset_hint": "Cancella la bozza e le scene dello storyboard attuale",
+  "krea_story_reset_confirm_title": "Reimpostare lo storyboard attuale ({count} scena/e)? Le storie salvate rimarranno intatte.",
+  "krea_story_reset_confirm_btn": "Reimposta storyboard",
+  "krea_story_reset_cancel_btn": "Annulla"
 }

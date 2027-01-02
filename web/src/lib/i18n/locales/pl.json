@@ -2648,5 +2648,10 @@
   "plora_done_title": "LoRA „{name}” jest gotowa!",
   "plora_done_sub": "Przypisana wyłącznie do Twojego Direct DID · Tymczasowe GPU i zdjęcia trwale usunięte.",
   "plora_done_use_btn": "Użyj teraz w Studio",
-  "plora_done_dl_btn": "Pobierz .safetensors"
+  "plora_done_dl_btn": "Pobierz .safetensors",
+  "krea_story_reset_btn": "Resetuj",
+  "krea_story_reset_hint": "Wyczyść bieżący szkic scenorysu i sceny",
+  "krea_story_reset_confirm_title": "Zresetować bieżący scenorys ({count} scen)? Zapisane historie pozostaną nienaruszone.",
+  "krea_story_reset_confirm_btn": "Resetuj scenorys",
+  "krea_story_reset_cancel_btn": "Anuluj"
 }

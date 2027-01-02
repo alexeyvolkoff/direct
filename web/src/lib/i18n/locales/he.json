@@ -2648,5 +2648,10 @@
   "plora_done_title": "״{name}״ מוכנה!",
   "plora_done_sub": "נעולה בלעדית ל-Direct DID שלך · ה-GPU הזמני ותמונות המקור נמחקו לצמיתות.",
   "plora_done_use_btn": "השתמש בסטודיו עכשיו",
-  "plora_done_dl_btn": "הורד .safetensors"
+  "plora_done_dl_btn": "הורד .safetensors",
+  "krea_story_reset_btn": "איפוס",
+  "krea_story_reset_hint": "נקה את טיוטת הסטוריבורד והסצנות הנוכחיות",
+  "krea_story_reset_confirm_title": "לאפס את הסטוריבורד הנוכחי ({count} סצנות)? סיפורים שמורים יישארו ללא שינוי.",
+  "krea_story_reset_confirm_btn": "אפס סטוריבורד",
+  "krea_story_reset_cancel_btn": "ביטול"
 }

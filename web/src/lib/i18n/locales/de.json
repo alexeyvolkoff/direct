@@ -2648,5 +2648,10 @@
   "plora_done_title": "„{name}“ ist fertig!",
   "plora_done_sub": "Exklusiv an deine Direct-DID gebunden · Temporäre GPU & Quellfotos dauerhaft gelöscht.",
   "plora_done_use_btn": "Jetzt im Studio nutzen",
-  "plora_done_dl_btn": ".safetensors herunterladen"
+  "plora_done_dl_btn": ".safetensors herunterladen",
+  "krea_story_reset_btn": "Zurücksetzen",
+  "krea_story_reset_hint": "Aktuellen Storyboard-Entwurf und Szenen leeren",
+  "krea_story_reset_confirm_title": "Aktuelles Storyboard ({count} Szene(n)) zurücksetzen? Gespeicherte Storys bleiben erhalten.",
+  "krea_story_reset_confirm_btn": "Storyboard zurücksetzen",
+  "krea_story_reset_cancel_btn": "Abbrechen"
 }

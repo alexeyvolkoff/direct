@@ -2648,5 +2648,10 @@
   "plora_done_title": "LoRA „{name}“ je hotová!",
   "plora_done_sub": "Viazaná výhradne na tvoje Direct DID · Dočasné GPU a zdrojové fotky natrvalo zmazané.",
   "plora_done_use_btn": "Použiť v Štúdiu teraz",
-  "plora_done_dl_btn": "Stiahnuť .safetensors"
+  "plora_done_dl_btn": "Stiahnuť .safetensors",
+  "krea_story_reset_btn": "Resetovať",
+  "krea_story_reset_hint": "Vymazať aktuálny koncept storyboardu a scény",
+  "krea_story_reset_confirm_title": "Resetovať aktuálny storyboard ({count} scén)? Uložené príbehy zostanú nedotknuté.",
+  "krea_story_reset_confirm_btn": "Resetovať storyboard",
+  "krea_story_reset_cancel_btn": "Zrušiť"
 }

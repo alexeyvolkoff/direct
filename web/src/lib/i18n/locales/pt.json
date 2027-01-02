@@ -2648,5 +2648,10 @@
   "plora_done_title": "“{name}” está pronta!",
   "plora_done_sub": "Vinculada exclusivamente ao seu Direct DID · GPU efêmera e fotos apagadas permanentemente.",
   "plora_done_use_btn": "Usar no Studio agora",
-  "plora_done_dl_btn": "Baixar .safetensors"
+  "plora_done_dl_btn": "Baixar .safetensors",
+  "krea_story_reset_btn": "Redefinir",
+  "krea_story_reset_hint": "Limpar o rascunho e as cenas do storyboard atual",
+  "krea_story_reset_confirm_title": "Redefinir o storyboard atual ({count} cena(s))? As histórias salvas permanecerão intactas.",
+  "krea_story_reset_confirm_btn": "Redefinir storyboard",
+  "krea_story_reset_cancel_btn": "Cancelar"
 }

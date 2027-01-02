@@ -2654,5 +2654,10 @@
   "plora_done_title": "\"{name}\" is Ready!",
   "plora_done_sub": "Bound exclusively to your Direct DID · Ephemeral GPU & source photos permanently wiped.",
   "plora_done_use_btn": "Use in Studio Now",
-  "plora_done_dl_btn": "Download .safetensors"
+  "plora_done_dl_btn": "Download .safetensors",
+  "krea_story_reset_btn": "Reset",
+  "krea_story_reset_hint": "Clear current storyboard draft and scenes",
+  "krea_story_reset_confirm_title": "Clear current storyboard ({count} scene(s))? Saved stories will remain untouched.",
+  "krea_story_reset_confirm_btn": "Reset storyboard",
+  "krea_story_reset_cancel_btn": "Cancel"
 }

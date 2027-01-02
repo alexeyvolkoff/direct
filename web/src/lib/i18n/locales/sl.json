@@ -2648,5 +2648,10 @@
   "plora_done_title": "LoRA »{name}« je pripravljena!",
   "plora_done_sub": "Zaklenjena izključno na tvoj Direct DID · Začasni GPU in izvorne slike so trajno izbrisani.",
   "plora_done_use_btn": "Uporabi v Studiu zdaj",
-  "plora_done_dl_btn": "Prenesi .safetensors"
+  "plora_done_dl_btn": "Prenesi .safetensors",
+  "krea_story_reset_btn": "Ponastavi",
+  "krea_story_reset_hint": "Počisti trenutni osnutek zgodborisa in prizore",
+  "krea_story_reset_confirm_title": "Ponastaviti trenutni zgodboris ({count} prizorov)? Shranjene zgodbe ostanejo nedotaknjene.",
+  "krea_story_reset_confirm_btn": "Ponastavi zgodboris",
+  "krea_story_reset_cancel_btn": "Prekliči"
 }

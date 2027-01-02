@@ -2648,5 +2648,10 @@
   "plora_done_title": "“{name}” is klaar!",
   "plora_done_sub": "Exclusief gekoppeld aan je Direct DID · Tijdelijke GPU & bronfoto's permanent gewist.",
   "plora_done_use_btn": "Nu gebruiken in Studio",
-  "plora_done_dl_btn": "Download .safetensors"
+  "plora_done_dl_btn": "Download .safetensors",
+  "krea_story_reset_btn": "Resetten",
+  "krea_story_reset_hint": "Huidig storyboard-concept en scènes wissen",
+  "krea_story_reset_confirm_title": "Huidig storyboard ({count} scène(s)) resetten? Opgeslagen verhalen blijven behouden.",
+  "krea_story_reset_confirm_btn": "Storyboard resetten",
+  "krea_story_reset_cancel_btn": "Annuleren"
 }

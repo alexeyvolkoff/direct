@@ -2648,5 +2648,10 @@
   "plora_done_title": "¡«{name}» está lista!",
   "plora_done_sub": "Vinculada exclusivamente a tu Direct DID · GPU temporal y fotos borradas permanentemente.",
   "plora_done_use_btn": "Usar ahora en Studio",
-  "plora_done_dl_btn": "Descargar .safetensors"
+  "plora_done_dl_btn": "Descargar .safetensors",
+  "krea_story_reset_btn": "Restablecer",
+  "krea_story_reset_hint": "Borrar el borrador y las escenas del storyboard actual",
+  "krea_story_reset_confirm_title": "¿Restablecer el storyboard actual ({count} escena(s))? Las historias guardadas no se verán afectadas.",
+  "krea_story_reset_confirm_btn": "Restablecer storyboard",
+  "krea_story_reset_cancel_btn": "Cancelar"
 }

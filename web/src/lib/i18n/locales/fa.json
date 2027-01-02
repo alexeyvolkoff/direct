@@ -2648,5 +2648,10 @@
   "plora_done_title": "مدل «{name}» آماده است!",
   "plora_done_sub": "اختصاصی Direct DID شما · GPU موقت و عکس‌های منبع برای همیشه پاک شدند.",
   "plora_done_use_btn": "استفاده در استودیو",
-  "plora_done_dl_btn": "دانلود .safetensors"
+  "plora_done_dl_btn": "دانلود .safetensors",
+  "krea_story_reset_btn": "بازنشانی",
+  "krea_story_reset_hint": "پاک کردن پیش‌نویس و صحنه‌های استوری‌بورد فعلی",
+  "krea_story_reset_confirm_title": "استوری‌بورد فعلی ({count} صحنه) بازنشانی شود؟ داستان‌های ذخیره‌شده دست‌نخورده می‌مانند.",
+  "krea_story_reset_confirm_btn": "بازنشانی استوری‌بورد",
+  "krea_story_reset_cancel_btn": "لغو"
 }

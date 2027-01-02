@@ -2654,5 +2654,10 @@
   "plora_done_title": "LoRA «{name}» готова!",
   "plora_done_sub": "Привязана строго к вашему Direct DID · Временный GPU и исходные фото безвозвратно удалены.",
   "plora_done_use_btn": "Открыть в Студии",
-  "plora_done_dl_btn": "Скачать .safetensors"
+  "plora_done_dl_btn": "Скачать .safetensors",
+  "krea_story_reset_btn": "Сбросить",
+  "krea_story_reset_hint": "Очистить текущий черновик сториборда и сцены",
+  "krea_story_reset_confirm_title": "Сбросить текущий сториборд ({count} сцен)? Сохранённые истории останутся нетронутыми.",
+  "krea_story_reset_confirm_btn": "Сбросить сториборд",
+  "krea_story_reset_cancel_btn": "Отмена"
 }

@@ -1505,10 +1505,6 @@
       setBaseModel(lastTurboModel || "turbo_zit");
     } else if (mode === "video") {
       setBaseModel("minimax_h3");
-      if (showDirectorPanel && canShowDirectorStoryboard && storyScenes.length > 0) {
-        directorTab = "storyboard";
-        loadSavedStories().catch(() => {});
-      }
     } else {
       setBaseModel(lastDitModel || "realism");
     }
@@ -8195,6 +8191,15 @@
     saveActiveDraftStoryToLocal();
   }
 
+  let confirmResetStoryboard = false;
+  $: hasActiveStoryboardDraft = Boolean(
+    storyScenes.length > 0 ||
+    storyTitle.trim() ||
+    storySetting.trim() ||
+    storyIdea.trim() ||
+    storySlug
+  );
+
   function startFreshStory(keepSetting = false) {
     storyTitle = "";
     storySlug = "";
@@ -8202,8 +8207,24 @@
     storyIdea = "";
     storyScenes = [];
     stitchedMovieItem = null;
+    pendingStorySeedConflict = null;
+    confirmResetStoryboard = false;
     isSetupCollapsed = false;
-    saveActiveDraftStoryToLocal();
+    if (!keepSetting) {
+      try {
+        localStorage.removeItem("krea_active_story_draft_v1");
+      } catch (_) {}
+    } else {
+      saveActiveDraftStoryToLocal();
+    }
+  }
+
+  function requestResetStoryboard() {
+    if (storyScenes.length > 0) {
+      confirmResetStoryboard = true;
+    } else {
+      startFreshStory(false);
+    }
   }
 
   let draftStoryRestored = false;
@@ -13256,7 +13277,41 @@
                 {$_("krea_story_same_world_btn", {}, "Same world")}
               </button>
             {/if}
+            {#if hasActiveStoryboardDraft}
+              <button
+                type="button"
+                class="story-reset-btn"
+                title={$_("krea_story_reset_hint", {}, "Clear current storyboard draft and scenes")}
+                on:click={requestResetStoryboard}
+              >
+                ↺ {$_("krea_story_reset_btn", {}, "Reset")}
+              </button>
+            {/if}
           </div>
+
+          {#if confirmResetStoryboard}
+            <div class="story-reset-banner" role="alertdialog" aria-label={$_("krea_story_reset_btn", {}, "Reset")}>
+              <div class="story-reset-banner-title">
+                {$_("krea_story_reset_confirm_title", { count: storyScenes.length }, `Clear current storyboard (${storyScenes.length} scene(s))? Saved stories will remain untouched.`)}
+              </div>
+              <div class="story-seed-banner-actions">
+                <button
+                  type="button"
+                  class="story-reset-confirm-btn"
+                  on:click={() => startFreshStory(false)}
+                >
+                  ↺ {$_("krea_story_reset_confirm_btn", {}, "Reset storyboard")}
+                </button>
+                <button
+                  type="button"
+                  class="story-seed-cancel-btn"
+                  on:click={() => (confirmResetStoryboard = false)}
+                >
+                  {$_("krea_story_reset_cancel_btn", {}, "Cancel")}
+                </button>
+              </div>
+            </div>
+          {/if}
 
           <!-- NLE Production Pipeline Stepper -->
           {#if storyTotalShots > 0}
@@ -21585,6 +21640,60 @@
     color: #fbcfe8;
   }
 
+  .story-reset-btn {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.38);
+    color: #fca5a5;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .story-reset-btn:hover {
+    background: rgba(239, 68, 68, 0.28);
+    border-color: rgba(248, 113, 113, 0.65);
+    color: #fee2e2;
+  }
+
+  .story-reset-banner {
+    margin: 8px 12px 0;
+    border-radius: 9px;
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    background: rgba(239, 68, 68, 0.12);
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .story-reset-banner-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #fecaca;
+    line-height: 1.35;
+  }
+
+  .story-reset-confirm-btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: none;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .story-reset-confirm-btn:hover {
+    background: #b91c1c;
+  }
+
   .story-setup-card {
     margin: 8px 12px;
     border: 1px solid rgba(255, 255, 255, 0.09);
@@ -22610,6 +22719,23 @@
   .krea-studio-root.light-theme .story-seed-cancel-btn {
     border-color: #ddd6fe;
     color: #6d28d9;
+  }
+  .krea-studio-root.light-theme .story-reset-btn {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+  }
+  .krea-studio-root.light-theme .story-reset-btn:hover {
+    background: #fee2e2;
+    border-color: #ef4444;
+    color: #991b1b;
+  }
+  .krea-studio-root.light-theme .story-reset-banner {
+    background: #fef2f2;
+    border-color: #f87171;
+  }
+  .krea-studio-root.light-theme .story-reset-banner-title {
+    color: #991b1b;
   }
   .krea-studio-root.light-theme .dir-storyboard-btn,
   .krea-studio-root.light-theme .quick-chip.video-story-chip {

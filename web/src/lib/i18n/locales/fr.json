@@ -2648,5 +2648,10 @@
   "plora_done_title": "« {name} » est prêt !",
   "plora_done_sub": "Lié exclusivement à votre Direct DID · GPU éphémère et photos sources définitivement effacés.",
   "plora_done_use_btn": "Utiliser dans Studio",
-  "plora_done_dl_btn": "Télécharger .safetensors"
+  "plora_done_dl_btn": "Télécharger .safetensors",
+  "krea_story_reset_btn": "Réinitialiser",
+  "krea_story_reset_hint": "Effacer le brouillon et les scènes du storyboard actuel",
+  "krea_story_reset_confirm_title": "Réinitialiser le storyboard actuel ({count} scène(s)) ? Les histoires enregistrées restent intactes.",
+  "krea_story_reset_confirm_btn": "Réinitialiser le storyboard",
+  "krea_story_reset_cancel_btn": "Annuler"
 }

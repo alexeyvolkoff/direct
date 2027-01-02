@@ -2648,5 +2648,10 @@
   "plora_done_title": "“{name}” Hazır!",
   "plora_done_sub": "Yalnızca Direct DID'inize özel · Geçici GPU ve kaynak fotoğraflar kalıcı olarak silindi.",
   "plora_done_use_btn": "Stüdyoda Hemen Kullan",
-  "plora_done_dl_btn": ".safetensors İndir"
+  "plora_done_dl_btn": ".safetensors İndir",
+  "krea_story_reset_btn": "Sıfırla",
+  "krea_story_reset_hint": "Mevcut storyboard taslağını ve sahneleri temizle",
+  "krea_story_reset_confirm_title": "Mevcut storyboard ({count} sahne) sıfırlansın mı? Kayıtlı hikayeler korunacaktır.",
+  "krea_story_reset_confirm_btn": "Storyboard'u sıfırla",
+  "krea_story_reset_cancel_btn": "İptal"
 }

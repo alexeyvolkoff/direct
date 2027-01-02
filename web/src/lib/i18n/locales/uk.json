@@ -2648,5 +2648,10 @@
   "plora_done_title": "LoRA «{name}» готова!",
   "plora_done_sub": "Прив'язана лише до вашого Direct DID · Тимчасовий GPU та фото назавжди видалені.",
   "plora_done_use_btn": "Використати в Студії",
-  "plora_done_dl_btn": "Завантажити .safetensors"
+  "plora_done_dl_btn": "Завантажити .safetensors",
+  "krea_story_reset_btn": "Скинути",
+  "krea_story_reset_hint": "Очистити поточну чернетку сторіборда та сцени",
+  "krea_story_reset_confirm_title": "Скинути поточний сторіборд ({count} сцен)? Збережені історії залишаться недоторканими.",
+  "krea_story_reset_confirm_btn": "Скинути сторіборд",
+  "krea_story_reset_cancel_btn": "Скасувати"
 }
