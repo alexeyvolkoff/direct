@@ -50,7 +50,7 @@ You do **not** need a Linux box, a desktop GPU, or Docker to begin. Direct is de
 | :--- | :--- | :--- | :--- |
 | **1. Browser + AI Horde** | Any phone or laptop browser | **Free (`$0`)** | Trying Direct immediately, private E2EE chat, open-weight `8B-128B+` roleplay & SDXL images |
 | **2. Bring Your Own API Key** | Any OpenAI-compatible key (OpenRouter, local LM Studio, etc.) | Pay your provider directly | Instant low-latency replies with zero queue while keeping chats & personas local |
-| **3. On-Demand Private GPU Pod** | A Vast.ai account (no local hardware) | Pay-as-you-go (~`$0.15-$0.35/hr`, stop when idle) | Private uncensored LLMs, full-precision BF16 **Krea 2** portraits, and **MiniMax H3** video + audio |
+| **3. On-Demand Private GPU Pod** | A Vast.ai account (no local hardware) | Pay-as-you-go (~`$0.15-$0.35/hr`, stop when idle) | Private open-weight LLMs with zero cloud content filters, full-precision BF16 **Krea 2** portraits, and **MiniMax H3** video + audio |
 | **4. Your Own Home Node** | Your PC, Mac, mini-PC, or GPU | **Free (`$0/mo`)** | 100% offline Ollama / Strata LLMs, local ComfyUI, voice calls, and private RAG over your home files |
 
 ### Step 1: Start Right Now via AI Horde (Zero Setup)
@@ -60,7 +60,7 @@ If you do not have a node yet, Direct works out of the box with [**AI Horde**](h
 1. Open [**ai-agent.direct**](https://ai-agent.direct) in your browser (desktop or mobile PWA).
 2. In **Settings → AI Node**, select **Horde AI**.
    * You can start anonymously right away (`0000000000`), or paste a free personal **AI Horde API key** for faster priority queues.
-   * In **Fun / Creative Mode**, Direct automatically prioritizes open, unfiltered community RP models and transparently fails over to another node if a worker drops or filters a request.
+   * In **Fun / Creative Mode**, Direct automatically prioritizes open-weight creative roleplay models without arbitrary cloud guardrails, and transparently fails over to another node if a worker drops or refuses a request.
 3. Chat with the built-in assistant, create a custom persona, or import a **V2 Character Card** (`.png` / `.json`).
 
 Because inference runs on community workers and your chat history stays encrypted on your side, there is **no subscription meter running** and **no cloud company owning your chat history**.
@@ -73,7 +73,7 @@ When you want faster responses than crowdsourced queues without setting up hardw
 
 ### Step 3: Rent a Private Pay-As-You-Go GPU Only While You Use It
 
-Do not own an RTX GPU, but want private **Krea 2 BF16** images, **MiniMax H3** video + stereo audio, or your own dedicated uncensored LLM?
+Do not own an RTX GPU, but want private **Krea 2 BF16** images, **MiniMax H3** video + stereo audio, or your own dedicated open-weight LLM running under your own rules?
 
 Instead of paying a monthly subscription to a shared cloud platform, you can spin up a private GPU container on **Vast.ai** that connects directly to your Direct app over an encrypted peer-to-peer WebRTC tunnel — no SSH tunnels, no open ports, and **zero billing once you pause or stop the pod**.
 
