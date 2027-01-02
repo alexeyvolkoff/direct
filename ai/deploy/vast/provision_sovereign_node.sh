@@ -191,10 +191,17 @@ fi
 # 5. Direct AI Backend (onmychat :4000, persistent venv on /workspace/direct/venv)
 # ------------------------------------------------------------------------------
 if [ ! -x "${DIRECT_VENV}/bin/uvicorn" ]; then
-    echo "[DirectSovereign] Building persistent Direct AI venv in ${DIRECT_VENV}..."
+    echo "[DirectSovereign] Building persistent Direct AI venv in ${DIRECT_VENV} (CPU-only torch for fast boot)..."
     python3 -m venv "${DIRECT_VENV}"
-    "${DIRECT_VENV}/bin/pip" install --upgrade -q pip wheel setuptools
-    "${DIRECT_VENV}/bin/pip" install --no-cache-dir -q -r "${DIRECT_REPO_DIR}/ai/requirements.txt"
+    "${DIRECT_VENV}/bin/pip" install --upgrade -q pip wheel setuptools uv
+    # Pre-install lightweight CPU PyTorch (~180 MB vs 3.5 GB CUDA) since Direct AI only uses CPU embeddings
+    # while ComfyUI & Ollama own GPU CUDA. Cuts first boot by ~4 minutes and saves ~5 GB disk.
+    "${DIRECT_VENV}/bin/uv" pip install --python "${DIRECT_VENV}/bin/python" --no-cache \
+        --index-url https://download.pytorch.org/whl/cpu torch || \
+        "${DIRECT_VENV}/bin/pip" install --no-cache-dir -q --index-url https://download.pytorch.org/whl/cpu torch || true
+    "${DIRECT_VENV}/bin/uv" pip install --python "${DIRECT_VENV}/bin/python" --no-cache \
+        -r "${DIRECT_REPO_DIR}/ai/requirements.txt" || \
+        "${DIRECT_VENV}/bin/pip" install --no-cache-dir -q -r "${DIRECT_REPO_DIR}/ai/requirements.txt"
 fi
 
 AI_DIR="${DIRECT_REPO_DIR}/ai"
@@ -348,8 +355,73 @@ for _ in $(seq 1 25); do
 done
 
 # ------------------------------------------------------------------------------
-# 8. Pay-As-You-Go Idle Auto-Sleep Watchdog
+# 8. Pay-As-You-Go Idle Auto-Sleep Watchdog + Supervisord Wake Persistence
 # ------------------------------------------------------------------------------
+cat > /usr/local/bin/run-direct-ollama.sh <<EOF
+#!/usr/bin/env bash
+export OLLAMA_MODELS="${OLLAMA_MODELS_DIR}"
+export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE}"
+export OLLAMA_HOST="127.0.0.1:11434"
+exec ollama serve
+EOF
+cat > /usr/local/bin/run-direct-watchdog.sh <<EOF
+#!/usr/bin/env bash
+export WORKSPACE="${WORKSPACE}"
+export IDLE_SLEEP_MINUTES="${IDLE_SLEEP_MINUTES}"
+export COMFY_PORT="${COMFY_PORT}"
+exec python3 "${DIRECT_REPO_DIR}/ai/deploy/vast/idle_watchdog.py"
+EOF
+chmod +x /usr/local/bin/run-direct-ollama.sh /usr/local/bin/run-direct-watchdog.sh
+
+# Register all Direct services with Vast.ai's supervisord so waking a stopped pod
+# automatically restarts Ollama, Direct AI, Personal GunDB Hub, onmydisk (same LinkID),
+# and the idle watchdog in ~15 seconds without re-running provisioning.
+if [ -d /etc/supervisor/conf.d ]; then
+    cat > /etc/supervisor/conf.d/direct-sovereign.conf <<EOF
+[program:direct-ollama]
+command=/usr/local/bin/run-direct-ollama.sh
+autostart=true
+autorestart=true
+stdout_logfile=/var/log/direct-ollama.log
+stderr_logfile=/var/log/direct-ollama.log
+
+[program:direct-ai]
+command=${DIRECT_VENV}/bin/python -m uvicorn api:app --host 127.0.0.1 --port ${DIRECT_AI_PORT}
+directory=${AI_DIR}
+autostart=true
+autorestart=true
+stdout_logfile=/var/log/direct-ai.log
+stderr_logfile=/var/log/direct-ai.log
+
+[program:direct-onmydisk]
+command=/usr/bin/onmydisk
+autostart=true
+autorestart=true
+stdout_logfile=/var/log/onmydisk-sovereign.log
+stderr_logfile=/var/log/onmydisk-sovereign.log
+
+[program:direct-idle-watchdog]
+command=/usr/local/bin/run-direct-watchdog.sh
+autostart=true
+autorestart=true
+stdout_logfile=/var/log/direct-idle-watchdog.log
+stderr_logfile=/var/log/direct-idle-watchdog.log
+EOF
+    if [ "${ENABLE_PERSONAL_HUB}" = "1" ] && [ -d "${DIRECT_REPO_DIR}/services/gun-hub" ]; then
+        cat >> /etc/supervisor/conf.d/direct-sovereign.conf <<EOF
+
+[program:direct-gun-hub]
+command=/usr/bin/env PORT=${GUN_HUB_PORT} REPO_PATH=${GUN_RADATA_DIR} GUN_PEERS= node ${DIRECT_REPO_DIR}/services/gun-hub/hub.js
+directory=${DIRECT_REPO_DIR}/services/gun-hub
+autostart=true
+autorestart=true
+stdout_logfile=/var/log/direct-gun-hub.log
+stderr_logfile=/var/log/direct-gun-hub.log
+EOF
+    fi
+    echo "[DirectSovereign] Installed /etc/supervisor/conf.d/direct-sovereign.conf for instant Wake-from-Sleep."
+fi
+
 pkill -f "idle_watchdog.py" 2>/dev/null || true
 nohup env \
     WORKSPACE="${WORKSPACE}" \
